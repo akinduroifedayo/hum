@@ -87,6 +87,12 @@ function hum() {
     reads: 0,
     /** A bin the planner asked this guest to count. */
     count: null as Props | null,
+    /** Parts of the answer that no version counts, by name. */
+    extra: {} as Props,
+    /** Whether an approval holds the work, which its version doesn't count. */
+    approval: null as Props | null,
+    /** Who wrote the title, which the version doesn't count either. */
+    credit: null as Props | null,
     /** A supervisor sends the work back, or the guest completes it. */
     become(next: string) {
       status = next;
@@ -122,6 +128,8 @@ function hum() {
           status,
           version,
           description: null,
+          approval: at.approval,
+          title_by: at.credit,
         },
         media: [],
         time,
@@ -129,6 +137,7 @@ function hum() {
         late_closeout: [],
         closeout,
         ...(at.count && { assigned_bin_count: at.count }),
+        ...at.extra,
       }),
     }),
   };
@@ -1225,5 +1234,432 @@ describe("a guest's requests that Hum processes in any order", () => {
     press();
     await guest.settled();
     assert.ok(guest.parts.includes("BinCountDialog"));
+  });
+});
+
+// Hum's versions count the order's own row, the close-out and the timer. The
+// rest of the answer comes from other tables: a planner can take a count away
+// and none of the three moves. Two overlapping answers can't settle those.
+describe("a guest's answers that differ where no version counts", () => {
+  afterEach(unmountAll);
+
+  const BIN = {
+    id: "count-1",
+    bin_id: "bin-1",
+    part_name: "Seal kit",
+    storeroom_name: "Main store",
+    bin_name: "A1",
+    balance_version: 1,
+    state: "ready",
+  };
+  const TYPED = { ...SAVED, note: "Seal replaced" };
+  const countButton = (guest: Guest) =>
+    seen(guest.work()).find(
+      (e) =>
+        e.type === "button" && e.props.children === partsCopy.binCount.action,
+    );
+  const offered = (guest: Guest) => Boolean(countButton(guest));
+  const windowOpen = (guest: Guest) => guest.parts.includes("BinCountDialog");
+  /** What the page itself holds, seen or not. */
+  const held = (guest: Guest): Props =>
+    one(guest.work(), "CloseOutEditor").props.detail;
+
+  /** An edit typed, then these asked for. Hum has answered none of them. */
+  async function sending(
+    setup: (server: ReturnType<typeof hum>) => void,
+    ...sent: ("read" | "timer")[]
+  ) {
+    const server = hum();
+    setup(server);
+    const guest = await saved(server);
+    guest.note(TYPED.note);
+    server.queue = true;
+    server.reads = 0;
+    const answers: (() => Promise<void>)[] = [];
+    /** Asks, and lets Hum judge it at once or later. Its answer waits. */
+    const ask = async (what: "read" | "timer") => {
+      if (what === "read") guest.ask();
+      else guest.timer("Start my timer");
+      await guest.settled();
+      const asked = server.requests.pop();
+      assert.ok(asked);
+      return async () => {
+        await asked.process();
+        await guest.settled();
+      };
+    };
+    for (const what of sent) answers.push(await ask(what));
+    /** Processes what was asked for since, and says how many there were. */
+    const rest = async () => {
+      let count = 0;
+      for (let next = server.requests.shift(); next; count++) {
+        assert.ok(count < 20, "it stops asking");
+        await next.process();
+        await guest.settled();
+        next = server.requests.shift();
+      }
+      return count;
+    };
+    return { server, guest, answers, ask, rest };
+  }
+
+  /** Holds `n` reads judged now, each answered when its turn is called. */
+  async function judged(server: ReturnType<typeof hum>, guest: Guest, n = 1) {
+    const queue = server.queue;
+    server.queue = false;
+    server.hold = true;
+    for (let i = 0; i < n; i++) guest.ask();
+    await guest.settled();
+    const answers = server.waiting.splice(0);
+    assert.equal(answers.length, n);
+    server.hold = false;
+    server.queue = queue;
+    return answers.map((answer) => async () => {
+      answer();
+      await guest.settled();
+    });
+  }
+
+  it("review probe: a delayed old GET does not restore a revoked count", async () => {
+    const server = hum();
+    server.count = BIN;
+    const guest = await saved(server);
+    assert.ok(offered(guest));
+    const [stale] = await judged(server, guest);
+    server.count = null;
+    guest.ask();
+    await guest.settled();
+    assert.ok(!offered(guest), "the fresh GET removes the count");
+    await stale?.();
+    assert.ok(!offered(guest), "the old GET must not revive it");
+  });
+
+  it("review probe: a GET from before access was lost does not restore it after Retry", async () => {
+    const server = hum();
+    server.count = BIN;
+    const guest = await saved(server);
+    const [stale] = await judged(server, guest);
+    server.allowed = false;
+    guest.ask();
+    await guest.settled();
+    assert.ok(guest.parts.includes("Retry"));
+    server.count = null;
+    server.allowed = true;
+    await guest.retry();
+    assert.ok(!offered(guest));
+    server.reads = 0;
+    await stale?.();
+    assert.ok(!offered(guest));
+    assert.equal(server.reads, 0, "it isn't even worth asking about");
+  });
+
+  const FIELDS: [string, Props, Props][] = [
+    ["assigned_bin_count", {}, { assigned_bin_count: BIN }],
+    [
+      "assigned_bin_count state",
+      { assigned_bin_count: BIN },
+      { assigned_bin_count: { ...BIN, state: "review" } },
+    ],
+    ["media", { media: [] }, { media: [{ id: "m1", kind: "photo" }] }],
+    [
+      "guest_rejections",
+      { guest_rejections: [] },
+      { guest_rejections: [{ id: "r1", reason: "Wrong bin" }] },
+    ],
+    [
+      "late_closeout",
+      { late_closeout: [] },
+      { late_closeout: [{ review_id: "l1", kind: "edit" }] },
+    ],
+    [
+      "late_time",
+      { late_time: [] },
+      { late_time: [{ review_id: "l2", kind: "start" }] },
+    ],
+    [
+      "closeout_draft",
+      { closeout_draft: null },
+      { closeout_draft: null, closeout_ai_fields: [{ field: "note" }] },
+    ],
+  ];
+  for (const [name, less, more] of FIELDS)
+    for (const [change, before, after] of [
+      ["added", less, more],
+      ["taken away", more, less],
+    ] as const)
+      for (const [order, newestLast] of [
+        ["the newer answer last", true],
+        ["the older answer last", false],
+      ] as const)
+        it(`settles ${name} ${change} with one fresh read: ${order}`, async () => {
+          const { server, guest, rest } = await sending((s) => {
+            s.extra = before;
+          });
+          const [old] = await judged(server, guest);
+          server.extra = after;
+          const [fresh] = await judged(server, guest);
+          const [first, last] = newestLast ? [old, fresh] : [fresh, old];
+          await first?.();
+          const stood = structuredClone(held(guest));
+          server.reads = 0;
+          await last?.();
+          const kept = structuredClone(held(guest));
+          assert.deepEqual(kept, stood, "nothing changes on its word alone");
+          assert.ok(guest.parts.includes("header"), "the job stays");
+          assert.deepEqual(guest.shows, TYPED);
+          if ("assigned_bin_count" in more) assert.ok(!offered(guest));
+          assert.equal(await rest(), 1, "one fresh read");
+          assert.deepEqual(held(guest), server.now().value);
+          assert.deepEqual(guest.shows, TYPED);
+        });
+
+  it("takes a change from a read asked for after the last answer, with no other read", async () => {
+    const { server, guest, ask, rest } = await sending(() => {});
+    server.count = BIN;
+    await (await ask("read"))();
+    assert.ok(offered(guest));
+    server.count = null;
+    await (await ask("read"))();
+    assert.ok(!offered(guest));
+    assert.equal(await rest(), 0);
+  });
+
+  for (const pair of [
+    ["read", "timer"],
+    ["timer", "read"],
+  ] as const)
+    for (const [first, second] of [
+      [0, 1],
+      [1, 0],
+    ] as const)
+      for (const revoked of [true, false])
+        it(`settles a count ${revoked ? "taken away" : "assigned"} between ${pair.join(" and ")}, ${first ? "the second" : "the first"} processed first`, async () => {
+          const { server, guest, answers, rest } = await sending(
+            (s) => {
+              s.count = revoked ? BIN : null;
+            },
+            ...pair,
+          );
+          await answers[first]?.();
+          server.count = revoked ? null : BIN;
+          server.reads = 0;
+          await answers[second]?.();
+          assert.ok(!offered(guest), "not offered while in doubt");
+          assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+          assert.deepEqual(guest.shows, TYPED);
+          assert.equal(await rest(), 1);
+          assert.equal(offered(guest), !revoked);
+        });
+
+  it("takes a newer order's own fields, and still asks about the rest", async () => {
+    const { server, guest, answers, rest } = await sending(
+      (s) => {
+        s.count = BIN;
+      },
+      "read",
+      "read",
+    );
+    await answers[1]?.();
+    server.become("complete");
+    server.count = null;
+    await answers[0]?.();
+    assert.ok(guest.parts.includes("CloseOutSummary"));
+    assert.ok(!offered(guest));
+    assert.equal(await rest(), 1);
+    assert.ok(!offered(guest));
+  });
+
+  it("won't have the work started while its approval is in doubt", async () => {
+    const server = hum();
+    server.count = BIN;
+    server.become("scheduled");
+    const guest = await open(server);
+    const start = () =>
+      seen(guest.work()).find(
+        (e) => e.type === "button" && e.props.children === "Start work",
+      )?.props.disabled;
+    assert.equal(start(), false);
+    server.queue = true;
+    // The count button reads the work order again.
+    countButton(guest)?.props.onClick();
+    countButton(guest)?.props.onClick();
+    await guest.settled();
+    const [older, newer] = server.requests.splice(0);
+    await newer?.process();
+    await guest.settled();
+    server.approval = { state: "held" };
+    await older?.process();
+    await guest.settled();
+    assert.equal(start(), true);
+    server.approval = null;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    assert.equal(start(), false);
+    assert.equal(server.requests.length, 0);
+  });
+
+  for (const moved of [false, true])
+    it(`settles who wrote the title ${moved ? "on a newer order" : "on the same order"} with one fresh read`, async () => {
+      const { server, guest, answers, rest } = await sending(
+        () => {},
+        "read",
+        "read",
+      );
+      await answers[1]?.();
+      server.credit = { kind: "agent", name: "Line helper" };
+      if (moved) server.become("in_progress");
+      await answers[0]?.();
+      const { version, title_by } = held(guest).work_order;
+      assert.equal(version, moved ? 2 : 1, "the row is the newest");
+      assert.equal(title_by, null, "the credit waits");
+      assert.equal(await rest(), 1);
+      assert.deepEqual(held(guest), server.now().value);
+    });
+
+  it("asks once for a run of answers that differ, and again only if one lands on the check", async () => {
+    const { server, guest, rest } = await sending((s) => {
+      s.count = BIN;
+    });
+    const old = await judged(server, guest, 5);
+    server.count = null;
+    const [fresh] = await judged(server, guest);
+    await fresh?.();
+    server.reads = 0;
+    for (const answer of old) await answer();
+    assert.equal(server.reads, 1, "one check at a time");
+    assert.ok(!offered(guest));
+    // Four of them landed while the check was out, so it can't settle it alone.
+    assert.equal(await rest(), 2);
+    assert.ok(!offered(guest));
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("keeps the count back, and the job there, when the check can't be made", async () => {
+    const { server, guest, answers, rest } = await sending(
+      (s) => {
+        s.count = BIN;
+      },
+      "read",
+      "read",
+    );
+    await answers[1]?.();
+    server.count = null;
+    await answers[0]?.();
+    server.fail.detail = DOWN;
+    server.reads = 0;
+    assert.equal(await rest(), 1);
+    assert.equal(server.reads, 0, "it doesn't keep trying");
+    assert.ok(!offered(guest));
+    assert.deepEqual(guest.shows, TYPED);
+    server.count = BIN;
+    guest.ask();
+    await guest.settled();
+    assert.equal(await rest(), 1);
+    assert.ok(offered(guest));
+  });
+
+  it("goes when the check finds access lost", async () => {
+    const { server, guest, answers, rest } = await sending(
+      (s) => {
+        s.count = BIN;
+      },
+      "read",
+      "read",
+    );
+    await answers[1]?.();
+    server.count = null;
+    await answers[0]?.();
+    server.allowed = false;
+    assert.equal(await rest(), 1);
+    assert.ok(guest.parts.includes("Retry"));
+    assert.ok(!guest.parts.includes("header"));
+  });
+
+  it("takes nothing at all from a read sent before access was lost", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    const [stale] = await judged(server, guest);
+    server.allowed = false;
+    guest.ask();
+    await guest.settled();
+    server.allowed = true;
+    server.count = BIN;
+    server.extra = { media: [{ id: "m1", kind: "photo" }] };
+    server.write({ note: "Isolated at the pump" });
+    await guest.retry();
+    const stood = structuredClone(held(guest));
+    await stale?.();
+    assert.deepEqual(held(guest), stood);
+    assert.ok(offered(guest));
+  });
+
+  it("asks Hum when a Complete from before access was lost lands after Retry", async () => {
+    const { server, guest, rest } = await sending(() => {});
+    server.queue = false;
+    const { editCloseOut } = server.works;
+    let late = () => {};
+    server.works.editCloseOut = async (id, changes) => {
+      await new Promise<void>((done) => {
+        late = done;
+      });
+      return editCloseOut(id, changes);
+    };
+    const under = complete(guest);
+    await land();
+    server.allowed = false;
+    guest.ask();
+    await under;
+    server.allowed = true;
+    await guest.retry();
+    late();
+    await guest.settled();
+    await rest();
+    assert.equal(server.status, "complete");
+    assert.ok(guest.parts.includes("CloseOutSummary"));
+    assert.ok(!guest.parts.includes("CloseOutEditor"));
+  });
+
+  async function counting() {
+    const at = await sending((s) => {
+      s.count = BIN;
+    });
+    countButton(at.guest)?.props.onClick();
+    await at.guest.settled();
+    await at.rest();
+    assert.ok(windowOpen(at.guest));
+    const [old] = await judged(at.server, at.guest);
+    return { ...at, old };
+  }
+
+  it("keeps an open count window, out of sight, until the count is confirmed", async () => {
+    const { server, guest, ask, old, rest } = await counting();
+    const { count } = server;
+    server.count = null;
+    const odd = await judged(server, guest);
+    server.count = count;
+    await old?.();
+    await odd[0]?.();
+    assert.ok(!windowOpen(guest), "out of sight");
+    assert.ok(
+      elements(guest.work()).some((e) => nameOf(e) === "BinCountDialog"),
+      "but kept, with what is typed",
+    );
+    assert.equal(await rest(), 1);
+    assert.ok(windowOpen(guest));
+    assert.ok(ask);
+  });
+
+  it("closes it for good when the count is taken away", async () => {
+    const { server, guest, ask, old, rest } = await counting();
+    server.count = null;
+    await (await ask("read"))();
+    assert.ok(!windowOpen(guest));
+    await old?.();
+    await rest();
+    assert.ok(!windowOpen(guest));
+    server.count = BIN;
+    await (await ask("read"))();
+    assert.ok(offered(guest));
+    assert.ok(!windowOpen(guest), "it doesn't open by itself");
   });
 });

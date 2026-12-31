@@ -9,11 +9,13 @@ import {
   type GuestWorkRow,
   recordedProblem,
   type Session,
+  type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderMove,
 } from "@hum/session";
 import {
   Activity,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -65,6 +67,7 @@ import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { estimatedCostFact } from "../work-orders-model.ts";
 import { useGuestOrder } from "./guest-order.ts";
 
+type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
 type GuestSession = Session & { guest: { ends_on: string } };
 /**
  * What the page may show. `held` keeps the job mounted out of sight, with what
@@ -74,29 +77,130 @@ interface WorkPage {
   access: "checking" | "open" | "failed";
   held: boolean;
   value: WorkOrderDetail | null;
+  /** Parts two overlapping answers differ on, until a fresh read settles them. */
+  doubt: readonly string[];
 }
-const OPENING: WorkPage = { access: "checking", held: false, value: null };
+const OPENING: WorkPage = {
+  access: "checking",
+  held: false,
+  value: null,
+  doubt: [],
+};
+/** A request on its way, and the answers that arrived since it was sent. */
+interface Flight {
+  refusals: number;
+  met: { value: WorkOrderDetail; stale: boolean }[];
+}
 type Load<T> =
   | { kind: "loading" }
   | { kind: "failed" }
   | { kind: "ready"; value: T };
 
 /**
- * The newest of each part of two answers. Hum's own counts say which is newer,
- * and each only goes up: a move or an edit, a close-out save, and a timer
- * entry. One read can hold a newer order and an older timer than another.
+ * Whether `a` holds something `b` was read too early for. Hum counts three
+ * parts of the answer, and each count only goes up: the order's own row, the
+ * close-out, and the timer's entries.
  */
-const newest = (was: WorkOrderDetail | null, now: WorkOrderDetail) => {
+const ahead = (a: WorkOrderDetail, b: WorkOrderDetail): boolean =>
+  a.work_order.version > b.work_order.version ||
+  savedSince(a.closeout, b.closeout) ||
+  a.time.length > b.time.length;
+
+const COUNTED = ["work_order", "closeout", "time"];
+const alike = (a: unknown, b: unknown) =>
+  (JSON.stringify(a) ?? "null") === (JSON.stringify(b) ?? "null");
+
+/**
+ * What `was` says of the row that its count doesn't cover: its approval, and
+ * who wrote words that are still the same.
+ */
+const readWith = (was: WorkOrder, now: WorkOrder) => ({
+  approval: was.approval,
+  ...(was.title === now.title && { title_by: was.title_by }),
+  ...(was.description === now.description && {
+    request_raised_by: was.request_raised_by,
+  }),
+});
+
+/**
+ * The parts no count covers that two answers differ on. All else on the answer
+ * comes from other tables, so a new part is in doubt until it is counted.
+ */
+function differs(a: WorkOrderDetail, b: WorkOrderDetail): string[] {
+  const [x, y] = [a, b] as unknown as Record<string, unknown>[];
+  const parts = Object.keys({ ...x, ...y }).filter(
+    (key) => !COUNTED.includes(key) && !alike(x?.[key], y?.[key]),
+  );
+  const [was, now] = [a.work_order, b.work_order];
+  if (!alike(was.approval, now.approval)) parts.push("approval");
+  if (!alike({ ...now, ...readWith(was, now) }, now)) parts.push("credit");
+  if (was.version === now.version && !alike(was, now)) parts.push("work_order");
+  return parts;
+}
+
+/**
+ * The page once an answer joins it: the newest of each counted part. The rest
+ * is the answer's when it is `sure`, known to be read after what the page
+ * shows, and stays as it was when it isn't.
+ */
+function joined(
+  was: WorkOrderDetail | null,
+  now: WorkOrderDetail,
+  sure: boolean,
+): WorkOrderDetail {
   if (!was) return now;
-  const moved = was.work_order.version - now.work_order.version;
-  const saved = savedSince(was.closeout, now.closeout);
-  const timed = was.time.length > now.time.length;
+  const moved = now.work_order.version - was.work_order.version;
+  const order =
+    moved < 0 || (moved === 0 && !sure)
+      ? was.work_order
+      : sure
+        ? now.work_order
+        : { ...now.work_order, ...readWith(was.work_order, now.work_order) };
   return {
-    ...(moved > 0 || (moved === 0 && (saved || timed)) ? was : now),
-    closeout: saved ? was.closeout : now.closeout,
-    time: timed ? was.time : now.time,
+    ...(sure ? now : was),
+    work_order: order,
+    closeout: savedSince(was.closeout, now.closeout)
+      ? was.closeout
+      : now.closeout,
+    time: was.time.length > now.time.length ? was.time : now.time,
   };
-};
+}
+
+/**
+ * A window over the job, put out of sight with what is typed in it. Unlike a
+ * hidden `Activity` it stays live, so an answer to what it sent still lands.
+ * A modal left open unseen would block the page, so it shuts and opens again.
+ */
+function KeptWindow({
+  mode,
+  children,
+}: {
+  mode: "visible" | "hidden";
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const shut = useRef<HTMLDialogElement[]>([]);
+  useLayoutEffect(() => {
+    if (mode === "visible") {
+      for (const dialog of shut.current.splice(0))
+        if (dialog.isConnected && !dialog.open) dialog.showModal();
+      return;
+    }
+    shut.current = [
+      ...(box.current?.querySelectorAll<HTMLDialogElement>("dialog[open]") ??
+        []),
+    ];
+    for (const dialog of shut.current) dialog.close();
+  }, [mode]);
+  return (
+    <div
+      ref={box}
+      style={{ display: mode === "visible" ? "contents" : "none" }}
+    >
+      {children}
+    </div>
+  );
+}
 
 const subscribeOnline = (onChange: () => void) => {
   window.addEventListener("online", onChange);
@@ -412,20 +516,62 @@ function Work({
   const [openingCount, setOpeningCount] = useState(false);
 
   /**
-   * The page as it stands now, and how many refusals and good answers have
-   * arrived. Hum judges each request when it gets to it, so the order they
-   * were sent in says nothing. Only a request sent after an answer arrived is
-   * known to be judged after it.
+   * The page as it stands now, the refusals so far, and what is on its way.
+   * Hum judges each request when it gets to it, so the order they were sent in
+   * says nothing. Only a request sent after an answer arrived is known to be
+   * judged after it.
    */
-  const now = useRef({ page: OPENING, refusals: 0, answers: 0 });
+  const now = useRef({
+    page: OPENING,
+    refusals: 0,
+    flights: new Set<Flight>(),
+    settling: null as Promise<DetailAnswer | null> | null,
+  });
   const show = useCallback((change: Partial<WorkPage>) => {
     now.current.page = { ...now.current.page, ...change };
     setPage(now.current.page);
   }, []);
-  const take = useCallback(
-    (value: WorkOrderDetail) => {
-      if (now.current.page.access === "open") now.current.answers += 1;
-      show({ value: newest(now.current.page.value, value) });
+  const send = useCallback((): Flight => {
+    const flight = { refusals: now.current.refusals, met: [] };
+    now.current.flights.add(flight);
+    return flight;
+  }, []);
+  /** Tells the rest on their way of an answer. Stale: sent before a refusal. */
+  const land = useCallback((flight: Flight, got: DetailAnswer) => {
+    const { flights, refusals } = now.current;
+    flights.delete(flight);
+    const stale = flight.refusals !== refusals;
+    if (got.ok)
+      for (const other of flights) other.met.push({ value: got.value, stale });
+    else if (got.error.error === "not_found") now.current.refusals += 1;
+    return stale;
+  }, []);
+  /**
+   * Joins an answer to the page, or opens the page with it, and says whether
+   * Hum must be asked again. An answer that overlaps another can't change a
+   * part no count covers: where they differ, that part is in doubt.
+   */
+  const join = useCallback(
+    (value: WorkOrderDetail, { met }: Flight): boolean => {
+      const { page: was } = now.current;
+      const rivals = met.filter((m) => !m.stale).map((m) => m.value);
+      const unsure = rivals.flatMap((rival) => differs(rival, value));
+      const sure = unsure.length === 0;
+      const opens = was.access !== "open" || !was.value;
+      const next = joined(was.value, value, sure || opens);
+      const doubt = sure
+        ? []
+        : [
+            ...was.doubt,
+            ...(opens || !was.value ? unsure : differs(was.value, value)),
+          ];
+      show({ access: "open", held: true, value: next, doubt });
+      if (sure)
+        // Its window goes with a count that was taken away.
+        setCountForm((form) =>
+          form?.id === next.assigned_bin_count?.id ? form : null,
+        );
+      return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
     [show],
   );
@@ -433,52 +579,64 @@ function Work({
    * Reads the work order, and answers with what the page now stands on, or
    * null. A refusal has no version. One that overlaps a good answer may be the
    * older or the newer, so the job goes out of sight and Hum is asked once
-   * more. Each fresh read uses up a refusal, so a run of them ends.
+   * more. Each fresh read uses up a refusal or an answer that arrived while
+   * the last one was out, so a run of them ends.
    */
-  const load = useCallback(async (): Promise<Awaited<
-    ReturnType<WorkOrdersApi["detail"]>
-  > | null> => {
-    const { page: from, refusals, answers } = now.current;
-    /** Sent to find out whether the job may show. */
-    const asking = from.access !== "open";
-    const askAgain = () => {
-      show({ access: "checking" });
-      return load();
-    };
-    const got = await works.detail(id);
-    const open = now.current.page.access === "open";
-    if (got.ok) {
-      const current = now.current.refusals === refusals;
-      take(got.value);
-      if (open || (asking && current)) {
-        now.current.answers += open ? 0 : 1;
-        show({ access: "open", held: true });
-        return current ? got : null;
-      }
-      return asking ? askAgain() : null;
-    }
-    if (got.error.error === "not_found") {
-      now.current.refusals += 1;
-      if (open && now.current.answers !== answers) return askAgain();
-      if (!open && !asking) return null;
-      setTyping(false);
-      setCountForm(null);
-      show({ access: "failed", held: false });
-    }
-    // A reload that couldn't be made leaves the page, and what is typed on it.
-    else if (asking && !open) show({ access: "failed" });
-    return got;
-  }, [works, id, show, take]);
-  /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
-  const answered = async (call: ReturnType<WorkOrdersApi["editCloseOut"]>) => {
-    const got = await call;
-    if (got.ok) take(got.value);
-    else if (got.error.error === "not_found") {
-      now.current.refusals += 1;
-      if (now.current.page.access === "open") {
+  const load = useCallback(
+    async (settles = false): Promise<DetailAnswer | null> => {
+      /** Sent to find out whether the job may show. */
+      const asking = now.current.page.access !== "open";
+      const flight = send();
+      const got = await works.detail(id);
+      if (settles) now.current.settling = null;
+      const stale = land(flight, got);
+      const { value, access } = now.current.page;
+      const open = access === "open";
+      const settle = () => {
+        now.current.settling ??= load(true);
+        return now.current.settling;
+      };
+      const askAgain = () => {
         show({ access: "checking" });
-        void load();
+        return load();
+      };
+      if (got.ok) {
+        // Access was lost since it was sent, so it shows nothing. It can only
+        // say there is something newer to ask for.
+        if (stale) {
+          if (open && value && ahead(got.value, value)) void settle();
+          return asking && !open ? askAgain() : null;
+        }
+        return join(got.value, flight) ? settle() : got;
       }
+      if (got.error.error === "not_found") {
+        if (open && flight.met.length > 0) return askAgain();
+        if (!open && !asking) return null;
+        setTyping(false);
+        setCountForm(null);
+        show({ ...OPENING, access: "failed" });
+      }
+      // A reload that couldn't be made leaves the page, and what is typed on it.
+      else if (asking && !open) show({ access: "failed" });
+      return got;
+    },
+    [works, id, show, send, land, join],
+  );
+  /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
+  const answered = async (call: Promise<DetailAnswer>) => {
+    const flight = send();
+    const got = await call;
+    const stale = land(flight, got);
+    const { value, access } = now.current.page;
+    if (access !== "open") return got;
+    if (got.ok) {
+      const ask = stale
+        ? value !== null && ahead(got.value, value)
+        : join(got.value, flight);
+      if (ask) now.current.settling ??= load(true);
+    } else if (got.error.error === "not_found") {
+      show({ access: "checking" });
+      void load();
     }
     return got;
   };
@@ -528,6 +686,8 @@ function Work({
 
   const order = value.work_order;
   const startHeld = guestStartHeld(value);
+  const inDoubt = (part: string) => page.doubt.includes(part);
+  const countInDoubt = inDoubt("assigned_bin_count");
   const heldId = `${order.id}-held`;
   const assignedCount = value.assigned_bin_count;
   const countState =
@@ -750,7 +910,7 @@ function Work({
               {assignedCount.bin_name}
             </p>
             <p className="guest-note">{countState}</p>
-            {assignedCount.state === "ready" ? (
+            {assignedCount.state === "ready" && !countInDoubt ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
@@ -759,20 +919,6 @@ function Work({
               >
                 {partsCopy.binCount.action}
               </button>
-            ) : null}
-            {countForm?.id === assignedCount.id ? (
-              <BinCountDialog
-                siteId={site.id}
-                siteName={site.name}
-                part={countForm.part_name}
-                bin={{ ...countForm, id: countForm.bin_id }}
-                balanceVersion={countForm.balance_version}
-                assignmentId={countForm.id}
-                online={online}
-                onClose={closeCount}
-                onSaved={closeCount}
-                onSignedOut={closeCount}
-              />
             ) : null}
           </section>
         ) : null}
@@ -799,7 +945,12 @@ function Work({
                     ? "hum-btn hum-btn--secondary"
                     : "hum-btn hum-btn--primary"
                 }
-                disabled={!online || busy || startHeld}
+                disabled={
+                  !online ||
+                  busy ||
+                  startHeld ||
+                  (order.status === "scheduled" && inDoubt("approval"))
+                }
                 aria-describedby={startHeld ? heldId : undefined}
                 onClick={() => void act(action)}
               >
@@ -875,6 +1026,22 @@ function Work({
         {closeOut}
         {!online ? <OfflineNote body={statesCopy.connectGuestWork} /> : null}
       </Activity>
+      {countForm && countForm.id === assignedCount?.id ? (
+        <KeptWindow mode={instead || countInDoubt ? "hidden" : "visible"}>
+          <BinCountDialog
+            siteId={site.id}
+            siteName={site.name}
+            part={countForm.part_name}
+            bin={{ ...countForm, id: countForm.bin_id }}
+            balanceVersion={countForm.balance_version}
+            assignmentId={countForm.id}
+            online={online}
+            onClose={closeCount}
+            onSaved={closeCount}
+            onSignedOut={closeCount}
+          />
+        </KeptWindow>
+      ) : null}
     </>
   );
 }
