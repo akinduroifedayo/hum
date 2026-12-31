@@ -73,31 +73,7 @@ export function RequestRecord({
       </h1>
       {request.photos.length > 0 ? (
         <div className="rq-photos">
-          <ul>
-            {request.photos.map((photo, i) => (
-              <li key={photo.id}>
-                {photo.verified_at ? (
-                  <a
-                    href={mediaContentPath(photo.id)}
-                    target="_blank"
-                    rel="noopener"
-                    aria-label={triageCopy.openPhoto(i + 1)}
-                  >
-                    <img
-                      src={mediaContentPath(photo.id)}
-                      alt={triageCopy.photo(i + 1)}
-                      loading="lazy"
-                    />
-                  </a>
-                ) : (
-                  <span className="rq-photo-waiting">
-                    <Icon id="clock" size={16} />
-                    <span className="sr-only">{triageCopy.photoWaiting}</span>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
+          <RequestPhotoLinks photos={request.photos} />
           {caption ? <p>{caption}</p> : null}
         </div>
       ) : null}
@@ -149,6 +125,41 @@ export function RequestRecord({
         {children}
       </div>
     </section>
+  );
+}
+
+/** The sender's photos: each opens full size once it has finished uploading. */
+export function RequestPhotoLinks({
+  photos,
+}: {
+  photos: SiteRequest["photos"];
+}) {
+  return (
+    <ul>
+      {photos.map((photo, i) => (
+        <li key={photo.id}>
+          {photo.verified_at ? (
+            <a
+              href={mediaContentPath(photo.id)}
+              target="_blank"
+              rel="noopener"
+              aria-label={triageCopy.openPhoto(i + 1)}
+            >
+              <img
+                src={mediaContentPath(photo.id)}
+                alt={triageCopy.photo(i + 1)}
+                loading="lazy"
+              />
+            </a>
+          ) : (
+            <span className="rq-photo-waiting">
+              <Icon id="clock" size={16} />
+              <span className="sr-only">{triageCopy.photoWaiting}</span>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

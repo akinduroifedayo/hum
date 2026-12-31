@@ -196,7 +196,11 @@ function apply(node: Node, style: Style) {
       assert.match(value, /^\d+%$/, `yoga-style: maxHeight: ${value}`);
       node.setMaxHeight(value as `${number}%`);
     } else if (key === "marginLeft" && typeof value === "string") {
-      assert.match(value, /^(auto|\d+%)$/, `yoga-style: marginLeft: ${value}`);
+      assert.match(
+        value,
+        /^(auto|-?\d+%)$/,
+        `yoga-style: marginLeft: ${value}`,
+      );
       node.setMargin(Edge.Left, value as "auto" | `${number}%`);
     } else if (key === "width" && typeof value === "string") {
       assert.match(value, /^\d+(\.\d+)?%$/, `yoga-style: width: ${value}`);

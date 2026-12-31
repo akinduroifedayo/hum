@@ -516,6 +516,26 @@ function compiler(
             assert.equal(by, undefined, "draw agents/WordsBy.tsx here");
             return null;
           };
+        // A report by someone without staff access looks for nothing. A staff
+        // member's scene draws the file.
+        if (k === "useDraftMatches")
+          return (access: unknown) => {
+            assert.equal(
+              access,
+              undefined,
+              "draw requests/SimilarRequests.tsx",
+            );
+            return { found: false, stretch: null, again: () => {} };
+          };
+        if (k === "SimilarHelp")
+          return ({ access }: { access: unknown }) => {
+            assert.equal(
+              access,
+              undefined,
+              "draw requests/SimilarRequests.tsx",
+            );
+            return null;
+          };
         assert.fail(`render-bar: ${file} uses ${k}, which has no stand-in`);
       },
     });

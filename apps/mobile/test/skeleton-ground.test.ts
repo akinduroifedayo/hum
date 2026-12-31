@@ -224,6 +224,12 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
+    file: "requests/SimilarRequests.tsx",
+    name: "Requests like a staff report",
+    proof: workOrderPage,
+    ground: () => ["canvas"],
+  },
+  {
     file: "pms/drafts/DraftWithHum.tsx",
     name: "Draft with Hum documents",
     groundAt: "auth/ui.tsx",

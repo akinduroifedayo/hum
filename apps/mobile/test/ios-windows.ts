@@ -9,6 +9,7 @@ import { type Drawn, h, standInHooks } from "./render-bar.ts";
 //   true, from the window it is drawn in. A refused one is never asked again.
 // - One that turns `visible: false` or unmounts is dismissed. It says
 //   `onDismiss` once it has gone, but only to a `Modal` still mounted.
+// - It says `onShow` once it is up. A refused one never says it.
 // - Within one commit what goes is dismissed, deepest first, before what
 //   comes is presented.
 // From UIKit's own log on the phone (#1734): a window that is presenting or
@@ -53,6 +54,9 @@ export function iosWindows(nameOf: (path: string) => string) {
       kept.set(id, win);
       known.push(win);
     }
+    // Hum's own: `Modal` keeps them, and React Native knows none of them.
+    for (const own of ["window", "measured", "untilGone"])
+      assert.ok(!(own in props), `React Native's window was handed ${own}`);
     win.props = props;
     if (props.visible !== false) win.rendered = true;
     return win.rendered
@@ -127,6 +131,7 @@ export function iosWindows(nameOf: (path: string) => string) {
       assert.ok(win, "nothing is moving");
       if (win.at === "coming") {
         win.at = "up";
+        if (win.mounted) (win.props.onShow as (() => void) | undefined)?.();
         return;
       }
       win.at = "gone";
