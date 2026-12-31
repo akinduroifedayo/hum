@@ -1,0 +1,592 @@
+shot x-home
+shot x-assets
+http://127.0.0.1:5867/ ["Asset register"]
+SCRIPT-ERR a locator.click: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByText('Drive Motor M-304').first()[22m
+[2m    - locator resolved to <strong id="_r_38_-name">Drive Motor M-304</strong>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m   
+SCRIPT-ERR a locator.waitFor: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('combobox').last() to be visible[22m
+
+SCRIPT-ERR b locator.waitFor: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('combobox').last() to be visible[22m
+
+shot x-cmd390
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+shot x-cmd
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+SCRIPT-ERR b locator.click: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('option').filter({ hasText: 'WO-0018' }).first()[22m
+
+SCRIPT-ERR a locator.click: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('option').filter({ hasText: 'WO-0018' }).first()[22m
+
+shot x-cmd
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+shot x-wol-1440
+shot x-wol-390
+shot x-asl-1440
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+shot x-asl-390
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+http://127.0.0.1:5867/ ["Weekly guard and pressure inspection on Bag Sealer BS-2"] {"scrollW":390,"W":390,"inner":0,"bad":[]}
+shot x-wo-390
+http://127.0.0.1:5867/ ["Weekly guard and pressure inspection on Bag Sealer BS-2"] {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot x-cl-390
+shot x-wo-1440
+shot x-cl-1440
+shot x-as-390
+{"scrollW":390,"W":390,"inner":0,"bad":["BUTTON. 431"]}
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+shot x-as-1440
+{"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: STACK  OWNER   | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: STACK  OWNER   | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: STACK  OWNER   | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  
+shot x-build
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+SCRIPT-ERR a locator.click: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('option', { name: /^Downtime/ }).first()[22m
+
+SCRIPT-ERR a locator.click: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('option', { name: /[Dd]owntime/ }).first()[22m
+
+shot x-meas
+SCRIPT-ERR a locator.click: Timeout 9000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('option', { name: /[Dd]owntime/ }).first()[22m
+
+shot x-build2
+shot x-report
+shot x-records
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+SCRIPT-ERR d page.goto: Timeout 5000ms exceeded.
+Call log:
+[2m  - navigating to "http://127.0.0.1:5867/", waiting until "load"[22m
+
+SCRIPT-ERR c page.goto: Timeout 5000ms exceeded.
+Call log:
+[2m  - navigating to "http://127.0.0.1:5867/", waiting until "load"[22m
+
+SCRIPT-ERR a page.goto: Timeout 5000ms exceeded.
+Call log:
+[2m  - navigating to "http://127.0.0.1:5867/", waiting until "load"[22m
+
+SCRIPT-ERR b page.goto: Timeout 5000ms exceeded.
+Call log:
+[2m  - navigating to "http://127.0.0.1:5867/", waiting until "load"[22m
+
+1440 asset: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|D02 Home Work orders PMs Assets Parts Reports Notifications 1 Conflict
+390 asset: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|Assets Ask Hum 1 D02 Home Work orders PMs Assets More Tree Line 3 Case
+1440 stop detail: h1=Case Packer CP-7 dialogs=["Downtime on Case Packer CP-7"] mainScroll=0 hist=2 focus=BUTTON|Close
+shot 41-stop-1440
+390 stop detail: h1=Case Packer CP-7 dialogs=["Downtime on Case Packer CP-7"] mainScroll=0 hist=2 focus=BUTTON|Close
+shot 41-stop-390
+1440 job from stop: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+shot 41-job-1440
+buttons Jump to /  /  / Change status /  / Start timer / Case Packer CP-7 / Crews and shifts / Correct downtime
+390 job from stop: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=BODY|Work orders Ask Hum 1 D02 Home Work orders PMs Assets More Back to lis
+shot 41-job-390
+buttons Back to list / Jump to /  / Case Packer CP-7 / Status history / 6 more / Comment / All 7 / Comments 0
+1440 browser Back: h1= dialogs=[] mainScroll=0 hist=2 focus=BODY|
+shot 41-back-1440
+390 browser Back: h1= dialogs=[] mainScroll=0 hist=2 focus=BODY|
+shot 41-back-390
+SCRIPT-ERR a locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: /Line 3 stops/ }).or(getByRole('menuitem', { name: /Line 3 stops/ })).or(getByRole('option', { name: /Line 3 stops/ })).first()[22m
+
+SCRIPT-ERR b locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: /Line 3 stops/ }).or(getByRole('menuitem', { name: /Line 3 stops/ })).or(getByRole('option', { name: /Line 3 stops/ })).first()[22m
+
+1440 Forward: h1=Home dialogs=[] mainScroll=0 hist=2 focus=BODY|D02 Home Work orders PMs Assets Parts Reports Notifications 1 Conflict
+390 Forward: h1=Home dialogs=[] mainScroll=0 hist=2 focus=BODY|Home Ask Hum 1 D02 Home Work orders PMs Assets More  Home  Dallas Plan
+in-app back label 
+in-app back label 
+SCRIPT-ERR c locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: /Case Packer CP-7|Back to list|Close/ }).first()[22m
+
+SCRIPT-ERR d locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: /Case Packer CP-7|Back to list|Close/ }).first()[22m
+
+shot x-views
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+1440 asset: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|D02 Home Work orders PMs Assets Parts Reports Notifications 1 Conflict
+390 asset: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|Assets Ask Hum 1 D02 Home Work orders PMs Assets More Tree Line 3 Case
+1440 stop detail: h1=Case Packer CP-7 dialogs=["Downtime on Case Packer CP-7"] mainScroll=0 hist=2 focus=BUTTON|Close
+1440 report: h1=Line 3 stops dialogs=[] mainScroll=0 hist=2 focus=H1|Line 3 stops
+shot 41-stop-1440
+390 stop detail: h1=Case Packer CP-7 dialogs=["Downtime on Case Packer CP-7"] mainScroll=0 hist=2 focus=BUTTON|Close
+shot 40-report-1440
+390 report: h1=Line 3 stops dialogs=[] mainScroll=0 hist=2 focus=H1|Line 3 stops
+shot 41-stop-390
+shot 40-report-390
+1440 job from stop: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+1440 records: h1=Line 3 stops dialogs=["Records scroll 0"] mainScroll=184 hist=2 focus=SECTION|AST-0014 Bag Sealer BS-2  30 Dec 2026 · 21:44 · Central Time (Chicago)
+shot 41-job-1440
+buttons Jump to /  /  / Change status /  / Start timer / Case Packer CP-7 / Crews and shifts / Correct downtime
+390 job from stop: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+shot 40-records-1440
+390 records: h1=Line 3 stops dialogs=["Records scroll 0"] mainScroll=521 hist=2 focus=SECTION|AST-0014 Bag Sealer BS-2  30 Dec 2026 · 21:44 · Central Time (Chicago)
+shot 41-job-390
+buttons Back to list / Jump to /  / Case Packer CP-7 / Status history / 6 more / Comment / All 7 / Comments 0
+shot 40-records-390
+1440 records before job: h1=Line 3 stops dialogs=["Records scroll 0"] mainScroll=184 hist=2 focus=SECTION|AST-0014 Bag Sealer BS-2  30 Dec 2026 · 21:44 · Central Time (Chicago)
+390 records before job: h1=Line 3 stops dialogs=["Records scroll 0"] mainScroll=521 hist=2 focus=SECTION|AST-0014 Bag Sealer BS-2  30 Dec 2026 · 21:44 · Central Time (Chicago)
+1440 job: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+390 job: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+shot 40-job-1440
+{"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 40-job-390
+{"scrollW":390,"W":390,"inner":0,"bad":[]}
+390 in-app return: h1=Line 3 stops dialogs=["Records scroll 0"] mainScroll=521 hist=2 focus=SECTION|AST-0014 Bag Sealer BS-2  30 Dec 2026 · 21:44 · Central Time (Chicago)
+1440 in-app return: h1=Line 3 stops dialogs=["Records scroll 0"] mainScroll=184 hist=2 focus=SECTION|AST-0014 Bag Sealer BS-2  30 Dec 2026 · 21:44 · Central Time (Chicago)
+shot 40-return-390
+shot 40-return-1440
+390 job again: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+1440 job again: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+390 browser Back: h1= dialogs=[] mainScroll=0 hist=2 focus=BODY|
+SCRIPT-ERR c locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('main').getByRole('button', { name: /^Case Packer CP-7/ }).first()[22m
+
+shot 40-back-390
+1440 browser Back: h1= dialogs=[] mainScroll=0 hist=2 focus=BODY|
+SCRIPT-ERR d locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('main').getByRole('button', { name: /^Case Packer CP-7/ }).first()[22m
+
+shot 40-back-1440
+390 browser Forward: h1=Home dialogs=[] mainScroll=0 hist=2 focus=BODY|Home Ask Hum D02 Home Work orders PMs Assets More  Home  Dallas Plant 
+1440 browser Forward: h1=Home dialogs=[] mainScroll=0 hist=2 focus=BODY|D02 Home Work orders PMs Assets Parts Reports Notifications Conflict I
+390 Back again: h1= dialogs=[] mainScroll=0 hist=2 focus=BODY|
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+1440 Back again: h1= dialogs=[] mainScroll=0 hist=2 focus=BODY|
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+1440 asset: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|D02 Home Work orders PMs Assets Parts Reports Notifications 1 Conflict
+390 asset: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|Assets Ask Hum 1 D02 Home Work orders PMs Assets More Tree Line 3 Case
+1440 stop detail: h1=Case Packer CP-7 dialogs=["Downtime on Case Packer CP-7"] mainScroll=0 hist=2 focus=BUTTON|Close
+shot 41-stop-1440
+390 stop detail: h1=Case Packer CP-7 dialogs=["Downtime on Case Packer CP-7"] mainScroll=0 hist=2 focus=BUTTON|Close
+shot 41-stop-390
+1440 job from stop: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+390 job from stop: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+shot 41-job-1440
+buttons Jump to /  /  / Change status /  / Start timer / Case Packer CP-7 / Crews and shifts / Correct downtime
+shot 41-job-390
+buttons Back to list / Jump to /  / Case Packer CP-7 / Status history / 6 more / Comment / All 7 / Comments 0
+1440 return by the job machine link: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|D02 Home Work orders PMs Assets Parts Reports Notifications 1 Conflict
+390 return by the job machine link: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|Assets Ask Hum 1 D02 Home Work orders PMs Assets More Tree Line 3 Case
+shot 41-return-1440
+shot 41-return-390
+1440 job from history row: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+390 job from history row: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=2 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+1440 return 2: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|D02 Home Work orders PMs Assets Parts Reports Notifications 1 Conflict
+390 return 2: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=2 focus=BODY|Assets Ask Hum 1 D02 Home Work orders PMs Assets More Tree Line 3 Case
+1440 job from Open work row: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=3 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+390 job from Open work row: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=3 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+1440 browser Back: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=3 focus=BUTTON|Open WO-0017 Priority 3 In progress Replace the worn infeed drive belt
+390 browser Back: h1=Case Packer CP-7 dialogs=[] mainScroll=514 hist=3 focus=BUTTON|Open WO-0017 Priority 3 In progress Replace the worn infeed drive belt
+shot 41-back-1440
+shot 41-back-390
+1440 browser Forward: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=3 focus=H1|Replace the worn infeed drive belt and re-tension the idler on the pac
+390 browser Forward: h1=Replace the worn infeed drive belt and re-tension the idler on the packer dialogs=[] mainScroll=0 hist=3 focus=BODY|Work orders Ask Hum 1 D02 Home Work orders PMs Assets More Back to ass
+1440 Back again: h1=Case Packer CP-7 dialogs=[] mainScroll=0 hist=3 focus=BUTTON|Open WO-0017 Priority 3 In progress Replace the worn infeed drive belt
+console[sam 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+390 Back again: h1=Case Packer CP-7 dialogs=[] mainScroll=514 hist=3 focus=BUTTON|Open WO-0017 Priority 3 In progress Replace the worn infeed drive belt
+console[sam 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+43-combined-390-light {"scrollW":390,"W":390,"inner":0,"bad":[]}
+shot 43-combined-390-light-checklist
+shot 43-combined-390-light-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+43-combined-1440-light {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-1440-light-checklist
+  dialog Link existing work order {"scrollW":390,"W":390,"inner":0,"bad":[]}
+shot 43-combined-1440-light-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+hidden order sam 1440 asset page mentions it {"code":false,"title":false}
+hidden order hana 390 asset page mentions it {"code":false,"title":false}
+hidden order priya 1440 asset page mentions it {"code":false,"title":false}
+shot 43-combined-390-light-dialog1
+shot 42-hidden-asset-sam-1440
+shot 42-hidden-asset-hana-390
+shot 42-hidden-asset-priya-1440
+  dialog No action needed {"scrollW":390,"W":390,"inner":0,"bad":[]}
+  detail {"code":false,"title":false} /Close/Correct downtime
+  detail {"code":false,"title":false} /Close
+  detail {"code":false,"title":false} /Close
+  dialog Link existing work order {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-390-light-dialog2
+shot 42-hidden-stop-sam-1440
+shot 42-hidden-stop-hana-390
+shot 42-hidden-stop-priya-1440
+shot 43-combined-1440-light-dialog1
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+  Escape focus BUTTON|Open stop, Wed 30 Dec, 18:19
+console[sam 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+  Escape focus BUTTON|Open stop, Wed 30 Dec, 18:19
+  Escape focus BUTTON|Open stop, Wed 30 Dec, 18:19
+  dialog No action needed {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-1440-light-dialog2
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+  records {"code":false,"title":false}
+  row AST-0012 Shrink Tunnel ST-5  30 Dec 2026 · 18:19 · Central Time (Chicago) · Until 30 Dec 2026 · 19:04 · Central Time (Chicago) 30 Dec 2026, 18:19, Central Time (Chicago), Until 30 Dec 2026, 19:04, Central Time (Chicago)  Open stop
+  report stop {"code":false,"title":false}
+shot 42-hidden-report-stop-1440
+  Escape: dialogs 1 focus BODY|D02 Home Work orders PMs Assets Parts Reports Notifications Conflict I
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+SCRIPT-ERR k2 locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'Reports', exact: true }).last()[22m
+
+43-combined-390-dark {"scrollW":390,"W":390,"inner":0,"bad":[]}
+43-combined-390-light-text200 {"scrollW":390,"W":390,"inner":0,"bad":[]}
+43-combined-1440-dark {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-390-dark-checklist
+43-combined-1440-light-text200 {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-390-light-text200-checklist
+shot 43-combined-1440-dark-checklist
+shot 43-combined-390-dark-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+shot 43-combined-1440-light-text200-checklist
+shot 43-combined-390-light-text200-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+shot 43-combined-1440-dark-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+shot 43-combined-1440-light-text200-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+  dialog Link existing work order {"scrollW":390,"W":390,"inner":0,"bad":[]}
+  dialog Link existing work order {"scrollW":390,"W":390,"inner":0,"bad":[]}
+shot 43-combined-390-dark-dialog1
+  dialog Link existing work order {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+  dialog Link existing work order {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-390-light-text200-dialog1
+shot 43-combined-1440-dark-dialog1
+shot 43-combined-1440-light-text200-dialog1
+  dialog No action needed {"scrollW":390,"W":390,"inner":0,"bad":[]}
+  dialog No action needed {"scrollW":390,"W":390,"inner":0,"bad":[]}
+shot 43-combined-390-dark-dialog2
+  dialog No action needed {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-390-light-text200-dialog2
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+  dialog No action needed {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 43-combined-1440-dark-dialog2
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+shot 43-combined-1440-light-text200-dialog2
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+kb BUTTON|Link existing work order
+sam kb stop open: Downtime on Belt Weigher BW-5 ## note/err: Close Link work order Correct downtime focus=BUTTON|Close
+dana kb link open: Link work to step 1 ## note/err: Cancel Link existing work order focus=INPUT|
+sam correct open: Downtime on Belt Weigher BW-5 ## note/err: Cancel Save downtime focus=SPAN|month, Stopped
+shot 44-link-open
+shot 44-correct
+dana kb link Escape: closed focus=BUTTON|Link existing work order
+to submit BUTTON|Link existing work order
+sam correct without a reason: Downtime on Belt Weigher BW-5 ## note/err: Enter a reason for the correction, up to 500 characters.  Cancel Save downtime ~ Enter a reason for the correction, up to 500 characters. focus=BUTTON|Save downtime
+shot 44-correct-error
+writes sent 0
+dana kb link empty submit: Link work to step 1 ## note/err: Cancel Link existing work order focus=INPUT|
+shot 44-link-error
+sam Escape typed correction: closed focus=H1|Belt Weigher BW-5
+shot 44-link-options
+hidden order hana 390 asset page mentions it {"code":false,"title":false}
+dana kb link chosen: Link work to step 1 ## note/err: Cancel Link existing work order focus=INPUT|WO-0027 · Replace the infeed guard panel fasteners and refit the light
+43-combined-1440-light-text200 {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 42-hidden-asset-hana-390
+shot 44-link-chosen
+shot 43-combined-1440-light-text200-checklist
+43-combined-390-light-text200 {"scrollW":390,"W":390,"inner":0,"bad":[]}
+zoom200 {"scrollW":720,"W":720,"inner":0,"bad":[]}
+dana kb link Cancel with a choice: closed focus=BUTTON|Link existing work order
+  detail {"code":false,"title":false} /Close
+shot 43-combined-1440-light-text200-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+shot 43-combined-390-light-text200-checklist
+shot 43-combined-zoom200-checklist
+shot 42-hidden-stop-hana-390
+shot 43-combined-390-light-text200-downtime
+  downtime text Stopped |  | Stopped 30 Dec 21:44 · Restarted – | Stopped 30 Dec 21:44, Restarted none | Stopped 30 Dec 21:44, Restarted not yet |  | Open linked work order
+  overlaps []
+shot 43-combined-zoom200-downtime
+console[priya 720] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+  Escape focus BUTTON|Open stop, Wed 30 Dec, 18:19
+  dialog Link existing work order {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+  dialog Link existing work order {"scrollW":390,"W":390,"inner":0,"bad":[]}
+shot 43-combined-1440-light-text200-dialog1
+shot 43-combined-390-light-text200-dialog1
+dana kb linked: closed focus=LI|1  Step 1: Guard panels fitted and undamaged on the infeed side, with 
+  dialog No action needed {"scrollW":1440,"W":1440,"inner":0,"bad":[]}
+shot 44-linked
+kb BUTTON|No action needed
+  dialog No action needed {"scrollW":390,"W":390,"inner":0,"bad":[]}
+shot 43-combined-1440-light-text200-dialog2
+shot 43-combined-390-light-text200-dialog2
+dana kb noaction open: No action needed on step 2 ## note/err: Cancel Save reason focus=TEXTAREA|
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+dana kb blank reason: No action needed on step 2 ## note/err: Say why no action is needed. ~ Cancel Save reason focus=TEXTAREA|
+shot 44-reason-error
+no radio
+dana Escape with typed reason: closed focus=BUTTON|No action needed
+reopened text 
+sam corrected: closed focus=H1|Belt Weigher BW-5
+shot 44-corrected
+row Wed 30 Dec, 16:39 Unplanned 20 min
+dana kb reason saved: closed focus=LI|2  Step 2: Light curtain stops the infeed · Required , Required  Pass 
+shot 44-reason-saved
+step texts 3 of 3 done | Pass / Fail | Dana Reyes · 23:19
+Dana Reyes, 23:19 | WO-0027 · Replace the infeed guard panel fasteners and refit the light curtain bracket so that the panel sits flush against the frame at the discharge end
+WO-0027, Replace the infeed guard panel fasteners and refit the light curtain bracket so that the panel sits flush against the frame at the discharge end
+To plan | Pass / Fail | Dana Reyes · 23:19
+Dana Reyes, 23:19 | No action needed · Guard swapped during this inspection
+No action needed, Guard swapped during this inspection | Dana Reyes · Wed 30 Dec, 23:28
+Dana Reyes, Wed 30 Dec, 23:28 | Reading · Limits 2–6 bar
+Reading, Limits 2 to 6 bar | Dana Reyes · 23:19
+Dana Reyes, 
+console[dana 1440] error: Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:5867/api/session | error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+SCRIPT-ERR k2 locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'Reports', exact: true }).last()[22m
+
+priya planner detail: Downtime on Belt Weigher BW-5 ## note/err: Close Link work order focus=BUTTON|Close
+shot 44-planner-detail
+priya link open: Link a work order to downtime on Belt Weigher BW-5 ## note/err: Cancel Link work order focus=BUTTON|Choose a work order
+priya link none picked: Link a work order to downtime on Belt Weigher BW-5 ## note/err: Choose a work order.  Cancel Link work order ~ Choose a work order. focus=BUTTON|Link work order
+shot 44-stop-link-error
+priya link Escape: closed focus=H1|Belt Weigher BW-5
+priya linked: closed focus=H1|Belt Weigher BW-5
+shot 44-stop-linked
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+sam unlink open: Unlink the work order from downtime on Belt Weigher BW-5 ## note/err: Cancel Unlink work order focus=TEXTAREA|
+shot 44-unlink
+sam unlink without a reason: Unlink the work order from downtime on Belt Weigher BW-5 ## note/err: Enter a reason for the correction, up to 500 characters.  Cancel Unlink work order ~ Enter a reason for the correction, up to 500 characters. focus=BUTTON|Unlink work order
+shot 44-unlink-error
+sam unlink Cancel: closed focus=H1|Belt Weigher BW-5
+sam unlinked: closed focus=H1|Belt Weigher BW-5
+shot 44-unlinked
+row Wed 30 Dec, 16:39 Unplanned 20 min
+console[sam 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+dana 1440 WO form filled: SAVE Save downtime ON | text=["22:50",""] | foot=Pouch Loader PL-3 shows Stopped until a restart time is saved.  Cancel Save downtime | focus=INPUT|Stopped, time
+dana 1440 work order led by Dana: Record 1 finding actions 8
+dana 390 finding reply lost, but saved: dialog closed | focus=LI|1  Step 1: Guard panels fitted and undamaged on the infeed side, with 
+dana 1440 WO form offline: SAVE Save downtime OFF | text=["22:50",""] | foot=No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.  Cancel Save downtime | focus=INPUT|Stopped, time
+shot 45-finding-lost-reply
+  sent 1
+console[dana 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/work-orders/<id>/checklist/findings/<id>/responses
+shot 45-offline-wo-form
+dana 1440 WO form back: SAVE Save downtime ON | text=["22:50",""] | foot=Pouch Loader PL-3 shows Stopped until a restart time is saved.  Cancel Save downtime | focus=INPUT|Stopped, time
+dana 1440 asset page: Record 1 finding actions 0
+asset page offline: record buttons 0 | No connection
+
+Reporting a problem needs a connection. Nothing is saved on this computer. / Sync status:
+No connection
+shot 45-offline-asset-page
+dana  stop actions WO-0024 · Weekly guard and pressure inspection on Crate Washer CW-9
+WO-0024, Weekly guard and pressure inspection on Crate Washer CW-9/Close
+dana 1440 form filled: SAVE Save downtime ON | text=["20:15",""] | foot=Roll Former RF-6 shows Stopped until a restart time is saved.  Cancel Save downtime | focus=INPUT|Stopped, time
+shot 46-asset-dana
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+dana 390 form filled: SAVE Save downtime ON | text=["20:15",""] | foot=Belt Weigher BW-5 shows Stopped until a restart time is saved.  Cancel Save downtime | focus=INPUT|Stopped, time
+shot 45-offline-asset-1440-1-filled
+shot 45-offline-asset-390-1-filled
+dana 1440 WO saved: dialog closed | focus=H1|Weekly guard and pressure inspection on Pouch Loader PL-3
+  stops added 1 ["12-31T04:50  unknown WO-0022","12-31T03:44 12-31T04:39 unplanned WO-0022"]
+dana 1440 offline: SAVE Save downtime OFF | text=["20:15",""] | foot=No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.  Cancel Save downtime | focus=INPUT|Stopped, time
+dana 390 offline: SAVE Save downtime OFF | text=["20:15",""] | foot=No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.  Cancel Save downtime | focus=INPUT|Stopped, time
+shot 45-offline-asset-1440-2-offline
+shot 45-offline-asset-390-2-offline
+dana 1440 finding offline: SAVE Save reason OFF | text=["Seen and tightened on the spot"] | foot=No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.  Cancel Save reason | focus=TEXTAREA|Seen and tightened on the spot
+dana 1440 Enter while offline: SAVE Save downtime OFF | text=["20:15",""] | foot=No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.  Cancel Save downtime | focus=INPUT|Stopped, time
+dana 390 Enter while offline: SAVE Save downtime OFF | text=["20:15",""] | foot=No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.  Cancel Save downtime | focus=INPUT|Stopped, time
+shot 45-offline-finding
+hana 1440 permission off, no history: Record 0 finding actions 0
+shot 45-offline-finding
+shot 46-viewer-off-1440
+dana 1440 reconnected: SAVE Save downtime ON | text=["20:15",""] | foot=Roll Former RF-6 shows Stopped until a restart time is saved.  Cancel Save downtime | focus=INPUT|Stopped, time
+dana 390 reconnected: SAVE Save downtime ON | text=["20:15",""] | foot=Belt Weigher BW-5 shows Stopped until a restart time is saved.  Cancel Save downtime | focus=INPUT|Stopped, time
+shot 45-offline-asset-1440-3-back
+shot 45-offline-asset-390-3-back
+hana 390 permission off: Record 0 finding actions 0
+dana 1440 finding back: SAVE Save reason ON | text=["Seen and tightened on the spot"] | foot=Cancel Save reason | focus=TEXTAREA|Seen and tightened on the spot
+hana off stop actions Close
+shot 46-viewer-off-390
+ahmed 1440 work order led by Dana: Record 0 finding actions 0
+dana 1440 finding saved: dialog closed | focus=LI|1  Step 1: Guard panels fitted and undamaged on the infeed side, with 
+dana 1440 saved: dialog closed | focus=H1|Roll Former RF-6
+dana 390 saved: dialog closed | focus=H1|Belt Weigher BW-5
+shot 45-finding-saved
+  responses sent 1
+shot 45-offline-asset-1440-4-saved
+  stops added 1 ["12-31T02:15  planned WO-0029"] POSTs 1
+shot 45-offline-asset-390-4-saved
+  stops added 1 ["12-31T02:15  planned WO-0028","12-30T22:39 12-30T22:59 unplanned -"] POSTs 1
+console[dana 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id>/downtime | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/pms | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/assets | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/asset-types?archived=include | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id> | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id>/activity
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id>/downtime | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/pms | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/assets | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/asset-types?archived=include | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id> | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id>/activity
+WO page offline: finding buttons 0 downtime buttons [] 28 open / This is the list as Hum last sent it. It updates when you reconnect. / No connection. You can read this work order. Changing its status needs a connection; the web keeps nothing on this computer. / Sync status:
+No connection / Reason saved.
+Dismiss
+shot 45-offline-wo-page
+ahmed 1440 asset page: Record 1 finding actions 0
+hana 1440 work order: Record 0 finding actions 0
+ahmed  stop actions WO-0024 · Weekly guard and pressure inspection on Crate Washer CW-9
+WO-0024, Weekly guard and pressure inspection on Crate Washer CW-9/Close
+shot 46-viewer-wo
+shot 46-asset-ahmed
+console[ahmed 1440] error: Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:5867/api/session | error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+WO page back: finding buttons 5
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id>/downtime | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/work-orders?break_in=1 | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/assets | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/asset-types?archived=include
+dana 1440 stop detail offline: SAVE none OFF | text=[] | foot=Close | focus=BUTTON|Close
+back online: record buttons 1 | 
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id>/downtime | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/pms | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/assets | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/sites/<id>/asset-types?archived=include | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id> | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5867/api/assets/<id>/activity
+sam 1440 work order led by Dana: Record 0 finding actions 8
+sam 1440 asset page: Record 0 finding actions 0
+sam  stop actions WO-0024 · Weekly guard and pressure inspection on Crate Washer CW-9
+WO-0024, Weekly guard and pressure inspection on Crate Washer CW-9/Close/Correct downtime/Unlink work order
+console[sam 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+SCRIPT-ERR hana locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('main').getByText('Hana Kowalczyk').first()[22m
+
+priya 1440 work order led by Dana: Record 0 finding actions 8
+priya 1440 asset page: Record 0 finding actions 0
+priya  stop actions WO-0024 · Weekly guard and pressure inspection on Crate Washer CW-9
+WO-0024, Weekly guard and pressure inspection on Crate Washer CW-9/Close
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+hana 1440 permission off, no history: Record 0 finding actions 0
+shot 46-viewer-off-1440
+shot 48-loading
+reduced motion: running animations in dialog 1
+hana 390 permission off: Record 0 finding actions 0
+hana off stop actions Close
+shot 46-viewer-off-390
+report stop closed by Escape focus BODY|D02 Home Work orders PMs Assets Parts Reports Notifications Conflict I records scroll 812 812
+  then Tab -> BODY|D02 Home Work orders PMs Assets Parts Reports Notifications Conflict I
+reduced motion: stop dialog 1
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+report stop closed by Close focus BODY|D02 Home Work orders PMs Assets Parts Reports Notifications Conflict I records scroll 812 812
+  then Tab -> BODY|D02 Home Work orders PMs Assets Parts Reports Notifications Conflict I
+hana 1440 work order: Record 0 finding actions 0
+shot 46-viewer-wo
+records scroll before job 489 after return 0 focus SECTION|AST-0016 Pouch Loader PL-3  30 Dec 2026 · 22:50 · Central Time (Chicag
+shot 40-return-short-window
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+shot x-people
+SCRIPT-ERR nar locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('dialog[open]').getByRole('button', { name: /Line 3 stops/ }).first()[22m
+
+grant control on? false
+SCRIPT-ERR slow locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('row').filter({ hasText: 'Glue Pump GP-1' }).getByRole('button', { name: /^Glue Pump GP-1/ }).or(getByRole('row').filter({ hasText: 'Glue Pump GP-1' })).last()[22m
+
+shot 46-grant-saved
+hana 1440 permission on: Record 0 finding actions 0
+shot 46-viewer-on-1440
+hana 390 permission on: Record 0 finding actions 0
+shot 46-viewer-on-390
+SCRIPT-ERR hana locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'Record downtime' })[22m
+
+reduced true [["at-fade","at-dialog is-520 ",150,"running"]]
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+shot x-roles
+[["search",false,null],["checkbox",true,"Viewer\nReads everything at the site and changes nothing"],["checkbox",false,"Technician\nDoes the work and records the close-out"],["checkbox",false,"Team lead\nA technician who also runs a crew"],["checkbox",false,"Planner\nTurns requests and PMs into a week that holds"],["checkbox",false,"Storekeeper\nRuns the storeroom: keeps parts in stock and picks kits"],["checkbox",false,"Supervisor\nReviews finished work, closes it and works the review queue"],["checkbox",false,"Manager\nRuns maintenance: backlog, compliance, downtime and cost"],["checkbox",false,"Admin\nSets up sites, people and roles"],["checkbox",false,""],["search",false,null]]
+console[ada 1440] warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+open dialogs 1
+Tab 1 BODY|D02 Home Work orders PMs Assets Parts Reports Notifications Conflict I
+Tab 2 DIALOG|Records  Downtime  AST-0016 Pouch Loader PL-3  30 Dec 2026 · 22:50 · C
+Tab 3 BUTTON|Close
+Tab 4 SECTION|AST-0016 Pouch Loader PL-3  30 Dec 2026 · 22:50 · Central Time (Chicag
+Tab 5 BUTTON|Open WO-0022
+Tab 6 BUTTON|Open WO-0018
+shot 44-records-after-stop-escape
+second Escape: open dialogs 0 focus BUTTON|View records behind Downtime
+console[priya 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
+reduced false [["at-dialog-in","at-dialog is-520 ",200,"running"]]
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+shot 48-loading
+shot x-nar
+hana 1440 permission off, no history: Record 0 finding actions 0
+shot 46-viewer-off-1440
+hana 390 permission off: Record 0 finding actions 0
+hana off stop actions Close
+shot 48-failed
+failed text Downtime Downtime didn’t load. Try again
+shot 46-viewer-off-390
+recovered Downtime Stopped Planned? Work order Lasted Wed 30 Dec, 11:39 Unplanned 50 min
+console[dana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client | error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5867/api/assets/<id>/downtime
+SCRIPT-ERR nar locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('dialog[open]').getByRole('button', { name: /Line 3 stops/ }).first()[22m
+
+hana 1440 work order: Record 0 finding actions 0
+shot 46-viewer-wo
+shot x-people
+grant control on? false
+switch after Space true
+shot 46-grant-on
+shot 46-grant-saved
+hana 1440 permission on: Record 1 finding actions 0
+shot 46-viewer-on-1440
+hana 390 permission on: Record 1 finding actions 0
+shot 46-viewer-on-390
+taken away mid-form: dialogs 1 | / 30 / 2026 Wed It was already stopped. I don’t know exactly when. Restarted mm / dd / yyyy  Not yet. Still stopped.  Restarted now? Set it to 23:34. Was it planned? Planned Unplanned Unknown  Your role doesn’t allow this downtime change.  Cancel Save downtime | typed kept 21:05
+shot 46-taken-away
+stops saved 0
+hana 1440 after closing: Record 1 finding actions 0
+shot 46-taken-away-closed
+console[ada 1440] warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+console[hana 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Failed to load resource: the server responded with a status of 403 (Forbidden) http://127.0.0.1:5867/api/sites/<id>/asset-downtime
+console[hana 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+stop open 1 BUTTON|Close
+finding blank No action needed on step 1  The Fail stays on the record, with your reason under it.  Why no action is needed  Say why no action is needed.  Cancel Save reason
+finding Escape focus BUTTON|No action needed
+console[dana 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client
+correct with no reason  Unplanned Unknown Reason for correction  Enter a reason for the correction, up to 500 characters.  Cancel Save downtime
+390 taken away: stops added 0 message true
+shot 46-taken-away-390
+after Escape dialogs 0 focus H1|Belt Weigher BW-5
+button right after close 1
+plain stop detail Escape focus BUTTON|Open stop, Wed 30 Dec, 20:15
+console[sam 1440] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client
+button 8s later 1
+button after reload 0
+viewer on saved: dialogs 0 stops added 1
+viewer stop actions ["","Close","Record restart"]
+shot 46-viewer-recorded-390
+console[hana 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week | warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. http://127.0.0.1:5867/@vite/client | error: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted —  http://127.0.0.1:5867/@vite/client | error: Failed to load resource: the server responded with a status of 403 (Forbidden) http://127.0.0.1:5867/api/sites/<id>/asset-downtime
+shot x-nar
+planner 390 report stop mentions hidden order false
+shot 42-hidden-report-stop-390
+console[priya 390] error: Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:5867/api/first-week
