@@ -1290,9 +1290,9 @@ export function FormSheet({
   titleInBody?: boolean;
   /**
    * Shows the title whole, with a step number a bar would cut. An iPhone has
-   * it at the top of the body. Android keeps it where the keyboard can't scroll
-   * it away: in its own row, or at large text in the bar, which wraps it then.
-   * Above `pinnedTitleScale` it scrolls too, or the field would have no room.
+   * it at the top of the body. Android gives it the bar and puts the confirm
+   * below, as every form does at large text. Above `pinnedTitleScale` both
+   * scroll with the body, or a keyboard would leave the field no room.
    */
   wholeTitle?: boolean;
   /** Omit when the buttons are in `footer`. */
@@ -1326,8 +1326,6 @@ export function FormSheet({
   const bottomInset = useBottomInset();
   const keyboard = useKeyboardShown();
   const ios = platform === "ios";
-  // Beside a long confirm, a large title has no room for a whole word.
-  const confirmBelow = fontScale >= largeTextScale;
   const androidBottom = !ios && bottom !== undefined;
   // The keyboard covers what the body and its bar keep clear of.
   const bodyInset =
@@ -1338,24 +1336,38 @@ export function FormSheet({
   const confirmInk = text ? colors.textPrimary : colors.ctaPrimaryFg;
   useBack(onClose);
   const [initialScrollY] = useState(() => scrollY?.current ?? 0);
-  const titleIn = !wholeTitle
-    ? "bar"
-    : ios || bottom || fontScale > pinnedTitleScale
-      ? "body"
-      : confirmBelow
-        ? "bar"
-        : "row";
-  const heading =
-    titleIn !== "bar" ? (
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        style={titleIn === "row" ? styles.androidTitleRow : undefined}
-      >
-        {title}
-      </HumText>
-    ) : null;
+  const wholeOnAndroid = wholeTitle && !ios && !bottom;
+  const headScrolls =
+    wholeOnAndroid && scrollBody && fontScale > pinnedTitleScale;
+  const headInBody = wholeTitle && (!wholeOnAndroid || headScrolls);
+  // Beside a long confirm, a large title has no room for a whole word.
+  const confirmBelow = wholeOnAndroid || fontScale >= largeTextScale;
+  const confirmButton = confirm ? (
+    <Press
+      label={confirm.label}
+      state={{
+        disabled: confirm.disabled || confirm.busy,
+        busy: confirm.busy,
+      }}
+      onPress={confirm.disabled || confirm.busy ? undefined : confirm.onPress}
+      style={[
+        styles.androidConfirm,
+        confirmBelow && !headScrolls && styles.androidConfirmBelow,
+        {
+          backgroundColor: text ? undefined : colors.ctaPrimaryBg,
+          opacity: confirm.disabled ? disabledOpacity : 1,
+        },
+      ]}
+    >
+      {confirm.busy ? (
+        <ActivityIndicator size="small" color={confirmInk} />
+      ) : (
+        <HumText type="body" color={confirmInk} style={styles.strong}>
+          {confirm.label}
+        </HumText>
+      )}
+    </Press>
+  ) : null;
   const body = (
     <KeyboardRoom
       enabled={ios || (scrollBody && !androidBottom)}
@@ -1383,7 +1395,16 @@ export function FormSheet({
             },
           ]}
         >
-          {titleIn === "body" ? heading : null}
+          {headInBody ? (
+            <HumText
+              type="title-section"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+            >
+              {title}
+            </HumText>
+          ) : null}
+          {headScrolls ? confirmButton : null}
           {children}
         </SheetScrollView>
       ) : (
@@ -1425,7 +1446,7 @@ export function FormSheet({
           ]}
         >
           <SheetBar
-            title={titleInBody || titleIn === "body" ? null : title}
+            title={titleInBody || wholeTitle ? null : title}
             cancel={onClose}
             dismiss={dismiss}
             confirm={confirm}
@@ -1480,33 +1501,6 @@ export function FormSheet({
         </SafeAreaProvider>
       </Modal>
     );
-  const confirmButton = confirm ? (
-    <Press
-      label={confirm.label}
-      state={{
-        disabled: confirm.disabled || confirm.busy,
-        busy: confirm.busy,
-      }}
-      onPress={confirm.disabled || confirm.busy ? undefined : confirm.onPress}
-      style={[
-        styles.androidConfirm,
-        wholeTitle && !confirmBelow && styles.shrink,
-        confirmBelow && styles.androidConfirmBelow,
-        {
-          backgroundColor: text ? undefined : colors.ctaPrimaryBg,
-          opacity: confirm.disabled ? disabledOpacity : 1,
-        },
-      ]}
-    >
-      {confirm.busy ? (
-        <ActivityIndicator size="small" color={confirmInk} />
-      ) : (
-        <HumText type="body" color={confirmInk} style={styles.strong}>
-          {confirm.label}
-        </HumText>
-      )}
-    </Press>
-  ) : null;
   const page = (
     <Screen
       accessibilityViewIsModal
@@ -1527,14 +1521,14 @@ export function FormSheet({
             onPress={onClose}
           />
         )}
-        {titleIn !== "bar" ? (
+        {headScrolls ? (
           <View style={styles.fill} />
         ) : (
           <HumText
             type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"
-            lines={{ normal: 2, large: "wrap" }}
+            lines={wholeTitle ? undefined : { normal: 2, large: "wrap" }}
             style={[styles.fill, styles.androidTitle]}
           >
             {title}
@@ -1542,8 +1536,7 @@ export function FormSheet({
         )}
         {confirmBelow ? null : confirmButton}
       </View>
-      {confirmBelow ? confirmButton : null}
-      {titleIn === "row" ? heading : null}
+      {confirmBelow && !headScrolls ? confirmButton : null}
       {body}
     </Screen>
   );
@@ -1731,10 +1724,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.unit,
     paddingRight: spacing.lg,
     minHeight: 64,
-  },
-  androidTitleRow: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.sm,
   },
   androidTitle: { paddingHorizontal: spacing.sm },
   androidConfirmBelow: {

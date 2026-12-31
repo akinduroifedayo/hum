@@ -14,6 +14,7 @@ import {
   said,
   tap,
   texts,
+  typeName,
 } from "./inbox-screen.ts";
 import { type Drawn, h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
@@ -143,6 +144,31 @@ function sheet(kind: Kind, look: Look, translated = false) {
   return { world, show, pick: (id: string) => pick(id) };
 }
 
+/** What each sheet says under its title. */
+const intros = [
+  findingWords.linkIntro,
+  findingWords.noActionIntro,
+  copy.moveToChosen.intro,
+];
+/** FormSheet alone, as a form that asks for nothing special. */
+const form = (over: object, look: Look = { platform: "android", width: 320 }) =>
+  stage("asset-types/ui.tsx", "FormSheet", {
+    ...look,
+    extra: window,
+    more: files,
+  })({
+    title: "Skip checkpoint",
+    confirm: {
+      label: "Save",
+      disabled: false,
+      busy: false,
+      onPress: () => {},
+    },
+    onClose: () => {},
+    children: h("View", { style: { height: 100 } }),
+    ...over,
+  });
+
 const headings = (drawn: Drawn) =>
   texts(drawn).filter((p) => p.props.accessibilityRole === "header");
 const bottom = (box: { y: number; height: number }) => box.y + box.height;
@@ -197,16 +223,44 @@ describe("The titles of the finding sheets (#1701)", () => {
               );
               assert.ok(save.x >= 0 && right(save) <= width, `button: ${at}`);
               assert.ok(save.height >= 48 && save.width >= 48, at);
+              // Yoga rounds each box to a pixel.
               assert.ok(
-                // Yoga rounds each box to a pixel.
-                bottom(save) <= title.y + 0.5 || bottom(title) <= save.y + 0.5,
+                bottom(title) <= save.y + 0.5,
                 `clear of the button: ${at}`,
               );
               const intro = texts(drawn).find(
-                (p) => frame(p.node).y >= bottom(title),
+                (p) => frame(p.node).y >= bottom(save),
               );
               assert.ok(intro, `the intro comes next: ${at}`);
             }
+  });
+
+  it("meets Close, the heading, the confirm, the intro, then the field, as any Android form does", () => {
+    const order = (drawn: Drawn, confirm: string) =>
+      drawn.parts.flatMap((p) => {
+        if (typeName(p) === "SheetDismiss") return ["Close"];
+        if (typeName(p) === "TextInput") return ["field"];
+        if (p.type === "Press")
+          return [p.props.label === confirm ? "confirm" : "field"];
+        if (p.type !== "HumText") return [];
+        if (p.props.accessibilityRole === "header") return ["heading"];
+        return intros.includes(said(p)) ? ["intro"] : [];
+      });
+    for (const width of widths)
+      for (const fontScale of sizes) {
+        const look = { platform: "android", width, fontScale } as const;
+        const plain = order(form({}, look), "Save");
+        assert.deepEqual(plain, ["Close", "heading", "confirm"]);
+        for (const kind of kinds)
+          for (const translated of [false, true]) {
+            const drawn = sheet(kind, look, translated).show();
+            assert.deepEqual(
+              order(drawn, translated ? long : confirms[kind]),
+              [...plain, "intro", "field"],
+              `${kind} ${width} at ${fontScale}${translated ? ", translated" : ""}`,
+            );
+          }
+      }
   });
 
   it("keeps the order title, intro, field, and the button that confirms or stays off", () => {
@@ -221,11 +275,7 @@ describe("The titles of the finding sheets (#1701)", () => {
         assert.equal(confirm().props.onPress, undefined);
         assert.equal(world.changed, false, "nothing to lose yet");
         const said_ = texts(show()).map(said);
-        const intro = {
-          link: findingWords.linkIntro,
-          no_action: findingWords.noActionIntro,
-          move: copy.moveToChosen.intro,
-        }[kind];
+        const intro = intros[kinds.indexOf(kind)] as string;
         assert.ok(
           said_.indexOf(titles[kind]) >= 0 &&
             said_.indexOf(intro) > said_.indexOf(titles[kind]),
@@ -262,27 +312,8 @@ describe("The titles of the finding sheets (#1701)", () => {
   });
 
   it("changes no Android form that doesn't ask for it, and shows a busy button on one that does", () => {
-    const form = (over: object, fontScale = 1) =>
-      stage("asset-types/ui.tsx", "FormSheet", {
-        platform: "android",
-        width: 320,
-        fontScale,
-        extra: window,
-        more: files,
-      })({
-        title: "Skip checkpoint",
-        confirm: {
-          label: "Save",
-          disabled: false,
-          busy: false,
-          onPress: () => {},
-        },
-        onClose: () => {},
-        children: h("View", { style: { height: 100 } }),
-        ...over,
-      });
     for (const fontScale of sizes) {
-      const drawn = form({}, fontScale);
+      const drawn = form({}, { platform: "android", width: 320, fontScale });
       const [head, ...rest] = headings(drawn);
       assert.ok(head);
       assert.equal(rest.length, 0);
