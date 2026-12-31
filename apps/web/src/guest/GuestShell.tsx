@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/web";
 import {
-  type AssignedBinCount,
   type CloseOutChanges,
   type CloseOutCommand,
   creditedWords,
@@ -66,6 +65,12 @@ import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Attachments, UploadCard } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { estimatedCostFact } from "../work-orders-model.ts";
+import {
+  type CountWindow,
+  countToMake,
+  windowLeft,
+  windowMayAct,
+} from "./assigned-count.ts";
 import { useGuestOrder } from "./guest-order.ts";
 
 type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
@@ -82,12 +87,14 @@ interface WorkPage {
   value: WorkOrderDetail | null;
   /** Parts two overlapping answers differ on, until a fresh read settles them. */
   doubt: readonly string[];
+  counting: CountWindow | null;
 }
 const OPENING: WorkPage = {
   access: "checking",
   held: false,
   value: null,
   doubt: [],
+  counting: null,
 };
 /** A request on its way, and the answers that arrived since it was sent. */
 interface Flight {
@@ -528,7 +535,6 @@ function Work({
   const [typing, setTyping] = useState(false);
   const [cancels, setCancels] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
-  const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
   const [openingCount, setOpeningCount] = useState(false);
 
   /**
@@ -543,10 +549,19 @@ function Work({
     flights: new Set<Flight>(),
     settling: null as Promise<DetailAnswer | null> | null,
   });
-  const show = useCallback((change: Partial<WorkPage>) => {
-    now.current.page = { ...now.current.page, ...change };
-    setPage(now.current.page);
-  }, []);
+  const show = useCallback(
+    (change: Partial<WorkPage>) => {
+      const next = { ...now.current.page, ...change };
+      const counting = windowLeft(next);
+      now.current.page = { ...next, counting };
+      setPage(now.current.page);
+      // Its window can no longer say that its save was refused.
+      if (next.counting?.refusal && !counting)
+        notify(next.counting.refusal, false, id);
+    },
+    [notify, id],
+  );
+  const countKey = useRef(0);
   /** What the job's close-out said while it was out of sight, said once it is back. */
   const unsaid = useRef<{ text: string; done?: boolean } | null>(null);
   /** Says what may name the job, so only while it is known to be theirs. */
@@ -600,11 +615,6 @@ function Work({
       show({ access: "open", held: true, value: next, doubt });
       if (unsaid.current) tell(unsaid.current.text, unsaid.current.done);
       unsaid.current = null;
-      if (sure)
-        // Its window goes with a count that was taken away.
-        setCountForm((form) =>
-          form?.id === next.assigned_bin_count?.id ? form : null,
-        );
       return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
     [show, tell],
@@ -647,7 +657,6 @@ function Work({
         if (open && flight.met.length > 0) return askAgain();
         if (!open && !asking) return null;
         setTyping(false);
-        setCountForm(null);
         unsaid.current = null;
         retract(id);
         show({ ...OPENING, access: "failed" });
@@ -723,9 +732,9 @@ function Work({
   const order = value.work_order;
   const startHeld = guestStartHeld(value);
   const inDoubt = (part: string) => page.doubt.includes(part);
-  const countInDoubt = inDoubt("assigned_bin_count");
   const heldId = `${order.id}-held`;
   const assignedCount = value.assigned_bin_count;
+  const { counting } = page;
   const countState =
     assignedCount &&
     {
@@ -747,16 +756,38 @@ function Work({
         );
         return;
       }
-      const fresh = got.value.assigned_bin_count;
-      if (fresh?.state === "ready") setCountForm(fresh);
+      const count = countToMake(now.current.page);
+      if (count)
+        show({
+          counting: {
+            key: ++countKey.current,
+            count,
+            sending: false,
+            refusal: null,
+          },
+        });
     } finally {
       setOpeningCount(false);
     }
   };
   const closeCount = () => {
-    setCountForm(null);
+    show({ counting: null });
     if (online) void load();
   };
+  /** Lets a count window send only while its count can be made, and hears how it went. */
+  const countSend = (key: number) => ({
+    begin: () => {
+      const { page } = now.current;
+      if (page.counting?.key !== key || !windowMayAct(page)) return false;
+      show({ counting: { ...page.counting, sending: true } });
+      return true;
+    },
+    end: (refusal: string | null) => {
+      const { counting } = now.current.page;
+      if (counting?.key === key)
+        show({ counting: { ...counting, sending: false, refusal } });
+    },
+  });
   const nowIso = new Date().toISOString();
   const act = async (action: GuestAction) => {
     if (!online || busy) return;
@@ -946,7 +977,7 @@ function Work({
               {assignedCount.bin_name}
             </p>
             <p className="guest-note">{countState}</p>
-            {assignedCount.state === "ready" && !countInDoubt ? (
+            {countToMake(page) ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
@@ -1062,16 +1093,20 @@ function Work({
         {closeOut}
         {!online ? <OfflineNote body={statesCopy.connectGuestWork} /> : null}
       </Activity>
-      {countForm && countForm.id === assignedCount?.id ? (
-        <KeptWindow mode={instead || countInDoubt ? "hidden" : "visible"}>
+      {counting ? (
+        <KeptWindow
+          key={counting.key}
+          mode={windowMayAct(page) ? "visible" : "hidden"}
+        >
           <BinCountDialog
             siteId={site.id}
             siteName={site.name}
-            part={countForm.part_name}
-            bin={{ ...countForm, id: countForm.bin_id }}
-            balanceVersion={countForm.balance_version}
-            assignmentId={countForm.id}
+            part={counting.count.part_name}
+            bin={{ ...counting.count, id: counting.count.bin_id }}
+            balanceVersion={counting.count.balance_version}
+            assignmentId={counting.count.id}
             online={online}
+            send={countSend(counting.key)}
             onClose={closeCount}
             onSaved={closeCount}
             onSignedOut={closeCount}

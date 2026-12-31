@@ -1801,3 +1801,242 @@ describe("a guest's notice that names a job", () => {
     }
   });
 });
+
+// An assignment's id says which count a window was opened for, never whether it
+// can still be made: another tab can record it under the same id.
+describe("a guest's bin count window", () => {
+  const real = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = real;
+    unmountAll();
+  });
+
+  const BIN = {
+    id: "count-1",
+    bin_id: "bin-1",
+    part_name: "Seal kit",
+    storeroom_name: "Main store",
+    bin_name: "A1",
+    balance_version: 1,
+    state: "ready",
+  };
+  const POSTED = { status: 200, body: { outcome: "posted", id: "count-1" } };
+  const TAKEN = { status: 409, body: { error: "id_taken" } };
+  const offered = (guest: Guest) =>
+    seen(guest.work()).find(
+      (e) =>
+        e.type === "button" && e.props.children === partsCopy.binCount.action,
+    );
+  const shown = (guest: Guest) => guest.parts.includes("BinCountDialog");
+  const element = (guest: Guest) =>
+    elements(guest.work()).find((e) => nameOf(e) === "BinCountDialog");
+
+  /** The window open with a count typed, and what it sends to Hum. */
+  async function counting() {
+    const server = hum();
+    server.count = BIN;
+    const guest = await saved(server);
+    offered(guest)?.props.onClick();
+    await guest.settled();
+    assert.ok(shown(guest));
+    const sent: Props[] = [];
+    let answer: (got: typeof POSTED | typeof TAKEN | null) => void = () => {};
+    globalThis.fetch = (async (_: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Promise((done, fail) => {
+        answer = (got) =>
+          got
+            ? done(
+                new Response(JSON.stringify(got.body), { status: got.status }),
+              )
+            : fail(new TypeError("no answer"));
+      });
+    }) as typeof fetch;
+    const opened = element(guest) as Drawn;
+    const box = mount(opened.type, opened.props);
+    const draw = () => {
+      const now = element(guest);
+      if (now) box.update(now.props);
+      return box.tree();
+    };
+    const type = (kind: string, value: string) => {
+      const field = elements(draw()).find((e) =>
+        kind === "textarea" ? e.type === kind : nameOf(e) === kind,
+      );
+      assert.ok(field, kind);
+      field.props.onChange({ target: { value } });
+    };
+    type("InputGroupInput", "7");
+    type("textarea", "Shelf recount");
+    const press = async () => {
+      one(draw(), "Modal").props.onSubmit({ preventDefault() {} });
+      await guest.settled();
+      draw();
+    };
+    const typed = () =>
+      elements(draw()).find((e) => nameOf(e) === "InputGroupInput")?.props
+        .value;
+    /** A read asked for now, answered at once. */
+    const read = async () => {
+      guest.ask();
+      await guest.settled();
+    };
+    /** A read Hum judges now, answered when called. */
+    const judged = async () => {
+      server.hold = true;
+      guest.ask();
+      await guest.settled();
+      const [done] = server.waiting.splice(0);
+      server.hold = false;
+      return async () => {
+        done?.();
+        await guest.settled();
+      };
+    };
+    /** Two overlapping answers that differ, and the fresh read held back. */
+    const doubt = async (next: Props | null) => {
+      const old = await judged();
+      server.count = next;
+      const newer = await judged();
+      await old();
+      server.queue = true;
+      await newer();
+      return async () => {
+        server.queue = false;
+        await server.requests.shift()?.process();
+        await guest.settled();
+      };
+    };
+    return {
+      server,
+      guest,
+      sent,
+      press,
+      typed,
+      read,
+      doubt,
+      answer: async (got: Parameters<typeof answer>[0]) => {
+        answer(got);
+        await guest.settled();
+        draw();
+        await guest.settled();
+      },
+    };
+  }
+
+  const GONE_WAYS: [string, Props | null, boolean][] = [
+    ["recorded in another tab", { ...BIN, state: "recorded" }, false],
+    ["sent for review in another tab", { ...BIN, state: "review" }, false],
+    ["rejected", { ...BIN, state: "rejected" }, false],
+    ["taken away", null, false],
+    ["assigned anew", { ...BIN, id: "count-2" }, true],
+    ["moved to another bin", { ...BIN, bin_id: "bin-2", bin_name: "B4" }, true],
+  ];
+  for (const [how, next, anew] of GONE_WAYS)
+    for (const overlaps of [true, false])
+      it(`goes for good once its count is ${how}, ${overlaps ? "after a check" : "by a plain read"}`, async () => {
+        const { server, guest, sent, press, read, doubt } = await counting();
+        if (overlaps) {
+          const settle = await doubt(next);
+          assert.ok(!shown(guest), "out of sight while in doubt");
+          assert.ok(!offered(guest));
+          await press();
+          assert.equal(sent.length, 0, "nothing goes from a window in doubt");
+          await settle();
+        } else {
+          server.count = next;
+          await read();
+        }
+        assert.equal(element(guest), undefined);
+        assert.equal(Boolean(offered(guest)), anew);
+        await press();
+        assert.equal(sent.length, 0, "nor from one whose count is gone");
+        server.count = BIN;
+        await read();
+        assert.ok(offered(guest));
+        assert.ok(!shown(guest), "it doesn't open by itself");
+      });
+
+  it("comes back with what was typed when the count is still ready", async () => {
+    const { server, guest, sent, press, typed, doubt } = await counting();
+    const settle = await doubt({ ...BIN, state: "recorded" });
+    server.count = BIN;
+    await settle();
+    assert.ok(shown(guest));
+    assert.equal(typed(), "7");
+    await press();
+    assert.equal(sent.length, 1);
+  });
+
+  it("stays when only stock or the bin's name changed, and says which stock it saw", async () => {
+    const { server, guest, sent, press, typed, read } = await counting();
+    server.count = { ...BIN, balance_version: 2, bin_name: "A1 left" };
+    await read();
+    assert.ok(shown(guest));
+    assert.equal(typed(), "7");
+    assert.equal(element(guest)?.props.bin.bin_name, "A1 left");
+    await press();
+    // Hum replays the moves since, or asks for a recount. A newer number here
+    // would claim a count of stock the guest never saw.
+    assert.equal(sent[0]?.balance_version, 1);
+  });
+
+  for (const overlaps of [true, false])
+    it(`lets its own save land when a read says Recorded first, ${overlaps ? "by a check" : "plainly"}`, async () => {
+      const at = await counting();
+      await at.press();
+      assert.equal(at.sent.length, 1);
+      const recorded = { ...BIN, state: "recorded" };
+      if (overlaps) await (await at.doubt(recorded))();
+      else {
+        at.server.count = recorded;
+        await at.read();
+      }
+      assert.ok(!shown(at.guest), "out of sight");
+      assert.ok(element(at.guest), "but there for its answer");
+      const { notice } = at.guest;
+      at.server.reads = 0;
+      await at.answer(POSTED);
+      assert.equal(element(at.guest), undefined);
+      assert.equal(at.server.reads, 1, "saved: it reads the job again");
+      assert.equal(at.guest.notice, notice, "nothing says it failed");
+    });
+
+  it("says nothing failed when its save's answer is lost but a read says Recorded", async () => {
+    const at = await counting();
+    await at.press();
+    at.server.count = { ...BIN, state: "recorded" };
+    await at.read();
+    const { notice } = at.guest;
+    await at.answer(null);
+    assert.equal(element(at.guest), undefined);
+    assert.equal(at.guest.notice, notice);
+  });
+
+  for (const first of ["the read", "the refusal"])
+    it(`says its count wasn't taken when another tab's was, ${first} first`, async () => {
+      const at = await counting();
+      await at.press();
+      const settle = await at.doubt({ ...BIN, state: "recorded" });
+      if (first === "the read") await settle();
+      await at.answer(TAKEN);
+      if (first !== "the read") await settle();
+      assert.equal(element(at.guest), undefined);
+      assert.equal(at.guest.notice?.text, partsCopy.binCount.blocked);
+    });
+
+  it("goes with the job, its save under way too, and stays gone after Retry", async () => {
+    const at = await counting();
+    await at.press();
+    at.server.allowed = false;
+    await at.read();
+    assert.ok(at.guest.parts.includes("Retry"));
+    assert.equal(element(at.guest), undefined);
+    await at.answer(TAKEN);
+    assert.ok(at.guest.parts.includes("Retry"));
+    at.server.allowed = true;
+    await at.guest.retry();
+    assert.ok(offered(at.guest));
+    assert.ok(!shown(at.guest));
+  });
+});
