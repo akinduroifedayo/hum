@@ -12,6 +12,7 @@ import {
 } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
 import {
   type Device,
   noCloseOutRequired,
@@ -1172,9 +1173,9 @@ describe("what a reader sees of an answer in history (#1701)", () => {
           ),
         }));
     });
-  const answered = async () => {
+  const answered = async (work?: string) => {
     const w = await walked();
-    const job = await repair(w);
+    const job = work ?? (await repair(w));
     for (const [result, body] of [
       [w.guard, { kind: "no_action", reason: "Cleaned and refitted" }],
       [w.high, { kind: "link", linked_work_order_id: job }],
@@ -1183,10 +1184,7 @@ describe("what a reader sees of an answer in history (#1701)", () => {
         (await answer("Planner", w.order, result, body)).status,
         201,
       );
-    const { code } = (
-      await h.pool.query("SELECT code FROM work_order WHERE id = $1", [job])
-    ).rows[0];
-    return { ...w, job, repair: `${code} Repack pump gland` };
+    return { ...w, job, repair: `${await codeOf(job)} Repack pump gland` };
   };
 
   it("is the step with its reason, or the step with the linked work order, in every language", async () => {
@@ -1212,6 +1210,29 @@ describe("what a reader sees of an answer in history (#1701)", () => {
         );
   });
 
+  /** The link keeps its step, and says nothing of its work order; the reason beside it stays. */
+  const linkIsHidden = async (order: string, secrets: readonly string[]) => {
+    const entries = await history("Viewer", order);
+    assert.deepEqual(
+      entries.map((e) => e.shown),
+      [
+        [
+          ["Step", null, "Discharge pressure"],
+          ["Linked work order", null, "Not available"],
+        ],
+        [
+          ["Step", null, "Guard in place"],
+          ["Why no action is needed", null, "Cleaned and refitted"],
+        ],
+      ],
+    );
+    for (const secret of secrets)
+      assert.ok(!entries[0]?.sent.includes(secret), `${secret} is never sent`);
+  };
+  const codeOf = async (id: string) =>
+    (await h.pool.query("SELECT code FROM work_order WHERE id = $1", [id]))
+      .rows[0].code as string;
+
   it("never names a work order at another site, or shows the id of one that is gone", async () => {
     const w = await answered();
     await member("Far planner", ["Planner"], otherSite);
@@ -1225,8 +1246,12 @@ describe("what a reader sees of an answer in history (#1701)", () => {
       jobBody({ line: mill.id }, "Private mill repair"),
       201,
     );
+    const far = elsewhere.work_order.id as string;
     // Hum refuses such a link, so the stored entry is pointed at one directly.
-    for (const id of [elsewhere.work_order.id as string, randomUUID()]) {
+    for (const [id, ...words] of [
+      [far, await codeOf(far), "Private mill repair"],
+      [randomUUID(), w.repair],
+    ] as const) {
       const client = await h.pool.connect();
       try {
         await client.query(
@@ -1245,13 +1270,7 @@ describe("what a reader sees of an answer in history (#1701)", () => {
       } finally {
         client.release();
       }
-      const [linked] = await history("Viewer", w.order);
-      assert.deepEqual(linked?.shown, [
-        ["Step", null, "Discharge pressure"],
-        ["Linked work order", null, "Not available"],
-      ]);
-      assert.ok(!linked?.sent.includes(id), "the id is never sent");
-      assert.doesNotMatch(linked?.sent ?? "", /Private mill repair/);
+      await linkIsHidden(w.order, [id, ...words]);
     }
     const outside = await raw(
       "Far planner",
@@ -1259,6 +1278,74 @@ describe("what a reader sees of an answer in history (#1701)", () => {
       `/api/sites/${site}/audit?table=work_order&record=${w.order}`,
     );
     assert.ok([403, 404].includes(outside.status), String(outside.status));
+  });
+
+  it("hides an imported repair once it is cancelled and its import undone", async () => {
+    await member("Importer", ["Admin"]);
+    const imports = importRunner(
+      h,
+      people.get("Importer")?.token as string,
+      site,
+    );
+    const work = upload(
+      csv("work.csv", [
+        ["ID", "Title", "Asset"],
+        ["X1", "Imported repair", "A1"],
+      ]),
+      {
+        kind: "work_order",
+        heads: { Title: "name", Asset: "asset" },
+      },
+    );
+    const report = await imports.load(
+      upload(
+        csv("places.csv", [
+          ["ID", "Name"],
+          ["L1", "Import bay"],
+        ]),
+        {
+          kind: "location",
+          heads: { Name: "name" },
+        },
+      ),
+      upload(
+        csv("machines.csv", [
+          ["ID", "Name", "At"],
+          ["A1", "Imported mill", "L1"],
+        ]),
+        {
+          kind: "asset",
+          heads: { Name: "name", At: "location" },
+        },
+      ),
+      {
+        ...work,
+        sources: work.sources.map((source) => ({
+          ...source,
+          mappings: source.mappings.map((mapping) => ({
+            ...mapping,
+            blanks: {
+              status: "approved",
+              priority: "normal",
+              work_type: "corrective",
+            },
+          })),
+        })),
+      },
+    );
+    const job = onlyId(report, "work_order");
+    const w = await answered(job);
+    const code = await codeOf(job);
+    assert.deepEqual((await history("Viewer", w.order))[0]?.shown, [
+      ["Step", null, "Discharge pressure"],
+      ["Linked work order", null, `${code} Imported repair`],
+    ]);
+
+    await cancel(job);
+    await imports.undo(report.id);
+    const gone = await raw("Viewer", "GET", `/api/work-orders/${job}`);
+    assert.equal(gone.status, 404, JSON.stringify(gone.body));
+    await linkIsHidden(w.order, [job, code, "Imported repair"]);
   });
 });
 
