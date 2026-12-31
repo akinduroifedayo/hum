@@ -300,4 +300,56 @@ describe("what Hum answers a guest's late press (#1725)", () => {
         );
     }
   });
+
+  // Complete saves what is typed, confirms it, then moves the job, so an
+  // earlier step can be taken and a later one refused.
+  for (const [how, answer] of [
+    ["cancelled", [409, "work_order_locked"]],
+    ["completed by someone else", [409, "work_order_status_changed"]],
+    ["taken away", [404, "not_found"]],
+  ] as const)
+    it(`keeps a guest's saved answers when the job is ${how} before Complete's last step`, async () => {
+      // A job with a draft waiting completes with its answers blank.
+      const job =
+        how === "completed by someone else"
+          ? await drafted("ready")
+          : await f.inProgress();
+      await assign(job, true);
+      const saved = await ok(
+        noor("PATCH", `/api/work-orders/${job}/close-out`, {
+          note: "Seal weeps when hot",
+        }),
+      );
+      assert.equal(saved.closeout.note, "Seal weeps when hot");
+      if (how === "cancelled") await cancel(job, "in_progress");
+      else if (how === "taken away") await assign(job, false);
+      else await complete(job);
+      assert.deepEqual(
+        await refusal(
+          noor("POST", `/api/work-orders/${job}/complete`, {
+            from: "in_progress",
+          }),
+        ),
+        answer,
+      );
+      const held = await ok(
+        f.call("Planner", "GET", `/api/work-orders/${job}`),
+      );
+      assert.equal(held.closeout.note, "Seal weeps when hot");
+    });
+
+  it("refuses the first step of Complete, a save, once the job is cancelled or taken away", async () => {
+    for (const how of ["cancelled", "taken away"]) {
+      const job = await f.inProgress();
+      await assign(job, true);
+      if (how === "cancelled") await cancel(job, "in_progress");
+      else await assign(job, false);
+      assert.deepEqual(
+        await refusal(
+          noor("PATCH", `/api/work-orders/${job}/close-out`, { note: "Seal" }),
+        ),
+        how === "cancelled" ? [409, "work_order_locked"] : [404, "not_found"],
+      );
+    }
+  });
 });

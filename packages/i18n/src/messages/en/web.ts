@@ -1863,6 +1863,12 @@ export const web = {
     "Hum didn’t take that. Reload and try again.",
   "web.guest-copy.guestCopy.timerUnanswered":
     "Hum didn’t answer, so your timer may have changed. Open the work order to check.",
+  "web.guest-copy.guestCopy.closeOutPartly":
+    "Not all of your close-out went through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.closeOutUnanswered":
+    "Hum didn’t answer, so some or all of your close-out may have gone through. Open the work order to check.",
+  "web.guest-copy.guestCopy.draftUnanswered":
+    "Hum didn’t answer, so your change to Hum’s draft may have gone through. Open the work order to check.",
   "web.guest-copy.guestCopy.closeOutRefused":
     "Your close-out didn’t go through. Open the work order and check it.",
   "web.guest-copy.guestCopy.draftRefused":

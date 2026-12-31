@@ -137,8 +137,16 @@ export function createLateFailures({
           !message?.job || (job !== undefined && message.job !== job),
       );
     },
-    /** A press is on its way. `told` says if its own page can say how it ended. */
-    begin(job: string, wanted: Wanted, at: number, told: () => boolean) {
+    /**
+     * A press is on its way. `told` answers if its own page can say how it
+     * ended: with a notice, or `inline`.
+     */
+    begin(
+      job: string,
+      wanted: Wanted,
+      at: number,
+      told: (inline: boolean) => boolean,
+    ) {
       const press: Press = { order: now(), at, job, wanted, message: null };
       if (signedIn) presses = [...presses, press];
       const end = () => keep((other) => other !== press);
@@ -164,8 +172,8 @@ export function createLateFailures({
         /** Over, with nothing to say. */
         end,
         /** Answers whether its page is to say so. */
-        failed(text: string): boolean {
-          const page = told();
+        failed(text: string, inline: boolean): boolean {
+          const page = told(inline);
           if (page) {
             if (presses.includes(press)) replace(press, false);
             end();

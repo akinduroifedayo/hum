@@ -1950,7 +1950,13 @@ describe("a guest's notice that names a job", () => {
       for (const { process } of server.requests.splice(0)) await process();
       await guest.settled();
       // The shell's own notice names no job, so it is safe to say.
-      const late = got === REFUSED ? guestCopy.closeOutRefused : undefined;
+      // Its answers were saved before it was refused.
+      const late =
+        got === undefined
+          ? undefined
+          : got === DOWN
+            ? guestCopy.closeOutUnanswered
+            : guestCopy.closeOutPartly;
       assert.equal(guest.notice?.text, late);
       assert.ok(guest.parts.includes("Retry"));
       guest.dismiss();
@@ -2889,6 +2895,8 @@ describe("a failure after the guest left", () => {
       | "complete";
     got: Answer;
     text: string;
+    /** The open page says it beside the form, with no notice. */
+    inline?: boolean;
   };
   const WAYS: Way[] = [
     {
@@ -2947,11 +2955,54 @@ describe("a failure after the guest left", () => {
       got: CHANGED,
       text: guestCopy.closeOutRefused,
     },
+    // Its answers were saved and confirmed by the steps before.
     {
       how: "a Complete refused for Hum's draft",
       press: "complete",
       got: CHANGED,
-      text: guestCopy.closeOutRefused,
+      text: guestCopy.closeOutPartly,
+    },
+    {
+      how: "a Complete refused at its last step",
+      press: "complete",
+      got: LOCKED,
+      text: guestCopy.closeOutPartly,
+      inline: true,
+    },
+    {
+      how: "an unanswered Complete",
+      press: "complete",
+      got: DOWN,
+      text: guestCopy.closeOutUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Confirm on a completed job",
+      press: "confirm",
+      got: DOWN,
+      text: guestCopy.closeOutUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Confirm all",
+      press: "draft",
+      got: DOWN,
+      text: guestCopy.closeOutUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Dismiss",
+      press: "dismiss",
+      got: DOWN,
+      text: guestCopy.draftUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Try again on a draft",
+      press: "retry",
+      got: DOWN,
+      text: guestCopy.draftUnanswered,
+      inline: true,
     },
   ];
 
@@ -3038,7 +3089,7 @@ describe("a failure after the guest left", () => {
   }
   const says = (guest: Guest) => guest.notice?.text as string | undefined;
 
-  for (const { how, press, got, text } of WAYS) {
+  for (const { how, press, got, text, inline } of WAYS) {
     it(`says ${how} on the list, once, and names nothing`, async () => {
       const { guest, answer } = await pressing(press);
       guest.leave();
@@ -3073,6 +3124,7 @@ describe("a failure after the guest left", () => {
       await answer(got);
       // A close-out's closed page asks too, as before, and can't show it.
       const asked =
+        got === DOWN ||
         ["start", "stop"].includes(press) ||
         (press === "work" && got !== WAITING)
           ? 1
@@ -3141,10 +3193,12 @@ describe("a failure after the guest left", () => {
       const { guest, answer } = await pressing(press);
       await answer(got);
       const said = says(guest);
-      assert.ok(said);
+      if (inline) assert.equal(said, undefined);
+      else assert.ok(said);
       assert.notEqual(said, text);
       guest.dismiss();
       guest.leave();
+      await guest.settled();
       assert.equal(guest.notice, null);
     });
 
@@ -3249,7 +3303,7 @@ describe("a failure after the guest left", () => {
     await answer(CHANGED);
     await guest.reopen(OTHER);
     guest.leave();
-    assert.equal(says(guest), guestCopy.closeOutRefused);
+    assert.equal(says(guest), guestCopy.closeOutPartly);
     server.guests.work = async () => ({
       ok: true,
       value: { work_orders: [{ id: WO, status: "complete" }] as never[] },
@@ -3270,7 +3324,7 @@ describe("a failure after the guest left", () => {
       await server.requests.shift()?.process();
       await guest.settled();
     }
-    assert.equal(says(guest), guestCopy.closeOutRefused);
+    assert.equal(says(guest), guestCopy.closeOutPartly);
   });
 
   it("says nothing to the next person of a press on a page still open", async () => {
@@ -3293,7 +3347,7 @@ describe("a failure after the guest left", () => {
     await there.answer(LOCKED);
     assert.equal(says(guest), guestCopy.timerRefused);
     guest.dismiss();
-    assert.equal(says(guest), guestCopy.closeOutRefused);
+    assert.equal(says(guest), guestCopy.closeOutPartly);
     guest.dismiss();
     assert.equal(guest.notice, null);
   });
@@ -3311,26 +3365,166 @@ describe("a failure after the guest left", () => {
     }
   });
 
-  it("stays silent when it worked, and for refusals that always were", async () => {
-    for (const [press, got] of [
-      ["start", hum().now()],
-      ["draft", DOWN],
-      ["draft", LOCKED],
-      ["dismiss", DOWN],
-      ["dismiss", LOCKED],
-      ["retry", DOWN],
-      ["retry", LOCKED],
-      ["confirm", DOWN],
-      ["complete", LOCKED],
-      ["complete", DOWN],
+  it("stays silent when it worked", async () => {
+    for (const press of [
+      "work",
+      "start",
+      "stop",
+      "draft",
+      "dismiss",
+      "retry",
+      "confirm",
+      "complete",
+    ] as const) {
+      const { server, guest, answer } = await pressing(press);
+      guest.leave();
+      await answer(server.now());
+      assert.equal(guest.notice, null, press);
+      unmountAll();
+    }
+  });
+
+  it("says a press on Hum's draft refused because the job was locked", async () => {
+    for (const [press, text] of [
+      ["draft", guestCopy.closeOutRefused],
+      ["dismiss", guestCopy.draftRefused],
+      ["retry", guestCopy.draftRefused],
     ] as const) {
       const { guest, answer } = await pressing(press);
       guest.leave();
-      await answer(got);
+      await answer(LOCKED);
+      assert.equal(says(guest), text);
+      unmountAll();
+    }
+  });
+
+  // Complete saves what is typed, confirms it, then moves the job.
+  for (const [got, call, text] of [
+    [LOCKED, "edit", guestCopy.closeOutRefused],
+    [LOCKED, "confirm", guestCopy.closeOutPartly],
+    [LOCKED, "move", guestCopy.closeOutPartly],
+    [GONE, "edit", guestCopy.closeOutRefused],
+    [DOWN, "edit", guestCopy.closeOutUnanswered],
+    [DOWN, "confirm", guestCopy.closeOutUnanswered],
+    [DOWN, "move", guestCopy.closeOutUnanswered],
+  ] as const)
+    it(`says what is true of a Complete ${got === DOWN ? "unanswered" : `refused (${got.error?.error})`} at its ${call}`, async () => {
+      const { server, guest } = await at("complete");
+      server.queue = true;
+      await complete(guest);
+      guest.leave();
+      server.fail[call] = got;
+      while (server.requests.length > 0) {
+        await server.requests.shift()?.process();
+        await guest.settled();
+      }
+      assert.equal(says(guest), text);
+      assert.equal(server.status, "in_progress");
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+  it("says what is true of a Confirm all that saved what was typed first", async () => {
+    for (const [call, text] of [
+      ["edit", guestCopy.closeOutRefused],
+      ["confirm", guestCopy.closeOutPartly],
+    ] as const) {
+      const { server, guest } = await at("draft");
+      server.queue = true;
+      guest.note(NOTE);
+      guest.draft("ConfirmAll");
+      await guest.settled();
+      guest.leave();
+      server.fail[call] = CHANGED;
+      while (server.requests.length > 0) {
+        await server.requests.shift()?.process();
+        await guest.settled();
+      }
+      assert.equal(says(guest), text);
+      unmountAll();
+    }
+  });
+
+  it("says a Save and confirm that failed on a job already complete", async () => {
+    for (const [call, got, text] of [
+      ["edit", DOWN, guestCopy.closeOutUnanswered],
+      ["edit", LOCKED, guestCopy.closeOutRefused],
+      ["confirm", LOCKED, guestCopy.closeOutPartly],
+    ] as const) {
+      const server = hum();
+      server.become("complete");
+      server.extra = drafted("ready");
+      const guest = await open(server);
+      one(guest.work(), "CloseOutSummary").props.onTypeInstead();
+      await guest.settled();
+      guest.problem("leaking");
+      guest.cause("wear");
+      guest.remedy("replaced_part");
+      guest.tap(words.noPartsUsed);
+      server.queue = true;
+      await guest.press(words.draft.saveAndConfirm);
+      guest.leave();
+      server.fail[call] = got;
+      while (server.requests.length > 0) {
+        await server.requests.shift()?.process();
+        await guest.settled();
+      }
+      assert.equal(says(guest), text, call);
+      server.queue = false;
+      await guest.reopen();
+      assert.equal(says(guest), text, "complete isn't confirmed");
+      unmountAll();
+    }
+  });
+
+  it("still says nothing of a failed Save for later", async () => {
+    for (const got of [DOWN, LOCKED]) {
+      const { server, guest } = await at("complete");
+      server.queue = true;
+      guest.note(NOTE);
+      await guest.press(words.saveForLater);
+      guest.leave();
+      server.fail.edit = got;
+      await server.requests.shift()?.process();
+      await guest.settled();
       assert.equal(guest.notice, null);
       unmountAll();
     }
   });
+
+  it("doesn't repeat beside a newer notice what the open form says", async () => {
+    const { guest, answer } = await pressing("dismiss");
+    guest.raise("Newer");
+    await answer(DOWN);
+    guest.dismiss();
+    assert.equal(guest.notice, null);
+  });
+
+  for (const then of ["leaves", "stays", "loses it", "signs out"])
+    it(`keeps an unanswered press told during an access check, and the guest ${then}`, async () => {
+      const { server, guest, answer } = await pressing("dismiss");
+      const check = await checking(guest, server);
+      await answer(DOWN);
+      assert.equal(guest.notice, null);
+      if (then === "leaves") {
+        guest.leave();
+        await guest.settled();
+        assert.equal(says(guest), guestCopy.draftUnanswered);
+        return;
+      }
+      if (then === "signs out") {
+        guest.signIn("g2");
+        await guest.settled();
+        assert.equal(guest.notice, null);
+        return;
+      }
+      await check(then === "stays");
+      server.queue = false;
+      assert.equal(guest.notice, null, "the form says it");
+      guest.leave();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+    });
 
   it("drops a failed Start work when the list shows the job started", async () => {
     for (const status of ["scheduled", "in_progress"]) {

@@ -95,6 +95,10 @@ interface Act {
   given?: boolean;
   /** Lets the shell say it, once the page can't. */
   give?: () => void;
+  /** What the close-out's steps are for; null: Save for later. */
+  wanted?: Wanted | null;
+  /** Hum took a step of it. */
+  partly?: boolean;
 }
 type Sending = ReturnType<ReturnType<typeof createUnsentPhotos>["add"]>;
 type LateFailures = ReturnType<typeof createLateFailures>;
@@ -242,14 +246,13 @@ const alreadySo = (wanted: Wanted, { error }: Refusal) =>
   (wanted === "stop" && error === "work_order_timer_not_running");
 
 /**
- * What to say of a failed press once its page is closed; null: nothing. A
- * close-out's page raises a notice only for a refusal that makes it read
- * again, and an open form only for one of Hum's draft (`typing`).
+ * What to say of a failed press once its page can't; null: nothing. `partly`:
+ * Hum took a step of it before.
  */
 function lateText(
   wanted: Wanted,
   refusal: Refusal,
-  typing: boolean,
+  partly: boolean,
 ): string | null {
   const { error } = refusal;
   if (alreadySo(wanted, refusal)) return null;
@@ -259,15 +262,21 @@ function lateText(
     return unanswered ? guestCopy.startUnanswered : guestCopy.startRefused;
   if (wanted === "start" || wanted === "stop")
     return unanswered ? guestCopy.timerUnanswered : guestCopy.timerRefused;
-  if (
-    !refusalReloads(refusal) ||
-    (typing && !error.startsWith("work_order_closeout_draft_"))
-  )
-    return null;
-  return wanted === "dismiss" || wanted === "retry"
-    ? guestCopy.draftRefused
-    : guestCopy.closeOutRefused;
+  if (wanted === "dismiss" || wanted === "retry")
+    return unanswered ? guestCopy.draftUnanswered : guestCopy.draftRefused;
+  if (unanswered) return guestCopy.closeOutUnanswered;
+  return partly ? guestCopy.closeOutPartly : guestCopy.closeOutRefused;
 }
+
+/**
+ * Whether the page says it beside the close-out, with no notice: it raises one
+ * only for a refusal that makes it read again, and an open form (`typing`)
+ * only for one of Hum's draft.
+ */
+const saidInline = (wanted: Wanted, refusal: Refusal, typing: boolean) =>
+  !["work", "start", "stop"].includes(wanted) &&
+  (!refusalReloads(refusal) ||
+    (typing && !refusal.error.startsWith("work_order_closeout_draft_")));
 
 const subscribeOnline = (onChange: () => void) => {
   window.addEventListener("online", onChange);
@@ -443,7 +452,7 @@ export function GuestShell({
           id,
           wanted,
           at,
-          () => live.current === visit && !newerUp(at),
+          (inline) => live.current === visit && (inline || !newerUp(at)),
         ),
     };
   }, [visit, notify, newerUp, retract, photos, failures, setOpen, follow]);
@@ -764,8 +773,13 @@ function Work({
     new Map<string, { own: boolean; asked: boolean; at: number }>(),
   );
   const latestPhotos = useRef(photos);
-  /** What the job's close-out said while it was out of sight, said once it is back. */
-  const unsaid = useRef<{ text: string; done?: boolean; act: Act }[]>([]);
+  /**
+   * What the job's close-out said while it was out of sight, said once it is
+   * back; null: beside the close-out, so the page shows it then.
+   */
+  const unsaid = useRef<{ text: string | null; done?: boolean; act: Act }[]>(
+    [],
+  );
   useLayoutEffect(
     () => () => {
       // Failures go to the shell, once it knows that this page is closed.
@@ -849,7 +863,7 @@ function Work({
       for (const { text, done, act } of held.sort(
         (a, b) => b.act.at - a.act.at,
       ))
-        notify(text, done, id, act);
+        if (text) notify(text, done, id, act);
       return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
     [show, notify, onStanding, id],
@@ -994,10 +1008,16 @@ function Work({
   ): Promise<DetailAnswer> => {
     const press = begin(id, wanted, act.at);
     const got = await call;
-    const text = got.ok ? null : lateText(wanted, got.error, editing);
-    if (text) {
-      act.given = !press.failed(text);
-      act.give = () => void begin(id, wanted, act.at).failed(text);
+    const text = got.ok ? null : lateText(wanted, got.error, !!act.partly);
+    if (got.ok) act.partly = true;
+    if (text && !got.ok) {
+      const inline = saidInline(wanted, got.error, editing);
+      act.given = !press.failed(text, inline);
+      act.give = () => void begin(id, wanted, act.at).failed(text, false);
+      const unseen =
+        now.current.page.access !== "open" || got.error.error === "not_found";
+      if (inline && !act.given && unseen)
+        unsaid.current.push({ text: null, act });
     } else if (lastStep && (got.ok || alreadySo(wanted, got.error)))
       press.done();
     else press.end();
@@ -1214,7 +1234,10 @@ function Work({
         value: [] as string[],
       }),
       editCloseOut: (id: string, changes: CloseOutChanges) =>
-        step(() => works.editCloseOut(id, changes)),
+        step((act) => {
+          const call = works.editCloseOut(id, changes);
+          return act.wanted ? pressed(act.wanted, act, call, false) : call;
+        }),
       confirmCloseOut: (id: string, command: CloseOutCommand) =>
         step((act) => {
           const call = works.confirmCloseOut(id, command);
@@ -1222,8 +1245,8 @@ function Work({
             ? pressed("draft", act, call)
             : command.kind === "dismiss_draft"
               ? pressed("dismiss", act, call)
-              : editing
-                ? // Complete goes on to its move.
+              : act.wanted === "complete"
+                ? // It goes on to its move.
                   pressed("complete", act, call, false)
                 : pressed("confirm", act, call);
         }),
@@ -1257,6 +1280,19 @@ function Work({
         setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}
+      onPress={(press) => {
+        closing.current = {
+          at: sentAt(),
+          wanted:
+            press === "save"
+              ? null
+              : press === "confirm_draft"
+                ? "draft"
+                : order.status === "complete"
+                  ? "confirm"
+                  : "complete",
+        };
+      }}
       onChecklistBlocked={() => undefined}
       onRetryLists={() => void loadSetting()}
       onReconnect={() => {

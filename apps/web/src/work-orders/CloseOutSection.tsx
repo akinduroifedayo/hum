@@ -167,6 +167,7 @@ export function CloseOutEditor({
   mayDecideDraft,
   saveForLater = false,
   catalogueParts = false,
+  onPress,
   ...shared
 }: Shared & {
   /**
@@ -185,6 +186,8 @@ export function CloseOutEditor({
   checklistReady: boolean;
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
+  /** A press is about to send its first step: all three can save first. */
+  onPress?: (press: "save" | "complete" | "confirm_draft") => void;
 }) {
   const {
     detail,
@@ -364,6 +367,7 @@ export function CloseOutEditor({
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
+    onPress?.("complete");
     setBusy(true);
     setProblem(null);
     let current = detail;
@@ -409,6 +413,7 @@ export function CloseOutEditor({
     if (!online || busy) return;
     const changes = closeOutChanges(held, values);
     if (Object.keys(changes).length === 0) return onCancel();
+    onPress?.("save");
     setBusy(true);
     setProblem(null);
     const edited = await works.editCloseOut(order.id, changes);
@@ -425,6 +430,7 @@ export function CloseOutEditor({
   // Hum fills only the fields still empty.
   const confirmAll = async () => {
     if (!online || busy || draftBusy || proposal?.kind !== "ready") return;
+    onPress?.("confirm_draft");
     setDraftBusy("confirm");
     setProblem(null);
     let current = detail;
