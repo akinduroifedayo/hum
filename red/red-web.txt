@@ -1,0 +1,420 @@
+TAP version 13
+# Subtest: who may see the audit trail
+    # Subtest: opens Manage › Audit trail and Export for Manager and Admin only
+    ok 1 - opens Manage › Audit trail and Export for Manager and Admin only
+      ---
+      duration_ms: 0.770151
+      type: 'test'
+      ...
+    # Subtest: shows record Activity to every role but Requester
+    ok 2 - shows record Activity to every role but Requester
+      ---
+      duration_ms: 0.138573
+      type: 'test'
+      ...
+    # Subtest: shows emails to an Admin only; a Manager sees names
+    ok 3 - shows emails to an Admin only; a Manager sees names
+      ---
+      duration_ms: 0.224828
+      type: 'test'
+      ...
+    # Subtest: follows the open site, not another site's roles
+    ok 4 - follows the open site, not another site's roles
+      ---
+      duration_ms: 0.107574
+      type: 'test'
+      ...
+    1..4
+ok 1 - who may see the audit trail
+  ---
+  duration_ms: 2.046399
+  type: 'suite'
+  ...
+# Subtest: site trail filters
+    # Subtest: searches the server from 2 characters
+    ok 1 - searches the server from 2 characters
+      ---
+      duration_ms: 0.683529
+      type: 'test'
+      ...
+    # Subtest: dates days in the site's time zone, inclusive
+    ok 2 - dates days in the site's time zone, inclusive
+      ---
+      duration_ms: 8.050975
+      type: 'test'
+      ...
+    # Subtest: filters a record without its table on the site trail
+    ok 3 - filters a record without its table on the site trail
+      ---
+      duration_ms: 0.281406
+      type: 'test'
+      ...
+    # Subtest: keeps picked sources in the listed order
+    ok 4 - keeps picked sources in the listed order
+      ---
+      duration_ms: 0.246664
+      type: 'test'
+      ...
+    # Subtest: keys answers by organisation, person, site and filters
+    ok 5 - keys answers by organisation, person, site and filters
+      ---
+      duration_ms: 0.364677
+      type: 'test'
+      ...
+    1..5
+ok 2 - site trail filters
+  ---
+  duration_ms: 10.022793
+  type: 'suite'
+  ...
+# Subtest: trail pages
+    # Subtest: never shows an answer asked for another site or filter
+    ok 1 - never shows an answer asked for another site or filter
+      ---
+      duration_ms: 0.31211
+      type: 'test'
+      ...
+    # Subtest: drops the old site's rows the moment the key changes
+    ok 2 - drops the old site's rows the moment the key changes
+      ---
+      duration_ms: 0.151588
+      type: 'test'
+      ...
+    # Subtest: adds older pages under the loaded rows, once each
+    ok 3 - adds older pages under the loaded rows, once each
+      ---
+      duration_ms: 0.21461
+      type: 'test'
+      ...
+    # Subtest: keeps loaded rows when an older page fails
+    ok 4 - keeps loaded rows when an older page fails
+      ---
+      duration_ms: 0.080959
+      type: 'test'
+      ...
+    # Subtest: shows a saved copy, keeps it when a refresh fails, replaces it when one answers
+    ok 5 - shows a saved copy, keeps it when a refresh fails, replaces it when one answers
+      ---
+      duration_ms: 0.14541
+      type: 'test'
+      ...
+    1..5
+ok 3 - trail pages
+  ---
+  duration_ms: 1.055098
+  type: 'suite'
+  ...
+# Subtest: saved copy
+    # Subtest: keeps an Admin's copy apart from the same person as Manager
+    ok 1 - keeps an Admin's copy apart from the same person as Manager
+      ---
+      duration_ms: 0.905752
+      type: 'test'
+      ...
+    # Subtest: never reads a copy saved before the role was in the scope
+    ok 2 - never reads a copy saved before the role was in the scope
+      ---
+      duration_ms: 0.098024
+      type: 'test'
+      ...
+    # Subtest: drops email fields as well as the actor's email
+    ok 3 - drops email fields as well as the actor's email
+      ---
+      duration_ms: 0.222345
+      type: 'test'
+      ...
+    # Subtest: never keeps an email, and stays per person and site
+    ok 4 - never keeps an email, and stays per person and site
+      ---
+      duration_ms: 0.164096
+      type: 'test'
+      ...
+    # Subtest: forgets the copy when the role loses the trail
+    ok 5 - forgets the copy when the role loses the trail
+      ---
+      duration_ms: 0.091736
+      type: 'test'
+      ...
+    # Subtest: reads nothing from a damaged copy
+    ok 6 - reads nothing from a damaged copy
+      ---
+      duration_ms: 0.079276
+      type: 'test'
+      ...
+    # Subtest: never saves a copy that came from the saved copy
+    ok 7 - never saves a copy that came from the saved copy
+      ---
+      duration_ms: 0.05001
+      type: 'test'
+      ...
+    1..7
+ok 4 - saved copy
+  ---
+  duration_ms: 1.75381
+  type: 'suite'
+  ...
+# Subtest: entry words
+    # Subtest: names the signing secret when the site audit repeats Added
+    ok 1 - names the signing secret when the site audit repeats Added
+      ---
+      duration_ms: 0.243828
+      type: 'test'
+      ...
+    # Subtest: keeps mixed activity in reading order across site midnight
+    ok 2 - keeps mixed activity in reading order across site midnight
+      ---
+      duration_ms: 1.490125
+      type: 'test'
+      ...
+    # Subtest: groups by site day with a Today header
+    ok 3 - groups by site day with a Today header
+      ---
+      duration_ms: 0.50345
+      type: 'test'
+      ...
+    # Subtest: uses the received time when the device clock was ahead
+    ok 4 - uses the received time when the device clock was ahead
+      ---
+      duration_ms: 0.074703
+      type: 'test'
+      ...
+    # Subtest: names the role held then, company-level marked
+    ok 5 - names the role held then, company-level marked
+      ---
+      duration_ms: 0.179434
+      type: 'test'
+      ...
+    1..5
+ok 5 - entry words
+  ---
+  duration_ms: 2.722418
+  type: 'suite'
+  ...
+# Subtest: counts, footer and empty states
+    # Subtest: counts entries, or matches while filtered, with as-of offline
+    ok 1 - counts entries, or matches while filtered, with as-of offline
+      ---
+      duration_ms: 4.142314
+      type: 'test'
+      ...
+    # Subtest: offers older entries, waits offline, and ends with the total
+    ok 2 - offers older entries, waits offline, and ends with the total
+      ---
+      duration_ms: 0.245379
+      type: 'test'
+      ...
+    # Subtest: explains each empty state
+    ok 3 - explains each empty state
+      ---
+      duration_ms: 0.275976
+      type: 'test'
+      ...
+    # Subtest: summarises the export's filters
+    ok 4 - summarises the export's filters
+      ---
+      duration_ms: 0.130252
+      type: 'test'
+      ...
+    1..4
+ok 6 - counts, footer and empty states
+  ---
+  duration_ms: 4.952198
+  type: 'suite'
+  ...
+# Subtest: export
+    # Subtest: prepares over 5,000 entries in the background
+    ok 1 - prepares over 5,000 entries in the background
+      ---
+      duration_ms: 0.086519
+      type: 'test'
+      ...
+    # Subtest: walks the strip through preparing, ready, failed and expired
+    ok 2 - walks the strip through preparing, ready, failed and expired
+      ---
+      duration_ms: 0.708693
+      type: 'test'
+      ...
+    1..2
+ok 7 - export
+  ---
+  duration_ms: 0.940096
+  type: 'suite'
+  ...
+# Subtest: record Activity
+    # Subtest: lists every kind for the record type
+    ok 1 - lists every kind for the record type
+      ---
+      duration_ms: 0.147953
+      type: 'test'
+      ...
+    # Subtest: asks with table and record together, and the kind when picked
+    ok 2 - asks with table and record together, and the kind when picked
+      ---
+      duration_ms: 0.08087
+      type: 'test'
+      ...
+    # Subtest: counts the record's whole Activity
+    ok 3 - counts the record's whole Activity
+      ---
+      duration_ms: 0.136725
+      type: 'test'
+      ...
+    1..3
+ok 8 - record Activity
+  ---
+  duration_ms: 0.44784
+  type: 'suite'
+  ...
+# Subtest: failures
+    # Subtest: maps each failure to what the screen does
+    ok 1 - maps each failure to what the screen does
+      ---
+      duration_ms: 0.096035
+      type: 'test'
+      ...
+    1..1
+ok 9 - failures
+  ---
+  duration_ms: 0.621443
+  type: 'suite'
+  ...
+# Subtest: nameplate audit field rows (\#178)
+    # Subtest: formats confirmed, edited, cleared, typed, and also-added fields
+    ok 1 - formats confirmed, edited, cleared, typed, and also-added fields
+      ---
+      duration_ms: 0.328392
+      type: 'test'
+      ...
+    # Subtest: keeps regular Was/Now and clash labels unchanged
+    ok 2 - keeps regular Was/Now and clash labels unchanged
+      ---
+      duration_ms: 0.079679
+      type: 'test'
+      ...
+    # Subtest: shows a first value as Now only, never Was Empty (\#257)
+    ok 3 - shows a first value as Now only, never Was Empty (\#257)
+      ---
+      duration_ms: 0.080981
+      type: 'test'
+      ...
+    1..3
+ok 10 - nameplate audit field rows (\#178)
+  ---
+  duration_ms: 0.578782
+  type: 'suite'
+  ...
+# Subtest: What a work order's short entry names
+    # Subtest: names the new status
+    ok 1 - names the new status
+      ---
+      duration_ms: 0.582307
+      type: 'test'
+      ...
+    # Subtest: adds nothing when the title already gives the status
+    ok 2 - adds nothing when the title already gives the status
+      ---
+      duration_ms: 0.098368
+      type: 'test'
+      ...
+    # Subtest: names each check that changed, and leaves its note out
+    ok 3 - names each check that changed, and leaves its note out
+      ---
+      duration_ms: 0.091217
+      type: 'test'
+      ...
+    # Subtest: names a marked check alone when the title gives its state
+    ok 4 - names a marked check alone when the title gives its state
+      ---
+      duration_ms: 0.104862
+      type: 'test'
+      ...
+    # Subtest: names two changes, then how many more
+    ok 5 - names two changes, then how many more
+      ---
+      duration_ms: 0.163024
+      type: 'test'
+      ...
+    # Subtest: names the step and its answer
+    ok 6 - names the step and its answer
+      ---
+      duration_ms: 0.202107
+      type: 'test'
+      ...
+    # Subtest: names the step a finding is on, then the reason or the linked work order (\#1701)
+    not ok 7 - names the step a finding is on, then the reason or the linked work order (\#1701)
+      ---
+      duration_ms: 0.895531
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/audit-model.test.ts:842:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        + actual - expected
+        
+        + null
+        - 'Guard in place · Cleaned and refitted'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'Guard in place · Cleaned and refitted'
+      actual: ~
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/audit-model.test.ts:857:12)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+        Test.postRun (node:internal/test_runner/test:1173:19)
+        Test.run (node:internal/test_runner/test:1101:12)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: keeps the integration a decided proposal came from, and an agent's as before
+    ok 8 - keeps the integration a decided proposal came from, and an agent's as before
+      ---
+      duration_ms: 0.269785
+      type: 'test'
+      ...
+    # Subtest: adds nothing to other changes
+    ok 9 - adds nothing to other changes
+      ---
+      duration_ms: 0.080576
+      type: 'test'
+      ...
+    1..9
+not ok 11 - What a work order's short entry names
+  ---
+  duration_ms: 2.697866
+  type: 'suite'
+  location: '/home/user/hum/apps/web/test/audit-model.test.ts:752:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: a rule's name in an entry's title
+    # Subtest: splits the title around the name in its quote marks
+    ok 1 - splits the title around the name in its quote marks
+      ---
+      duration_ms: 0.147971
+      type: 'test'
+      ...
+    # Subtest: leaves a title that doesn't name the rule
+    ok 2 - leaves a title that doesn't name the rule
+      ---
+      duration_ms: 0.050312
+      type: 'test'
+      ...
+    1..2
+ok 12 - a rule's name in an entry's title
+  ---
+  duration_ms: 0.257986
+  type: 'suite'
+  ...
+1..12
+# tests 50
+# suites 12
+# pass 49
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 913.699572

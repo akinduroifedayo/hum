@@ -1,0 +1,313 @@
+TAP version 13
+# (node:7571) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: the audit trail
+    # Subtest: lists every change under its day, newest first, on both phones
+    ok 1 - lists every change under its day, newest first, on both phones
+      ---
+      duration_ms: 560.663646
+      type: 'test'
+      ...
+    # Subtest: says where it stands while there is nothing to list
+    ok 2 - says where it stands while there is nothing to list
+      ---
+      duration_ms: 79.864427
+      type: 'test'
+      ...
+    # Subtest: keeps what it loaded with no signal, and says when that was
+    ok 3 - keeps what it loaded with no signal, and says when that was
+      ---
+      duration_ms: 31.274564
+      type: 'test'
+      ...
+    # Subtest: offers to try again when a refresh or older entries don't come
+    ok 4 - offers to try again when a refresh or older entries don't come
+      ---
+      duration_ms: 80.749702
+      type: 'test'
+      ...
+    # Subtest: offers Export only to those who may, with signal and entries
+    ok 5 - offers Export only to those who may, with signal and entries
+      ---
+      duration_ms: 100.834817
+      type: 'test'
+      ...
+    # Subtest: follows an export from asking to downloading it
+    ok 6 - follows an export from asking to downloading it
+      ---
+      duration_ms: 118.605534
+      type: 'test'
+      ...
+    # Subtest: waits for signal to download, and says so
+    ok 7 - waits for signal to download, and says so
+      ---
+      duration_ms: 14.786422
+      type: 'test'
+      ...
+    # Subtest: asks before it exports, and says how many
+    ok 8 - asks before it exports, and says how many
+      ---
+      duration_ms: 10.216777
+      type: 'test'
+      ...
+    # Subtest: filters by date, person, record, change and source
+    ok 9 - filters by date, person, record, change and source
+      ---
+      duration_ms: 272.300879
+      type: 'test'
+      ...
+    # Subtest: asks the server for what was picked, and shows it on the filter
+    ok 10 - asks the server for what was picked, and shows it on the filter
+      ---
+      duration_ms: 268.989309
+      type: 'test'
+      ...
+    # Subtest: keeps the sources open while several are ticked
+    ok 11 - keeps the sources open while several are ticked
+      ---
+      duration_ms: 121.020698
+      type: 'test'
+      ...
+    # Subtest: finds by what is typed, once typing stops
+    ok 12 - finds by what is typed, once typing stops
+      ---
+      duration_ms: 16.021358
+      type: 'test'
+      ...
+    # Subtest: says when nothing matches the filters, and clears them
+    ok 13 - says when nothing matches the filters, and clears them
+      ---
+      duration_ms: 14.767452
+      type: 'test'
+      ...
+    # Subtest: opens on the record or agent it was opened from
+    ok 14 - opens on the record or agent it was opened from
+      ---
+      duration_ms: 58.978665
+      type: 'test'
+      ...
+    1..14
+ok 1 - the audit trail
+  ---
+  duration_ms: 1750.766962
+  type: 'suite'
+  ...
+# Subtest: how the audit trail looks
+    # Subtest: groups each day's entries in one card under the day
+    ok 1 - groups each day's entries in one card under the day
+      ---
+      duration_ms: 304.276269
+      type: 'test'
+      ...
+    # Subtest: sets an entry's change over the rest, its marks in quiet words
+    ok 2 - sets an entry's change over the rest, its marks in quiet words
+      ---
+      duration_ms: 290.763295
+      type: 'test'
+      ...
+    # Subtest: has its search field and filters at one height, and outlines one in use
+    ok 3 - has its search field and filters at one height, and outlines one in use
+      ---
+      duration_ms: 2760.844889
+      type: 'test'
+      ...
+    # Subtest: keeps an export in a card, filled only when it can be downloaded
+    ok 4 - keeps an export in a card, filled only when it can be downloaded
+      ---
+      duration_ms: 733.671958
+      type: 'test'
+      ...
+    # Subtest: counts in words, not in the type a code has
+    ok 5 - counts in words, not in the type a code has
+      ---
+      duration_ms: 42.948189
+      type: 'test'
+      ...
+    # Subtest: can be tapped wherever it offers to go on
+    ok 6 - can be tapped wherever it offers to go on
+      ---
+      duration_ms: 767.557444
+      type: 'test'
+      ...
+    1..6
+ok 2 - how the audit trail looks
+  ---
+  duration_ms: 4900.475328
+  type: 'suite'
+  ...
+# Subtest: one entry
+    # Subtest: says who, when, what it was and is now, and why
+    ok 1 - says who, when, what it was and is now, and why
+      ---
+      duration_ms: 107.398187
+      type: 'test'
+      ...
+    # Subtest: says which part of Hum made it when no person did
+    ok 2 - says which part of Hum made it when no person did
+      ---
+      duration_ms: 54.287651
+      type: 'test'
+      ...
+    # Subtest: names the integration, the rule and its author, and the import (\#1464)
+    ok 3 - names the integration, the rule and its author, and the import (\#1464)
+      ---
+      duration_ms: 55.94954
+      type: 'test'
+      ...
+    # Subtest: sets both readings side by side when two clashed
+    ok 4 - sets both readings side by side when two clashed
+      ---
+      duration_ms: 17.183713
+      type: 'test'
+      ...
+    # Subtest: says what Hum read from a nameplate and what the person did with it
+    ok 5 - says what Hum read from a nameplate and what the person did with it
+      ---
+      duration_ms: 21.432649
+      type: 'test'
+      ...
+    # Subtest: gives the email it was sent, and says when a clock was ahead
+    ok 6 - gives the email it was sent, and says when a clock was ahead
+      ---
+      duration_ms: 22.427956
+      type: 'test'
+      ...
+    # Subtest: shortens a long value until it is asked for, and says when one is empty
+    ok 7 - shortens a long value until it is asked for, and says when one is empty
+      ---
+      duration_ms: 34.066691
+      type: 'test'
+      ...
+    # Subtest: opens its record, and goes back to the trail
+    ok 8 - opens its record, and goes back to the trail
+      ---
+      duration_ms: 46.933142
+      type: 'test'
+      ...
+    1..8
+ok 3 - one entry
+  ---
+  duration_ms: 360.121953
+  type: 'suite'
+  ...
+# Subtest: how one entry looks
+    # Subtest: sets who, when, each change and why as facts in one card
+    ok 1 - sets who, when, each change and why as facts in one card
+      ---
+      duration_ms: 196.778675
+      type: 'test'
+      ...
+    1..1
+ok 4 - how one entry looks
+  ---
+  duration_ms: 196.885407
+  type: 'suite'
+  ...
+# Subtest: A record's Activity before its history loads
+    # Subtest: counts nothing as 0 and says when it shows, beside the comments
+    ok 1 - counts nothing as 0 and says when it shows, beside the comments
+      ---
+      duration_ms: 58.39569
+      type: 'test'
+      ...
+    # Subtest: keeps what it knew when a kind isn't loaded, and says when that loads
+    ok 2 - keeps what it knew when a kind isn't loaded, and says when that loads
+      ---
+      duration_ms: 24.745014
+      type: 'test'
+      ...
+    # Subtest: offers Try again when the history fails
+    ok 3 - offers Try again when the history fails
+      ---
+      duration_ms: 4.035859
+      type: 'test'
+      ...
+    1..3
+ok 5 - A record's Activity before its history loads
+  ---
+  duration_ms: 87.394529
+  type: 'suite'
+  ...
+# Subtest: a program's words in the audit trail (\#1475)
+    # Subtest: draws the name under the record, and beside a changed value
+    ok 1 - draws the name under the record, and beside a changed value
+      ---
+      duration_ms: 202.975587
+      type: 'test'
+      ...
+    # Subtest: says who confirmed a request a program raised, in whatever words the entry came with
+    ok 2 - says who confirmed a request a program raised, in whatever words the entry came with
+      ---
+      duration_ms: 8.345403
+      type: 'test'
+      ...
+    1..2
+ok 6 - a program's words in the audit trail (\#1475)
+  ---
+  duration_ms: 211.468543
+  type: 'suite'
+  ...
+# Subtest: a restore's entry (\#1487)
+    # Subtest: reads the point Hum went back to under its own name, never as Now
+    ok 1 - reads the point Hum went back to under its own name, never as Now
+      ---
+      duration_ms: 199.574631
+      type: 'test'
+      ...
+    # Subtest: leaves a first value and an edit as Was and Now
+    ok 2 - leaves a first value and an edit as Was and Now
+      ---
+      duration_ms: 22.522853
+      type: 'test'
+      ...
+    1..2
+ok 7 - a restore's entry (\#1487)
+  ---
+  duration_ms: 222.261386
+  type: 'suite'
+  ...
+# Subtest: an inspection finding's answer (\#1701)
+    # Subtest: shows its step and what was decided, in the list, in Activity and in the entry
+    not ok 1 - shows its step and what was decided, in the list, in Activity and in the entry
+      ---
+      duration_ms: 12.833694
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/phone-audit-1363.test.ts:1595:3'
+      failureType: 'testCodeFailure'
+      error: 'Step in WO-0008 Line 3 weekly round | Finding needs no action | Marta Reyes, Technician | 13:12'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/phone-audit-1363.test.ts:1624:20)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Test.start (node:internal/test_runner/test:944:17)
+        node:internal/test_runner/test:1440:71
+        node:internal/per_context/primordials:466:82
+        new Promise (<anonymous>)
+        new SafePromise (node:internal/per_context/primordials:435:3)
+        node:internal/per_context/primordials:466:9
+        Array.map (<anonymous>)
+      ...
+    1..1
+not ok 8 - an inspection finding's answer (\#1701)
+  ---
+  duration_ms: 12.959837
+  type: 'suite'
+  location: '/home/user/hum/apps/mobile/test/phone-audit-1363.test.ts:1559:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..8
+# tests 37
+# suites 8
+# pass 36
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8951.125511

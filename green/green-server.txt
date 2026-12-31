@@ -1,0 +1,181 @@
+TAP version 13
+# (node:7802) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# (node:7802) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# Subtest: a route finished with no signal (\#1701)
+    # Subtest: keeps both findings, takes a repair and a reason, and leaves the inspection and its credit as they were
+    ok 1 - keeps both findings, takes a repair and a reason, and leaves the inspection and its credit as they were
+      ---
+      duration_ms: 881.127738
+      type: 'test'
+      ...
+    # Subtest: lands a response once when its reply is lost and the phone sends it again
+    ok 2 - lands a response once when its reply is lost and the phone sends it again
+      ---
+      duration_ms: 512.282257
+      type: 'test'
+      ...
+    # Subtest: keeps the first of two phones' answers and tells the second
+    ok 3 - keeps the first of two phones' answers and tells the second
+      ---
+      duration_ms: 496.562287
+      type: 'test'
+      ...
+    1..3
+ok 1 - a route finished with no signal (\#1701)
+  ---
+  duration_ms: 2863.526869
+  type: 'suite'
+  ...
+# Subtest: answering a finding (\#1701)
+    # Subtest: works from the API after the inspection is Closed, and reuses the link on a retry
+    ok 1 - works from the API after the inspection is Closed, and reuses the link on a retry
+      ---
+      duration_ms: 549.233661
+      type: 'test'
+      ...
+    # Subtest: raises one job from a step, however many people press at once, and links no other
+    ok 2 - raises one job from a step, however many people press at once, and links no other
+      ---
+      duration_ms: 467.684246
+      type: 'test'
+      ...
+    # Subtest: needs action again when the linked work is cancelled, and stays tracked when a reading's work is done
+    ok 3 - needs action again when the linked work is cancelled, and stays tracked when a reading's work is done
+      ---
+      duration_ms: 626.904738
+      type: 'test'
+      ...
+    # Subtest: takes a reason once, on a failed step only, and nothing overrides it
+    ok 4 - takes a reason once, on a failed step only, and nothing overrides it
+      ---
+      duration_ms: 364.373313
+      type: 'test'
+      ...
+    # Subtest: lets exactly the first of two answers win when both wait at once, in either order
+    ok 5 - lets exactly the first of two answers win when both wait at once, in either order
+      ---
+      duration_ms: 2682.236927
+      type: 'test'
+      ...
+    # Subtest: follows the finding's status once a reason no longer stands
+    ok 6 - follows the finding's status once a reason no longer stands
+      ---
+      duration_ms: 379.296163
+      type: 'test'
+      ...
+    # Subtest: orders a reason and what came after it by more than the millisecond, as the database does
+    ok 7 - orders a reason and what came after it by more than the millisecond, as the database does
+      ---
+      duration_ms: 1393.812554
+      type: 'test'
+      ...
+    # Subtest: tells a Planner of another site nothing about the step
+    ok 8 - tells a Planner of another site nothing about the step
+      ---
+      duration_ms: 268.234582
+      type: 'test'
+      ...
+    # Subtest: names the answer that stands by its own id, so its sender knows it
+    ok 9 - names the answer that stands by its own id, so its sender knows it
+      ---
+      duration_ms: 533.730716
+      type: 'test'
+      ...
+    # Subtest: links open or Complete work, and a link stands once that work is Closed
+    ok 10 - links open or Complete work, and a link stands once that work is Closed
+      ---
+      duration_ms: 388.824337
+      type: 'test'
+      ...
+    # Subtest: refuses a result that found nothing, another order's result, and work it can't be linked to
+    ok 11 - refuses a result that found nothing, another order's result, and work it can't be linked to
+      ---
+      duration_ms: 521.421623
+      type: 'test'
+      ...
+    1..11
+ok 2 - answering a finding (\#1701)
+  ---
+  duration_ms: 8176.87842
+  type: 'suite'
+  ...
+# Subtest: who may answer a finding (\#1701)
+    # Subtest: is a Planner or someone doing the inspection, and nobody without the site
+    ok 1 - is a Planner or someone doing the inspection, and nobody without the site
+      ---
+      duration_ms: 320.267327
+      type: 'test'
+      ...
+    # Subtest: refuses a phone whose role was taken away before it reached Hum
+    ok 2 - refuses a phone whose role was taken away before it reached Hum
+      ---
+      duration_ms: 261.895193
+      type: 'test'
+      ...
+    # Subtest: holds an answer made before the author's access ended, and files it without reopening the inspection
+    ok 3 - holds an answer made before the author's access ended, and files it without reopening the inspection
+      ---
+      duration_ms: 318.732678
+      type: 'test'
+      ...
+    1..3
+ok 3 - who may answer a finding (\#1701)
+  ---
+  duration_ms: 901.385602
+  type: 'suite'
+  ...
+# Subtest: the record of an answer (\#1701)
+    # Subtest: is on the audit trail under its author, and can't be changed or removed
+    ok 1 - is on the audit trail under its author, and can't be changed or removed
+      ---
+      duration_ms: 387.65743
+      type: 'test'
+      ...
+    1..1
+ok 4 - the record of an answer (\#1701)
+  ---
+  duration_ms: 387.824966
+  type: 'suite'
+  ...
+# Subtest: what a reader sees of an answer in history (\#1701)
+    # Subtest: is the step with its reason, or the step with the linked work order, in every language
+    ok 1 - is the step with its reason, or the step with the linked work order, in every language
+      ---
+      duration_ms: 742.313001
+      type: 'test'
+      ...
+    # Subtest: never names a work order at another site, or shows the id of one that is gone
+    ok 2 - never names a work order at another site, or shows the id of one that is gone
+      ---
+      duration_ms: 575.079888
+      type: 'test'
+      ...
+    1..2
+ok 5 - what a reader sees of an answer in history (\#1701)
+  ---
+  duration_ms: 1317.638931
+  type: 'suite'
+  ...
+# Subtest: an answer that waited on a phone (\#1701)
+    # Subtest: never replaces the reason that came first, tells its author, and stands when the chosen job is cancelled
+    ok 1 - never replaces the reason that came first, tells its author, and stands when the chosen job is cancelled
+      ---
+      duration_ms: 458.483742
+      type: 'test'
+      ...
+    1..1
+ok 6 - an answer that waited on a phone (\#1701)
+  ---
+  duration_ms: 458.656077
+  type: 'suite'
+  ...
+1..6
+# tests 21
+# suites 6
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16253.013025
