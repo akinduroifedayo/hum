@@ -31,6 +31,7 @@ import {
   needsDayAndShift,
   type PmOrderSource,
   type Priority,
+  partsPanelKey,
   pmOrderSource,
   pmPartLine,
   priorities,
@@ -3722,15 +3723,7 @@ function WorkOrderSheet({
     });
   const partsSection = reservations && (
     <PartsRequired
-      key={[
-        order.id,
-        reservations.siteId,
-        reservations.viewerId ?? reservations.revision,
-        may("kitPartReservations"),
-        may("reserveParts"),
-        may("movePartReservations"),
-        may("readSiteRecords"),
-      ].join("-")}
+      key={partsPanelKey(order, reservations)}
       source={reservations}
       renderPurchase={renderPurchase}
       order={order}

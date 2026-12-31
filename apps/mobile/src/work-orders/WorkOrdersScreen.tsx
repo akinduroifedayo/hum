@@ -43,6 +43,7 @@ import {
   type Priority,
   type PriorityChange,
   type PrioritySetting,
+  partsPanelKey,
   priorities,
   type ReadinessCheckName,
   type ReadinessCommand,
@@ -2178,15 +2179,7 @@ function WorkOrderPage({
       {reservations && (
         <View {...stops.parts}>
           <PartsRequired
-            key={[
-              order.id,
-              reservations.siteId,
-              reservations.viewerId ?? reservations.revision,
-              data.may("kitPartReservations"),
-              data.may("reserveParts"),
-              data.may("movePartReservations"),
-              data.may("readSiteRecords"),
-            ].join("-")}
+            key={partsPanelKey(order, reservations)}
             source={reservations}
             pickList={pickList.target}
             webOnly={webOnlyOrders}

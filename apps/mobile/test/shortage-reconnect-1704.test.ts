@@ -34,15 +34,19 @@ function phone(
     site: id(2),
     order: id(1),
     may: mayMove,
+    read: true,
+    status: "ready" as session.WorkOrderStatus,
   };
   let sync = 0;
-  const may = (action: string) => now.may || action === "readSiteRecords";
+  const may = (action: string) =>
+    action === "readSiteRecords" ? now.read : now.may;
   const tree = mount(
     {
       platform,
       fontScale: 1,
       width: 375,
       sync: { kind: "synced", ago: "just-now" },
+      mayBeEmpty: true,
     },
     "../test/shortage-parent-1704.tsx",
     "ShortageParent",
@@ -69,7 +73,12 @@ function phone(
   );
   open.push(tree);
   const draw = () => {
-    const order = { ...hum.host.order, id: now.order, site_id: now.site };
+    const order = {
+      ...hum.host.order,
+      id: now.order,
+      site_id: now.site,
+      status: now.status,
+    };
     const host = { ...hum.host, order, may, online: now.online };
     const frames = tree.show(() => ({
       host,
@@ -253,7 +262,8 @@ for (const platform of ["ios", "android"] as const)
       assert.match(page.words(), /once you’re connected/);
       page.now.may = false;
       await page.settle();
-      assert.ok(!page.sheet(), "but not past a lost permission");
+      assert.ok(page.sheet(), "and past a lost permission (#1766)");
+      assert.match(page.words(), /once you’re connected/);
       page.now.may = true;
       page.now.online = true;
       await page.settle();
@@ -277,7 +287,9 @@ for (const platform of ["ios", "android"] as const)
         if (!move()) await page.press(ACTIONS);
         await page.press(move() ?? "a move");
       };
-      const inDoubt = async (answer: "lost" | "never sent" = "lost") => {
+      const inDoubt = async (
+        answer: "lost" | "never sent" | "refused" = "lost",
+      ) => {
         const hum = shortageHum(2);
         // The pump repair holds one of the two it needs, so it can do either.
         hum.at.pump = 1;
@@ -287,10 +299,11 @@ for (const platform of ["ios", "android"] as const)
         else await openMove(page);
         page.choose(kind === "fill" ? HELD : id(3));
         await page.press(kind === "fill" ? REVIEW : "Review move");
-        hum.at.answer = answer;
+        if (answer === "refused") hum.at.saveRefused = true;
+        else hum.at.answer = answer;
         if (kind === "fill") await page.press(CONFIRM);
         else await openMove(page);
-        assert.ok(page.button(CHECK));
+        assert.equal(!!page.button(CHECK), answer !== "refused");
         const sent = hum.posts().at(-1)?.id;
         hum.at.answer = "arrives";
         return { hum, page, sent, asked: hum.posts().length };
@@ -315,33 +328,113 @@ for (const platform of ["ios", "android"] as const)
         ]);
       });
 
-      it("goes when Hum won't answer, says nothing, and is what every button opens", async () => {
-        const { hum, page, sent, asked } = await inDoubt("never sent");
-        hum.at.checkRefused = true;
-        await page.press(CHECK);
-        assert.ok(!page.button(CHECK), "nobody is held in the sheet");
-        assert.doesNotMatch(page.words(), /Reservation updated/);
-        for (const open of [
-          () => page.press(FILL),
-          () => openMove(page),
-          () => page.press(RESERVE),
-        ]) {
-          await open();
-          assert.ok(page.button(CHECK));
+      const cancel = (page: ReturnType<typeof phone>) => {
+        const found = page.draw().find((p) => typeof p.onClose === "function");
+        assert.ok(typeof found?.onClose === "function");
+        found.onClose();
+      };
+
+      it("stays at Check outcome when Hum can't say, and nothing else opens", async () => {
+        for (const why of ["checkRefused", "noCheckRoute"] as const) {
+          const { hum, page, sent, asked } = await inDoubt("never sent");
+          hum.at[why] = true;
+          for (let n = 0; n < 2; n++) {
+            await page.press(CHECK);
+            assert.match(page.words(), /Check the previous change/);
+            cancel(page);
+            await page.settle();
+            assert.ok(page.button(CHECK), "Cancel does nothing yet");
+          }
+          for (const open of [
+            () => page.press(FILL),
+            () => openMove(page),
+            () => page.press(RESERVE),
+          ]) {
+            await open();
+            assert.ok(page.button(CHECK));
+          }
+          assert.doesNotMatch(page.words(), /Reservation updated/);
+          hum.at[why] = false;
           await page.press(CHECK);
           assert.ok(!page.button(CHECK));
+          assert.ok(page.button(kind === "fill" ? REVIEW : "Review move"));
+          assert.deepEqual(
+            hum.posts().slice(asked),
+            Array(3).fill({ step: "resolve", id: sent }),
+          );
         }
-        hum.at.checkRefused = false;
-        await page.press(RESERVE);
-        await page.press(CHECK);
-        assert.ok(!page.button(CHECK));
-        assert.ok(page.button(kind === "fill" ? REVIEW : "Review move"));
-        assert.doesNotMatch(page.words(), /Reservation updated/);
+      });
+
+      if (kind === "move")
+        it("is known to be saved from an older Hum, which shows it moved", async () => {
+          const { hum, page } = await inDoubt();
+          hum.at.noCheckRoute = true;
+          await page.press(CHECK);
+          assert.match(page.words(), /Reservation updated/);
+        });
+
+      for (const [name, change] of [
+        ["their role goes", { may: false }],
+        ["the job closes", { status: "closed" }],
+        ["the job is cancelled", { status: "cancelled" }],
+      ] as const) {
+        it(`stays when ${name}, and says it was saved`, async () => {
+          const { hum, page, sent, asked } = await inDoubt();
+          Object.assign(page.now, change);
+          await page.synced();
+          await page.press(CHECK);
+          assert.ok(!page.button(CHECK));
+          assert.match(page.words(), /Reservation updated/);
+          assert.deepEqual(hum.posts().slice(asked), [
+            { step: "resolve", id: sent },
+          ]);
+        });
+
+        it(`stays when ${name}, and says so when it wasn't saved`, async () => {
+          const { hum, page, sent } = await inDoubt("never sent");
+          Object.assign(page.now, change);
+          await page.synced();
+          await page.press(CHECK);
+          assert.ok(hum.at.retired.has(sent), "a late copy is refused");
+          for (let n = 0; n < 2; n++) {
+            assert.match(page.words(), /Refresh and review again/);
+            assert.doesNotMatch(page.words(), /Check outcome|once you/);
+            await page.press("Refresh");
+          }
+          cancel(page);
+          await page.settle();
+          assert.doesNotMatch(
+            page.words(),
+            /Refresh and review again|Reservation updated/,
+          );
+        });
+      }
+
+      it("refused for the sender's role, is settled before it shows Refresh or a review", async () => {
+        const { hum, page, sent } = await inDoubt("refused");
+        assert.ok(hum.at.retired.has(sent));
+        assert.match(page.words(), /Stock refreshed. Review the/);
         assert.deepEqual([hum.at.pump, hum.at.vent], [1, 1]);
-        assert.deepEqual(
-          hum.posts().slice(asked),
-          Array(5).fill({ step: "resolve", id: sent }),
-        );
+      });
+
+      it("goes with the site, and nothing of it is there after", async () => {
+        const { hum, page, asked } = await inDoubt();
+        page.now.read = false;
+        await page.settle();
+        assert.equal(page.draw().length, 0);
+        page.now.read = true;
+        await page.settle();
+        assert.ok(!page.button(CHECK));
+        assert.equal(hum.posts().length, asked);
+      });
+
+      it("isn't there after the job is left and opened again", async () => {
+        const { page } = await inDoubt();
+        page.now.order = id(9);
+        await page.settle();
+        page.now.order = id(1);
+        await page.settle();
+        assert.ok(!page.button(CHECK));
       });
 
       it("isn't there for the next person", async () => {

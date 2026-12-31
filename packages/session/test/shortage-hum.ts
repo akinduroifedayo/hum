@@ -19,6 +19,8 @@ export function shortageHum(need = 1) {
     pump: 0,
     vent: 1,
     receipts: new Set<unknown>(),
+    /** Moves that were saved, by the id of the line each made. */
+    moved: new Set<string>(),
     /** Fills Hum said weren't saved, so they never can be (#1766). */
     retired: new Set<unknown>(),
     /** What happens to the next fill's answer. */
@@ -28,6 +30,10 @@ export function shortageHum(need = 1) {
     checkHangs: false,
     /** Hum won't say what came of a change: the asker's role went (#1766). */
     checkRefused: false,
+    /** A Hum from before #1766 has no way to ask what came of a change. */
+    noCheckRoute: false,
+    /** The next fill or move is refused for the sender's role. */
+    saveRefused: false,
     /** Each look-up of who can give waits here for the test to answer it. */
     held: null as null | ((as: "found" | "down" | "none") => void)[],
   };
@@ -64,13 +70,15 @@ export function shortageHum(need = 1) {
       { error: "part_reservation_review_required" },
       { status: 409 },
     );
+  const roleRefused = () =>
+    Response.json({ error: "role_refused" }, { status: 403 });
   const untilAborted = (signal: AbortSignal | null | undefined) =>
     new Promise<Response>((_, reject) =>
       signal?.addEventListener("abort", () => reject(signal.reason)),
     );
   const resolved = (changeId: unknown) => {
-    if (at.checkRefused)
-      return Response.json({ error: "role_refused" }, { status: 403 });
+    if (at.noCheckRoute) return new Response("404 Not Found", { status: 404 });
+    if (at.checkRefused) return roleRefused();
     const saved = at.receipts.has(changeId);
     if (!saved) at.retired.add(changeId);
     return Response.json({ outcome: saved ? "saved" : "not_saved" });
@@ -99,15 +107,23 @@ export function shortageHum(need = 1) {
           before: jobs(at.pump, at.vent),
           review_token: "a".repeat(64),
         });
+      if (at.saveRefused) return roleRefused();
       if (at.answer === "never sent") throw TypeError("no connection");
       at.receipts.add(reservation_id);
+      at.moved.add(reservation_id);
       at.pump = 0;
       if (at.answer === "lost") throw TypeError("the connection dropped");
       return Response.json(after);
     }
     if (path.endsWith(`${id(3)}/part-reservations`))
       return Response.json({
-        reservations: jobs(at.pump, at.vent).work_orders[0]?.reservations,
+        reservations: [
+          ...(jobs(at.pump, at.vent).work_orders[0]?.reservations ?? []),
+          ...[...at.moved].map((of) => ({
+            ...line(of, id(3), 1, 1),
+            moved_from_id: SHORT,
+          })),
+        ],
       });
     if (path.endsWith("/part-reservations"))
       return Response.json({
@@ -153,6 +169,7 @@ export function shortageHum(need = 1) {
         before: now,
         review_token: "a".repeat(64),
       });
+    if (at.saveRefused) return roleRefused();
     if (at.answer === "never sent") throw TypeError("no connection");
     at.receipts.add(body.fill_id);
     at.pump += 1;

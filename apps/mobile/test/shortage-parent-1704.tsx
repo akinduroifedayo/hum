@@ -1,4 +1,9 @@
-import type { ReservationClient, ReservationHost } from "@hum/session";
+import {
+  isLocked,
+  partsPanelKey,
+  type ReservationClient,
+  type ReservationHost,
+} from "@hum/session";
 import {
   PartsRequired,
   useLiveReservations,
@@ -18,20 +23,27 @@ export function ShortageParent({
 }) {
   const source = useLiveReservations(
     client,
-    host.order.id,
+    host.may("readSiteRecords") ? host.order.id : undefined,
     host.order.site_id,
     person,
     host.online,
     host.source.accessibleOrders,
     undefined,
     sync,
-    host.may("movePartReservations"),
+    host.may("movePartReservations") && !isLocked(host.order.status),
   );
-  return source ? (
-    <PartsRequired
-      key={[host.order.id, source.siteId, source.viewerId].join("-")}
-      {...host}
-      source={source}
-    />
-  ) : null;
+  // In a list, because the stand-in for React minds a key only there.
+  return (
+    <>
+      {[
+        source ? (
+          <PartsRequired
+            key={partsPanelKey(host.order, source)}
+            {...host}
+            source={source}
+          />
+        ) : null,
+      ]}
+    </>
+  );
 }

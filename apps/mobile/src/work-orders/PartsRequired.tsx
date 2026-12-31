@@ -2,6 +2,7 @@ import { t as mobileText } from "@hum/i18n/mobile";
 import { t } from "@hum/i18n/session";
 import {
   creditedWords,
+  partsRights,
   pendingReservations,
   type ReservationChange,
   type ReservationClient,
@@ -56,16 +57,28 @@ export function PartsRequired(
   const { colors } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  // Put away, a sheet that waits for the connection comes back with it. One that
-  // went because Hum refused to answer comes back when a person opens one.
+  // Put away, a sheet that waits for the connection comes back with it.
   const [away, setAway] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
+  const rights = partsRights(host.may);
+  const [had, setHad] = useState(rights);
   const latest = useRef(host);
   latest.current = host;
   // The web alone changes these jobs' parts, so nothing is taken from them.
   const blocked = (id: string) => !!latest.current.webOnly?.has(id);
   const access = reservationAccess({ ...host, blocked });
-  if (!access) return null;
+  if (!access) {
+    // Nothing of it stays for someone who may no longer read the site.
+    if (draft) setEditor(null);
+    return null;
+  }
+  if (had !== rights) {
+    setHad(rights);
+    setPurchase(null);
+    setSaved(null);
+    setMenu(null);
+    if (!draft?.holds) setEditor(null);
+  }
   // An open sheet keeps its review, but offers and sends by what holds now.
   const live: ReservationHost = {
     ...host,
@@ -98,12 +111,9 @@ export function PartsRequired(
   const recovered = draft?.recover(live);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
-  const ready =
-    !!editor &&
-    editor.host.source.revision === host.source.revision &&
-    editor.allowedBy(access);
+  const ready = !!editor?.readyFor(host);
   const waiting = !!editor?.awaits(host) && !(ready && host.source.current());
-  if (away && !waiting && !editor?.refused) setAway(false);
+  if (away && !waiting) setAway(false);
   /** Opens a sheet, or the one whose change is still in doubt: never both. */
   const start = (next: ReservationEditor) =>
     editor?.inDoubt && (ready || waiting) ? setAway(false) : setEditor(next);
@@ -166,7 +176,9 @@ export function PartsRequired(
           />
         </View>
       ) : null}
-      {host.source.kit && <PartKit host={host} pickList={host.pickList} />}
+      {host.source.kit && (
+        <PartKit key={rights} host={host} pickList={host.pickList} />
+      )}
       {offered.reserve && (
         <TextButton
           align="start"
@@ -193,7 +205,7 @@ export function PartsRequired(
           maySend={maySend}
           waiting={waiting}
           close={() => {
-            if (waiting || editor.refused) return setAway(true);
+            if (waiting) return setAway(true);
             editor.close();
             setEditor(null);
           }}
@@ -303,7 +315,6 @@ function ReservationSheet({
     render();
     const result = await pending;
     if (result) saved(reservationOther(result));
-    else if (editor.refused) close();
     else render();
   };
   return (

@@ -181,9 +181,8 @@ for (const kind of ["fill", "move"] as const)
         on.at.answer = answer;
         await editor.checkOutcome();
         assert.ok(editor.inDoubt && editor.uncertain && !editor.stale, answer);
-        assert.equal(editor.refused, answer === "refused");
         assert.equal(on.at.refreshes, answer === "refused" ? 1 : 0);
-        assert.equal(on.reload(editor)?.refused, answer === "refused");
+        assert.equal(on.reload(editor)?.step, "check");
       }
       const on = page(kind);
       const editor = await on.sent();

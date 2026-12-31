@@ -321,7 +321,17 @@ export function reservationClient(
       lines: rows,
       catalog,
       accessibleOrders: [],
-      ...(mayFill && { fills: await readFills() }),
+      // Someone who may not fill one is offered none, but one they sent before
+      // can still be asked after.
+      fills: mayFill
+        ? await readFills()
+        : shortageFills(
+            orderId,
+            { sources: [], failed: false },
+            send,
+            current,
+            readFills,
+          ),
       current,
       newId,
       refresh,
@@ -377,9 +387,13 @@ export function reservationClient(
       async outcome(command) {
         if (command.kind === "move_part_reservation") {
           if (!current()) return "unknown";
-          const answer = resolved(await send(`${path}/resolve`, command));
+          // No answer there may be a Hum from before #1766, which can still show
+          // that it was saved. If it is the connection, this read says so too.
+          const answer = resolved(
+            await send(`${path}/resolve`, command).catch(() => null),
+          );
+          if (!current()) return "unknown";
           if (answer) return answer;
-          // A Hum from before #1766 can still show that it was saved.
           const target = await send(
             `/api/work-orders/${encodeURIComponent(command.destination_work_order_id)}/part-reservations`,
           );

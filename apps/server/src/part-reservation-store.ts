@@ -173,7 +173,10 @@ const retiredKey = (table: PartChangeTable, personId: string, id: string) =>
   // i18n-ignore: a key in the database
   `part-change-retired:${table}:${personId}:${id}`;
 
-/** Asked under the id's lock, so a retired change can't slip past. */
+/**
+ * Asked under the id's lock, so a retired change can't slip past. Only Hum's own
+ * row counts: a phone names its changes itself, but can't send this `op`.
+ */
 async function isRetired(
   tx: ActorTx,
   table: PartChangeTable,
@@ -181,8 +184,9 @@ async function isRetired(
   id: string,
 ) {
   const { rowCount } = await tx.client.query(
-    "SELECT 1 FROM sync_change WHERE change_id = $1",
-    [retiredKey(table, personId, id)],
+    `SELECT 1 FROM sync_change WHERE change_id = $1 AND person_id = $2
+       AND table_name = $3 AND record_id = $4 AND payload ->> 'op' = 'retire'`,
+    [retiredKey(table, personId, id), personId, table, id],
   );
   return rowCount === 1;
 }
@@ -1158,7 +1162,9 @@ export async function applyPartShortageFill(
  * copy still on its way is refused. Asking again gives the same answer.
  *
  * It doesn't look at stock, status or whether the lines still stand, so every
- * change this person could have sent from this job gets an answer.
+ * change this person could have sent from this job gets an answer. Nor does it
+ * ask whether they may still send one: it moves nothing, only their own change
+ * is settled, and they may read what it was about.
  */
 export async function resolvePartChange(
   tx: ActorTx,
@@ -1174,8 +1180,6 @@ export async function resolvePartChange(
   await lockPartReservations(tx, siteId);
   const held = await rolesAt(tx.client, personId, siteId);
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
-  if (!mayDo(held, partReservationCommandAction.move_part_reservation))
-    return { error: "role_refused" };
 
   // Only for lines and jobs that are, or were, here: it can't fill up with
   // ids that no save could have used.
@@ -1229,6 +1233,9 @@ export async function resolvePartChange(
       JSON.stringify({ op: "retire", table, record_id: id, site_id: siteId }),
     ],
   );
+  // Something else has that key, so nothing was retired and Hum can't say.
+  if (!(await isRetired(tx, table, personId, id)))
+    return { error: "not_found" };
   return { outcome: "not_saved" };
 }
 

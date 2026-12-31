@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, afterEach, describe, it } from "node:test";
 import {
+  partsPanelKey,
   REVIEW_HOLD_MS,
   type ReservationEditor,
   type ReservationSource,
@@ -47,32 +48,55 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
     site: id(2),
     order: id(1),
     may: mayMove,
+    read: true,
+    status: "ready" as string,
+    /** The close-out is open, which puts the parts away. */
+    closingOut: false,
   };
   const orders = hum.host.source.accessibleOrders;
-  const may = (action: string) => now.may || action === "readSiteRecords";
+  const may = (action: string) =>
+    action === "readSiteRecords" ? now.read : now.may;
   const live = mount(
     () =>
       useLiveReservations(
         client,
-        now.order,
+        now.read ? now.order : undefined,
         now.site,
         now.person,
         now.online,
         orders,
         undefined,
-        mayMove,
+        now.may && now.status === "ready",
       ),
     {},
   );
   const props = (): Props => {
     const source = live.tree() as ReservationSource;
-    const order = { ...hum.host.order, id: now.order, site_id: now.site };
+    const order = {
+      ...hum.host.order,
+      id: now.order,
+      site_id: now.site,
+      status: now.status,
+    };
     return { ...hum.host, order, may, online: now.online, source };
   };
-  const drawnPanel = mount(PartsRequired as Drawn["type"], props());
+  let drawnPanel: { key: string; on: ReturnType<typeof mount> } | undefined;
+  /** As the page draws it: by its key, and only with the parts in view. */
   const draw = () => {
-    drawnPanel.update(props());
-    return elements(drawnPanel.tree());
+    const next = props();
+    const key =
+      next.source && !now.closingOut
+        ? partsPanelKey(next.order, next.source)
+        : null;
+    if (drawnPanel?.key !== key) {
+      drawnPanel?.on.unmount();
+      drawnPanel =
+        key === null
+          ? undefined
+          : { key, on: mount(PartsRequired as Drawn["type"], next) };
+    }
+    drawnPanel?.on.update(next);
+    return drawnPanel ? elements(drawnPanel.on.tree()) : [];
   };
   const settle = async () => {
     for (let i = 0; i < 4; i++) {
@@ -402,13 +426,13 @@ describe("while the connection is down after a fill was sent (#1704)", () => {
       assert.equal(page.sheet(), undefined);
     });
 
-  it("goes when the person may no longer move reservations", async () => {
+  it("stays when the person may no longer move reservations (#1766)", async () => {
     const { page } = await sent(1, "lost", false);
     page.now.online = false;
     await page.settle();
     page.now.may = false;
     await page.settle();
-    assert.equal(page.sheet(), undefined);
+    assert.match(page.words(), /once you’re connected/);
   });
 
   it("doesn't keep a sheet that sent nothing", async () => {
@@ -426,7 +450,9 @@ describe("while the connection is down after a fill was sent (#1704)", () => {
 // of it, whichever way its sheet went.
 for (const kind of ["fill", "move"] as const)
   describe(`a ${kind} still in doubt, with its sheet away (#1766)`, () => {
-    const inDoubt = async () => {
+    const inDoubt = async (
+      answer: "lost" | "never sent" | "refused" = "lost",
+    ) => {
       const hum = shortageHum(2);
       // The pump repair holds one of the two it needs, so it can do either.
       hum.at.pump = 1;
@@ -436,9 +462,10 @@ for (const kind of ["fill", "move"] as const)
       else page.open().onMove(id(4));
       page.editor()?.select(kind === "fill" ? HELD : id(3));
       await page.press();
-      hum.at.answer = "lost";
+      if (answer === "refused") hum.at.saveRefused = true;
+      else hum.at.answer = answer;
       await page.press();
-      assert.equal(page.editor()?.inDoubt, true);
+      assert.equal(page.editor()?.inDoubt, answer !== "refused");
       const sent = hum.posts().at(-1)?.id;
       hum.at.answer = "arrives";
       return { hum, page, sent };
@@ -482,30 +509,131 @@ for (const kind of ["fill", "move"] as const)
       ]);
     });
 
-    it("goes when Hum won't answer, says nothing, and is what every button opens", async () => {
-      const { hum, page, sent } = await inDoubt();
-      const asked = hum.posts().length;
-      hum.at.checkRefused = true;
-      await page.press();
-      assert.equal(page.sheet(), undefined, "nobody is held in the sheet");
-      assert.ok(!page.draw().some((e) => e.props.role === "status"));
-      for (const [n] of openers(page).entries()) {
-        openers(page)[n]?.();
+    it("stays at Check outcome when Hum can't say, and nothing else opens", async () => {
+      for (const why of ["checkRefused", "noCheckRoute"] as const) {
+        const { hum, page, sent } = await inDoubt(
+          kind === "move" ? "never sent" : "lost",
+        );
+        const asked = hum.posts().length;
+        hum.at[why] = true;
+        for (let n = 0; n < 2; n++) {
+          await page.press();
+          assert.equal(page.editor()?.inDoubt, true);
+          assert.match(page.words(), /Check outcome/);
+          assert.match(page.words(), /Check the previous change/);
+          assert.throws(() => page.cancel(), /Cancel can be pressed/);
+        }
+        for (const [n] of openers(page).entries()) {
+          openers(page)[n]?.();
+          await page.settle();
+          assert.equal(page.editor()?.inDoubt, true, `button ${n}`);
+        }
+        assert.ok(!page.draw().some((e) => e.props.role === "status"));
+        hum.at[why] = false;
+        await page.press();
+        assert.equal(!!page.sheet(), kind === "move");
+        assert.deepEqual(
+          hum.posts().slice(asked),
+          Array(3).fill({ step: "resolve", id: sent }),
+        );
+      }
+    });
+
+    if (kind === "move")
+      it("is known to be saved from an older Hum, which shows it moved", async () => {
+        const { hum, page } = await inDoubt();
+        hum.at.noCheckRoute = true;
+        await page.press();
+        assert.equal(page.sheet(), undefined);
+        assert.ok(page.draw().some((e) => e.props.role === "status"));
+      });
+
+    for (const [name, change] of [
+      ["their role goes", { may: false }],
+      ["the job closes", { status: "closed" }],
+      ["the job is cancelled", { status: "cancelled" }],
+    ] as const) {
+      it(`stays when ${name}, and says it was saved`, async () => {
+        const { hum, page, sent } = await inDoubt();
+        const asked = hum.posts().length;
+        Object.assign(page.now, change);
         await page.settle();
-        assert.equal(page.editor()?.inDoubt, true, `button ${n}`);
         assert.match(page.words(), /Check outcome/);
         await page.press();
         assert.equal(page.sheet(), undefined);
-      }
-      hum.at.checkRefused = false;
-      page.open().onFill(id(6));
+        assert.ok(page.draw().some((e) => e.props.role === "status"));
+        assert.deepEqual(hum.posts().slice(asked), [
+          { step: "resolve", id: sent },
+        ]);
+      });
+
+      it(`stays when ${name}, and says so when it wasn't saved`, async () => {
+        const { hum, page, sent } = await inDoubt("never sent");
+        Object.assign(page.now, change);
+        await page.settle();
+        await page.press();
+        assert.ok(hum.at.retired.has(sent), "a late copy is refused");
+        for (let n = 0; n < 2; n++) {
+          assert.match(page.words(), /Refresh and review again/);
+          assert.doesNotMatch(page.words(), /Check outcome|connected/);
+          await page.press();
+        }
+        page.cancel();
+        await page.settle();
+        assert.equal(page.sheet(), undefined);
+        assert.ok(!page.draw().some((e) => e.props.role === "status"));
+      });
+    }
+
+    it("refused for the sender's role, is settled before it shows Refresh or a review", async () => {
+      const { hum, page, sent } = await inDoubt("refused");
+      assert.ok(hum.at.retired.has(sent));
+      assert.equal(page.editor()?.inDoubt, false);
+      assert.match(page.words(), /Stock refreshed. Review the/);
+      assert.deepEqual([hum.at.pump, hum.at.vent], [1, 1]);
+    });
+
+    it("goes with the site, and nothing of it is there after", async () => {
+      const { hum, page } = await inDoubt();
+      const asked = hum.posts().length;
+      page.now.read = false;
+      await page.settle();
+      assert.equal(page.draw().length, 0);
+      page.now.read = true;
+      await page.settle();
+      assert.equal(page.sheet(), undefined);
+      assert.equal(hum.posts().length, asked);
+    });
+
+    it("put away offline, outlives the job's close-out being open", async () => {
+      const { hum, page, sent } = await inDoubt();
+      const asked = hum.posts().length;
+      page.now.online = false;
+      await page.settle();
+      page.cancel();
+      page.now.closingOut = true;
+      await page.settle();
+      page.now.closingOut = false;
+      await page.settle();
+      assert.equal(page.sheet(), undefined, "still away while offline");
+      page.now.online = true;
+      await page.settle();
+      assert.match(page.words(), /Check outcome/);
+      assert.equal(hum.posts().length, asked, "nothing is asked by itself");
       await page.press();
       assert.equal(page.sheet(), undefined);
-      assert.ok(page.draw().some((e) => e.props.role === "status"));
-      assert.deepEqual(
-        hum.posts().slice(asked),
-        Array(5).fill({ step: "resolve", id: sent }),
-      );
+      assert.deepEqual(hum.posts().slice(asked), [
+        { step: "resolve", id: sent },
+      ]);
+    });
+
+    it("isn't there after the job is left and opened again", async () => {
+      const { page } = await inDoubt();
+      page.now.order = id(9);
+      await page.settle();
+      page.now.order = id(1);
+      await page.settle();
+      assert.equal(page.sheet(), undefined);
     });
 
     it("isn't there for the next person, who can start their own", async () => {

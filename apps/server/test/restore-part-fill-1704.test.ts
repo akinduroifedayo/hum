@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { createRecord, migrate, updateRecord, withActor } from "@hum/db";
-import type { PartShortageFill } from "@hum/session";
+import type { PartReservationCommand, PartShortageFill } from "@hum/session";
 import type pg from "pg";
 import {
   applyPartReservationCommand,
@@ -47,7 +47,12 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
   const dir = await mkdtemp(join(tmpdir(), "hum-part-fill-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, "export.zip");
-  const retired: PartShortageFill[] = [];
+  /** Changes still on their way at the export, which Hum had said weren't saved. */
+  const late: {
+    planner: string;
+    order: string;
+    change: PartShortageFill | PartReservationCommand;
+  }[] = [];
   const made: { planner: string; pump: string; fill: object }[] = [];
   let before: Awaited<ReturnType<typeof state>> | undefined;
   const admin = await fixture(path, async (pool, admin, site, _local, h) => {
@@ -79,12 +84,12 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
     });
     // The second pair's pump job is cancelled later, so its receipt names a
     // job that could no longer be given one.
-    for (const cancelled of [false, true]) {
+    for (const end of ["kept", "cancelled", "late"]) {
       const { shelf, jobs } = await withActor(pool, admin, async (tx) => {
         const part = await createRecord(tx, "part", {
           site_id: site,
           organisation_id: setup.organisation_id,
-          name: `Example seal ${cancelled}`,
+          name: `Example seal ${end}`,
           stock_unit: "each",
         });
         const shelf = await createRecord(tx, "part_bin", {
@@ -134,6 +139,41 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
         applyPartShortageFill(tx, planner, pump, fill, true),
       );
       assert.ok(!("error" in seen), JSON.stringify(seen));
+      if (end === "late") {
+        const move = {
+          kind: "move_part_reservation",
+          reservation_id: randomUUID(),
+          source_id,
+          destination_work_order_id: pump,
+          quantity: 1,
+        } as const;
+        const moved = await withActor(pool, planner, (tx) =>
+          applyPartReservationCommand(tx, planner, standby, move, {
+            preview: true,
+          }),
+        );
+        assert.ok("review_token" in moved, JSON.stringify(moved));
+        for (const [order, change, { review_token }] of [
+          [pump, fill, seen],
+          [standby, move, moved],
+        ] as const) {
+          assert.ok(review_token);
+          late.push({ planner, order, change: { ...change, review_token } });
+          assert.deepEqual(
+            await withActor(pool, planner, (tx) =>
+              resolvePartChange(tx, planner, order, change),
+            ),
+            { outcome: "not_saved" },
+          );
+        }
+        // One more on its way, which nobody asked after.
+        const other = { ...fill, fill_id: randomUUID() };
+        const { review_token } = (await withActor(pool, planner, (tx) =>
+          applyPartShortageFill(tx, planner, pump, other, true),
+        )) as { review_token: string };
+        late.push({ planner, order: pump, change: { ...other, review_token } });
+        continue;
+      }
       const done = await withActor(pool, planner, (tx) =>
         applyPartShortageFill(tx, planner, pump, {
           ...fill,
@@ -141,7 +181,7 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
         }),
       );
       assert.ok(!("error" in done), JSON.stringify(done));
-      if (cancelled)
+      if (end === "cancelled")
         await withActor(pool, admin, async (tx) => {
           await tx.client.query(
             "SELECT set_config('hum.reason', 'Example pump retired', true)",
@@ -149,13 +189,6 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
           await updateRecord(tx, "work_order", pump, { status: "cancelled" });
         });
       made.push({ planner, pump, fill });
-      // One Hum said wasn't saved, while its request was still on the way (#1766).
-      const late = { ...fill, fill_id: randomUUID() };
-      const settled = await withActor(pool, planner, (tx) =>
-        resolvePartChange(tx, planner, pump, late),
-      );
-      if (!cancelled) assert.deepEqual(settled, { outcome: "not_saved" });
-      if (!cancelled) retired.push(late);
     }
     before = await state(pool);
   });
@@ -191,16 +224,24 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
   );
   assert.ok(!("error" in again), JSON.stringify(again));
   assert.deepEqual(await state(h.app), before);
-  const [late] = retired;
-  assert.ok(late && retired.length === 1);
-  for (const preview of [true, false]) {
-    const refused: unknown = await withActor(h.app, kept.planner, (tx) =>
-      applyPartShortageFill(tx, kept.planner, kept.pump, late, preview),
+  // Each still arrives with a review that holds, on the restored copy.
+  const arrives = ({ planner, order, change }: (typeof late)[number]) =>
+    withActor(
+      h.app,
+      planner,
+      (tx): Promise<object> =>
+        "fill_id" in change
+          ? applyPartShortageFill(tx, planner, order, change)
+          : applyPartReservationCommand(tx, planner, order, change),
     );
-    assert.deepEqual(
-      refused,
-      { error: "part_reservation_review_required" },
-      "a fill that was retired stays so",
-    );
-  }
+  const unasked = late.pop();
+  assert.ok(unasked && late.length === 2);
+  for (const one of late)
+    assert.deepEqual(await arrives(one), {
+      error: "part_reservation_review_required",
+    });
+  assert.deepEqual(await state(h.app), before);
+  // Its id alone stops each: the reviews still hold here, as this one's does.
+  const saved = await arrives(unasked);
+  assert.ok(!("error" in saved), JSON.stringify(saved));
 });

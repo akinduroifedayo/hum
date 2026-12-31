@@ -33,8 +33,9 @@ type Preview = NonNullable<Parameters<typeof moveReview>[0]> & {
   review_token?: string;
 };
 /**
- * What came of a change. `unknown`: no answer. `refused`: Hum answered, but
- * not whether it was saved, as for someone who has just lost access.
+ * What came of a change. `unknown`: no answer. `refused`: Hum answered, but not
+ * whether it was saved, as an older Hum or a site they lost does. It is as open
+ * as `unknown`.
  */
 export type ChangeAnswer = "saved" | "stale" | "unknown" | "refused";
 type Move = Extract<PartReservationCommand, { kind: "move_part_reservation" }>;
@@ -63,6 +64,8 @@ export interface ReservationSource {
   orderId: string;
   revision: string;
   viewerId?: string;
+  /** Where a page that hides its parts for a while keeps a change in doubt. */
+  kept?: { current: ReservationEditor | null };
   failed?: boolean;
   refreshing?: boolean;
   kit?: { api: PartKitClient; result: KitRead };
@@ -139,6 +142,19 @@ export function reservationAccess({
     ),
   };
 }
+/**
+ * One job's parts panel, for one person. It leaves out what they may do: a role
+ * that changes must not take a change that isn't settled off the page (#1766).
+ */
+export const partsPanelKey = (order: Job, source: ReservationSource) =>
+  [order.id, source.siteId, source.viewerId ?? source.revision].join("-");
+/** What they may do here. When it changes, the panel starts over around that. */
+export const partsRights = (may: ReservationHost["may"]) =>
+  [
+    may("kitPartReservations"),
+    may("reserveParts"),
+    may("movePartReservations"),
+  ].join("-");
 const label = (j: Job) => [j.code ?? j.id, j.title].join(" · ");
 export function coverText(row: {
   covered: number;
@@ -216,22 +232,22 @@ export class ReservationEditor {
   refreshed = false;
   // Carry only the valid choice across a stock refresh. Never reuse the approval.
   // A change whose answer isn't known moves over whole, to be checked by its own
-  // id: the shortage or hold it was about, and the button that opened it, may
-  // be gone.
+  // id: the shortage or hold it was about, the button that opened it, and the
+  // right to make another may be gone. So does one Hum said wasn't saved, when
+  // there is nothing left to review: its sheet still says so.
   recover(host: ReservationHost) {
     const access = reservationAccess(host);
     if (
       !(this.stale || this.sent) ||
       this.kind === "reserve" ||
-      !access?.move ||
+      !access ||
+      !host.online ||
       !host.source.current() ||
       host.source.revision === this.host.source.revision ||
-      host.source.siteId !== this.host.source.siteId ||
-      host.source.viewerId !== this.host.source.viewerId ||
-      host.order.id !== this.host.order.id
+      !this.sameAs(host)
     )
       return null;
-    if (this.sent) {
+    const carry = () => {
       const same = new ReservationEditor(
         host,
         this.sourceId,
@@ -241,15 +257,17 @@ export class ReservationEditor {
       same.choice = this.choice;
       same.review = this.review;
       same.sent = this.sent;
-      same.refused = this.refused;
-      same.uncertain = true;
+      same.stale = this.stale;
+      same.uncertain = !this.stale;
       return same;
-    }
+    };
+    if (this.inDoubt) return carry();
+    if (!access.move) return this.sent && carry();
     const next = new ReservationEditor(host, this.sourceId, this.fillPart);
     if (next.view?.options.some(({ value }) => value === this.choice))
       next.select(this.choice);
     next.refreshed = true;
-    return next.view ? next : null;
+    return next.view ? next : this.sent && carry();
   }
   async refreshReview(): Promise<undefined> {
     const source = this.host.source;
@@ -271,12 +289,11 @@ export class ReservationEditor {
   private reviewedToken?: string;
   private closed = false;
   /**
-   * The fill or move that left, as it left, until its answer is known (#1766).
-   * What the sheet shows and checks is this, whatever the parts say since.
+   * The fill or move that left, as it left (#1766). What the sheet shows and
+   * checks is this, whatever the parts say since. Once Hum has said it wasn't
+   * saved the editor is `stale`, and this stays until a new review or `Cancel`.
    */
   private sent: Sent | null = null;
-  /** Hum answered the last ask with neither: the sheet goes, and this is kept. */
-  refused = false;
   constructor(
     host: ReservationHost,
     sourceId: string | null,
@@ -290,6 +307,10 @@ export class ReservationEditor {
   }
   /** A fill or move left, and what came of it isn't known. */
   get inDoubt() {
+    return !!this.sent && !this.stale;
+  }
+  /** A fill or move left, and this sheet still shows it or what came of it. */
+  get holds() {
     return !!this.sent;
   }
   /** The other job picked, reviewed or not. "" for new demand or no pick. */
@@ -305,24 +326,33 @@ export class ReservationEditor {
   get kind() {
     return this.fillPart ? "fill" : this.sourceId ? "move" : "reserve";
   }
-  allowedBy(access: NonNullable<ReturnType<typeof reservationAccess>>) {
+  /** The same job, site and person as this sheet's. */
+  private sameAs({ order, source }: ReservationHost) {
+    return (
+      order.id === this.host.order.id &&
+      order.site_id === this.host.order.site_id &&
+      source.siteId === this.host.source.siteId &&
+      source.viewerId === this.host.source.viewerId
+    );
+  }
+  /**
+   * The sheet can be shown over this load. One with a change that left needs no
+   * right to make another: the job may be closed, or the person's role gone.
+   */
+  readyFor(host: ReservationHost) {
+    const access = reservationAccess(host);
+    if (!access) return false;
+    if (this.sent && this.stale) return this.sameAs(host);
+    if (host.source.revision !== this.host.source.revision) return false;
+    if (this.sent) return host.online && this.sameAs(host);
     return this.kind === "reserve" ? access.reserve : access.move;
   }
   /**
    * A fill or move left and its answer isn't known, for this same job, site and
    * person. The sheet then stays through an outage or a reload still coming.
    */
-  awaits({ order, source, may }: ReservationHost) {
-    return (
-      !!this.sent &&
-      order.id === this.host.order.id &&
-      order.site_id === this.host.order.site_id &&
-      source.siteId === this.host.source.siteId &&
-      source.viewerId === this.host.source.viewerId &&
-      !isLocked(order.status) &&
-      may("readSiteRecords") &&
-      may("movePartReservations")
-    );
+  awaits(host: ReservationHost) {
+    return this.inDoubt && this.sameAs(host) && host.may("readSiteRecords");
   }
   /** Filling a shortage: both jobs, what each holds before and after. */
   private fillView(access: NonNullable<ReturnType<typeof reservationAccess>>) {
@@ -410,7 +440,11 @@ export class ReservationEditor {
     };
   }
   get view(): SheetView | null {
-    return this.sent?.view ?? this.viewNow;
+    if (!this.sent) return this.viewNow;
+    const { view } = this.sent;
+    return this.stale
+      ? { ...view, details: [], sides: [], warning: false }
+      : view;
   }
   /** The sheet by what the parts and access are now. */
   private get viewNow() {
@@ -627,11 +661,11 @@ export class ReservationEditor {
     const { source } = this.host;
     const command = this.sent?.command ?? this.view?.command;
     if (!command || !this.uncertain) return;
-    return this.send(command, () =>
-      command.kind === "fill_part_shortage"
-        ? source.fills?.outcome(command)
-        : source.outcome(command),
-    );
+    return this.send(command, async () => {
+      if (command.kind !== "fill_part_shortage") return source.outcome(command);
+      // With nobody to ask, there is no answer.
+      return (await source.fills?.outcome(command)) ?? "unknown";
+    });
   }
   /** Sends a write, or asks after one, and keeps what came of it. */
   private async send(
@@ -645,15 +679,13 @@ export class ReservationEditor {
         result = await ask();
       } catch {
         this.uncertain = true;
-        this.refused = false;
         return;
       }
-      this.refused = result === "refused";
-      this.uncertain = result === "unknown" || this.refused;
+      this.uncertain = result === "unknown" || result === "refused";
       this.stale = result === "stale";
       saved = result === "saved";
-      // Access may have gone, which the page learns by reading again.
-      if (this.refused) this.host.source.refresh();
+      // The site may be closed to them, which the page learns by reading again.
+      if (result === "refused") this.host.source.refresh();
     });
     if (!saved) return;
     this.close();
@@ -671,7 +703,7 @@ export class ReservationEditor {
       this.stale = true;
     } finally {
       this.busy = false;
-      if (!this.uncertain) this.sent = null;
+      if (!this.uncertain && !this.stale) this.sent = null;
       if (this.stale && command.kind !== "reserve_part") {
         this.review = null;
         this.reviewedToken = undefined;

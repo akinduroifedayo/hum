@@ -876,10 +876,8 @@ export const ROUTE_RULES = {
   "GET /api/work-orders/:id/part-reservations": read,
   "POST /api/work-orders/:id/part-reservations": reservationCommand,
   "POST /api/work-orders/:id/part-reservations/preview": reservationCommand,
-  "POST /api/work-orders/:id/part-reservations/resolve": {
-    kind: "action",
-    action: "movePartReservations",
-  },
+  // Settling one's own change moves nothing (#1766).
+  "POST /api/work-orders/:id/part-reservations/resolve": read,
   "GET /api/work-orders/:id/part-shortage-fills": read,
   "POST /api/work-orders/:id/part-shortage-fills": {
     kind: "action",
@@ -889,10 +887,7 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "movePartReservations",
   },
-  "POST /api/work-orders/:id/part-shortage-fills/resolve": {
-    kind: "action",
-    action: "movePartReservations",
-  },
+  "POST /api/work-orders/:id/part-shortage-fills/resolve": read,
   "GET /api/work-orders/:id/part-kit": read,
   "POST /api/work-orders/:id/part-kit/picks": kitParts,
   "POST /api/work-orders/:id/part-kit/ready": kitParts,

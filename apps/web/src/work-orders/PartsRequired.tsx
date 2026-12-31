@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/session";
 import { t as words } from "@hum/i18n/web";
 import {
   creditedWords,
+  partsRights,
   pendingReservations,
   type ReservationChange,
   type ReservationClient,
@@ -62,11 +63,16 @@ export function PartsRequired(
       job:
         host.order.code ?? creditedWords(host.order.title, host.order.title_by),
     });
-  const [draft, setEditor] = useState<ReservationEditor | null>(null);
+  // Closing the job out puts the parts away: a change in doubt waits in `kept`.
+  const { kept } = host.source;
+  const [draft, setEditor] = useState(() =>
+    kept?.current?.awaits(host) ? kept.current : null,
+  );
   const [saved, setSaved] = useState<string | null>(null);
-  // Put away, a sheet that waits for the connection comes back with it. One that
-  // went because Hum refused to answer comes back when a person opens one.
-  const [away, setAway] = useState(false);
+  // Put away, a sheet that waits for the connection comes back with it.
+  const [away, setAway] = useState(!!draft);
+  const rights = partsRights(host.may);
+  const [had, setHad] = useState(rights);
   const heading = useRef<HTMLHeadingElement>(null);
   // After a save, in the step that takes the sheet away: left on the page, focus
   // would go back to the opener, and the refreshed parts can take that away.
@@ -76,18 +82,28 @@ export function PartsRequired(
     settled.current = false;
     heading.current?.focus();
   }, [draft]);
+  useLayoutEffect(() => {
+    if (kept) kept.current = draft?.inDoubt ? draft : null;
+  });
   const access = reservationAccess(host);
-  if (!access) return null;
+  if (!access) {
+    // Nothing of it stays for someone who may no longer read the site.
+    if (draft) setEditor(null);
+    return null;
+  }
+  if (had !== rights) {
+    setHad(rights);
+    setPurchase(null);
+    setSaved(null);
+    if (!draft?.holds) setEditor(null);
+  }
   if (purchase && !host.may("preparePurchases")) setPurchase(null);
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
-  const ready =
-    !!editor &&
-    editor.host.source.revision === host.source.revision &&
-    editor.allowedBy(access);
+  const ready = !!editor?.readyFor(host);
   const waiting = !!editor?.awaits(host) && !(ready && host.source.current());
-  if (away && !waiting && !editor?.refused) setAway(false);
+  if (away && !waiting) setAway(false);
   /** Opens a sheet, or the one whose change is still in doubt: never both. */
   const start = (next: ReservationEditor) =>
     editor?.inDoubt && (ready || waiting) ? setAway(false) : setEditor(next);
@@ -158,7 +174,11 @@ export function PartsRequired(
         </div>
       ) : null}
       {host.source.kit && (
-        <PartKit host={host} focusParts={() => heading.current?.focus()} />
+        <PartKit
+          key={rights}
+          host={host}
+          focusParts={() => heading.current?.focus()}
+        />
       )}
       {saved !== null && (
         <p role="status">
@@ -179,7 +199,7 @@ export function PartsRequired(
           editor={editor}
           waiting={waiting}
           close={() => {
-            if (waiting || editor.refused) return setAway(true);
+            if (waiting) return setAway(true);
             editor.close();
             setEditor(null);
           }}
@@ -406,8 +426,7 @@ function ReservationDialog({
     if (result) {
       finished.current = editor;
       saved(reservationOther(result));
-    } else if (editor.refused) close();
-    else render();
+    } else render();
   };
   const idle = () => waiting || finished.current === editor;
   /** What the form drawn now does, short of confirming a review. */
@@ -633,6 +652,14 @@ export function useLiveReservations(
   const [epoch, reload] = useReducer((n) => n + 1, 0);
   const [signal] = useState(() => savingSignal(writeSignal));
   const syncRevision = useSyncExternalStore(signal.subscribe, signal.current);
+  // Only while this person has this job open.
+  const kept = useRef<ReservationEditor | null>(null);
+  useEffect(
+    () => () => {
+      kept.current = null;
+    },
+    [client, orderId, siteId, personId],
+  );
   const [loaded, setLoaded] = useState<{
     client: ReservationClient;
     personId: string;
@@ -732,6 +759,7 @@ export function useLiveReservations(
   return {
     ...source,
     viewerId: personId,
+    kept,
 
     acceptKit: (kit) => {
       setLoaded((previous) => {

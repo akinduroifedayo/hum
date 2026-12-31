@@ -557,7 +557,7 @@ describe("a part change that arrives late (#1766)", () => {
           }
         });
 
-      it("50 races let go together: the answer and the stock agree, whoever wins", async () => {
+      it("50 races let go together: the answer and the stock agree, whoever wins", async (t) => {
         const seen = { saved: 0, not_saved: 0 };
         for (let n = 0; n < 50; n++) {
           const { s, first, ask } = await inTransit();
@@ -574,6 +574,9 @@ describe("a part change that arrives late (#1766)", () => {
           );
         }
         assert.equal(seen.saved + seen.not_saved, 50);
+        t.diagnostic(
+          `${kind}: the ask won ${seen.not_saved}, the save ${seen.saved}`,
+        );
       });
 
       it("settles only the asker's own: another person's change still saves", async () => {
@@ -590,15 +593,110 @@ describe("a part change that arrives late (#1766)", () => {
         assert.deepEqual((await ask()).json, { outcome: "saved" });
       });
 
-      it("answers someone who can't move parts nothing, and leaves the change as it was", async () => {
+      it("answers another site nothing, and a reader only about their own", async () => {
         const { s, first, ask } = await inTransit();
-        const no = await ask(viewer);
-        assert.deepEqual([no.status, no.json.error], [403, "role_refused"]);
         const gone = await ask(outsider);
         assert.deepEqual([gone.status, gone.json.error], [404, "not_found"]);
         assert.equal((await rows(idOf(first.body))).length, 0);
-        assert.equal((await first.deliver()).status, 200);
+        const theirs = { outcome: "not_saved" };
+        assert.deepEqual((await ask(viewer)).json, theirs);
+        assert.equal((await first.deliver()).status, 200, "it isn't theirs");
         assert.deepEqual(await s.stock(), s.applied);
+        assert.deepEqual((await ask(viewer)).json, theirs, "nor told of it");
+        assert.deepEqual((await ask()).json, { outcome: "saved" });
+      });
+
+      const roles = (list: string[]) =>
+        withActor(h.pool, h.admin, async (tx) => {
+          const { rows } = await tx.client.query(
+            "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+            [siteId, planner],
+          );
+          await updateRecord(tx, "site_member", rows[0].id, { roles: list });
+        });
+
+      it("is settled for someone whose role went, and stays so when it is back", async () => {
+        const { s, first, ask } = await inTransit();
+        const kept = await inTransit();
+        assert.equal((await kept.first.deliver()).status, 200);
+        const third = await inTransit();
+        await roles(["Viewer"]);
+        try {
+          const no = await first.deliver();
+          assert.deepEqual([no.status, no.json.error], [403, "role_refused"]);
+          assert.deepEqual((await ask()).json, { outcome: "not_saved" });
+          assert.deepEqual((await kept.ask()).json, { outcome: "saved" });
+          assert.deepEqual((await third.ask()).json, { outcome: "not_saved" });
+        } finally {
+          await roles(["Planner"]);
+        }
+        for (const late of [first, third.first])
+          assert.equal((await late.deliver()).status, 409);
+        assert.deepEqual(await s.stock(), s.before);
+        assert.deepEqual(await third.s.stock(), third.s.before);
+        assert.deepEqual(await kept.s.stock(), kept.s.applied);
+      });
+
+      /** What a phone queued: its own name for the change, and a new place. */
+      const pushed = async (
+        who: string,
+        change_id: string,
+        record_id: string,
+      ) =>
+        (
+          await send(who, "POST", "/api/sync/push", {
+            changes: [
+              {
+                change_id,
+                table: "location",
+                record_id,
+                site_id: siteId,
+                op: "create",
+                fields: { name: `Example place ${change_id.slice(-6)}` },
+                base: {},
+                made_at: new Date().toISOString(),
+              },
+            ],
+          })
+        ).json;
+      type Pushed = { receipts: { outcome: string; replayed?: boolean }[] };
+
+      it("is no phone's change: one with the same id is answered for itself", async () => {
+        const { s, first, ask } = await inTransit();
+        await ask();
+        const id = String(idOf(first.body));
+        const { receipts: results } = (await pushed(other, id, id)) as Pushed;
+        assert.equal(results[0]?.replayed, undefined);
+        assert.equal(results[0]?.outcome, "applied", JSON.stringify(results));
+        assert.equal((await first.deliver()).status, 409);
+        assert.deepEqual(await s.stock(), s.before);
+        const pull = await send(planner, "POST", "/api/sync/pull", {
+          cursors: {},
+        });
+        assert.equal(pull.status, 200);
+        assert.doesNotMatch(JSON.stringify(pull.json), /retire/);
+      });
+
+      it("can't be retired by a phone's change that takes its name", async () => {
+        for (const who of [other, planner]) {
+          const { s, first, ask } = await inTransit();
+          const name = `part-change-retired:${
+            kind === "fill"
+              ? "work_order_part_fill"
+              : "work_order_part_reservation"
+          }:${planner}:${idOf(first.body)}`;
+          const { receipts: results } = (await pushed(
+            who,
+            name,
+            randomUUID(),
+          )) as Pushed;
+          assert.equal(results[0]?.outcome, "applied");
+          const asked = await ask();
+          assert.equal(asked.status, 404, "Hum doesn't claim it was settled");
+          assert.equal((await first.deliver()).status, 200);
+          assert.deepEqual(await s.stock(), s.applied);
+          assert.deepEqual((await ask()).json, { outcome: "saved" });
+        }
       });
 
       it("keeps no row for a change no save could have been", async () => {
