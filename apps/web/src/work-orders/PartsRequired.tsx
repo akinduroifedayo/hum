@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/session";
 import { t as words } from "@hum/i18n/web";
 import {
   creditedWords,
+  onceShown,
   partsRights,
   pendingReservations,
   type ReservationChange,
@@ -351,6 +352,27 @@ function PartsTable({
   );
 }
 
+/**
+ * Whether the browser has shown a button it is about to draw (Element Timing).
+ * Null where it can't say, as in Safari and Firefox.
+ */
+function firstPaint(button: HTMLElement) {
+  if (
+    typeof PerformanceObserver === "undefined" ||
+    !PerformanceObserver.supportedEntryTypes?.includes("element")
+  )
+    return null;
+  let shown = false;
+  button.setAttribute("elementtiming", "review");
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries())
+      if ((entry as { element?: Element | null }).element === button)
+        shown = true;
+  });
+  observer.observe({ type: "element" });
+  return { seen: () => shown, stop: () => observer.disconnect() };
+}
+
 function ReservationDialog({
   editor,
   waiting,
@@ -393,14 +415,28 @@ function ReservationDialog({
   // what must be read first, unless the person has moved to another control.
   useLayoutEffect(() => {
     if (!review) return;
-    // The second frame starts once the first, with this review, is painted.
-    let frame = 0;
-    frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => hold.show(review));
-    });
-    return () => {
-      cancelAnimationFrame(frame);
+    let callOff = () => {};
+    const show = (seen?: () => boolean) => {
+      callOff = onceShown(() => hold.show(review), requestAnimationFrame, seen);
+    };
+    const hide = () => {
+      callOff();
       hold.drop();
+    };
+    // Confirm is a new button for each review, drawn in the same frame.
+    const watch = main.current && firstPaint(main.current);
+    show(watch?.seen);
+    // Time in another tab isn't time to read it, so coming back starts it again.
+    const turned = () => {
+      if (hold.isOn(review)) return;
+      hide();
+      if (!document.hidden) show();
+    };
+    document.addEventListener("visibilitychange", turned);
+    return () => {
+      document.removeEventListener("visibilitychange", turned);
+      watch?.stop();
+      hide();
     };
   }, [review, hold]);
   useLayoutEffect(() => {

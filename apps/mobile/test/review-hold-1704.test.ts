@@ -498,6 +498,55 @@ for (const platform of ["ios", "android"] as const)
           assert.equal(on.isOff(), false);
         });
 
+      /** The next tick only. What it asks for waits for the one after. */
+      const oneFrame = () => {
+        const frames = undrawn ?? [];
+        undrawn = [];
+        for (const frame of frames) frame?.();
+      };
+
+      it("starts at the fourth tick, since the second says nothing of the first being seen (#1766)", async () => {
+        const on = await start();
+        clock.pass(599);
+        on.choose();
+        await on.settle();
+        undrawn = [];
+        await on.review();
+        // Slow to the first, then three in a burst.
+        clock.pass(500);
+        for (const _ of [1, 2, 3]) oneFrame();
+        clock.pass(1000);
+        assert.equal(on.isOff(), true);
+        oneFrame();
+        assert.equal(undrawn.length, 0);
+        clock.pass(599);
+        on.tap();
+        await on.settle();
+        assert.equal(on.saves(), 0);
+        assert.equal(on.isOff(), true);
+        clock.pass(1);
+        on.tap();
+        await on.settle();
+        assert.equal(on.saves(), 1);
+      });
+
+      it("starts nothing when closed before it is on screen (#1766)", async () => {
+        const on = await start();
+        clock.pass(600);
+        const timers = clock.waiting();
+        on.choose();
+        await on.settle();
+        undrawn = [];
+        await on.review();
+        oneFrame();
+        on.close();
+        await on.settle();
+        for (const _ of [1, 2, 3, 4]) oneFrame();
+        assert.equal(undrawn.length, 0);
+        clock.pass(0);
+        assert.equal(clock.waiting(), timers);
+      });
+
       it("leaves nothing behind when closed at 300 ms, and starts again", async () => {
         const on = await start();
         clock.pass(300);

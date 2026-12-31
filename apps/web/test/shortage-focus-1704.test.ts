@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, afterEach, describe, it } from "node:test";
 import type { ReservationSource } from "@hum/session";
 import { heldClock } from "../../../packages/session/test/held-clock.ts";
@@ -12,6 +13,7 @@ import {
 } from "../../../packages/session/test/shortage-hum.ts";
 import { observeWrites } from "../src/api-call.ts";
 import { createPartsApi } from "../src/parts-api.ts";
+import { cssRules } from "./css-rules.ts";
 import {
   type Drawn,
   elements,
@@ -51,6 +53,12 @@ function paint() {
   unpainted = null;
   for (const frame of frames) frame?.(0);
 }
+/** The next frame only. What it asks for waits for the one after. */
+function oneFrame() {
+  const frames = unpainted ?? [];
+  unpainted = [];
+  for (const frame of frames) frame?.(0);
+}
 afterEach(() => {
   unpainted = null;
 });
@@ -81,6 +89,7 @@ function sheet(props: () => Props) {
       focus() {
         active = node;
       },
+      setAttribute() {},
     };
     nodes.set(is, node);
     return node;
@@ -731,6 +740,19 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
 // review shows. Nothing in a press tells a tap meant for the button that was
 // there from one meant for this, so time decides, and these tests hold it.
 describe("the 600 ms before a review can be confirmed (#1704)", () => {
+  it("comes on in one step, with no fill that fades behind its words (#1766)", () => {
+    const css = readFileSync(
+      new URL("../src/work-orders.css", import.meta.url),
+      "utf8",
+    );
+    const own = cssRules(css).filter(({ selectors }) =>
+      selectors.includes(".wo-kit-dialog .at-dialog-foot .hum-btn"),
+    );
+    assert.deepEqual(
+      own.map(({ declarations }) => declarations),
+      [[["transition-property", "transform, box-shadow"]]],
+    );
+  });
   const tick = () => new Promise((done) => setImmediate(done));
   const TAP = (): Press => ({ detail: 1, began: "now" });
   const reviewed = {
@@ -1052,6 +1074,116 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           await on.settle();
           assert.equal(on.saves(), 1);
         });
+
+      it("starts at the fourth frame, not the second, which can come before the first is seen (#1766)", async () => {
+        const on = await reviewed[kind]();
+        clock.pass(599);
+        on.again();
+        unpainted = [];
+        await on.review();
+        // Slow to the first, then three in a burst.
+        clock.pass(500);
+        for (const _ of [1, 2, 3]) oneFrame();
+        clock.pass(1000);
+        unavailable(main(on));
+        oneFrame();
+        assert.equal(unpainted.length, 0);
+        clock.pass(599);
+        unavailable(main(on));
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), 0);
+        clock.pass(1);
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), 1);
+      });
+
+      it("waits for the browser to say it showed the button, where it can (#1766)", async () => {
+        type Entry = { element: unknown };
+        const watching = new Set<Told>();
+        class Told {
+          static supportedEntryTypes = ["element"];
+          say: (list: { getEntries: () => Entry[] }) => void;
+          constructor(say: Told["say"]) {
+            this.say = say;
+          }
+          observe() {
+            watching.add(this);
+          }
+          disconnect() {
+            watching.delete(this);
+          }
+        }
+        const real = globalThis.PerformanceObserver;
+        Object.assign(globalThis, { PerformanceObserver: Told });
+        try {
+          const on = await reviewed[kind]();
+          on.again();
+          unpainted = [];
+          await on.review();
+          assert.equal(watching.size, 1, "the last review's is gone");
+          for (let i = 0; i < 20; i++) oneFrame();
+          const tell = (element: unknown) => {
+            for (const { say } of watching)
+              say({ getEntries: () => [{ element }] });
+          };
+          tell({});
+          oneFrame();
+          clock.pass(1000);
+          unavailable(main(on));
+          tell(main(on).props.ref.current);
+          oneFrame();
+          assert.equal(unpainted.length, 0);
+          clock.pass(599);
+          unavailable(main(on));
+          clock.pass(1);
+          available(main(on));
+          on.page.sheetProps()?.close();
+          on.page.draw();
+          assert.equal(watching.size, 0);
+        } finally {
+          Object.assign(globalThis, { PerformanceObserver: real });
+        }
+      });
+
+      it("starts nothing when closed before it is on screen (#1766)", async () => {
+        const on = await reviewed[kind]();
+        on.again();
+        unpainted = [];
+        await on.review();
+        oneFrame();
+        on.page.draw();
+        on.page.sheetProps()?.close();
+        on.page.draw();
+        for (const _ of [1, 2, 3, 4]) oneFrame();
+        assert.equal(unpainted.length, 0);
+        clock.pass(0);
+        assert.equal(clock.waiting(), 0);
+      });
+
+      it("gives a full 600 ms after the tab comes back (#1766)", async () => {
+        const on = await reviewed[kind]();
+        const tab = (hidden: boolean) => {
+          Object.assign(document, { hidden });
+          document.dispatchEvent(new Event("visibilitychange"));
+        };
+        clock.pass(300);
+        tab(true);
+        clock.pass(5000);
+        unavailable(main(on));
+        tab(false);
+        clock.pass(599);
+        unavailable(main(on));
+        clock.pass(1);
+        available(main(on));
+        tab(true);
+        tab(false);
+        available(main(on));
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), 1);
+      });
 
       /** Answers come, and nothing new is drawn. */
       const answered = async () => {

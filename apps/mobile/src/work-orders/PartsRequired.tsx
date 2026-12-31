@@ -2,6 +2,7 @@ import { t as mobileText } from "@hum/i18n/mobile";
 import { t } from "@hum/i18n/session";
 import {
   creditedWords,
+  onceShown,
   partsRights,
   pendingReservations,
   type ReservationChange,
@@ -259,15 +260,12 @@ function ReservationSheet({
       : null;
   useEffect(() => {
     if (!review) return;
-    let frame = 0;
+    let callOff = () => {};
     const show = () => {
-      // The second frame starts once the first, with this review, is drawn.
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => hold.show(review));
-      });
+      callOff = onceShown(() => hold.show(review), requestAnimationFrame);
     };
     const hide = () => {
-      cancelAnimationFrame(frame);
+      callOff();
       hold.drop();
     };
     const { currentState } = AppState;

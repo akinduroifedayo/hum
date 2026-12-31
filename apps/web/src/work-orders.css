@@ -2900,6 +2900,11 @@ td.wo-muted {
 .wo-kit-dialog .at-dialog-body :is(p, strong) {
   margin: 0;
 }
+/* Off to on in one step: a fading fill would show the light words on a light
+   ground for a moment (#1766). */
+.wo-kit-dialog .at-dialog-foot .hum-btn {
+  transition-property: transform, box-shadow;
+}
 .wo-fill-side + .wo-fill-side {
   margin-top: var(--space-sm);
 }

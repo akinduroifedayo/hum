@@ -4,6 +4,38 @@
  */
 export const REVIEW_HOLD_MS = 600;
 
+/**
+ * Frames to let begin before what was drawn is taken to be on screen. The next
+ * one or two can begin while the first is still on its way there. It is a
+ * count, not proof: a slow first frame can take longer.
+ */
+const FRAMES_TO_SHOW = 4;
+/** When to stop asking `seen`, so a sheet can't wait for ever. */
+const FRAMES_AT_MOST = 60;
+
+/**
+ * Calls `run` once what is drawn now is on screen, as far as can be told. The
+ * answer calls it off. `seen` is for a platform that says when that was.
+ */
+export function onceShown(
+  run: () => void,
+  nextFrame: (started: () => void) => unknown,
+  seen = () => true,
+) {
+  let begun = 0;
+  let off = false;
+  const started = () => {
+    if (off) return;
+    begun++;
+    if (begun >= FRAMES_TO_SHOW && (seen() || begun >= FRAMES_AT_MOST)) run();
+    else nextFrame(started);
+  };
+  nextFrame(started);
+  return () => {
+    off = true;
+  };
+}
+
 /** What makes a press: a finger or mouse button, or a key. */
 type PressBy = "pointer" | "key";
 
