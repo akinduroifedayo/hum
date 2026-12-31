@@ -251,6 +251,79 @@ describe("the jobs sheet", () => {
     assert.equal(phone.store.jobs()?.list?.rows.length, 120);
   });
 
+  it("puts the row back where it stood, each time, under newer work", async () => {
+    let newer = 0;
+    const phone = phoneWork({
+      report: (query) =>
+        ok(
+          sent(
+            reportOf(
+              asked(query),
+              newer ? { asOf: "2026-12-29T13:20:00.000Z" } : undefined,
+            ),
+          ),
+        ),
+      moves: (query) => ok(movesOf(query, 150 + newer, newer)),
+    });
+    const HIGH = 90;
+    const lists: Record<string, unknown>[] = [];
+    let y: number | undefined;
+    const seen = {
+      SheetScrollView: ({
+        children,
+        ...props
+      }: Record<string, unknown> & { children?: unknown }) => {
+        lists.push(props);
+        const ref = props.ref as { current: unknown };
+        ref.current = {
+          scrollTo: (to: { y: number }) => {
+            y = to.y;
+          },
+        };
+        return children ?? null;
+      },
+    };
+    const openable = new Set([jobId(99), jobId(42)]);
+    const { props, show } = await page(
+      phone,
+      ["21 to 27 Dec"],
+      { openable },
+      {},
+      seen,
+    );
+    /** Lays the rows out as a phone would, one under the other. */
+    const layOut = async () => {
+      const drawn = await show();
+      const rows = phone.store.jobs()?.list?.rows ?? [];
+      for (const { props: row } of drawn.parts) {
+        const at = rows.findIndex((each) => `${each.id}:0` === row.key);
+        const onLayout = row.onLayout as ((event: unknown) => void) | undefined;
+        if (at >= 0) onLayout?.({ nativeEvent: { layout: { y: at * HIGH } } });
+      }
+      return drawn;
+    };
+    for (const row of [99, 99, 42, 99]) {
+      const drawn = await layOut();
+      const at = (row + newer) * HIGH;
+      const scrolled = lists.at(-1)?.onScroll as (event: unknown) => void;
+      scrolled({ nativeEvent: { contentOffset: { x: 0, y: at - 200 } } });
+      const part = drawn.parts.find(
+        ({ props }) => props.key === `${jobId(row)}:0`,
+      );
+      const inside = [part?.props.children].flat() as {
+        props: { onPress: () => void };
+      }[];
+      inside[0]?.props.onPress();
+      props.covered = true;
+      await show();
+      newer += 60;
+      y = undefined;
+      props.covered = false;
+      await layOut();
+      assert.equal(y, (row + newer) * HIGH - 200, `row ${row}, ${newer} newer`);
+    }
+  });
+
   it("offers Refresh list when work changed while loading", async () => {
     const phone = phoneWork({
       moves: (query, ask) =>
