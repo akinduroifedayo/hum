@@ -1260,6 +1260,9 @@ export function FormHint({ children }: { children: string }) {
   );
 }
 
+/** Past this a phone's height can't hold a whole title, a field and a keyboard. */
+const pinnedTitleScale = 2;
+
 /**
  * A form over the type page. iOS: a form sheet with Cancel, title and the
  * confirm in its bar. Android: a full-screen dialog (close, title, filled
@@ -1268,6 +1271,7 @@ export function FormHint({ children }: { children: string }) {
 export function FormSheet({
   title,
   titleInBody = false,
+  wholeTitle = false,
   confirm,
   confirmLook = "filled",
   dismiss,
@@ -1284,6 +1288,13 @@ export function FormSheet({
 }: {
   title: string;
   titleInBody?: boolean;
+  /**
+   * Shows the title whole, with a step number a bar would cut. An iPhone has
+   * it at the top of the body. Android keeps it where the keyboard can't scroll
+   * it away: in its own row, or at large text in the bar, which wraps it then.
+   * Above `pinnedTitleScale` it scrolls too, or the field would have no room.
+   */
+  wholeTitle?: boolean;
   /** Omit when the buttons are in `footer`. */
   confirm?: {
     label: string;
@@ -1327,6 +1338,24 @@ export function FormSheet({
   const confirmInk = text ? colors.textPrimary : colors.ctaPrimaryFg;
   useBack(onClose);
   const [initialScrollY] = useState(() => scrollY?.current ?? 0);
+  const titleIn = !wholeTitle
+    ? "bar"
+    : ios || bottom || fontScale > pinnedTitleScale
+      ? "body"
+      : confirmBelow
+        ? "bar"
+        : "row";
+  const heading =
+    titleIn !== "bar" ? (
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+        style={titleIn === "row" ? styles.androidTitleRow : undefined}
+      >
+        {title}
+      </HumText>
+    ) : null;
   const body = (
     <KeyboardRoom
       enabled={ios || (scrollBody && !androidBottom)}
@@ -1354,6 +1383,7 @@ export function FormSheet({
             },
           ]}
         >
+          {titleIn === "body" ? heading : null}
           {children}
         </SheetScrollView>
       ) : (
@@ -1395,7 +1425,7 @@ export function FormSheet({
           ]}
         >
           <SheetBar
-            title={titleInBody ? null : title}
+            title={titleInBody || titleIn === "body" ? null : title}
             cancel={onClose}
             dismiss={dismiss}
             confirm={confirm}
@@ -1460,6 +1490,7 @@ export function FormSheet({
       onPress={confirm.disabled || confirm.busy ? undefined : confirm.onPress}
       style={[
         styles.androidConfirm,
+        wholeTitle && !confirmBelow && styles.shrink,
         confirmBelow && styles.androidConfirmBelow,
         {
           backgroundColor: text ? undefined : colors.ctaPrimaryBg,
@@ -1496,18 +1527,23 @@ export function FormSheet({
             onPress={onClose}
           />
         )}
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          lines={{ normal: 2, large: "wrap" }}
-          style={[styles.fill, styles.androidTitle]}
-        >
-          {title}
-        </HumText>
+        {titleIn !== "bar" ? (
+          <View style={styles.fill} />
+        ) : (
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            lines={{ normal: 2, large: "wrap" }}
+            style={[styles.fill, styles.androidTitle]}
+          >
+            {title}
+          </HumText>
+        )}
         {confirmBelow ? null : confirmButton}
       </View>
       {confirmBelow ? confirmButton : null}
+      {titleIn === "row" ? heading : null}
       {body}
     </Screen>
   );
@@ -1695,6 +1731,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.unit,
     paddingRight: spacing.lg,
     minHeight: 64,
+  },
+  androidTitleRow: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
   },
   androidTitle: { paddingHorizontal: spacing.sm },
   androidConfirmBelow: {

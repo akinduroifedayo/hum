@@ -52,20 +52,6 @@ export function FindingSheet({
   );
 }
 
-/** A title an iPhone's bar would cut, whole in the body; an Android bar wraps it. */
-function BodyTitle({ children }: { children: string }) {
-  const { colors } = useShell();
-  return (
-    <HumText
-      type="title-section"
-      color={colors.textPrimary}
-      accessibilityRole="header"
-    >
-      {children}
-    </HumText>
-  );
-}
-
 /**
  * Chooses one work order for something: a link to a finding, or what was
  * recorded on a follow-up Hum refused. Nothing is chosen to start with.
@@ -90,8 +76,7 @@ export function WorkSheet({
   onConfirm: (id: string) => string | null;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const titleInBody = platform === "ios";
+  const { colors } = useShell();
   const [chosen, setChosen] = useState<WorkOrderNode | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +91,7 @@ export function WorkSheet({
   return (
     <FormSheet
       title={title}
-      titleInBody={titleInBody}
+      wholeTitle
       confirm={{
         label: confirm,
         disabled: chosen === null || gone,
@@ -117,7 +102,6 @@ export function WorkSheet({
       }}
       onClose={() => leaveForm(onClose)}
     >
-      {titleInBody ? <BodyTitle>{title}</BodyTitle> : null}
       <HumText type="body" color={colors.textPrimary}>
         {nothing ? words.noWork : intro}
       </HumText>
@@ -165,8 +149,7 @@ function ReasonSheet({
   onSave: (reason: string) => string | null;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const titleInBody = platform === "ios";
+  const { colors, fontScale } = useShell();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const leaveForm = useLeaveForm(reason !== "", null);
@@ -174,7 +157,7 @@ function ReasonSheet({
   return (
     <FormSheet
       title={title}
-      titleInBody={titleInBody}
+      wholeTitle
       confirm={{
         label: words.saveReason,
         disabled: problem !== null,
@@ -183,7 +166,6 @@ function ReasonSheet({
       }}
       onClose={() => leaveForm(onClose)}
     >
-      {titleInBody ? <BodyTitle>{title}</BodyTitle> : null}
       <HumText type="body" color={colors.textPrimary}>
         {words.noActionIntro}
       </HumText>

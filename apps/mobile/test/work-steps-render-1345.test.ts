@@ -848,7 +848,7 @@ describe("the checklist", () => {
     assert.equal(asks, true, "a typed reason always is");
   });
 
-  it("says the whole title in the sheet's body, at every text size (#1701)", () => {
+  it("asks its form for the whole title, at every text size (#1701)", () => {
     for (const platform of platforms)
       for (const fontScale of [1, 1.35, 2, 3.1])
         for (const kind of ["link", "no_action"] as const) {
@@ -883,18 +883,11 @@ describe("the checklist", () => {
               ? "Link work to step 12"
               : "No action needed on step 12";
           assert.equal(bar.title, title);
-          assert.equal(bar.titleInBody, platform === "ios");
-          const heads = texts(drawn).filter(
-            (p) => p.props.accessibilityRole === "header",
+          // FormSheet draws it as the one heading: finding-sheet-titles-1701.
+          assert.equal(bar.wholeTitle, true);
+          assert.ok(
+            !texts(drawn).some((p) => p.props.accessibilityRole === "header"),
           );
-          assert.deepEqual(
-            heads.map((p) => words(p.props.children)),
-            platform === "ios" ? [title] : [],
-          );
-          for (const head of heads) {
-            assert.equal(head.props.lines, undefined, "it wraps, never cut");
-            assert.equal(head.props.numberOfLines, undefined);
-          }
         }
   });
 

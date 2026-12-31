@@ -458,7 +458,7 @@ describe("a change that was not applied", () => {
         tap(button(show(), copy.chooseWork));
         const open = show();
         assert.equal(seen.sheet?.title, copy.moveToChosen.title);
-        assert.equal(seen.sheet?.titleInBody, platform === "ios");
+        assert.equal(seen.sheet?.wholeTitle, true);
         assert.ok(screen(open).includes(copy.moveToChosen.intro));
         assert.equal(confirm().disabled, true, "nothing is chosen for them");
         confirm().onPress();
