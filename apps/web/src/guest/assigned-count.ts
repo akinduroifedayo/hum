@@ -5,6 +5,8 @@ export interface CountWindow {
   key: number;
   count: AssignedBinCount;
   sending: boolean;
+  /** When the guest sent it. */
+  at: number;
   /** Hum's refusal of its save, while the window is out of sight. */
   refusal: string | null;
 }

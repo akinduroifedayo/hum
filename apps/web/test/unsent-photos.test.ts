@@ -16,6 +16,7 @@ function store() {
   let shown: readonly UnsentPhoto[] = [];
   const sent: { id: string; answer: (got: Answer) => Promise<void> }[] = [];
   const photos = createUnsentPhotos({
+    now: () => 1,
     prepare: async (file, id) => ({ id, name: file.name }) as DraftPhoto,
     send: (_, __, { id }) =>
       new Promise((done) =>

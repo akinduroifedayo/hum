@@ -7,6 +7,8 @@ export interface UnsentPhoto {
   job: string;
   site: string;
   file: File;
+  /** When the guest picked it, or tried it again. */
+  at: number;
   /** What is sent, once prepared. It has its own id in Hum. */
   photo: DraftPhoto | null;
   /** Being prepared or sent, so it can't be sent again. */
@@ -37,10 +39,12 @@ const NO_ACCESS = ["not_allowed", "not_a_member", "unknown_record"];
  * when a read settles it, or when the guest was told that it can't be used.
  */
 export function createUnsentPhotos({
+  now,
   prepare,
   send,
   show,
 }: {
+  now: () => number;
   prepare: (file: File, id: string) => Promise<DraftPhoto | null>;
   send: GuestsApi["addPhoto"];
   show: (photos: readonly UnsentPhoto[]) => void;
@@ -64,7 +68,7 @@ export function createUnsentPhotos({
   const run = async (id: string): Promise<PhotoOutcome | null> => {
     const from = find(id);
     if (!from || from.busy || from.sent) return null;
-    change(id, { busy: true });
+    change(id, { busy: true, at: now() });
     const mine = signIn;
     const photo =
       from.photo ??
@@ -111,6 +115,7 @@ export function createUnsentPhotos({
           job,
           site,
           file,
+          at: now(),
           photo: null,
           busy: false,
           failed: false,

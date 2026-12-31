@@ -24,12 +24,21 @@ export interface Seen {
   confirmed?: boolean;
 }
 
+/** A notice, and what it is about. */
+export interface GuestNotice extends ToastMessage {
+  /** The work order it may name, so it goes when that one can't show. */
+  job?: string;
+}
+
 interface Press {
   order: number;
+  /** When the guest did this, for a step of something longer too. */
+  at: number;
   job: string;
-  wanted: Wanted;
+  /** Null for a page's own notice, which only waits its turn here. */
+  wanted: Wanted | null;
   /** What to say, once it failed and its page couldn't. */
-  message: ToastMessage | null;
+  message: GuestNotice | null;
 }
 
 const KINDS: Partial<Record<Wanted, string>> = {
@@ -38,7 +47,7 @@ const KINDS: Partial<Record<Wanted, string>> = {
   dismiss: "draft",
   retry: "draft",
 };
-const kindOf = (wanted: Wanted) => KINDS[wanted] ?? wanted;
+const kindOf = (wanted: Wanted | null) => wanted && (KINDS[wanted] ?? wanted);
 
 /** Complete stops every timer, so nothing is left to say of one. */
 const finished = (status: string) =>
@@ -66,22 +75,25 @@ function met(wanted: Wanted, seen: Seen): boolean {
 }
 
 /**
- * Failures of what a signed-in guest started on a job page they have since
- * left. That page can't speak any more, so these are said outside it, in words
- * that name no job. Each waits until no other notice is up, and goes unsaid
- * once Hum is known to have done what was wanted. The same words are said once.
+ * What a signed-in guest is still to be told, each once no other notice is up.
+ * Mostly failures of what they started on a job page that can't say so: they
+ * have left it, or it shows a notice of something they did since. These name no
+ * job, and go unsaid once Hum is known to have done what was wanted. The same
+ * words are said once.
  */
 export function createLateFailures({
+  now,
   show,
   reread,
 }: {
-  show: (messages: readonly ToastMessage[]) => void;
+  /** The next moment, on the clock that orders all the guest does. */
+  now: () => number;
+  show: (messages: readonly GuestNotice[]) => void;
   /** Reads the job again if it is the one open now. */
   reread: (job: string) => Promise<unknown> | null;
 }) {
   let presses: readonly Press[] = [];
   let signedIn = false;
-  let count = 0;
   let shown = "";
   const keep = (which: (press: Press) => boolean) => {
     presses = presses.filter(which);
@@ -96,18 +108,53 @@ export function createLateFailures({
     keep(
       (press) =>
         press.job !== by.job ||
+        press.wanted === null ||
         press.order >= by.order ||
         (!all && kindOf(press.wanted) !== kindOf(by.wanted)),
     );
 
   return {
-    /** Now, to tell a read sent before a press from one sent after. */
-    now: () => ++count,
-    /** A press is on its way. `told` says if its own page is still open. */
-    begin(job: string, wanted: Wanted, told: () => boolean) {
-      const press: Press = { order: ++count, job, wanted, message: null };
+    now,
+    /** When the guest did what the first of these is about; null: none waits. */
+    at(): number | null {
+      const first = presses.find((press) => press.message)?.message;
+      return first
+        ? Math.max(...presses.flatMap((p) => (p.message === first ? p.at : [])))
+        : null;
+    },
+    /** A page's own notice, kept until the newer one that is up is done. */
+    wait(message: GuestNotice, at: number) {
+      if (!signedIn || presses.some((p) => p.message?.text === message.text))
+        return;
+      const job = message.job ?? "";
+      presses = [...presses, { order: at, at, job, wanted: null, message }];
+      keep(() => true);
+    },
+    /** Its job can't be named any more; no `job`: none can. */
+    retract(job?: string) {
+      keep(
+        ({ message }) =>
+          !message?.job || (job !== undefined && message.job !== job),
+      );
+    },
+    /** A press is on its way. `told` says if its own page can say how it ended. */
+    begin(job: string, wanted: Wanted, at: number, told: () => boolean) {
+      const press: Press = { order: now(), at, job, wanted, message: null };
       if (signedIn) presses = [...presses, press];
       const end = () => keep((other) => other !== press);
+      const later = async (text: string) => {
+        if (!presses.includes(press)) return;
+        await reread(job);
+        // The read, or a later press, may have settled it.
+        if (!presses.includes(press)) return;
+        press.message = presses.find((other) => other.message?.text === text)
+          ?.message ?? {
+          // Never the id of a notice a page raised.
+          id: -now(),
+          text,
+        };
+        replace(press, false);
+      };
       return {
         /** Hum did it. */
         done() {
@@ -116,23 +163,14 @@ export function createLateFailures({
         },
         /** Over, with nothing to say. */
         end,
-        async failed(text: string) {
-          if (!presses.includes(press)) return;
-          if (told()) {
+        /** Answers whether its page is to say so. */
+        failed(text: string): boolean {
+          const page = told();
+          if (page) {
+            if (presses.includes(press)) replace(press, false);
             end();
-            replace(press, false);
-            return;
-          }
-          await reread(job);
-          // The read, or a later press, may have settled it.
-          if (!presses.includes(press)) return;
-          press.message = presses.find((other) => other.message?.text === text)
-            ?.message ?? {
-            // Never the id of a notice a page raised.
-            id: -++count,
-            text,
-          };
-          replace(press, false);
+          } else void later(text);
+          return page;
         },
       };
     },
@@ -140,7 +178,10 @@ export function createLateFailures({
     saw(job: string, seen: Seen, since: number) {
       keep(
         (press) =>
-          press.job !== job || press.order > since || !met(press.wanted, seen),
+          press.wanted === null ||
+          press.job !== job ||
+          press.order > since ||
+          !met(press.wanted, seen),
       );
     },
     /** The guest has seen it. */
