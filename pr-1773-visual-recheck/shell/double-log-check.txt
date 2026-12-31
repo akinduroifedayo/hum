@@ -1,0 +1,5 @@
+1440px, "Reason saved.", each insertion and removal of the card, and whether it was in the page when the observer read it
+569 ms  dialog removed                                   out of the page
+569 ms  card added to the closing dialog's toast region  already out of the page
+671 ms  card added to the page's toast region            in the page
+4735 ms that card removed                                4.06 s later

@@ -1,0 +1,2 @@
+touch true coarse; Close 44x44; Keep on 358x44; Turn off 358x44; Dismiss 73x44
+mouse false coarse; Close 28x28; Keep on 358x44; Turn off 358x44; Dismiss 73x28
