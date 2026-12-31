@@ -1,0 +1,5 @@
+// Loopback stand-in for an AI provider. POST /mode {"m":"ok"|"fail","delay":ms} sets the next answers.
+import http from "node:http";let m="ok",delay=0;
+const ANSWER={transcript:"Seal was leaking. Bolts had worked loose. Changed the seal and fitted one O-ring.",spoken_language:"en",problem:{key:"overheating"},cause:{key:"misalignment"},remedy:{key:"replaced"},parts_used:[{name:"O-ring 12 mm",quantity:1}],follow_up:null};
+http.createServer(async(q,r)=>{let b="";for await(const c of q)b+=c;if(q.url==="/health")return r.writeHead(204).end();if(q.url==="/mode"){({m,delay=0}=JSON.parse(b));return r.end("ok")}
+const j=JSON.parse(b);console.log(new Date().toISOString(),j.feature,"typed",j.data.typed,"answer",m);await new Promise(z=>setTimeout(z,delay));if(j.feature!=="structured_close_out"||m==="fail")return r.writeHead(500).end("{}");r.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify(ANSWER))}).listen(4990,"127.0.0.1");

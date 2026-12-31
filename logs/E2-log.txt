@@ -1,0 +1,25 @@
+E2 POST /api/work-orders/:id/similar-fixes/summary {}
+E2 buttons ["Add a part","No parts used","Complete","Cancel"]
+E2 STEP filled
+E2   page {"form":["Leaking","Cause unknown","Replaced part","Jaw heater (AST-0007)"],"note":"Seal lip torn on the infeed side","alerts":[]}
+E2   focus textarea[role=] "Note (optional)"
+E2   server {"status":"in_progress"}
+E2 PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"unknown","text":"Cause unknown"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"asset","asset_id":"42fc492b-aec5-479e-98dc-e35622341ba2","text":"Jaw heater"}}
+E2 POST /api/work-orders/:id/close-out/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"unknown","text":"Cause unknown"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"asset","asset_id":"42fc492b-aec5-479e-98dc-e35622341ba2","text":"Jaw heater"}}}
+E2 POST /api/work-orders/:id/complete {"from":"in_progress"}
+E2 POST /api/work-orders/:id/similar-fixes/summary {}
+E2 STEP complete request answered 503 once
+E2   page {"form":["Leaking","Cause unknown","Replaced part","Jaw heater (AST-0007)"],"note":"Seal lip torn on the infeed side","alerts":["Hum couldn’t save this. Try again."]}
+E2   focus body[role=] "D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWorkspaceHomeHome"
+E2   server {"status":"in_progress","problem":"Leaking","cause":"Cause unknown","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Jaw heater","version":2}
+E2 POST /api/work-orders/:id/complete {"from":"in_progress"}
+E2 STEP completed
+E2   page Problem | Leaking | Cause | Cause unknown | Remedy | Replaced part | Parts used | No parts used | Failed component | Jaw heater (AST-0007) | Note | Seal lip torn on the infeed side
+E2   focus body[role=] "D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWorkspaceHomeHome"
+E2   server {"status":"complete","problem":"Leaking","cause":"Cause unknown","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Jaw heater","version":2}
+E2 POST /api/work-orders/:id/similar-fixes/summary {}
+E2 STEP page reloaded
+E2   page Problem | Leaking | Cause | Cause unknown | Remedy | Replaced part | Parts used | No parts used | Failed component | Jaw heater (AST-0007) | Note | Seal lip torn on the infeed side
+E2   focus h1[role=] "Staff job E2"
+E2   server {"status":"complete","problem":"Leaking","cause":"Cause unknown","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Jaw heater","version":2}
+E2 console ["404 GET /api/first-week","error: Failed to load resource: the server responded with a status of 404 (Not Found)","503 POST /api/work-orders/2c9a030c-9c99-416d-b91f-581e197445d8/complete","error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)","404 GET /api/first-week","error: Failed to load resource: the server responded with a status of 404 (Not Found)"]

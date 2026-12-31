@@ -1,0 +1,25 @@
+C503 11.90s STEP typed
+C503 11.96s   page {"form":["Leaking","Wear","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+C503 11.97s   focus textarea[role=] "Note (optional)"
+C503 12.01s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"component":null,"confirmed":false}
+C503 12.15s PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-bd826031","text":"Casing"}}
+C503 14.36s STEP saved, reload answered 503
+C503 14.39s   page {"form":["Leaking","Wear","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+C503 14.40s   focus h2[role=] "Close out"
+C503 14.42s   server {"status":"in_progress","problem":"Leaking","cause":"Wear","remedy":null,"parts":null,"note":"Seal lip torn on the infeed side","component":"Casing","version":1,"confirmed":false}
+C503 14.43s   Complete disabled false Save for later disabled false notices ["Close-out saved. Mark Complete when the work is done."]
+C503 15.39s STEP filled the rest while failing
+C503 15.40s   page {"form":["Leaking","Wear","Replaced part","Casing"],"note":"Seal lip torn on the infeed side","noParts":"true"}
+C503 15.40s   focus button[role=] "No parts used"
+C503 15.50s PATCH /api/work-orders/:id/close-out {"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[]}
+C503 15.54s POST /api/work-orders/:id/close-out/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-bd826031","text":"Casing"}}}
+C503 15.58s POST /api/work-orders/:id/complete {"from":"in_progress"}
+C503 16.92s STEP completed while reloads still answer 503
+C503 16.93s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0014 | Dallas Plant 02 | Contractor job C503 | Complete"}
+C503 16.94s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0014Dallas Plant "
+C503 16.96s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Casing","version":3,"confirmed":true}
+C503 26.25s STEP recovered, page reloaded
+C503 26.26s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0014 | Dallas Plant 02 | Contractor job C503 | Complete"}
+C503 26.26s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0014Dallas Plant "
+C503 26.29s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Casing","version":3,"confirmed":true}
+C503 26.58s console ["503 GET /api/work-orders/c61ca7da-6cbf-4dcb-9b97-bb3bb0f2f7ee","error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)","503 GET /api/work-orders/c61ca7da-6cbf-4dcb-9b97-bb3bb0f2f7ee","error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"]

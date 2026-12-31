@@ -1,0 +1,26 @@
+A 12.91s STEP typed
+A 12.93s   page {"form":["Leaking","Wear","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+A 12.93s   focus textarea[role=] "Note (optional)"
+A 12.95s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"component":null,"confirmed":false}
+A 13.35s PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-bd826031","text":"Casing"}}
+A 15.47s STEP saved, reload landed
+A 15.48s   page {"form":["Leaking","Wear","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+A 15.48s   focus h2[role=] "Close out"
+A 15.50s   server {"status":"in_progress","problem":"Leaking","cause":"Wear","remedy":null,"parts":null,"note":"Seal lip torn on the infeed side","component":"Casing","version":1,"confirmed":false}
+A 16.66s   dialog count 0
+A 17.66s STEP left to the list and reopened
+A 17.76s   page {"form":["Leaking","Wear","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+A 17.76s   focus h2[role=] "Close out"
+A 17.79s   server {"status":"in_progress","problem":"Leaking","cause":"Wear","remedy":null,"parts":null,"note":"Seal lip torn on the infeed side","component":"Casing","version":1,"confirmed":false}
+A 19.35s PATCH /api/work-orders/:id/close-out {"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[]}
+A 19.39s POST /api/work-orders/:id/close-out/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-bd826031","text":"Casing"}}}
+A 19.53s POST /api/work-orders/:id/complete {"from":"in_progress"}
+A 20.91s STEP completed
+A 20.95s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0011 | Dallas Plant 02 | Contractor job A | Complete"}
+A 20.96s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0011Dallas Plant "
+A 20.98s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Casing","version":3,"confirmed":true}
+A 25.58s STEP page reloaded
+A 25.59s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0011 | Dallas Plant 02 | Contractor job A | Complete"}
+A 25.59s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0011Dallas Plant "
+A 25.62s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Casing","version":3,"confirmed":true}
+A 25.89s console []

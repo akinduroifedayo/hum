@@ -1,0 +1,36 @@
+F1 6.83s STEP opened, proposal ready
+F1 6.88s   page {"form":["Choose…","Choose…","Choose…","Choose…"],"note":"","noParts":"false"}
+F1 6.88s   proposal ["AI · 4 | AI, 4 | Hum filled 4 fields | Proposal from voice · Fields aren’t saved until you confirm | Proposal from voice, Fields aren’t saved until you confirm | Seal was leaking. Bolts had worked loose. Changed the seal and fitted one O-ring. | Problem | Overheating | AI | Drafted by Hum, not confirmed yet | Cause | Misalignment | AI | Drafted by Hum, not confirmed yet | Remedy | Replaced part | AI | Drafted by Hum, not confirmed yet | Parts used | O-ring 12 mm × 1 | AI | Drafted by Hum, not confirmed yet | Confirm all | Dismiss and type instead | Dismissing keeps the recording and photos."]
+F1 6.89s   buttons ["ProblemOverheatingAIDrafted by Hum, not confirmed yet","CauseMisalignmentAIDrafted by Hum, not confirmed yet","RemedyReplaced partAIDrafted by Hum, not confirmed yet","Parts usedO-ring 12 mm × 1AIDrafted by Hum, not confirmed yet","Confirm all","Dismiss and type instead","Add a part","No parts used","Complete","Save for later","Cancel"]
+F1 6.89s   focus h2[role=] "Close out"
+F1 6.93s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"draft":"ready","aiFields":[],"component":null,"confirmed":false}
+F1 8.66s STEP typed Problem, Casing and note
+F1 8.68s   page {"form":["Leaking","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F1 8.69s   proposal ["AI · 3 | AI, 3 | Hum filled 3 fields | Proposal from voice · Fields aren’t saved until you confirm | Proposal from voice, Fields aren’t saved until you confirm | Seal was leaking. Bolts had worked loose. Changed the seal and fitted one O-ring. | Cause | Misalignment | AI | Drafted by Hum, not confirmed yet | Remedy | Replaced part | AI | Drafted by Hum, not confirmed yet | Parts used | O-ring 12 mm × 1 | AI | Drafted by Hum, not confirmed yet | Confirm all | Dismiss and type instead | Dismissing keeps the recording and photos."]
+F1 8.69s   buttons ["CauseMisalignmentAIDrafted by Hum, not confirmed yet","RemedyReplaced partAIDrafted by Hum, not confirmed yet","Parts usedO-ring 12 mm × 1AIDrafted by Hum, not confirmed yet","Confirm all","Dismiss and type instead","Add a part","No parts used","Complete","Save for later","Cancel"]
+F1 8.69s   focus textarea[role=] "Note (optional)"
+F1 8.72s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"draft":"ready","aiFields":[],"component":null,"confirmed":false}
+F1 8.80s PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}}
+F1 8.81s POST /api/work-orders/:id/close-out/draft/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":null,"remedy":null,"parts_used":null,"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}},"proposal":{"problem":{"key":"overheating","text":"Overheating"},"cause":{"key":"misalignment","text":"Misalignment"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[{"name":"O-ring 12 mm","quantity":1}],"follow_up":null},"edits":{}}
+F1 9.86s   frame 0ms {"head":"In progress","picks":["Leaking","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side"}
+F1 9.86s   frame 221ms {"head":"In progress","picks":["Leaking","Misalignment","Replaced part","Casing"],"note":"Seal lip torn on the infeed side"}
+F1 9.86s STEP Confirm all answered
+F1 9.88s   page {"form":["Leaking","Misalignment","Replaced part","Casing",""],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F1 9.88s   proposal []
+F1 9.89s   buttons ["","Add a part","No parts used","Complete","Save for later","Cancel"]
+F1 9.89s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0012Dallas Plant "
+F1 9.91s   server {"status":"in_progress","problem":"Leaking","cause":"Misalignment","remedy":"Replaced part","parts":[{"name":"O-ring 12 mm","quantity":1}],"note":"Seal lip torn on the infeed side","draft":"confirmed","aiFields":["cause:confirmed","remedy:confirmed","parts_used:confirmed"],"component":"Casing","version":2,"confirmed":true}
+F1 10.37s POST /api/work-orders/:id/complete {"from":"in_progress"}
+F1 11.33s STEP completed
+F1 11.34s   page {"summary":"Problem | Leaking | Cause | Misalignment | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Remedy | Replaced part | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Parts used | O-ring 12 mm × 1 | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0012 | Dallas Plant 02 | Contractor job F1 | Complete"}
+F1 11.34s   proposal []
+F1 11.35s   buttons []
+F1 11.35s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0012Dallas Plant "
+F1 11.38s   server {"status":"complete","problem":"Leaking","cause":"Misalignment","remedy":"Replaced part","parts":[{"name":"O-ring 12 mm","quantity":1}],"note":"Seal lip torn on the infeed side","draft":"confirmed","aiFields":["cause:confirmed","remedy:confirmed","parts_used:confirmed"],"component":"Casing","version":2,"confirmed":true}
+F1 15.57s STEP page reloaded
+F1 15.66s   page {"summary":"Problem | Leaking | Cause | Misalignment | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Remedy | Replaced part | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Parts used | O-ring 12 mm × 1 | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0012 | Dallas Plant 02 | Contractor job F1 | Complete"}
+F1 15.79s   proposal []
+F1 15.83s   buttons []
+F1 15.83s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0012Dallas Plant "
+F1 15.85s   server {"status":"complete","problem":"Leaking","cause":"Misalignment","remedy":"Replaced part","parts":[{"name":"O-ring 12 mm","quantity":1}],"note":"Seal lip torn on the infeed side","draft":"confirmed","aiFields":["cause:confirmed","remedy:confirmed","parts_used:confirmed"],"component":"Casing","version":2,"confirmed":true}
+F1 15.85s console []

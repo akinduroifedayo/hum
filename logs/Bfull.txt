@@ -1,0 +1,29 @@
+B2 8.25s STEP typed
+B2 8.27s   page {"form":["Leaking","Wear","Replaced part","Casing"],"note":"Seal lip torn on the infeed side","noParts":"true"}
+B2 8.28s   focus button[role=] "No parts used"
+B2 8.31s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"component":null,"confirmed":false}
+B2 8.40s PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-bd826031","text":"Casing"}}
+B2 8.56s GET read by server now, held 2200 ms; it says {"status":"in_progress","version":1}
+B2 8.60s STEP saved, GET held; landed: false
+B2 8.69s STEP during hold
+B2 8.71s   page {"form":["Leaking","Wear","Replaced part","Casing"],"note":"Seal lip torn on the infeed side","noParts":"true"}
+B2 8.71s   focus h2[role=] "Close out"
+B2 8.83s POST /api/work-orders/:id/close-out/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-bd826031","text":"Casing"}}}
+B2 8.88s POST /api/work-orders/:id/complete {"from":"in_progress"}
+B2 9.04s Complete shown; late reply landed already: false
+B2 9.04s STEP completed before the late reply
+B2 9.04s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0013 | Dallas Plant 02 | Contractor job B2 | Complete"}
+B2 9.05s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0013Dallas Plant "
+B2 9.07s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Casing","version":2,"confirmed":true}
+B2 10.76s GET late reply delivered
+B2 11.98s   frame 0ms {"head":"In progress","picks":["Leaking","Wear","Replaced part","Casing"],"note":"Seal lip torn on the infeed side"}
+B2 11.98s   frame 654ms {"head":"Complete","picks":[],"read":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side"}
+B2 11.98s STEP after the late reply
+B2 11.99s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0013 | Dallas Plant 02 | Contractor job B2 | Complete"}
+B2 11.99s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0013Dallas Plant "
+B2 12.01s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Casing","version":2,"confirmed":true}
+B2 17.93s STEP page reloaded
+B2 17.94s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0013 | Dallas Plant 02 | Contractor job B2 | Complete"}
+B2 17.94s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0013Dallas Plant "
+B2 17.96s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","component":"Casing","version":2,"confirmed":true}
+B2 17.96s console []

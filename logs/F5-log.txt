@@ -1,0 +1,33 @@
+F5 4.44s POST /api/work-orders/:id/similar-fixes/summary {}
+F5 8.57s PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}}
+F5 8.58s POST /api/work-orders/:id/close-out/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}}}
+F5 8.66s POST /api/work-orders/:id/complete {"from":"in_progress"}
+F5 8.72s POST /api/work-orders/:id/similar-fixes/summary {}
+F5 11.12s STEP failed draft, all typed, Complete pressed
+F5 11.14s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0016 | Dallas Plant 02 | Contractor job F5 | Complete"}
+F5 11.15s   proposal ["Hum couldn’t draft from the note. Type the fields, or try again. | Try again"]
+F5 11.17s   buttons ["Try again"]
+F5 11.18s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0016Dallas Plant "
+F5 11.21s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","draft":"failed","aiFields":[],"component":"Casing","version":2,"confirmed":true}
+F5 11.31s POST /api/work-orders/:id/close-out/draft/retry {}
+F5 12.83s STEP Try again from the summary
+F5 12.84s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0016 | Dallas Plant 02 | Contractor job F5 | Complete"}
+F5 12.84s   proposal ["Drafting from the 0:42 note…"]
+F5 12.85s   buttons []
+F5 12.85s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0016Dallas Plant "
+F5 12.87s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","draft":"ready","aiFields":[],"component":"Casing","version":2,"confirmed":true}
+F5 15.83s POST /api/work-orders/:id/similar-fixes/summary {}
+F5 16.69s STEP page reloaded
+F5 16.70s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0016 | Dallas Plant 02 | Contractor job F5 | Complete"}
+F5 16.71s   proposal ["AI · 0 | AI, 0 | Hum filled 0 fields | Proposal from voice · Fields aren’t saved until you confirm | Proposal from voice, Fields aren’t saved until you confirm | Seal was leaking. Bolts had worked loose. Changed the seal and fitted one O-ring. | Confirm all | Dismiss and type instead | Dismissing keeps the recording and photos."]
+F5 16.72s   buttons ["Confirm all","Dismiss and type instead"]
+F5 16.72s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0016Dallas Plant "
+F5 16.74s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","draft":"ready","aiFields":[],"component":"Casing","version":2,"confirmed":true}
+F5 16.79s POST /api/work-orders/:id/close-out/draft/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}},"proposal":{"problem":{"key":"overheating","text":"Overheating"},"cause":{"key":"misalignment","text":"Misalignment"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[{"name":"O-ring 12 mm","quantity":1}],"follow_up":null},"edits":{}}
+F5 18.30s STEP Confirm all from the summary
+F5 18.31s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0016 | Dallas Plant 02 | Contractor job F5 | Complete"}
+F5 18.32s   proposal []
+F5 18.33s   buttons []
+F5 18.34s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0016Dallas Plant "
+F5 18.38s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","draft":"confirmed","aiFields":[],"component":"Casing","version":3,"confirmed":true}
+F5 18.38s console []

@@ -1,0 +1,26 @@
+F2 7.54s STEP typed Casing and note
+F2 7.58s   page {"form":["Choose…","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F2 7.58s   proposal ["AI · 4 | AI, 4 | Hum filled 4 fields | Proposal from voice · Fields aren’t saved until you confirm | Proposal from voice, Fields aren’t saved until you confirm | Seal was leaking. Bolts had worked loose. Changed the seal and fitted one O-ring. | Problem | Overheating | AI | Drafted by Hum, not confirmed yet | Cause | Misalignment | AI | Drafted by Hum, not confirmed yet | Remedy | Replaced part | AI | Drafted by Hum, not confirmed yet | Parts used | O-ring 12 mm × 1 | AI | Drafted by Hum, not confirmed yet | Confirm all | Dismiss and type instead | Dismissing keeps the recording and photos."]
+F2 7.58s   buttons ["ProblemOverheatingAIDrafted by Hum, not confirmed yet","CauseMisalignmentAIDrafted by Hum, not confirmed yet","RemedyReplaced partAIDrafted by Hum, not confirmed yet","Parts usedO-ring 12 mm × 1AIDrafted by Hum, not confirmed yet","Confirm all","Dismiss and type instead","Add a part","No parts used","Complete","Save for later","Cancel"]
+F2 7.59s   focus textarea[role=] "Note (optional)"
+F2 7.62s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"draft":"ready","aiFields":[],"component":null,"confirmed":false}
+F2 7.71s POST /api/work-orders/:id/close-out/draft/dismiss {}
+F2 8.67s   frame 0ms {"head":"In progress","picks":["Choose…","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side"}
+F2 8.67s STEP dismissed
+F2 8.69s   page {"form":["Choose…","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F2 8.70s   proposal []
+F2 8.70s   buttons ["Add a part","No parts used","Complete","Save for later","Cancel"]
+F2 8.70s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0013Dallas Plant "
+F2 8.73s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"draft":"dismissed","aiFields":[],"component":null,"confirmed":false}
+F2 11.61s PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}}
+F2 11.62s POST /api/work-orders/:id/close-out/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"wear","text":"Wear"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[],"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}}}
+F2 11.71s POST /api/work-orders/:id/complete {"from":"in_progress"}
+F2 11.94s POST /api/work-orders/:id/similar-fixes/summary {}
+F2 16.05s POST /api/work-orders/:id/similar-fixes/summary {}
+F2 16.90s STEP completed and page reloaded
+F2 16.92s   page {"summary":"Problem | Leaking | Cause | Wear | Remedy | Replaced part | Parts used | No parts used | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0013 | Dallas Plant 02 | Contractor job F2 | Complete"}
+F2 16.96s   proposal []
+F2 16.97s   buttons []
+F2 16.98s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0013Dallas Plant "
+F2 17.01s   server {"status":"complete","problem":"Leaking","cause":"Wear","remedy":"Replaced part","parts":[],"note":"Seal lip torn on the infeed side","draft":"dismissed","aiFields":[],"component":"Casing","version":2,"confirmed":true}
+F2 17.01s console []

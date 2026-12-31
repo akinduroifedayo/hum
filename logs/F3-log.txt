@@ -1,0 +1,48 @@
+F3 4.32s POST /api/work-orders/:id/similar-fixes/summary {}
+F3 6.08s STEP draft failed; typed Casing and note
+F3 6.10s   page {"form":["Choose…","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F3 6.11s   proposal ["Hum couldn’t draft from the note. Type the fields, or try again. | Try again"]
+F3 6.11s   buttons ["Try again","Add a part","No parts used","Complete","Save for later","Cancel"]
+F3 6.12s   focus textarea[role=] "Note (optional)"
+F3 6.15s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"draft":"failed","aiFields":[],"component":null,"confirmed":false}
+F3 6.24s POST /api/work-orders/:id/close-out/draft/retry {}
+F3 7.38s picked Problem while the retry answer was held; landed: false
+F3 7.81s retry answer delivered
+F3 8.34s   frame 0ms {"head":"In progress","picks":["Choose…","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side"}
+F3 8.34s   frame 1040ms {"head":"In progress","picks":["Leaking","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side"}
+F3 8.34s STEP retry answer landed
+F3 8.36s   page {"form":["Leaking","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F3 8.37s   proposal ["Drafting from the 0:42 note…"]
+F3 8.37s   buttons ["Add a part","No parts used","Complete","Save for later","Cancel"]
+F3 8.37s   focus button[role=combobox] "Problem" value="Leaking"
+F3 8.40s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"draft":"ready","aiFields":[],"component":null,"confirmed":false}
+F3 14.40s STEP 6 s later, nothing pressed
+F3 14.41s   page {"form":["Leaking","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F3 14.42s   proposal ["Drafting from the 0:42 note…"]
+F3 14.42s   buttons ["Add a part","No parts used","Complete","Save for later","Cancel"]
+F3 14.42s   focus button[role=combobox] "Problem" value="Leaking"
+F3 14.45s   server {"status":"in_progress","problem":null,"cause":null,"remedy":null,"parts":null,"note":null,"draft":"ready","aiFields":[],"component":null,"confirmed":false}
+F3 14.88s PATCH /api/work-orders/:id/close-out {"problem":{"key":"leaking","text":"Leaking"},"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}}
+F3 15.10s POST /api/work-orders/:id/similar-fixes/summary {}
+F3 16.38s STEP Save for later pressed
+F3 16.40s   page {"form":["Leaking","Choose…","Choose…","Casing"],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F3 16.41s   proposal ["AI · 3 | AI, 3 | Hum filled 3 fields | Proposal from voice · Fields aren’t saved until you confirm | Proposal from voice, Fields aren’t saved until you confirm | Seal was leaking. Bolts had worked loose. Changed the seal and fitted one O-ring. | Cause | Misalignment | AI | Drafted by Hum, not confirmed yet | Remedy | Replaced part | AI | Drafted by Hum, not confirmed yet | Parts used | O-ring 12 mm × 1 | AI | Drafted by Hum, not confirmed yet | Confirm all | Dismiss and type instead | Dismissing keeps the recording and photos."]
+F3 16.41s   buttons ["CauseMisalignmentAIDrafted by Hum, not confirmed yet","RemedyReplaced partAIDrafted by Hum, not confirmed yet","Parts usedO-ring 12 mm × 1AIDrafted by Hum, not confirmed yet","Confirm all","Dismiss and type instead","Add a part","No parts used","Complete","Save for later","Cancel"]
+F3 16.41s   focus h2[role=] "Close out"
+F3 16.44s   server {"status":"in_progress","problem":"Leaking","cause":null,"remedy":null,"parts":null,"note":"Seal lip torn on the infeed side","draft":"ready","aiFields":[],"component":"Casing","version":1,"confirmed":false}
+F3 16.52s POST /api/work-orders/:id/close-out/draft/confirm {"seen":{"problem":{"key":"leaking","text":"Leaking"},"cause":null,"remedy":null,"parts_used":null,"note":"Seal lip torn on the infeed side","component":{"kind":"entry","key":"e-de872c56","text":"Casing"}},"proposal":{"problem":{"key":"overheating","text":"Overheating"},"cause":{"key":"misalignment","text":"Misalignment"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[{"name":"O-ring 12 mm","quantity":1}],"follow_up":null},"edits":{}}
+F3 17.73s STEP Confirm all
+F3 17.74s   page {"form":["Leaking","Misalignment","Replaced part","Casing",""],"note":"Seal lip torn on the infeed side","noParts":"false"}
+F3 17.75s   proposal []
+F3 17.75s   buttons ["","Add a part","No parts used","Complete","Save for later","Cancel"]
+F3 17.75s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0014Dallas Plant "
+F3 17.77s   server {"status":"in_progress","problem":"Leaking","cause":"Misalignment","remedy":"Replaced part","parts":[{"name":"O-ring 12 mm","quantity":1}],"note":"Seal lip torn on the infeed side","draft":"confirmed","aiFields":["cause:confirmed","remedy:confirmed","parts_used:confirmed"],"component":"Casing","version":2,"confirmed":true}
+F3 17.85s POST /api/work-orders/:id/complete {"from":"in_progress"}
+F3 21.35s POST /api/work-orders/:id/similar-fixes/summary {}
+F3 22.19s STEP completed and page reloaded
+F3 22.20s   page {"summary":"Problem | Leaking | Cause | Misalignment | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Remedy | Replaced part | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Parts used | O-ring 12 mm × 1 | Drafted by Hum · confirmed by Theo Novak | Drafted by Hum, confirmed by Theo Novak | Failed component | Casing | Note | Seal lip torn on the infeed side","status":"WO-0014 | Dallas Plant 02 | Contractor job F3 | Complete"}
+F3 22.22s   proposal []
+F3 22.23s   buttons []
+F3 22.23s   focus body[role=] "D02TodayTodayYour accountYour accountBack to TodayWO-0014Dallas Plant "
+F3 22.25s   server {"status":"complete","problem":"Leaking","cause":"Misalignment","remedy":"Replaced part","parts":[{"name":"O-ring 12 mm","quantity":1}],"note":"Seal lip torn on the infeed side","draft":"confirmed","aiFields":["cause:confirmed","remedy:confirmed","parts_used:confirmed"],"component":"Casing","version":2,"confirmed":true}
+F3 22.25s console []

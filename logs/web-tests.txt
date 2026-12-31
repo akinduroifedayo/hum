@@ -1,0 +1,565 @@
+TAP version 13
+# Subtest: close-out draft
+    # Subtest: starts empty with no parts answer, and reads a saved close-out back
+    ok 1 - starts empty with no parts answer, and reads a saved close-out back
+      ---
+      duration_ms: 1.401941
+      type: 'test'
+      ...
+    # Subtest: picks a list entry by its name, Other with the words typed, and none
+    ok 2 - picks a list entry by its name, Other with the words typed, and none
+      ---
+      duration_ms: 0.357633
+      type: 'test'
+      ...
+    # Subtest: offers live entries then Other last, keeping a retired pick on this close-out
+    ok 3 - offers live entries then Other last, keeping a retired pick on this close-out
+      ---
+      duration_ms: 0.260813
+      type: 'test'
+      ...
+    # Subtest: treats a row with no part name as no answer, and No parts used as an answer
+    ok 4 - treats a row with no part name as no answer, and No parts used as an answer
+      ---
+      duration_ms: 0.251835
+      type: 'test'
+      ...
+    # Subtest: sends only the fields that changed
+    ok 5 - sends only the fields that changed
+      ---
+      duration_ms: 0.397877
+      type: 'test'
+      ...
+    # Subtest: counts a quantity typed before its part has a name
+    ok 6 - counts a quantity typed before its part has a name
+      ---
+      duration_ms: 0.176302
+      type: 'test'
+      ...
+    1..6
+ok 1 - close-out draft
+  ---
+  duration_ms: 3.840775
+  type: 'suite'
+  ...
+# Subtest: close-out layout
+    # Subtest: shows checkpoint progress and time for a route without asking for a separate checklist
+    ok 1 - shows checkpoint progress and time for a route without asking for a separate checklist
+      ---
+      duration_ms: 0.965465
+      type: 'test'
+      ...
+    # Subtest: shows failure fields with a pick count on Corrective work
+    ok 2 - shows failure fields with a pick count on Corrective work
+      ---
+      duration_ms: 0.276405
+      type: 'test'
+      ...
+    # Subtest: shows checklist and time with no failure fields on Preventive work
+    ok 3 - shows checklist and time with no failure fields on Preventive work
+      ---
+      duration_ms: 0.182922
+      type: 'test'
+      ...
+    # Subtest: shows the whole failure group on routine work once any of it holds a value
+    ok 4 - shows the whole failure group on routine work once any of it holds a value
+      ---
+      duration_ms: 0.290514
+      type: 'test'
+      ...
+    # Subtest: counts the required picks filled
+    ok 5 - counts the required picks filled
+      ---
+      duration_ms: 0.106592
+      type: 'test'
+      ...
+    # Subtest: names the auto-close or the supervisor who closes it after
+    ok 6 - names the auto-close or the supervisor who closes it after
+      ---
+      duration_ms: 0.229454
+      type: 'test'
+      ...
+    1..6
+ok 2 - close-out layout
+  ---
+  duration_ms: 2.410045
+  type: 'suite'
+  ...
+# Subtest: checking before Complete
+    # Subtest: lists every missing required field with a summary and Go to the first
+    ok 1 - lists every missing required field with a summary and Go to the first
+      ---
+      duration_ms: 0.651449
+      type: 'test'
+      ...
+    # Subtest: asks for time when nobody logged any, and for words with Other
+    ok 2 - asks for time when nobody logged any, and for words with Other
+      ---
+      duration_ms: 0.237872
+      type: 'test'
+      ...
+    # Subtest: names a bad quantity and passes a full close-out
+    ok 3 - names a bad quantity and passes a full close-out
+      ---
+      duration_ms: 0.225788
+      type: 'test'
+      ...
+    # Subtest: asks nothing typed of Preventive work once time is logged
+    ok 4 - asks nothing typed of Preventive work once time is logged
+      ---
+      duration_ms: 0.083366
+      type: 'test'
+      ...
+    # Subtest: tells no checklist on Preventive work from one not read yet and from blank required steps (\#400)
+    ok 5 - tells no checklist on Preventive work from one not read yet and from blank required steps (\#400)
+      ---
+      duration_ms: 0.730763
+      type: 'test'
+      ...
+    # Subtest: tells a planner to add the missing checklist and links to it; everyone else asks a planner (\#400)
+    ok 6 - tells a planner to add the missing checklist and links to it; everyone else asks a planner (\#400)
+      ---
+      duration_ms: 0.301034
+      type: 'test'
+      ...
+    # Subtest: sends back the five values Hum holds as seen
+    ok 7 - sends back the five values Hum holds as seen
+      ---
+      duration_ms: 0.087422
+      type: 'test'
+      ...
+    1..7
+ok 3 - checking before Complete
+  ---
+  duration_ms: 2.466058
+  type: 'suite'
+  ...
+# Subtest: who types and who confirms
+    # Subtest: addresses the technician and names them for other viewers when known
+    ok 1 - addresses the technician and names them for other viewers when known
+      ---
+      duration_ms: 0.084625
+      type: 'test'
+      ...
+    # Subtest: shortens a name to its first word
+    ok 2 - shortens a name to its first word
+      ---
+      duration_ms: 0.04628
+      type: 'test'
+      ...
+    # Subtest: asks for the reason in words with Other and records who for whom
+    ok 3 - asks for the reason in words with Other and records who for whom
+      ---
+      duration_ms: 0.149557
+      type: 'test'
+      ...
+    1..3
+ok 4 - who types and who confirms
+  ---
+  duration_ms: 0.331486
+  type: 'suite'
+  ...
+# Subtest: read-only rows
+    # Subtest: summarises picks and parts, and who confirmed
+    ok 1 - summarises picks and parts, and who confirmed
+      ---
+      duration_ms: 0.497843
+      type: 'test'
+      ...
+    # Subtest: says a late confirm after Close went to the supervisor review queue
+    ok 2 - says a late confirm after Close went to the supervisor review queue
+      ---
+      duration_ms: 0.154576
+      type: 'test'
+      ...
+    # Subtest: reads time from the timers, mine first, and the asset's downtime
+    ok 3 - reads time from the timers, mine first, and the asset's downtime
+      ---
+      duration_ms: 7.720775
+      type: 'test'
+      ...
+    # Subtest: words close-out refusals and leaves others alone
+    ok 4 - words close-out refusals and leaves others alone
+      ---
+      duration_ms: 0.216024
+      type: 'test'
+      ...
+    # Subtest: keeps banned words out of the copy
+    ok 5 - keeps banned words out of the copy
+      ---
+      duration_ms: 5.956231
+      type: 'test'
+      ...
+    1..5
+ok 5 - read-only rows
+  ---
+  duration_ms: 15.274995
+  type: 'suite'
+  ...
+# Subtest: Cause unknown on the web
+    # Subtest: is picked like any cause and told from Other, a named cause and no answer
+    ok 1 - is picked like any cause and told from Other, a named cause and no answer
+      ---
+      duration_ms: 1.211664
+      type: 'test'
+      ...
+    # Subtest: isn't offered as a retired choice once recorded
+    ok 2 - isn't offered as a retired choice once recorded
+      ---
+      duration_ms: 0.204623
+      type: 'test'
+      ...
+    1..2
+ok 6 - Cause unknown on the web
+  ---
+  duration_ms: 2.107689
+  type: 'suite'
+  ...
+# Subtest: the failed component on the web
+    # Subtest: offers the asset's own components with their codes, then the site list
+    ok 1 - offers the asset's own components with their codes, then the site list
+      ---
+      duration_ms: 0.404072
+      type: 'test'
+      ...
+    # Subtest: stays off routine work, off a site with nothing to pick, and off until the list is read
+    ok 2 - stays off routine work, off a site with nothing to pick, and off until the list is read
+      ---
+      duration_ms: 0.123794
+      type: 'test'
+      ...
+    # Subtest: changes only the component, clears it, and leaves an untouched draft clean
+    ok 3 - changes only the component, clears it, and leaves an untouched draft clean
+      ---
+      duration_ms: 0.457382
+      type: 'test'
+      ...
+    # Subtest: keeps a recorded name that can no longer be picked
+    ok 4 - keeps a recorded name that can no longer be picked
+      ---
+      duration_ms: 0.22371
+      type: 'test'
+      ...
+    # Subtest: reads as recorded, or Not given where one could be
+    ok 5 - reads as recorded, or Not given where one could be
+      ---
+      duration_ms: 0.339549
+      type: 'test'
+      ...
+    1..5
+ok 7 - the failed component on the web
+  ---
+  duration_ms: 1.898126
+  type: 'suite'
+  ...
+# Subtest: the failed component list in Settings
+    # Subtest: adds, renames, moves and retires names without touching the three lists
+    ok 1 - adds, renames, moves and retires names without touching the three lists
+      ---
+      duration_ms: 1.440045
+      type: 'test'
+      ...
+    # Subtest: isn't held to 8 choices, only to what Hum can store
+    ok 2 - isn't held to 8 choices, only to what Hum can store
+      ---
+      duration_ms: 0.1888
+      type: 'test'
+      ...
+    # Subtest: names a blank, long or repeated name, and a cause that repeats Hum's
+    ok 3 - names a blank, long or repeated name, and a cause that repeats Hum's
+      ---
+      duration_ms: 0.840749
+      type: 'test'
+      ...
+    1..3
+ok 8 - the failed component list in Settings
+  ---
+  duration_ms: 2.612976
+  type: 'suite'
+  ...
+# Subtest: a guest's Save for later
+    # Subtest: shows the saved answers, with nothing left to save
+    ok 1 - shows the saved answers, with nothing left to save
+      ---
+      duration_ms: 83.565128
+      type: 'test'
+      ...
+    # Subtest: isn't erased by Complete, which sends only what is new
+    ok 2 - isn't erased by Complete, which sends only what is new
+      ---
+      duration_ms: 80.926316
+      type: 'test'
+      ...
+    # Subtest: shows them again when the work order is reopened
+    ok 3 - shows them again when the work order is reopened
+      ---
+      duration_ms: 80.50891
+      type: 'test'
+      ...
+    # Subtest: still sends a field emptied on purpose as cleared
+    ok 4 - still sends a field emptied on purpose as cleared
+      ---
+      duration_ms: 59.4522
+      type: 'test'
+      ...
+    # Subtest: keeps the form and its answers when the reload fails
+    ok 5 - keeps the form and its answers when the reload fails
+      ---
+      duration_ms: 23.185837
+      type: 'test'
+      ...
+    # Subtest: keeps the answers while the reload is late, and Complete doesn't wait for it
+    ok 6 - keeps the answers while the reload is late, and Complete doesn't wait for it
+      ---
+      duration_ms: 24.293592
+      type: 'test'
+      ...
+    # Subtest: ignores a read made before the save that lands after it
+    ok 7 - ignores a read made before the save that lands after it
+      ---
+      duration_ms: 18.257058
+      type: 'test'
+      ...
+    # Subtest: ignores a timer's answer from before the save
+    ok 8 - ignores a timer's answer from before the save
+      ---
+      duration_ms: 12.701544
+      type: 'test'
+      ...
+    # Subtest: keeps what is typed while the save is on its way
+    ok 9 - keeps what is typed while the save is on its way
+      ---
+      duration_ms: 21.407696
+      type: 'test'
+      ...
+    # Subtest: takes the note as Hum stored it, so nothing looks unsaved
+    ok 10 - takes the note as Hum stored it, so nothing looks unsaved
+      ---
+      duration_ms: 9.160028
+      type: 'test'
+      ...
+    # Subtest: keeps everything typed when the save itself fails
+    ok 11 - keeps everything typed when the save itself fails
+      ---
+      duration_ms: 17.235519
+      type: 'test'
+      ...
+    1..11
+ok 9 - a guest's Save for later
+  ---
+  duration_ms: 432.685328
+  type: 'suite'
+  ...
+# Subtest: a guest's close-out form under other reloads
+    # Subtest: doesn't erase or undo what someone else saved in a field left alone
+    ok 1 - doesn't erase or undo what someone else saved in a field left alone
+      ---
+      duration_ms: 20.08797
+      type: 'test'
+      ...
+    # Subtest: clears a field emptied after Complete saved it and then couldn't confirm
+    ok 2 - clears a field emptied after Complete saved it and then couldn't confirm
+      ---
+      duration_ms: 24.127863
+      type: 'test'
+      ...
+    # Subtest: goes when the work order is no longer theirs
+    ok 3 - goes when the work order is no longer theirs
+      ---
+      duration_ms: 8.267078
+      type: 'test'
+      ...
+    1..3
+ok 10 - a guest's close-out form under other reloads
+  ---
+  duration_ms: 52.803014
+  type: 'suite'
+  ...
+# Subtest: Similar past fixes on a guest's work order
+    # Subtest: comes straight after Time worked, and looks up the assigned order
+    ok 1 - comes straight after Time worked, and looks up the assigned order
+      ---
+      duration_ms: 12.221296
+      type: 'test'
+      ...
+    # Subtest: looks again when the recorded problem changes, and not for Other's words (\#1694)
+    ok 2 - looks again when the recorded problem changes, and not for Other's words (\#1694)
+      ---
+      duration_ms: 4.80713
+      type: 'test'
+      ...
+    # Subtest: sits beside the estimated cost, which a guest can't edit
+    ok 3 - sits beside the estimated cost, which a guest can't edit
+      ---
+      duration_ms: 1.697041
+      type: 'test'
+      ...
+    # Subtest: speaks of the asset or the place, never a type it wasn't given
+    ok 4 - speaks of the asset or the place, never a type it wasn't given
+      ---
+      duration_ms: 2.282052
+      type: 'test'
+      ...
+    # Subtest: shows the load failure for a work order not assigned to them, and looks nothing up
+    ok 5 - shows the load failure for a work order not assigned to them, and looks nothing up
+      ---
+      duration_ms: 1.189536
+      type: 'test'
+      ...
+    1..5
+ok 11 - Similar past fixes on a guest's work order
+  ---
+  duration_ms: 24.729007
+  type: 'suite'
+  ...
+# Subtest: a guest's address
+    # Subtest: follows the link: reload reopens it, and Back returns, before and after
+    ok 1 - follows the link: reload reopens it, and Back returns, before and after
+      ---
+      duration_ms: 2.98411
+      type: 'test'
+      ...
+    # Subtest: asks before a link drops an unsaved close-out: Stay keeps it, Discard opens the fix
+    ok 2 - asks before a link drops an unsaved close-out: Stay keeps it, Discard opens the fix
+      ---
+      duration_ms: 2.645359
+      type: 'test'
+      ...
+    # Subtest: asks the same before the AI lines' From link, whose address is the list link's
+    ok 3 - asks the same before the AI lines' From link, whose address is the list link's
+      ---
+      duration_ms: 5.180621
+      type: 'test'
+      ...
+    # Subtest: is plain again after the page's Back, and Back reopens the source
+    ok 4 - is plain again after the page's Back, and Back reopens the source
+      ---
+      duration_ms: 1.828606
+      type: 'test'
+      ...
+    # Subtest: is plain again after the dock's Today, and Back reopens the source
+    ok 5 - is plain again after the dock's Today, and Back reopens the source
+      ---
+      duration_ms: 1.603386
+      type: 'test'
+      ...
+    # Subtest: is plain again after Your account, and Back reopens the source
+    ok 6 - is plain again after Your account, and Back reopens the source
+      ---
+      duration_ms: 8.155335
+      type: 'test'
+      ...
+    1..6
+ok 12 - a guest's address
+  ---
+  duration_ms: 22.864185
+  type: 'suite'
+  ...
+# Subtest: Back and Forward over a guest's unsaved close-out
+    # Subtest: Keep editing after Forward goes back to the entry left, once
+    ok 1 - Keep editing after Forward goes back to the entry left, once
+      ---
+      duration_ms: 3.167763
+      type: 'test'
+      ...
+    # Subtest: Discard after Forward shows the entry landed on and moves nothing
+    ok 2 - Discard after Forward shows the entry landed on and moves nothing
+      ---
+      duration_ms: 2.140148
+      type: 'test'
+      ...
+    # Subtest: Keep editing after Back goes back to the entry left, once
+    ok 3 - Keep editing after Back goes back to the entry left, once
+      ---
+      duration_ms: 5.434632
+      type: 'test'
+      ...
+    # Subtest: Discard after Back shows the entry landed on and moves nothing
+    ok 4 - Discard after Back shows the entry landed on and moves nothing
+      ---
+      duration_ms: 2.282055
+      type: 'test'
+      ...
+    # Subtest: Forward asks before it drops an unsent comment
+    ok 5 - Forward asks before it drops an unsent comment
+      ---
+      duration_ms: 3.326664
+      type: 'test'
+      ...
+    # Subtest: Back asks before it drops an unsent comment
+    ok 6 - Back asks before it drops an unsent comment
+      ---
+      duration_ms: 3.01795
+      type: 'test'
+      ...
+    # Subtest: Discard after two presses shows the last entry landed on
+    ok 7 - Discard after two presses shows the last entry landed on
+      ---
+      duration_ms: 2.686711
+      type: 'test'
+      ...
+    # Subtest: pressing back to the entry left closes the question and keeps the typing
+    ok 8 - pressing back to the entry left closes the question and keeps the typing
+      ---
+      duration_ms: 3.078961
+      type: 'test'
+      ...
+    # Subtest: asks about the press alone when a link was already asking
+    ok 9 - asks about the press alone when a link was already asking
+      ---
+      duration_ms: 6.254171
+      type: 'test'
+      ...
+    # Subtest: without the Navigation API, Keep editing keeps the page and its address
+    ok 10 - without the Navigation API, Keep editing keeps the page and its address
+      ---
+      duration_ms: 2.593846
+      type: 'test'
+      ...
+    1..10
+ok 13 - Back and Forward over a guest's unsaved close-out
+  ---
+  duration_ms: 34.47057
+  type: 'suite'
+  ...
+# Subtest: typing that another record would replace
+    # Subtest: is held until every form holding it lets go
+    ok 1 - is held until every form holding it lets go
+      ---
+      duration_ms: 0.570779
+      type: 'test'
+      ...
+    # Subtest: counts a problem report from its first words or photo until it is sent
+    ok 2 - counts a problem report from its first words or photo until it is sent
+      ---
+      duration_ms: 0.190305
+      type: 'test'
+      ...
+    # Subtest: names what would be lost
+    ok 3 - names what would be lost
+      ---
+      duration_ms: 0.189266
+      type: 'test'
+      ...
+    # Subtest: is reported by the close-out and problem report forms
+    ok 4 - is reported by the close-out and problem report forms
+      ---
+      duration_ms: 0.515121
+      type: 'test'
+      ...
+    1..4
+ok 14 - typing that another record would replace
+  ---
+  duration_ms: 2.225498
+  type: 'suite'
+  ...
+1..14
+# tests 76
+# suites 14
+# pass 76
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10084.438125
+exit 0
