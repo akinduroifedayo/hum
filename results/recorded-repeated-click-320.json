@@ -1,0 +1,44 @@
+{
+ "input": "mouse",
+ "gap": 150,
+ "video_second": 3.7,
+ "size": "320",
+ "presses": [
+  0,
+  153
+ ],
+ "repeat": false,
+ "trusted": true,
+ "preview_ms": [
+  16
+ ],
+ "painted": [
+  80
+ ],
+ "warning": true,
+ "previews": 1,
+ "confirms": 1,
+ "confirm_status": [
+  200
+ ],
+ "confirm_at": [
+  195
+ ],
+ "painted_to_confirm_press_ms": 72,
+ "before": {
+  "standby": 1,
+  "pump": 0
+ },
+ "after": {
+  "standby": 0,
+  "pump": 1
+ },
+ "moved": true,
+ "ended": "(closed)",
+ "second_press_on": "button:Fill shortage",
+ "boxes": [
+  "Review change@187,673,116,32",
+  "Fill shortage@203,673,100,32"
+ ],
+ "body": false
+}

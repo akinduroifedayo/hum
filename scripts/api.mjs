@@ -1,7 +1,7 @@
 // Invented data only, made through Hum's own HTTP API.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-export const API = "http://127.0.0.1:4867", WEB = "http://127.0.0.1:5867";
+export const API = "http://127.0.0.1:4867", WEB = process.env.WEB ?? "http://127.0.0.1:5867";
 const FIX = process.env.HUM_CHECKOUT ?? "/home/user/hum";
 export const password = /const password = "(.*)"/.exec(readFileSync(FIX + "/scripts/dev-fixture.mjs", "utf8"))[1];
 async function signIn(email) {
@@ -24,6 +24,17 @@ export async function world() {
   const locs = await priya("GET", `/api/sites/${site}/locations`);
   const loc = (locs.locations ?? locs)[0].id;
   return { admin, priya, site, loc };
+}
+/** A new, small site for a batch of runs, so page loads stay quick: Priya plans there and it has no storekeeper. */
+export async function freshSite(w) {
+  const code = "T" + Math.random().toString(36).slice(2, 5).toUpperCase();
+  const site = idOf(await w.admin("POST", "/api/sites", { name: `Test Plant ${code}`, code, time_zone: "America/Chicago", currency: "USD" }), "site");
+  const ppl = await w.admin("GET", `/api/people?site=${w.site}`);
+  const priya = (ppl.people ?? ppl.members ?? ppl).find((p) => p.name === "Priya Nair");
+  await w.admin("PATCH", `/api/people/${priya.id}/roles`, { scope: "site", site_id: site, roles: ["Planner"], from: [] });
+  const loc = idOf(await w.admin("POST", `/api/sites/${site}/locations`, { name: "Pump House", parent_id: null }), "location");
+  await w.admin("PUT", `/api/sites/${site}/part-kitting`, { allow_reserved_as_kitted: true });
+  return { ...w, site, loc };
 }
 const idOf = (o, k) => (o[k] ?? o).id;
 let n = 0;

@@ -97,7 +97,7 @@ export const clearLog = (page) => page.evaluate(() => { window.__log.length = 0;
 /** What one quick-press run did, from the page's own clock (same machine as the request clock). */
 export async function record(h, w, p, before, extra) {
   const L = await log(h.page), after = await held(w, p);
-  const presses = L.filter((e) => (extra.input === "mouse" ? e.type === "mousedown" : e.type === "keydown" && e.key === "Enter"));
+  const presses = L.filter((e) => (extra.input !== "key" ? e.type === "mousedown" : e.type === "keydown" && e.key === "Enter"));
   const t0 = presses[0].t, rel = (t) => (t === undefined ? null : Math.round(t - t0));
   const painted = L.filter((e) => e.type === "review-painted");
   const previews = h.net.filter((n) => n.kind === "preview"), confirms = h.net.filter((n) => n.kind === "confirm");
@@ -111,7 +111,7 @@ export async function record(h, w, p, before, extra) {
     previews: previews.length, confirms: confirms.length, confirm_status: confirms.map((n) => n.status), confirm_at: confirms.map((n) => rel(n.sent)),
     painted_to_confirm_press_ms: press ? (seen ? Math.round(press.t - seen.t) : "before paint") : null,
     before, after, moved: after.pump > before.pump, ended: await label(h.page),
-    boxes: [...new Set(buttons.filter((b) => b.box).map((b) => `${b.label}@${b.box}`))], body: L.some((e) => e.type === "active" && e.active === "BODY"),
+    second_press_on: presses[1]?.on ?? null, boxes: [...new Set(buttons.filter((b) => b.box).map((b) => `${b.label}@${b.box}`))], body: L.some((e) => e.type === "active" && e.active === "BODY"),
   };
 }
 export { sleep, held };

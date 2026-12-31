@@ -1,0 +1,40 @@
+{
+ "input": "mouse",
+ "gap": 150,
+ "video_second": 3.9,
+ "size": "1440",
+ "presses": [
+  0,
+  149
+ ],
+ "repeat": false,
+ "trusted": true,
+ "preview_ms": [
+  6
+ ],
+ "painted": [
+  68
+ ],
+ "warning": true,
+ "previews": 1,
+ "confirms": 0,
+ "confirm_status": [],
+ "confirm_at": [],
+ "painted_to_confirm_press_ms": null,
+ "before": {
+  "standby": 1,
+  "pump": 0
+ },
+ "after": {
+  "standby": 1,
+  "pump": 0
+ },
+ "moved": false,
+ "ended": "Fill shortage",
+ "second_press_on": "strong:WO-0001 will no longer be ready. It keep",
+ "boxes": [
+  "Review change@823,541,116,32",
+  "Fill shortage@839,629,100,32"
+ ],
+ "body": false
+}

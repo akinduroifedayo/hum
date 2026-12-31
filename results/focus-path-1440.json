@@ -1,0 +1,922 @@
+{
+ "size": "1440",
+ "steps": [
+  {
+   "step": "Review change",
+   "key": "Enter",
+   "video_second": 2.8,
+   "before": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(255, 255, 255",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Fill shortage"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Fill shortage on a stale review (409)",
+   "key": "Enter",
+   "video_second": 5.6,
+   "before": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "button:Refresh",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Refresh",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Refresh"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Refresh",
+   "key": "Enter",
+   "video_second": 9,
+   "before": {
+    "active": "button:Refresh",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Refresh",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Refresh",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Refresh",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Review change"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Review change after Refresh",
+   "key": "Enter",
+   "video_second": 12.9,
+   "before": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Fill shortage"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Fill shortage, deliberate, after reading (control)",
+   "key": "Enter",
+   "video_second": 17.4,
+   "before": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "h1:Feed pump repair F myaz9jrn1",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset -1px / none",
+    "on_screen": true,
+    "main": null,
+    "busy": false
+   },
+   "path": [
+    "h1:Feed pump repair F myaz9jrn1"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Review change",
+   "key": "Enter",
+   "video_second": 22.7,
+   "before": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(255, 255, 255",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Fill shortage"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Fill shortage, answer lost",
+   "key": "Enter",
+   "video_second": 25,
+   "before": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "button:Check outcome",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Check outcome",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "path": [
+    "button:Check outcome"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Check outcome",
+   "key": "Enter",
+   "video_second": 27.5,
+   "before": {
+    "active": "button:Check outcome",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Check outcome",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "during": {
+    "active": "button:Check outcome",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Check outcome",
+     "aria_disabled": "true",
+     "disabled": false,
+     "color": "rgb(90, 102, 123)",
+     "background": "rgb(248, 249, 252)",
+     "opacity": "1"
+    },
+    "busy": true
+   },
+   "after": {
+    "active": "h2:Parts",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 4px / none",
+    "on_screen": true,
+    "main": null,
+    "busy": false
+   },
+   "path": [
+    "h1:Feed pump repair F myaz9z4g2",
+    "h2:Parts"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Review change",
+   "key": "Enter",
+   "video_second": 33.1,
+   "before": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(255, 255, 255",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "after": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Fill shortage"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel",
+   "key": "Shift+Tab",
+   "video_second": 34.3,
+   "before": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Cancel",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "after": {
+    "active": "button:Cancel",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Cancel"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel",
+   "key": "Enter",
+   "video_second": 35.3,
+   "before": {
+    "active": "button:Cancel",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Keep editing",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "after": {
+    "active": "button:Keep editing",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Keep editing"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel question: Tab",
+   "key": "Tab",
+   "video_second": 36.5,
+   "before": {
+    "active": "button:Keep editing",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Discard",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(255, 255, 255",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "after": {
+    "active": "button:Discard",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Discard"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel question: confirm leaving",
+   "key": "Enter",
+   "video_second": 37.4,
+   "before": {
+    "active": "button:Discard",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Fill shortage of Shaft seal F myaza6zm3",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rgb(255, 255",
+    "on_screen": true,
+    "main": null,
+    "busy": false
+   },
+   "after": {
+    "active": "button:Fill shortage of Shaft seal F myaza6zm3",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rgb(255, 255",
+    "on_screen": true,
+    "main": null,
+    "busy": false
+   },
+   "path": [
+    "button:Fill shortage of Shaft seal F myaza6zm3"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Review change",
+   "key": "Enter",
+   "video_second": 41.3,
+   "before": {
+    "active": "button:Review change",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(255, 255, 255",
+    "on_screen": true,
+    "main": {
+     "label": "Review change",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "after": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Fill shortage"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Escape",
+   "key": "Escape",
+   "video_second": 42.5,
+   "before": {
+    "active": "button:Fill shortage",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Keep editing",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "after": {
+    "active": "button:Keep editing",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Keep editing"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Escape question: Tab",
+   "key": "Tab",
+   "video_second": 43.9,
+   "before": {
+    "active": "button:Keep editing",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Discard",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(255, 255, 255",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "after": {
+    "active": "button:Discard",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "path": [
+    "button:Discard"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Escape question: confirm leaving",
+   "key": "Enter",
+   "video_second": 44.8,
+   "before": {
+    "active": "button:Discard",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255)",
+    "on_screen": true,
+    "main": {
+     "label": "Fill shortage",
+     "aria_disabled": null,
+     "disabled": false,
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(48, 79, 211)",
+     "opacity": "1"
+    },
+    "busy": false
+   },
+   "during": {
+    "active": "button:Fill shortage of Shaft seal F myazaden4",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rgb(255, 255",
+    "on_screen": true,
+    "main": null,
+    "busy": false
+   },
+   "after": {
+    "active": "button:Fill shortage of Shaft seal F myazaden4",
+    "focus_visible": true,
+    "ring": "solid 2px rgb(48, 79, 211) offset 2px / rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rgb(255, 255",
+    "on_screen": true,
+    "main": null,
+    "busy": false
+   },
+   "path": [
+    "button:Fill shortage of Shaft seal F myazaden4"
+   ],
+   "reached_body": false
+  }
+ ],
+ "control": [
+  {
+   "before": {
+    "standby": 1,
+    "pump": 0
+   },
+   "after": {
+    "standby": 0,
+    "pump": 1
+   },
+   "confirms": 1
+  },
+  {
+   "lost_answer": true,
+   "after": {
+    "standby": 0,
+    "pump": 1
+   }
+  },
+  {
+   "Cancel": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "Escape": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "held_enter": {
+    "standby": 1,
+    "pump": 0
+   },
+   "confirms": 0,
+   "label": "Fill shortage"
+  }
+ ]
+}

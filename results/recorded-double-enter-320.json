@@ -1,19 +1,19 @@
 {
  "input": "key",
- "gap": 120,
- "video_second": 8.589,
- "size": 320,
+ "gap": 150,
+ "video_second": 3.9,
+ "size": "320",
  "presses": [
   0,
-  119
+  150
  ],
  "repeat": false,
  "trusted": true,
  "preview_ms": [
-  7
+  13
  ],
  "painted": [
-  44
+  47
  ],
  "warning": true,
  "previews": 1,
@@ -22,9 +22,9 @@
   200
  ],
  "confirm_at": [
-  139
+  156
  ],
- "painted_to_confirm_press_ms": 75,
+ "painted_to_confirm_press_ms": 103,
  "before": {
   "standby": 1,
   "pump": 0
@@ -35,6 +35,7 @@
  },
  "moved": true,
  "ended": "(closed)",
+ "second_press_on": "button:Fill shortage",
  "boxes": [
   "Review change@187,673,116,32",
   "Fill shortage@203,673,100,32"
