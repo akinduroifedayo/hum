@@ -1,11 +1,17 @@
-import type { CloseOut, CloseOutChanges, WorkOrderDetail } from "@hum/session";
+import {
+  type CloseOut,
+  type CloseOutChanges,
+  type CloseOutValueField,
+  closeOutValueFields,
+  type WorkOrderDetail,
+} from "@hum/session";
 import { closeOutChanges, seenOf } from "../close-out-model.ts";
-import type { WorkOrdersApi } from "../work-orders-api.ts";
+import type { WorkOrdersApi, WorkOrdersFailure } from "../work-orders-api.ts";
 
 interface Save {
   held: CloseOut | null;
   changes: CloseOutChanges;
-  failed: boolean;
+  failure?: WorkOrdersFailure;
   from: object;
 }
 
@@ -16,11 +22,10 @@ export function guestSaves() {
     end: () => saves.clear(),
     visit(id: string, open: () => boolean, reread: () => void) {
       const visit = {};
-      const supersede = (fields: CloseOutChanges) => {
+      const supersede = (fields: readonly CloseOutValueField[]) => {
         const save = saves.get(id);
         if (!open() || !save) return;
-        for (const key of Object.keys(fields))
-          Reflect.deleteProperty(save.changes, key);
+        for (const key of fields) delete save.changes[key];
       };
       const forget = () => {
         if (open()) saves.delete(id);
@@ -37,8 +42,10 @@ export function guestSaves() {
           }
           // A server edit (including our own PATCH with a lost reply) wins
           // for that field, even if the field later changes back.
-          supersede(closeOutChanges(save.held, seenOf(detail.closeout)));
-          if (save.failed && save.from !== visit) return { ...save.changes };
+          const changed = closeOutChanges(save.held, seenOf(detail.closeout));
+          supersede(closeOutValueFields.filter((key) => key in changed));
+          if (save.failure && save.from !== visit)
+            return { changes: { ...save.changes }, failure: save.failure };
         },
         async track(
           held: CloseOut | null,
@@ -47,10 +54,9 @@ export function guestSaves() {
           saveForLater: boolean,
         ) {
           if (!open()) return;
-          const save = {
+          const save: Save = {
             held,
             changes: { ...changes },
-            failed: false,
             from: visit,
           };
           saves.set(id, save);
@@ -63,7 +69,7 @@ export function guestSaves() {
             )
           )
             saves.delete(id);
-          else save.failed = true;
+          else save.failure = got.error;
           // Complete's failure notice already asks the reopened page to read.
           if (!open() && (saveForLater || got.ok)) reread();
         },

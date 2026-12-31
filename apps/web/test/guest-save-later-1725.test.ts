@@ -392,6 +392,11 @@ async function open(server: ReturnType<typeof hum>) {
       };
       return { key, id: props.id };
     },
+    discard: () => one(shell.tree(), "LeaveDialog").props.onLeave(),
+    alert: () => {
+      const alert = elements(usable()).find((e) => e.props.role === "alert");
+      return elements(alert).find((e) => e.type === "p")?.props.children;
+    },
     follow: (id: string) => one(shell.tree(), "Work").props.onFollow(id),
     /** The notice up now, if any: the page has one, outside the job. */
     get notice(): Props | null {
@@ -4938,9 +4943,137 @@ describe("guest recovery across visits", () => {
     return { server, guest, answer };
   }
 
+  // Premise under test: equality with a recovered answer means untouched
+  // and can be treated as a server acknowledgement. Neither follows.
+  for (const field of ["note", "problem", "quantity", "new row"])
+    it(`retains recovered typing across a timer read: ${field}`, async () => {
+      const server = hum();
+      const guest = await open(server);
+      const name = words.partNameLabel(1);
+      const qty = words.quantityLabel(1);
+      fill(guest);
+      await guest.press(words.addPart);
+      guest.part(name, "Seal");
+      guest.part(qty, "2");
+      const { answer } = await submitAndLeave(server, guest);
+      await answer(DOWN);
+      await guest.reopen();
+      if (field === "note") {
+        guest.note(`${NOTE}x`);
+        guest.note(NOTE);
+      } else if (field === "problem") {
+        guest.problem("noisy");
+        guest.problem("leaking");
+      } else if (field === "quantity") {
+        guest.part(qty, "3");
+        guest.part(qty, "2");
+      } else await guest.press(words.addPart);
+      guest.timer("Start my timer");
+      await guest.settled();
+      assert.deepEqual(guest.shows, SAVED);
+      assert.equal(guest.partValue(name), "Seal");
+      assert.equal(guest.partValue(qty), "2");
+      if (field === "new row")
+        assert.equal(guest.partValue(words.partNameLabel(2)), "");
+      assert.equal(server.stored, null);
+    });
+
+  it("keeps the original inline failure while recovered answers are unsaved", async () => {
+    const { guest, answer } = await left();
+    await answer(DOWN);
+    await guest.reopen();
+    const { refusalText } = await import("../src/work-orders-model.ts");
+    const message = refusalText({ error: "no_connection" }, "WO-0008", null);
+    assert.equal(guest.alert(), message);
+    guest.note("New gasket");
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.alert(), message);
+    await guest.press(words.saveForLater);
+    assert.equal(guest.alert(), undefined);
+  });
+
+  it("accepts server changes only for untouched recovery fields", async () => {
+    const { server, guest, answer } = await left();
+    await answer(DOWN);
+    await guest.reopen();
+    guest.note("New gasket");
+    guest.note(NOTE);
+    server.write({
+      note: "Planner note",
+      problem: { key: "noisy", text: "Noisy" },
+    });
+    guest.ask();
+    await guest.settled();
+    assert.deepEqual(guest.shows, { ...SAVED, problem: "noisy" });
+    await guest.press(words.saveForLater);
+    assert.equal(server.patches[0]?.note, NOTE);
+    assert.ok(!("problem" in (server.patches[0] ?? {})));
+  });
+
+  it("doesn't warn about an acknowledged save when typing again", async () => {
+    const { server, guest, answer } = await left();
+    server.write({
+      problem: leaking,
+      cause: wear,
+      component: casing,
+      note: NOTE,
+    });
+    await answer(DOWN);
+    await guest.reopen();
+    guest.note("Later");
+    assert.equal(guest.alert(), undefined);
+  });
+
+  it("Discard on leaving forgets the recovery", async () => {
+    const { guest, answer } = await left();
+    await answer(DOWN);
+    await guest.reopen();
+    guest.follow(OTHER);
+    guest.discard();
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.shows.note, "");
+    assert.equal(unsavedDraft(), null);
+  });
+
   describe("guest parts recovery", () => {
     const name = words.partNameLabel(1);
     const qty = words.quantityLabel(1);
+
+    it("saves just the named part and recovered note while another quantity waits", async () => {
+      const server = hum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      await guest.press(words.addPart);
+      guest.part(name, "Seal");
+      const { answer } = await submitAndLeave(server, guest);
+      await guest.reopen();
+      await guest.press(words.addPart);
+      guest.part(qty, "7");
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(2), "Gasket");
+      await answer(DOWN);
+      assert.equal(guest.partValue(name), "");
+      assert.equal(guest.partValue(qty), "7");
+      assert.equal(guest.partValue(words.partNameLabel(2)), "Gasket");
+      assert.equal(guest.shows.note, NOTE);
+      assert.equal(server.patches.length, 0);
+      await guest.press(words.saveForLater);
+      assert.notEqual(guest.notice?.text, words.savedForLater);
+      assert.equal(guest.alert(), words.partBlank);
+      await guest.press(words.saveForLater);
+      assert.equal(guest.partValue(qty), "7");
+      assert.equal(unsavedDraft(), "close-out");
+      assert.deepEqual(server.patches, [
+        { note: NOTE, parts_used: [{ name: "Gasket", quantity: 1 }] },
+      ]);
+      guest.part(name, "Pin");
+      await guest.press(words.saveForLater);
+      assert.equal(server.patches.length, 2);
+      assert.equal(guest.alert(), undefined);
+      assert.equal(unsavedDraft(), null);
+    });
 
     for (const [action, part, quantity] of [
       ["untouched", "Seal", "2"],

@@ -292,15 +292,37 @@ export const quantityWaits = (draft: CloseOutDraft): boolean =>
 export interface CloseOutForm {
   held: CloseOut | null;
   draft: CloseOutDraft;
+  /** Applied once. A field leaves this set on the first local edit. */
+  recovered?: {
+    fields: ReadonlySet<CloseOutValueField>;
+    failure: WorkOrdersFailure;
+  };
+}
+
+export interface CloseOutRecovery {
+  changes: CloseOutChanges;
+  failure: WorkOrdersFailure;
+}
+
+/** Draft edits count even when they serialize to the same answer. */
+export function editedFields(before: CloseOutDraft, after: CloseOutDraft) {
+  return valueKeys.filter((key) =>
+    key === "parts_used"
+      ? before.parts !== after.parts || before.noParts !== after.noParts
+      : before[key] !== after[key],
+  );
 }
 
 /** Only the fields still missing from a guest's failed PATCH. */
 export function recoverCloseOut(
   form: CloseOutForm,
-  changes: CloseOutChanges | undefined,
+  recovery: CloseOutRecovery | undefined,
   newId: () => string,
 ): CloseOutForm {
-  if (!changes) return form;
+  if (!recovery || form.recovered) return form;
+  const { changes, failure } = recovery;
+  const fields = new Set(valueKeys.filter((key) => key in changes));
+  if (!fields.size) return form;
   const { parts_used, ...answers } = changes;
   const draft = {
     ...form.draft,
@@ -312,7 +334,7 @@ export function recoverCloseOut(
     draft.parts = parts.parts;
     draft.noParts = parts.noParts;
   }
-  return { held: form.held, draft };
+  return { held: form.held, draft, recovered: { fields, failure } };
 }
 
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
@@ -331,14 +353,20 @@ export function withSaved(
   form: CloseOutForm,
   answer: CloseOut | null,
   newId: () => string,
-  sent: CloseOutValues | null = form.held,
+  sent?: CloseOutValues | null,
 ): CloseOutForm {
   const held = savedSince(form.held, answer) ? form.held : answer;
+  const baseline = sent === undefined ? form.held : sent;
   const typed = valuesOfDraft(form.draft);
   const saved = draftOfCloseOut(held, newId);
   const draft = { ...form.draft };
   const takes = (key: CloseOutValueField) =>
-    sameValue(typed[key], sent?.[key]) && !sameValue(typed[key], held?.[key]);
+    // An untouched recovery yields to a real server change. A read of
+    // the same server answer acknowledges nothing about the local draft.
+    (form.recovered?.fields.has(key) &&
+      !sameValue(form.held?.[key], held?.[key])) ||
+    (sameValue(typed[key], baseline?.[key]) &&
+      !sameValue(typed[key], held?.[key]));
   for (const key of ["problem", "cause", "remedy"] as const)
     if (takes(key)) draft[key] = saved[key];
   if (takes("note")) draft.note = saved.note;
@@ -347,7 +375,9 @@ export function withSaved(
     draft.parts = saved.parts;
     draft.noParts = saved.noParts;
   }
-  return { held, draft };
+  if (sent !== undefined || !form.recovered || !isCloseOutDirty(held, draft))
+    return { held, draft };
+  return { held, draft, recovered: form.recovered };
 }
 
 export function isCloseOutDirty(

@@ -26,7 +26,11 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { draftOpen } from "../close-out-draft-model.ts";
-import { closeOutTimeRows, savedSince } from "../close-out-model.ts";
+import {
+  type CloseOutRecovery,
+  closeOutTimeRows,
+  savedSince,
+} from "../close-out-model.ts";
 import { GuestCommentActivity } from "../comments/Thread.tsx";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import type { GuestsApi } from "../guest-api.ts";
@@ -496,7 +500,10 @@ export function GuestShell({
         <LeaveDialog
           intro={draftLeaveIntro(unsavedDraft() ?? "close-out")}
           onStay={leaving.stay}
-          onLeave={leaving.go}
+          onLeave={() => {
+            given.saves.forget();
+            leaving.go();
+          }}
         />
       ) : null}
       <ToastRegion />
@@ -716,7 +723,7 @@ function Work({
   });
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [recovery, setRecovery] = useState<CloseOutChanges>();
+  const [recovery, setRecovery] = useState<CloseOutRecovery>();
   const [cancels, setCancels] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
   const [openingCount, setOpeningCount] = useState(false);

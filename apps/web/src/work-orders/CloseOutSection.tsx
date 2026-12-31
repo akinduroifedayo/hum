@@ -2,9 +2,9 @@ import { t } from "@hum/i18n/web";
 import {
   type ChecklistState,
   type CloseOut,
-  type CloseOutChanges,
   type CloseOutRole,
   type CloseOutSetting,
+  type CloseOutValueField,
   type ComponentsKnown,
   type ConfirmReason,
   closeOutFieldLabels,
@@ -53,6 +53,7 @@ import {
   type CloseOutDraft,
   type CloseOutErrorField,
   type CloseOutForm,
+  type CloseOutRecovery,
   type CloseOutTimeRow,
   changePartRow,
   checkCloseOut,
@@ -68,10 +69,12 @@ import {
   confirmForCommand,
   confirmForError,
   draftOfCloseOut,
+  editedFields,
   firstName,
   isCloseOutDirty,
   lateCloseOutLines,
   pickChoices,
+  quantityWaits,
   recordedLine,
   recoverCloseOut,
   removePartRow,
@@ -178,9 +181,9 @@ export function CloseOutEditor({
    * `Save for later` beside Complete: keeps what is typed without
    * confirming or completing (a guest's web, #152 board 13).
    */
-  recovery?: CloseOutChanges | undefined;
-  onEdit?: (fields: CloseOutChanges) => void;
   saveForLater?: boolean;
+  recovery?: CloseOutRecovery | undefined;
+  onEdit?: (fields: readonly CloseOutValueField[]) => void;
   catalogueParts?: boolean;
   onCancel: () => void;
   onCompleted: () => void;
@@ -227,7 +230,7 @@ export function CloseOutEditor({
   const base = useId();
   const nextRow = useRef(1);
   const newId = () => `${base}-part-${nextRow.current++}`;
-  const [{ held, draft }, setForm] = useState<CloseOutForm>(() =>
+  const [{ held, draft, recovered }, setForm] = useState<CloseOutForm>(() =>
     recoverCloseOut(
       {
         held: detail.closeout,
@@ -237,24 +240,11 @@ export function CloseOutEditor({
       newId,
     ),
   );
-  // Reconcile a previous recovery like a sent answer: a later server
-  // change supersedes it, while typing since the recovery stays.
   const [read, setRead] = useState({ saved: detail.closeout, recovery });
   if (read.saved !== detail.closeout || read.recovery !== recovery) {
     setRead({ saved: detail.closeout, recovery });
     setForm((form) =>
-      recoverCloseOut(
-        withSaved(
-          form,
-          detail.closeout,
-          newId,
-          read.recovery && recovery
-            ? { ...seenOf(form.held), ...read.recovery }
-            : form.held,
-        ),
-        recovery,
-        newId,
-      ),
+      recoverCloseOut(withSaved(form, detail.closeout, newId), recovery, newId),
     );
   }
   const [showErrors, setShowErrors] = useState(false);
@@ -264,10 +254,13 @@ export function CloseOutEditor({
   const [typing, setTyping] = useState("");
   const [edits, setEdits] = useState<DraftEdits>({});
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
-  useUnsavedDraft(
-    "close-out",
-    isCloseOutDirty(held, draft) || Object.keys(edits).length > 0,
-  );
+  const dirty = isCloseOutDirty(held, draft);
+  useUnsavedDraft("close-out", dirty || Object.keys(edits).length > 0);
+  const inline =
+    problem ??
+    (recovered && dirty
+      ? refusalText(recovered.failure, codeOf(order), null, checklistFor)
+      : null);
   const busy = saving || draftBusy === "confirm" || draftBusy === "dismiss";
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
@@ -342,14 +335,18 @@ export function CloseOutEditor({
   }, [typing, online]);
 
   const edit = (next: CloseOutDraft) => {
-    if (onEdit) {
-      const typed = valuesOfDraft(next);
-      const changed = closeOutChanges(values, typed);
-      // An unnamed row is still an edit, even though the PATCH omits it.
-      if (next.parts !== draft.parts) changed.parts_used = typed.parts_used;
-      onEdit(changed);
-    }
-    setForm((form) => ({ ...form, draft: next }));
+    const fields = editedFields(draft, next);
+    onEdit?.(fields);
+    setForm((form) => {
+      if (!form.recovered) return { ...form, draft: next };
+      const untouched = new Set(form.recovered.fields);
+      for (const key of fields) untouched.delete(key);
+      return {
+        ...form,
+        draft: next,
+        recovered: { ...form.recovered, fields: untouched },
+      };
+    });
     setProblem(null);
   };
 
@@ -400,6 +397,8 @@ export function CloseOutEditor({
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
+    if (saveForLater && quantityWaits(draft))
+      return setProblem(words.partBlank);
     onPress?.("complete");
     setBusy(true);
     setProblem(null);
@@ -445,7 +444,9 @@ export function CloseOutEditor({
   const saveLater = async () => {
     if (!online || busy) return;
     const changes = closeOutChanges(held, values);
-    if (Object.keys(changes).length === 0) return onCancel();
+    const incomplete = quantityWaits(draft);
+    if (Object.keys(changes).length === 0)
+      return incomplete ? setProblem(words.partBlank) : onCancel();
     onPress?.("save");
     setBusy(true);
     setProblem(null);
@@ -454,7 +455,8 @@ export function CloseOutEditor({
     settle(edited.value.closeout);
     setBusy(false);
     setShowErrors(false);
-    notify(words.savedForLater, true);
+    if (incomplete) setProblem(words.partBlank);
+    else notify(words.savedForLater, true);
     firstFieldRef.current?.focus();
     onCompleted();
   };
@@ -463,6 +465,8 @@ export function CloseOutEditor({
   // Hum fills only the fields still empty.
   const confirmAll = async () => {
     if (!online || busy || draftBusy || proposal?.kind !== "ready") return;
+    if (saveForLater && quantityWaits(draft))
+      return setProblem(words.partBlank);
     onPress?.("confirm_draft");
     setDraftBusy("confirm");
     setProblem(null);
@@ -858,10 +862,10 @@ export function CloseOutEditor({
         {errors.note ? <p className="co-error">{errors.note}</p> : null}
       </div>
 
-      {problem ? (
+      {inline ? (
         <div className="wo-note is-redline" role="alert">
           <Icon id="alert" size={16} />
-          <p>{problem}</p>
+          <p>{inline}</p>
         </div>
       ) : null}
 
