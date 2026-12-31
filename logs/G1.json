@@ -1,0 +1,285 @@
+{
+ "name": "G1",
+ "events": [
+  [
+   9200,
+   "held POST /time (server said 201)"
+  ],
+  [
+   11701,
+   "png G1-complete-while-timer-answer-held"
+  ],
+  [
+   11767,
+   "released POST /time 201"
+  ],
+  [
+   15326,
+   "png G1-after-late-timer-answer"
+  ],
+  [
+   21888,
+   "png G1-after-page-reload"
+  ]
+ ],
+ "requests": [
+  [
+   5282,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   5283,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   5542,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5542,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5819,
+   "POST",
+   "/api/work-orders/<id>/time",
+   {
+    "kind": "start"
+   }
+  ],
+  [
+   5834,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   9161,
+   "POST",
+   "/api/work-orders/<id>/time",
+   {
+    "kind": "stop"
+   }
+  ],
+  [
+   10006,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "remedy": {
+     "key": "replaced",
+     "text": "Replaced part"
+    },
+    "parts_used": [],
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-9ded824c",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   10073,
+   "POST",
+   "/api/work-orders/<id>/close-out/confirm",
+   {
+    "seen": {
+     "problem": {
+      "key": "leaking",
+      "text": "Leaking"
+     },
+     "cause": {
+      "key": "wear",
+      "text": "Wear"
+     },
+     "remedy": {
+      "key": "replaced",
+      "text": "Replaced part"
+     },
+     "parts_used": [],
+     "note": "Seal weeps when hot",
+     "component": {
+      "kind": "entry",
+      "key": "e-9ded824c",
+      "text": "Casing"
+     }
+    }
+   }
+  ],
+  [
+   10073,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   10187,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   10188,
+   "POST",
+   "/api/work-orders/<id>/complete",
+   {
+    "from": "in_progress"
+   }
+  ],
+  [
+   10286,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   10287,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   10325,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   10388,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   11797,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   20768,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   20769,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   20906,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   20910,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   21045,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   21160,
+   "GET",
+   "/api/comments",
+   null
+  ]
+ ],
+ "focus": {
+  "complete while held": "BODY D02\nToday\nYour account\nBack to Today\n\nWO-0010\nDall",
+  "after late answer": "BODY D02\nToday\nYour account\nBack to Today\n\nWO-0010\nDall"
+ },
+ "frames": {
+  "3s after late timer answer": {
+   "frames": 181,
+   "states": [
+    [
+     11757,
+     {
+      "title": true,
+      "note": true,
+      "casing": true,
+      "error": false,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "pill": "Complete"
+     }
+    ]
+   ]
+  }
+ },
+ "records": {
+  "buttonsWhileHeld": [
+   "Stop my timer (disabled)",
+   "Complete",
+   "Save for later"
+  ],
+  "while held": {
+   "status": "complete",
+   "version": 7,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "remedy": "Replaced part",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": [],
+    "confirmed_at": true
+   },
+   "time": "manual,start,stop:stopped_by_me"
+  },
+  "page after reload": [
+   "Complete",
+   "Complete, waiting to be closed",
+   "Close out",
+   "Failed component",
+   "Casing",
+   "Seal weeps when hot",
+   "Confirmed by Noor Haddad · 20:39",
+   "Confirmed by Noor Haddad, 20:39"
+  ],
+  "end": {
+   "status": "complete",
+   "version": 7,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "remedy": "Replaced part",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": [],
+    "confirmed_at": true
+   },
+   "time": "manual,start,stop:stopped_by_me"
+  }
+ },
+ "ok": true
+}

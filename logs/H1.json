@@ -1,0 +1,301 @@
+{
+ "name": "H1",
+ "events": [
+  [
+   4146,
+   "held GET read (server said 200)"
+  ],
+  [
+   4174,
+   "read A asked by Save for later 1"
+  ],
+  [
+   4469,
+   "held GET read (server said 200)"
+  ],
+  [
+   4475,
+   "read B (read 1) asked by Save for later 2"
+  ],
+  [
+   4588,
+   "planner removes guest on server",
+   200
+  ],
+  [
+   4796,
+   "Save for later 3 pressed: refused, page re-reads (read 2)"
+  ],
+  [
+   4948,
+   "load error shows"
+  ],
+  [
+   5460,
+   "released GET read 200"
+  ],
+  [
+   8860,
+   "png H1-error-after-late-answer"
+  ],
+  [
+   10433,
+   "Try again enabled",
+   true
+  ],
+  [
+   11531,
+   "planner restores guest",
+   200
+  ],
+  [
+   12538,
+   "png H2-job-after-retry"
+  ],
+  [
+   12543,
+   "released GET read 200"
+  ]
+ ],
+ "requests": [
+  [
+   1994,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   1994,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   2157,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   2157,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   4020,
+   "PATCH",
+   "/close-out",
+   {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "First wording",
+    "component": {
+     "kind": "entry",
+     "key": "e-9ded824c",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   4100,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   4107,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   4370,
+   "PATCH",
+   "/close-out",
+   {
+    "note": "Seal weeps when hot"
+   }
+  ],
+  [
+   4424,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   4428,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   4782,
+   "PATCH",
+   "/close-out",
+   {
+    "note": "Seal weeps when hot again"
+   }
+  ],
+  [
+   4810,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   4811,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   8923,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   10443,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   11579,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   11691,
+   "GET",
+   "(read)",
+   null
+  ],
+  [
+   11696,
+   "GET",
+   "(read)",
+   null
+  ]
+ ],
+ "focus": {
+  "error": "BODY D02\nToday\nYour account\nBack to Today\nLoad failed\nC",
+  "after late answer": "BODY D02\nToday\nYour account\nBack to Today\nLoad failed\nC",
+  "retry while lost": "BUTTON Try again",
+  "retry by keyboard while lost": "BUTTON Try again",
+  "after good retry": "H2# Close out"
+ },
+ "frames": {
+  "H1 3s after late good answer": {
+   "frames": 195,
+   "states": [
+    [
+     5453,
+     {
+      "title": false,
+      "note": false,
+      "casing": false,
+      "error": true,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "pill": null
+     }
+    ]
+   ]
+  },
+  "H2 retries while lost": {
+   "frames": 151,
+   "states": [
+    [
+     8876,
+     {
+      "title": false,
+      "note": false,
+      "casing": false,
+      "error": true,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "pill": null
+     }
+    ]
+   ]
+  },
+  "H2 3s after still older read A": {
+   "frames": 192,
+   "states": [
+    [
+     12537,
+     {
+      "title": true,
+      "note": true,
+      "casing": true,
+      "error": false,
+      "form": true,
+      "timer": "Start my timer",
+      "complete": true,
+      "pill": "In progress"
+     }
+    ]
+   ]
+  }
+ },
+ "records": {
+  "form after save 2": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "saved": {
+   "status": "in_progress",
+   "version": 6,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": null,
+    "confirmed_at": false
+   },
+   "time": "manual"
+  },
+  "form after retry": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "form after older answer": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "end": {
+   "status": "in_progress",
+   "version": 8,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": null,
+    "confirmed_at": false
+   },
+   "time": "manual"
+  }
+ },
+ "ok": true
+}

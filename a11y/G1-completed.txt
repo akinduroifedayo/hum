@@ -1,0 +1,83 @@
+- navigation "Modules":
+  - img "Hum"
+  - img "Site D02, Dallas Plant 02": D02
+  - list:
+    - listitem:
+      - button "Today"
+    - listitem:
+      - button "Your account"
+- main:
+  - button "Back to Today"
+  - paragraph: WO-0010 Dallas Plant 02
+  - heading "Pump casing leaks (G1)" [level=1]
+  - text: Complete
+  - paragraph: Complete, waiting to be closed
+  - term: Estimated cost
+  - definition: None
+  - region "Time worked":
+    - heading "Time worked" [level=2]
+    - paragraph: "Your time: 60 min"
+  - region "Similar past fixes":
+    - heading "Similar past fixes" [level=2]
+    - text: "2"
+    - list:
+      - listitem:
+        - heading "Leaking" [level=3]
+        - link "WO-0013":
+          - /url: /?work-order=41404c03-3ef7-478f-80ad-f929b6f5214f&site=cef42bb0-cb81-466a-9ba2-894d7c1032e9
+        - time: 30 Dec 2026
+        - term: Cause
+        - definition: Wear
+        - term: Remedy
+        - definition: Replaced part
+        - term: Time
+        - definition: 1 h
+        - term: Where
+        - definition: This asset
+      - listitem:
+        - heading "Leaking" [level=3]
+        - link "WO-0011":
+          - /url: /?work-order=b10ca169-6787-4edb-bb96-af404dbb7a2c&site=cef42bb0-cb81-466a-9ba2-894d7c1032e9
+        - time: 30 Dec 2026
+        - term: Cause
+        - definition: Wear
+        - term: Remedy
+        - definition: Replaced part
+        - term: Time
+        - definition: 1 h
+        - term: Where
+        - definition: This asset
+  - heading "Activity" [level=2]
+  - paragraph: No comments yet
+  - paragraph: Ask a question or tell the next shift what you found.
+  - paragraph: Everyone who can read this work order sees it.
+  - text: Comment
+  - textbox "Comment":
+    - /placeholder: Write a comment…
+  - button "Attach a photo"
+  - button "Mention someone"
+  - button "Comment" [disabled]
+  - region "Photos and recordings":
+    - heading "Photos and recordings" [level=2]
+    - paragraph: No photos or recordings yet
+    - button "Add photo"
+  - region "Close out":
+    - heading "Close out" [level=2]
+    - paragraph: Breakdown needs problem, cause, remedy, time worked and parts used
+    - term: Problem
+    - definition: Leaking
+    - term: Cause
+    - definition: Wear
+    - term: Remedy
+    - definition: Replaced part
+    - term: Parts used
+    - definition: No parts used
+    - term: Failed component
+    - definition: Casing
+    - term: Note
+    - definition: Seal weeps when hot
+    - list "From each timer, not editable here":
+      - listitem: My time worked , from your timer 1 h
+    - paragraph: Confirmed by Noor Haddad, 20:39
+- text: Dallas Plant 02 Signed in as Noor Haddad
+- status

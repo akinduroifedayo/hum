@@ -1,0 +1,17 @@
+- navigation "Modules":
+  - img "Hum"
+  - img "Site D02, Dallas Plant 02": D02
+  - list:
+    - listitem:
+      - button "Today"
+    - listitem:
+      - button "Your account"
+- main:
+  - button "Back to Today"
+  - alert:
+    - text: Load failed
+    - heading "Couldn’t load your work" [level=2]
+    - paragraph: Hum couldn’t reach the server. Nothing was changed.
+    - button "Try again"
+- text: Dallas Plant 02 Signed in as Noor Haddad
+- status

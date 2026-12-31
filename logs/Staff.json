@@ -1,0 +1,414 @@
+{
+ "name": "Staff",
+ "events": [
+  [
+   4663,
+   "buttons",
+   [
+    "D02",
+    "Find an actionCtrl+K",
+    "Home",
+    "Work orders",
+    "PMs",
+    "Assets",
+    "Parts",
+    "Reports",
+    "Planner’s week",
+    "Notifications\n21",
+    "Conflict Inbox",
+    "Manage",
+    "DR",
+    "Open24",
+    "Not ready",
+    "In progress",
+    "History",
+    "This week\n20\n20 work orders",
+    "Pump casing leaks (H1)\nThu 31\n",
+    "Pump casing leaks (H1b)\nThu 31",
+    "Pump casing leaks (H3r)\nThu 31",
+    "Pump casing leaks (H2x)\nThu 31",
+    "Pump casing leaks (H3w)\nThu 31",
+    "Pump casing leaks (G1)\nThu 31\n",
+    "Pump casing leaks (G2)\nThu 31\n",
+    "Pump casing leaks (Timer)\nThu ",
+    "Pump casing leaks (Reopen)\nThu",
+    "Pump casing leaks (Quick)\nThu ",
+    "Pump casing leaks (Down)\nThu 3",
+    "Pump casing leaks (Confirm)\nTh",
+    "Pump casing leaks (Failed)\nThu",
+    "Pump casing leaks (Back)\nThu 3",
+    "Pump casing leaks (SpareA)\nThu",
+    "Pump casing leaks (Staff)\nThu ",
+    "Pump casing leaks (SpareB)\nThu",
+    "Pump casing leaks (SpareC)\nThu",
+    "Pump casing leaks (SpareE)\nThu",
+    "Pump casing leaks (SpareD)\nThu",
+    "Next week\n4\n4 work orders",
+    "Replace bearing on M-304\nWed 6",
+    "Check cooling fan F-304 vibrat",
+    "Inspect palletizer PZ-1 guards",
+    "Secure fan guard on F-304\nWed ",
+    "Jump to",
+    "Change status",
+    "Start timer",
+    "Drive Motor M-304",
+    "WO-0017 Pump casing leaks (Fai",
+    "Crews and shifts",
+    "Record downtime",
+    "AST-0001 · Drive Motor M-304\nA",
+    "Add time",
+    "Issue part",
+    "Parts\n0.00\n0 lines",
+    "Services\n0.00\n0 lines",
+    "Other\n0.00\n0 lines",
+    "Add other cost",
+    "Status history",
+    "6 more",
+    "Comment",
+    "All 7",
+    "Comments 0",
+    "All 7",
+    "Jump to a loaded day",
+    "All activity",
+    "Command menu\nCtrl+K",
+    "Ask Hum"
+   ]
+  ],
+  [
+   5466,
+   "menu",
+   [
+    "",
+    "Complete\nThe work is done. A supervisor, manager or admin closes it next.",
+    "Put on hold…\nChoose why. Time on hold is counted apart from time worked.",
+    ""
+   ]
+  ],
+  [
+   15764,
+   "png staff-completed-after-reload"
+  ]
+ ],
+ "requests": [
+  [
+   9,
+   "GET",
+   "/",
+   null
+  ],
+  [
+   2214,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2218,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2713,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   2713,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   2713,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2717,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   2718,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   2924,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   3182,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   3184,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   3184,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   10390,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "remedy": {
+     "key": "replaced",
+     "text": "Replaced part"
+    },
+    "parts_used": [],
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-9ded824c",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   10548,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   10549,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   10549,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   10553,
+   "POST",
+   "/api/work-orders/<id>/close-out/confirm",
+   {
+    "seen": {
+     "problem": {
+      "key": "leaking",
+      "text": "Leaking"
+     },
+     "cause": {
+      "key": "wear",
+      "text": "Wear"
+     },
+     "remedy": {
+      "key": "replaced",
+      "text": "Replaced part"
+     },
+     "parts_used": [],
+     "note": "Seal weeps when hot",
+     "component": {
+      "kind": "entry",
+      "key": "e-9ded824c",
+      "text": "Casing"
+     }
+    }
+   }
+  ],
+  [
+   10724,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   10725,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   10725,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   10729,
+   "POST",
+   "/api/work-orders/<id>/complete",
+   {
+    "from": "in_progress"
+   }
+  ],
+  [
+   11007,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   11008,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   11008,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   11014,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   11187,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   11187,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   11187,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   13604,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   13604,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   13893,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   13894,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   13896,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   13897,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   13897,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   14029,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   14143,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-costs",
+   null
+  ],
+  [
+   14144,
+   "GET",
+   "/api/sites/cef42bb0-cb81-466a-9ba2-894d7c1032e9/part-issues",
+   null
+  ],
+  [
+   14145,
+   "GET",
+   "/api/comments",
+   null
+  ]
+ ],
+ "focus": {
+  "end": "BODY D02\nHome\nWork orders\nPMs\nAssets\nParts\nReports\nNoti"
+ },
+ "frames": {},
+ "records": {
+  "end": {
+   "status": "complete",
+   "version": 7,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "remedy": "Replaced part",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": [],
+    "confirmed_at": true
+   },
+   "time": "manual"
+  },
+  "page": [
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Complete",
+   "Failed component",
+   "Casing",
+   "Seal weeps when hot",
+   "Confirmed by Dana Reyes · 20:42",
+   "Confirmed by Dana Reyes, 20:42",
+   "Complete",
+   "Complete"
+  ]
+ },
+ "ok": true
+}

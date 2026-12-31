@@ -1,0 +1,172 @@
+{
+ "name": "H3r",
+ "events": [
+  [
+   4840,
+   "guest removed before the read reaches the server",
+   200
+  ],
+  [
+   4919,
+   "guest restored",
+   200
+  ],
+  [
+   4919,
+   "held GET read (server said 404)"
+  ],
+  [
+   5683,
+   "newer good read: Hum re-read after the connection came back"
+  ],
+  [
+   5998,
+   "released GET read 404"
+  ],
+  [
+   9497,
+   "png H3-job-after-older-not-found"
+  ]
+ ],
+ "requests": [
+  [
+   2723,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2723,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2926,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2926,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   3106,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   3221,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   4710,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-9ded824c",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   4780,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   4791,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   5595,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5597,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   5903,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   5976,
+   "GET",
+   "/api/comments",
+   null
+  ]
+ ],
+ "focus": {
+  "after": "H2# Close out"
+ },
+ "frames": {
+  "3s after older not_found": {
+   "frames": 187,
+   "states": [
+    [
+     5987,
+     {
+      "title": true,
+      "note": true,
+      "casing": true,
+      "error": false,
+      "form": true,
+      "timer": "Start my timer",
+      "complete": true,
+      "pill": "In progress"
+     }
+    ]
+   ]
+  }
+ },
+ "records": {
+  "form after": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "end": {
+   "status": "in_progress",
+   "version": 8,
+   "closeout": {
+    "version": 1,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": null,
+    "confirmed_at": false
+   },
+   "time": "manual"
+  }
+ },
+ "ok": true
+}

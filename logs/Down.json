@@ -1,0 +1,238 @@
+{
+ "name": "Down",
+ "events": [
+  [
+   3965,
+   "reload answered 503"
+  ]
+ ],
+ "requests": [
+  [
+   2057,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2057,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2182,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2182,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2310,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   2350,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   3909,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-9ded824c",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   3958,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   3965,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   4227,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   4292,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5798,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "remedy": {
+     "key": "replaced",
+     "text": "Replaced part"
+    },
+    "parts_used": []
+   }
+  ],
+  [
+   5842,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5844,
+   "POST",
+   "/api/work-orders/<id>/close-out/confirm",
+   {
+    "seen": {
+     "problem": {
+      "key": "leaking",
+      "text": "Leaking"
+     },
+     "cause": {
+      "key": "wear",
+      "text": "Wear"
+     },
+     "remedy": {
+      "key": "replaced",
+      "text": "Replaced part"
+     },
+     "parts_used": [],
+     "note": "Seal weeps when hot",
+     "component": {
+      "kind": "entry",
+      "key": "e-9ded824c",
+      "text": "Casing"
+     }
+    }
+   }
+  ],
+  [
+   5895,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5898,
+   "POST",
+   "/api/work-orders/<id>/complete",
+   {
+    "from": "in_progress"
+   }
+  ],
+  [
+   5952,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5953,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   9476,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   9476,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   9553,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   9554,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   9644,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   9711,
+   "GET",
+   "/api/comments",
+   null
+  ]
+ ],
+ "focus": {
+  "end": "BODY D02\nToday\nYour account\nBack to Today\n\nWO-0015\nDall"
+ },
+ "frames": {},
+ "records": {
+  "form after 503": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "end": {
+   "status": "complete",
+   "version": 7,
+   "closeout": {
+    "version": 3,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "remedy": "Replaced part",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": [],
+    "confirmed_at": true
+   },
+   "time": "manual"
+  },
+  "page after reload": [
+   "Complete",
+   "Complete, waiting to be closed",
+   "Close out",
+   "Failed component",
+   "Casing",
+   "Seal weeps when hot",
+   "Confirmed by Noor Haddad · 20:39",
+   "Confirmed by Noor Haddad, 20:39"
+  ]
+ },
+ "ok": true
+}

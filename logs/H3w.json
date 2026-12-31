@@ -1,0 +1,146 @@
+{
+ "name": "H3w",
+ "events": [
+  [
+   7583,
+   "guest removed before the read reaches the server",
+   200
+  ],
+  [
+   7708,
+   "guest restored",
+   200
+  ],
+  [
+   7708,
+   "held GET read (server said 404)"
+  ],
+  [
+   8254,
+   "newer good write: Start my timer"
+  ],
+  [
+   8571,
+   "released GET read 404"
+  ]
+ ],
+ "requests": [
+  [
+   5154,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   5154,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   5444,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5458,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   7325,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-9ded824c",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   7433,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   7446,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   8121,
+   "POST",
+   "/api/work-orders/<id>/time",
+   {
+    "kind": "start"
+   }
+  ],
+  [
+   8173,
+   "GET",
+   "/api/comments",
+   null
+  ]
+ ],
+ "focus": {
+  "after": "BODY D02\nToday\nYour account\nBack to Today\n\nWO-0009\nDall"
+ },
+ "frames": {
+  "3s after older not_found": {
+   "frames": 185,
+   "states": [
+    [
+     8560,
+     {
+      "title": true,
+      "note": true,
+      "casing": true,
+      "error": false,
+      "form": true,
+      "timer": "Stop my timer",
+      "complete": true,
+      "pill": "In progress"
+     }
+    ]
+   ]
+  }
+ },
+ "records": {
+  "form after": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "end": {
+   "status": "in_progress",
+   "version": 8,
+   "closeout": {
+    "version": 1,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": null,
+    "confirmed_at": false
+   },
+   "time": "manual,start"
+  }
+ },
+ "ok": true
+}

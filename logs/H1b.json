@@ -1,0 +1,201 @@
+{
+ "name": "H1b",
+ "events": [
+  [
+   4975,
+   "held POST /time (server said 201)"
+  ],
+  [
+   5027,
+   "guest removed",
+   200
+  ],
+  [
+   5409,
+   "released POST /time 201"
+  ],
+  [
+   8551,
+   "restored",
+   200
+  ]
+ ],
+ "requests": [
+  [
+   2472,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2472,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2619,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2620,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2656,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   2755,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   4088,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-9ded824c",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   4098,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   4101,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   4224,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   4276,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   4932,
+   "POST",
+   "/api/work-orders/<id>/time",
+   {
+    "kind": "start"
+   }
+  ],
+  [
+   5261,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "note": "x"
+   }
+  ],
+  [
+   5281,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5291,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   8611,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   8709,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   8714,
+   "GET",
+   "/api/comments",
+   null
+  ]
+ ],
+ "focus": {},
+ "frames": {
+  "3s after late write answer": {
+   "frames": 188,
+   "states": [
+    [
+     5405,
+     {
+      "title": false,
+      "note": false,
+      "casing": false,
+      "error": true,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "pill": null
+     }
+    ]
+   ]
+  }
+ },
+ "records": {
+  "buttons": [
+   "Start my timer (disabled)",
+   "Complete",
+   "Save for later"
+  ],
+  "form after retry": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "end": {
+   "status": "in_progress",
+   "version": 8,
+   "closeout": {
+    "version": 1,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": null,
+    "confirmed_at": false
+   },
+   "time": "manual,start"
+  }
+ },
+ "ok": true
+}
