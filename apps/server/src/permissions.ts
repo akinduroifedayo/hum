@@ -783,6 +783,13 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "startAndCompleteWork",
   },
+  // An answer to a finding (#1701): judged on the inspection by
+  // `applyFindingResponse`, like the follow-up a step may raise.
+  "POST /api/work-orders/:id/checklist/findings/:resultId/responses": {
+    kind: "anyOf",
+    actions: ["planWorkOrders", "startAndCompleteWork"],
+    why: "a Planner, or someone who may record on the inspection, answers its findings (WO rule 22)",
+  },
   "GET /api/sites/:siteId/close-out-settings": read,
   "PUT /api/sites/:siteId/close-out-settings": {
     kind: "action",

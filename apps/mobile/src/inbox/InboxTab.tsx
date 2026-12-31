@@ -28,8 +28,13 @@ import {
 } from "@hum/session";
 import type { Change, Json } from "@hum/sync";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { CreatePreview } from "../agent-proposals/CreatePreview";
 import {
   proposalsWaiting,
@@ -70,24 +75,28 @@ import {
   RequestsSection,
   requestItemId,
 } from "../requests/RequestsSection";
+import { afterKeyboard } from "../shell/after-keyboard.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
+import { WorkSheet } from "../work-orders/FindingSheet";
 import { StatusChip } from "../work-orders/StatusChip";
 import {
   ChoiceCard,
   ChoiceRow,
   FieldWithButton,
 } from "../work-orders/step-blocks";
+import type { WorkOrderNode } from "../work-orders/store.ts";
 import {
   clashTitle,
   inboxCopy as copy,
   decisionText,
   deviceLabel,
   notAppliedReason,
+  notAppliedRowTitle,
   notAppliedTitle,
   noun,
   settledFirstBody,
@@ -98,9 +107,11 @@ import {
   acceptEffectOf,
   acceptsAsNote,
   type Choice,
+  type ChooseFrom,
   correctedChecklistValue,
   type Decision,
   decisionEffect,
+  discardedWith,
   type Inbox,
   type InboxItem,
   type LateItem,
@@ -109,6 +120,7 @@ import {
   mayUndo,
   notAppliedChoices,
   type RecordRef,
+  recordedLines,
   shownAt,
 } from "./model.ts";
 import {
@@ -235,6 +247,10 @@ export interface InboxActions {
   undo: (choice: Choice) => void;
   discard: (changeId: string) => void;
   resend: (changeId: string, fields: Record<string, Json>) => void;
+  /** Sends what was recorded on a refused follow-up to the job the person chose (#1701). */
+  move: (changeIds: string[], workOrderId: string) => void;
+  /** The jobs the person can choose for them, nearest first, as this phone holds them now. */
+  jobsToChoose: (from: ChooseFrom) => readonly WorkOrderNode[];
   /** Whether a change corrects rejected work, which only the web does (#1523). */
   correctedOnWeb?: (
     change: Pick<Change, "table" | "record_id" | "fields">,
@@ -414,6 +430,7 @@ export function InboxTab({
           <NotAppliedSheet
             item={item}
             discardOnly={inbox.discardOnly}
+            timeZone={timeZone}
             show={show}
             actions={actions}
             onChanged={onChanged}
@@ -1346,6 +1363,10 @@ function isBlank(value: unknown): boolean {
   );
 }
 
+/** A stop's times, as this phone queued them. */
+const isInstant = (value: string) =>
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d.*Z$/.test(value);
+
 function shownValue(
   value: unknown,
   nameOf: (id: string) => string | undefined,
@@ -1405,8 +1426,8 @@ function InboxRow({
   const status =
     chosen ?? (item.kind === "settled_first" ? null : copy.needsReview);
   const title =
-    record?.name ||
-    (item.kind === "not_applied" ? notAppliedTitle(item.refusal) : "");
+    (item.kind === "not_applied" ? notAppliedRowTitle(item) : record?.name) ||
+    "";
   const code = record?.code ?? null;
   const table =
     record?.table ??
@@ -1415,7 +1436,7 @@ function InboxRow({
     <ListRow
       leading={<KindIcon table={record?.table ?? null} />}
       title={title}
-      by={record?.by}
+      by={title === record?.name ? record.by : undefined}
       titleLines={2}
       under={
         hasCode(code, table) ? <RowCode code={code} table={table} /> : null
@@ -1433,7 +1454,7 @@ function InboxRow({
       }
       label={[
         record?.code,
-        creditedWords(title, record?.by),
+        creditedWords(title, title === record?.name ? record.by : undefined),
         rowLine(item, timeZone, now),
         status,
       ]
@@ -1962,6 +1983,7 @@ function ToldNotice({ text }: { text: string }) {
 function NotAppliedSheet({
   item,
   discardOnly,
+  timeZone,
   show,
   actions,
   onChanged,
@@ -1971,6 +1993,7 @@ function NotAppliedSheet({
 }: {
   item: Extract<InboxItem, { kind: "not_applied" }>;
   discardOnly: boolean;
+  timeZone: string;
   show: (value: unknown) => string;
   actions: InboxActions;
   onChanged: (changed: boolean) => void;
@@ -1982,10 +2005,14 @@ function NotAppliedSheet({
   const { refusal } = item;
   const { change } = refusal;
   const choices = notAppliedChoices(refusal, !discardOnly);
+  const { move } = item;
+  const followUp = change.table === "work_order";
   const movementBalance = !discardOnly ? item.movementBalance : undefined;
   const readingUnavailable =
     Boolean(change.nameplate) && refusal.detail === "nameplate_read_not_found";
   const [correcting, setCorrecting] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const chooser = useRef<HostInstance>(null);
   const [openedAt] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       Object.entries(change.fields).map(([k, v]) => [
@@ -2005,9 +2032,11 @@ function NotAppliedSheet({
     ? checklistValueOf(change.fields)
     : null;
   const entered =
+    item.lines ||
     change.table === "sync_conflict" ||
     change.table === "request" ||
-    change.table === "checklist_signoff"
+    change.table === "checklist_signoff" ||
+    (move && !followUp)
       ? []
       : checklistEntry
         ? Object.entries(change.fields).filter(
@@ -2079,6 +2108,38 @@ function NotAppliedSheet({
             </PanelRow>
           ))}
         </Section>
+      ) : null}
+      {item.lines && item.lines.length > 0 ? (
+        <Section flush title={copy.whatYouEntered}>
+          {item.lines.map((line) => (
+            <PanelRow key={line.field}>
+              <PlainField label={line.field} value={show(line.now)} />
+            </PanelRow>
+          ))}
+        </Section>
+      ) : null}
+      {move ? (
+        <Section
+          flush
+          title={followUp ? copy.recordedOnIt : copy.whatYouEntered}
+        >
+          {recordedLines(move.entries).map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two photos read the same, and the lines never reorder
+            <PanelRow key={i}>
+              <PlainField
+                label={line.field}
+                value={
+                  typeof line.now === "string" && isInstant(line.now)
+                    ? timeText(line.now, new Date(), timeZone)
+                    : show(line.now)
+                }
+              />
+            </PanelRow>
+          ))}
+        </Section>
+      ) : null}
+      {item.movedTo ? (
+        <Notice color={colors.textPrimary} title={copy.movedTo(item.movedTo)} />
       ) : null}
       {movementBalance ? (
         <View style={styles.form}>
@@ -2209,12 +2270,54 @@ function NotAppliedSheet({
               />
             </Choose>
           ) : null}
-          <Choose help={copy.discardHelp}>
+          {move && !discardOnly
+            ? move.destinations.map((job, i) => (
+                <Choose key={job.id} help={copy.moveHelp(job, followUp)}>
+                  <ItemButton
+                    tone={
+                      i === 0 && !choices.correct && !movementBalance
+                        ? "primary"
+                        : "secondary"
+                    }
+                    label={copy.moveTo(job.code ?? job.name)}
+                    onPress={() => {
+                      actions.move(
+                        move.entries.map((e) => e.change.change_id),
+                        job.id,
+                      );
+                      onDone();
+                    }}
+                  />
+                </Choose>
+              ))
+            : null}
+          {move?.choose && !discardOnly ? (
+            <Choose help={copy.chooseWorkHelp(followUp)}>
+              <ItemButton
+                ref={chooser}
+                tone="primary"
+                label={copy.chooseWork}
+                onPress={() => setChoosing(true)}
+              />
+            </Choose>
+          ) : null}
+          {move && !move.choose && move.destinations.length === 0 ? (
+            <Notice color={colors.textPrimary} title={copy.noMove} />
+          ) : null}
+          <Choose
+            help={
+              move
+                ? followUp
+                  ? copy.discardFollowUpHelp
+                  : copy.discardRecordedHelp
+                : copy.discardHelp
+            }
+          >
             <ItemButton
               label={copy.discard}
               tone="danger"
               onPress={() => {
-                actions.discard(change.change_id);
+                for (const id of discardedWith(item)) actions.discard(id);
                 onDiscarded?.();
                 onDone();
               }}
@@ -2223,6 +2326,33 @@ function NotAppliedSheet({
         </>
       )}
       <Footer text={copy.notAppliedFooter} />
+      {choosing && move?.choose && !discardOnly ? (
+        <WorkSheet
+          title={copy.moveToChosen.title}
+          intro={copy.moveToChosen.intro}
+          confirm={copy.moveToChosen.confirm}
+          gone={copy.moveToChosen.gone}
+          work={actions.jobsToChoose(move.choose)}
+          onConfirm={(jobId) => {
+            actions.move(
+              move.entries.map((e) => e.change.change_id),
+              jobId,
+            );
+            onDone();
+            return null;
+          }}
+          onClose={() => {
+            setChoosing(false);
+            afterKeyboard(platform === "ios", () => {
+              if (chooser.current)
+                AccessibilityInfo.sendAccessibilityEvent(
+                  chooser.current,
+                  "focus",
+                );
+            });
+          }}
+        />
+      ) : null}
     </View>
   );
 }

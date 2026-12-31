@@ -19,6 +19,7 @@ import {
 import {
   type FormEvent,
   type ReactNode,
+  type Ref,
   useId,
   useLayoutEffect,
   useRef,
@@ -313,16 +314,19 @@ export function Primary({
 }
 
 export function Secondary({
+  ref,
   busy,
   label,
   onClick,
 }: {
+  ref?: Ref<HTMLButtonElement>;
   busy: boolean;
   label: string;
   onClick: () => void;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       className="hum-btn hum-btn--secondary"
       disabled={busy}

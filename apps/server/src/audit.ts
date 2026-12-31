@@ -396,7 +396,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
     ELSE 'Work orders' END
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
-  WHEN 'checkpoint_result' THEN 'Work orders'
+  WHEN 'checkpoint_result' THEN 'Work orders' WHEN 'checklist_finding_response' THEN 'Work orders'
   WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
   WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
   WHEN 'pm_ai_draft' THEN 'Work orders' WHEN 'pm_ai_field' THEN 'Work orders'
@@ -433,7 +433,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('comment', 'comment_version')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'pm_coverage_exception', 'request',
-                        'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
+                        'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'Work'
   -- An asset's or location's proposal is a field edit there (issue 575).
@@ -644,7 +644,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name = 'import_proposal_decision' THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
-                                 'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
+                                 'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'work_order'
            WHEN e.table_name IN ('asset_downtime','pm_coverage_exception','meter','meter_reading','meter_decision') THEN 'asset'
@@ -694,7 +694,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL} OR e.table_name = 'import_proposal_decision'
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
-                                 'checklist_signoff', 'checkpoint_result', 'closeout_ai_field', 'work_order_time_cost',
+                                 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'serial_spare_repair_cycle' THEN e.after_value ->> 'repair_work_order_id'
@@ -744,7 +744,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       WHERE e.table_name = 'sync_conflict'
         AND e.after_value ->> 'route' = 'review_queue'
         AND e.after_value ->> 'table_name' IN (
-          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'serial_spare_action')
+          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'serial_spare_action')
         AND ch.change_id = e.after_value ->> 'change_id'
         AND ch.site_id = e.site_id
       UNION ALL
@@ -793,7 +793,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
-                                 'checkpoint_result', 'asset_downtime', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
+                                 'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
@@ -3606,6 +3606,10 @@ function actionOf(row: Row, viewer: Viewer): string {
       return after.status === "skipped"
         ? t("server.audit.checkpointAction.skipped")
         : t("server.audit.checkpointAction.done");
+    case "checklist_finding_response":
+      return after.kind === "link"
+        ? t("server.audit.findingAction.linked")
+        : t("server.audit.findingAction.noAction");
     // AI rule 6 (#165): who decided, never Hum.
     case "closeout_draft":
       return t("server.audit.draftAction.dismissed");

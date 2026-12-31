@@ -26,6 +26,7 @@ import {
   clashesOf,
   decisionEffect,
   decisionFields,
+  discardedWith,
   inboxOf,
   lateOf,
   lateShownAt,
@@ -33,6 +34,7 @@ import {
   mayUndo,
   notAppliedChoices,
   type RecentChoices,
+  recordedLines,
   rememberChoice,
   reviewOf,
   settleFields,
@@ -448,6 +450,8 @@ describe("the phone's Conflict Inbox (#76)", () => {
       {
         copy: inboxCopy,
         conflictFieldLabel,
+        discardedWith,
+        recordedLines,
         formLook,
         notAppliedChoices,
         notAppliedReason,
@@ -491,6 +495,41 @@ describe("the phone's Conflict Inbox (#76)", () => {
     assert.equal(typeof discard, "function");
     (discard as () => void)();
     assert.deepEqual(discarded, [id]);
+
+    // The person sees the job Hum kept and chooses it (#1701).
+    const moved: unknown[] = [];
+    const withMove = sheet
+      .show(() => ({
+        item: {
+          ...item,
+          move: {
+            entries: [item.refusal],
+            destinations: [
+              {
+                id: "kept",
+                name: "Refit guard",
+                code: "WO-1060",
+                locked: null,
+              },
+            ],
+          },
+        },
+        discardOnly: false,
+        show: String,
+        actions: { move: (...to: unknown[]) => moved.push(to) },
+        onDone: () => {},
+      }))
+      .at(-1);
+    const [move, last] = (withMove?.parts ?? []).filter(
+      ({ type }) => typeof type === "function" && type.name === "ItemButton",
+    );
+    assert.deepEqual(
+      [move?.props.label, last?.props.label],
+      ["Move to WO-1060", inboxCopy.discard],
+    );
+    assert.ok(move);
+    (move.props.onPress as () => void)();
+    assert.deepEqual(moved, [[[id], "kept"]]);
     sheet.unmount();
   });
 

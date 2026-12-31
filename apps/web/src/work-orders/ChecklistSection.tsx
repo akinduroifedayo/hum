@@ -8,8 +8,12 @@ import {
   type ChecklistTemplate,
   checklistStepKindLabels,
   checklistStepKinds,
+  type FindingResponseInput,
+  findingAnswers,
+  findingWords,
   followUpFor,
   isLocked,
+  linkableWork,
   orderedSteps,
   outsideLimitsLine,
   templateNameProblem,
@@ -64,6 +68,8 @@ import type {
   WorkOrdersResult,
 } from "../work-orders-api.ts";
 import { codeOf, refusalText } from "../work-orders-model.ts";
+import { type AnswerProblem, FindingDialog } from "./FindingDialog.tsx";
+import { useFocusBack } from "./finding-answer.ts";
 import { OrderStatePill } from "./OrderApproval.tsx";
 import type { ChecklistHandle } from "./useChecklist.ts";
 
@@ -90,14 +96,17 @@ export function ChecklistSection({
   online,
   checklist,
   orders,
+  siteOrders,
   missingShown,
   readOnly,
   onOpenOrder,
   onFollowUp,
+  nameOf,
   assetCode,
   walk,
   mayRaise,
   maySaveTemplate,
+  onRefused,
   notify,
   templateWeight = "primary",
 }: {
@@ -109,16 +118,21 @@ export function ChecklistSection({
   online: boolean;
   checklist: ChecklistHandle;
   walk?: OrderWalk | null;
-  /** The site's work orders, for follow-ups raised from a step. */
+  /** Work orders raised from its steps or linked to its findings. */
   orders: readonly WorkOrder[];
+  /** Every work order here the person can open, to link a finding to. */
+  siteOrders: readonly WorkOrder[];
   missingShown: boolean;
   /** Pause authoring while close-out is open. */
   readOnly: boolean;
   onOpenOrder: (id: string) => void;
   onFollowUp: (draft: ChecklistFollowUp) => void;
+  nameOf: (personId: string) => string | null | undefined;
   assetCode: string | null;
   mayRaise: boolean;
   maySaveTemplate: boolean;
+  /** Reads the page again: Hum refused what it offered. */
+  onRefused: () => void;
   notify: (message: string, done?: boolean) => void;
   templateWeight?: Weight;
 }) {
@@ -133,6 +147,16 @@ export function ChecklistSection({
   const [editing, setEditing] = useState<Editing>(null);
   const [openPanel, setPanel] = useState<TemplatePanel>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [finding, setFinding] = useState<{
+    kind: FindingResponseInput["kind"];
+    stepId: string;
+    resultId: string;
+  } | null>(null);
+  // Its button may be gone: answered, no connection, or no longer theirs.
+  useFocusBack(finding?.stepId ?? null, (id) => {
+    const step = document.getElementById(stepAnchor(id));
+    if (!step?.contains(document.activeElement)) step?.focus();
+  });
   const [answering, setAnswering] = useState<string | null>(null);
   // Kept here, so opening an editor or a template never drops a typed answer.
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
@@ -205,6 +229,9 @@ export function ChecklistSection({
     timeZone,
     followUps: orders,
     missingShown,
+    findings: record.findings,
+    finished: order.status === "complete" || order.status === "closed",
+    nameOf,
   });
   const frozen = state.started;
   const lastSection = orderedSteps(record.steps).at(-1)?.section ?? "";
@@ -285,8 +312,9 @@ export function ChecklistSection({
       ? walk?.get(step.checkpoint_id)
       : undefined;
     const stepState = stepStates.get(row.id);
+    const toAnswer = mayRaise ? row.answers : null;
     const followUp =
-      stepState && row.followUps.length === 0 && mayRaise
+      stepState && row.unanswered && mayRaise
         ? followUpFor(order, assetCode, stepState)
         : null;
     return editing?.kind === "step" &&
@@ -384,21 +412,89 @@ export function ChecklistSection({
             }}
           />
         ) : null}
-        {followUp && canWrite && !pending && !editorOpen && panel === null ? (
+        {(followUp || toAnswer) &&
+        canWrite &&
+        !pending &&
+        !editorOpen &&
+        panel === null ? (
           <div className="cl-follow cl-follow-prompt">
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => onFollowUp(followUp)}
-            >
-              {words.raiseFollowUp}
-            </button>
-            <span className="cl-meta">{followUp.line}</span>
+            {followUp ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-describedby={`${stepAnchor(row.id)}-name`}
+                onClick={() => onFollowUp(followUp)}
+              >
+                {words.raiseFollowUp}
+              </button>
+            ) : null}
+            {toAnswer
+              ? findingAnswers(toAnswer.kind).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    aria-describedby={`${stepAnchor(row.id)}-name`}
+                    onClick={() =>
+                      setFinding({
+                        kind,
+                        stepId: row.id,
+                        resultId: toAnswer.id,
+                      })
+                    }
+                  >
+                    {kind === "link"
+                      ? findingWords.link
+                      : findingWords.noAction}
+                  </button>
+                ))
+              : null}
+            {followUp ? <span className="cl-meta">{followUp.line}</span> : null}
           </div>
         ) : null}
       </StepRowView>
     );
   };
+
+  const answer = async (
+    input: FindingResponseInput & { id: string },
+  ): Promise<AnswerProblem | null> => {
+    if (!finding) return null;
+    const result = await api.answerChecklistFinding(
+      order.id,
+      finding.resultId,
+      input,
+    );
+    if (!result.ok) {
+      const { error } = result.error;
+      if (error === "no_connection" || error === "server_error") {
+        // Hum may have saved it: the checklist says, once it can be read.
+        checklist.reload();
+        return { text: findingWords.replyLost, lost: true };
+      }
+      onRefused();
+      return {
+        text:
+          error === "role_refused" || error === "work_order_not_assigned"
+            ? findingWords.mayNotAnswer
+            : failureText(result.error, order),
+        workGone: error === "checklist_finding_work_missing",
+      };
+    }
+    checklist.settle(result);
+    findingSaved(input.kind);
+    return null;
+  };
+  const findingSaved = (kind: FindingResponseInput["kind"]) => {
+    setFinding(null);
+    notify(
+      kind === "link" ? findingWords.linkSaved : findingWords.reasonSaved,
+      true,
+    );
+  };
+  const findingRow =
+    finding &&
+    sections.flatMap((s) => s.steps).find((s) => s.id === finding.stepId);
 
   return (
     <section
@@ -470,6 +566,35 @@ export function ChecklistSection({
         ) : null}
       </div>
 
+      {finding && findingRow ? (
+        <FindingDialog
+          key={finding.resultId + finding.kind}
+          kind={finding.kind}
+          number={findingRow.number}
+          work={linkableWork(
+            siteOrders,
+            order,
+            order.asset_id ??
+              record.checkpoints.find(
+                (c) => c.id === stepById.get(finding.stepId)?.checkpoint_id,
+              )?.asset_id ??
+              null,
+          )}
+          online={online}
+          mayAnswer={mayRaise}
+          now={
+            record.findings.find((f) => f.step_id === finding.stepId) ?? {
+              decision: null,
+              work_order_id: null,
+              answer_id: null,
+            }
+          }
+          answered={findingRow.answers === null}
+          onSend={answer}
+          onSaved={() => findingSaved(finding.kind)}
+          onClose={() => setFinding(null)}
+        />
+      ) : null}
       {load.kind === "failed" ? (
         <div className="wo-note" role="status">
           <Icon id="alert" size={16} />
@@ -726,6 +851,11 @@ function StepRowView({
                 {f.label}
               </button>
               <OrderStatePill order={f} />
+            </p>
+          ))}
+          {row.finding.map((line) => (
+            <p key={line} className="cl-meta">
+              {line}
             </p>
           ))}
         </div>

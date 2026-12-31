@@ -270,6 +270,7 @@ export function correctionFor(table: string, field: string): Correction | null {
 /** Field names in the words the record uses (GLOSSARY.md). */
 const FIELD_LABELS: Record<string, Record<string, string>> = perLanguage(
   () => ({
+    checklist_finding_response: { reason: t("session.findings.reason") },
     location: {
       name: t("session.conflicts.FIELD_LABELS.location.name"),
       code: t("session.conflicts.FIELD_LABELS.location.code"),

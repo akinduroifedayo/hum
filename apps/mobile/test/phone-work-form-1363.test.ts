@@ -5,6 +5,7 @@ import * as session from "@hum/session";
 import { spacing } from "@hum/tokens";
 import * as fieldLook from "../src/auth/look.ts";
 import { screenMargin } from "../src/shell/layout.ts";
+import { followUpProblem } from "../src/work-orders/checklist.ts";
 import { workOrderCopy as words } from "../src/work-orders/copy.ts";
 import * as model from "../src/work-orders/model.ts";
 import { platforms, stage, styleOf } from "./draw-part.ts";
@@ -57,6 +58,7 @@ function form(
       ...session,
       ...model,
       ...fieldLook,
+      followUpProblem,
       useFormLook: () => fieldLook.formLook(false),
       t,
       words,
@@ -79,27 +81,29 @@ function form(
         h("View", { testID: "body", scroll: ref, style, children }),
     },
   });
-  const all = {
-    data: {
-      assets: [pump],
-      places: [],
-      subTypes: [],
-      prioritySetting: session.defaultPrioritySetting,
-      may: () => true,
-      create: (input: unknown) => {
-        made.push(input);
-        return { ok: true, id: "w9" };
-      },
-      edit: (...edit: unknown[]) => {
-        made.push(edit);
-        return { ok: true };
-      },
+  const data = {
+    assets: [pump],
+    places: [],
+    subTypes: [],
+    prioritySetting: session.defaultPrioritySetting,
+    may: () => true,
+    create: (input: unknown) => {
+      made.push(input);
+      return { ok: true, id: "w9" };
     },
+    edit: (...edit: unknown[]) => {
+      made.push(edit);
+      return { ok: true };
+    },
+  };
+  const all = {
+    data: {},
     order: null,
     onCancel: none,
     onSaved: none,
     ...props,
   };
+  Object.assign(all.data, { ...data, ...(props.data as object) });
   const draw = (): Drawn => {
     const drawn = show(all);
     const body = drawn.parts.find((p) => p.props.testID === "body");
@@ -235,6 +239,72 @@ it("the form is left without saving by Cancel, or Android's close", () => {
     f.press(label);
     assert.deepEqual([left, f.made], [1, []], platform);
   }
+});
+
+it("raises nothing for a step someone answered while the form was open (#1701)", () => {
+  const step = "s1";
+  const checklist = {
+    steps: [{ id: step, kind: "pass_fail", title: "Guard in place" }],
+    results: [
+      {
+        id: "r1",
+        step_id: step,
+        work_order_id: "w1",
+        value: { kind: "pass_fail", outcome: "fail" },
+        recorded_at: "2026-12-07T15:52:00.000Z",
+        sync_seq: 1,
+      },
+    ],
+    responses: [] as unknown[],
+  };
+  const f = form(
+    {},
+    {
+      source: job,
+      checklistFollowUp: {
+        follow_up_of: "w1",
+        follow_up_step_id: step,
+        asset_id: "a1",
+        location_id: "l1",
+        work_type: "corrective",
+        title: "Refit guard",
+        description: "It was off",
+        line: "Prefilled with step 1",
+      },
+      data: { orders: [], checklist: { read: () => checklist } },
+    },
+  );
+  f.press(firstUrgency);
+  checklist.responses.push({
+    id: "d1",
+    work_order_id: "w1",
+    result_id: "r1",
+    step_id: step,
+    kind: "no_action",
+    linked_work_order_id: null,
+    reason: "Cleaned and refitted",
+    decided_at: "2026-12-07T16:00:00.000Z",
+    decided_by_name: "Sam Kim",
+    created_at: "2026-12-07T16:00:00.000Z",
+  });
+  const said = JSON.stringify(
+    f.draw().parts.map((p) => p.type === "HumText" && p.props.children),
+  );
+  assert.ok(said.includes(words.why.stepDecided), said);
+  const save = f
+    .draw()
+    .parts.find(
+      (p) => p.type === "Press" && p.props.label === words.raiseFollowUp,
+    );
+  assert.deepEqual(
+    [save?.props.state, save?.props.onPress],
+    [{ disabled: true }, undefined],
+  );
+  assert.deepEqual(f.made, []);
+  assert.ok(
+    f.draw().parts.some((p) => p.props.value === "Refit guard"),
+    "what was typed stays",
+  );
 });
 
 describe("the form's title", () => {
