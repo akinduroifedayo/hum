@@ -1,0 +1,197 @@
+TAP version 13
+# Subtest: applies 0163_full_export.sql when it lands after a higher number, and ends the same
+ok 1 - applies 0163_full_export.sql when it lands after a higher number, and ends the same
+  ---
+  duration_ms: 2904.755966
+  type: 'test'
+  ...
+# Subtest: applies 0182_import_person.sql when it lands after a higher number, and ends the same
+ok 2 - applies 0182_import_person.sql when it lands after a higher number, and ends the same
+  ---
+  duration_ms: 2466.796045
+  type: 'test'
+  ...
+# Subtest: applies 0221_automation_rule_draft_decisions.sql when it lands after a higher number, and ends the same
+ok 3 - applies 0221_automation_rule_draft_decisions.sql when it lands after a higher number, and ends the same
+  ---
+  duration_ms: 2080.176377
+  type: 'test'
+  ...
+# Subtest: applies 0191_imported_pm_procedures.sql when it lands after a higher number, and ends the same
+ok 4 - applies 0191_imported_pm_procedures.sql when it lands after a higher number, and ends the same
+  ---
+  duration_ms: 2305.707891
+  type: 'test'
+  ...
+# Subtest: applies the automation migrations to an install that has 0224, and the engine's reader with them
+ok 5 - applies the automation migrations to an install that has 0224, and the engine's reader with them
+  ---
+  duration_ms: 2212.675208
+  type: 'test'
+  ...
+# Subtest: every order the restore's files can land in ends the same
+    # Subtest: an install missing 0218 and everything from 0236 on
+    ok 1 - an install missing 0218 and everything from 0236 on
+      ---
+      duration_ms: 2313.824473
+      type: 'test'
+      ...
+    # Subtest: an install missing 0218, 0236 and 0237
+    ok 2 - an install missing 0218, 0236 and 0237
+      ---
+      duration_ms: 2482.842972
+      type: 'test'
+      ...
+    # Subtest: main before webhooks
+    ok 3 - main before webhooks
+      ---
+      duration_ms: 2424.650815
+      type: 'test'
+      ...
+    # Subtest: main before the first week list
+    ok 4 - main before the first week list
+      ---
+      duration_ms: 2528.774121
+      type: 'test'
+      ...
+    # Subtest: a Hum with the first week list as first published
+    ok 5 - a Hum with the first week list as first published
+      ---
+      duration_ms: 2206.539488
+      type: 'test'
+      ...
+    # Subtest: main before the restore
+    ok 6 - main before the restore
+      ---
+      duration_ms: 2126.16402
+      type: 'test'
+      ...
+    # Subtest: the restore from before approvals and imported people
+    ok 7 - the restore from before approvals and imported people
+      ---
+      duration_ms: 2426.616827
+      type: 'test'
+      ...
+    # Subtest: a Hum with the first-run restore alone
+    ok 8 - a Hum with the first-run restore alone
+      ---
+      duration_ms: 2183.572213
+      type: 'test'
+      ...
+    # Subtest: a Hum with the after-restore list alone
+    ok 9 - a Hum with the after-restore list alone
+      ---
+      duration_ms: 2110.009992
+      type: 'test'
+      ...
+    # Subtest: main from before 0185
+    ok 10 - main from before 0185
+      ---
+      duration_ms: 2152.338538
+      type: 'test'
+      ...
+    # Subtest: the inspection findings before the saved report dates
+    ok 11 - the inspection findings before the saved report dates
+      ---
+      duration_ms: 2231.000525
+      type: 'test'
+      ...
+    # Subtest: first week, proposals and part refresh before equipment and work orders
+    ok 12 - first week, proposals and part refresh before equipment and work orders
+      ---
+      duration_ms: 2558.212692
+      type: 'test'
+      ...
+    # Subtest: the inspection findings before the stops with no work order
+    ok 13 - the inspection findings before the stops with no work order
+      ---
+      duration_ms: 2413.431986
+      type: 'test'
+      ...
+    # Subtest: the stops with no work order before the inspection findings
+    ok 14 - the stops with no work order before the inspection findings
+      ---
+      duration_ms: 2271.410021
+      type: 'test'
+      ...
+    # Subtest: equipment and work order refresh before first week and proposals
+    ok 15 - equipment and work order refresh before first week and proposals
+      ---
+      duration_ms: 1938.795468
+      type: 'test'
+      ...
+    # Subtest: six-kind refresh before value and equipment proposals
+    ok 16 - six-kind refresh before value and equipment proposals
+      ---
+      duration_ms: 2088.422422
+      type: 'test'
+      ...
+    # Subtest: value and equipment proposals before first week and six-kind refresh
+    ok 17 - value and equipment proposals before first week and six-kind refresh
+      ---
+      duration_ms: 2337.014239
+      type: 'test'
+      ...
+    # Subtest: main with every import, before the automation rules
+    ok 18 - main with every import, before the automation rules
+      ---
+      duration_ms: 2461.986589
+      type: 'test'
+      ...
+    1..18
+ok 6 - every order the restore's files can land in ends the same
+  ---
+  duration_ms: 41509.073401
+  type: 'suite'
+  ...
+# Subtest: applies the planning migrations to an install that has 0205 already
+ok 7 - applies the planning migrations to an install that has 0205 already
+  ---
+  duration_ms: 2319.375525
+  type: 'test'
+  ...
+# Subtest: applies 0204 to an install that already has 0229, whose facts it adds to
+ok 8 - applies 0204 to an install that already has 0229, whose facts it adds to
+  ---
+  duration_ms: 2395.609055
+  type: 'test'
+  ...
+# Subtest: applies 0203, 0204 and 0205 to an install that already has 0216
+ok 9 - applies 0203, 0204 and 0205 to an install that already has 0216
+  ---
+  duration_ms: 2424.074677
+  type: 'test'
+  ...
+# Subtest: applies every automation, planning and held reading file to an install that has main's
+ok 10 - applies every automation, planning and held reading file to an install that has main's
+  ---
+  duration_ms: 2393.402929
+  type: 'test'
+  ...
+# Subtest: a new install takes both
+ok 11 - a new install takes both
+  ---
+  duration_ms: 451.579253
+  type: 'test'
+  ...
+# Subtest: an install with the findings takes the stops, and keeps every record and its history
+ok 12 - an install with the findings takes the stops, and keeps every record and its history
+  ---
+  duration_ms: 2598.103934
+  type: 'test'
+  ...
+# Subtest: an install with the stops takes the findings, and keeps every record and its history
+ok 13 - an install with the stops takes the findings, and keeps every record and its history
+  ---
+  duration_ms: 2449.655426
+  type: 'test'
+  ...
+1..13
+# tests 30
+# suites 1
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 63130.364459

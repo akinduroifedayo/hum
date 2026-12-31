@@ -1,0 +1,13 @@
+Covered code changed since origin/main; compare the diff with the model (SKILL.md, "When a change needs it"):
+apps/mobile/src/SignedIn.tsx
+apps/mobile/src/inbox/model.ts
+apps/server/src/access.ts
+apps/server/src/assets.ts
+apps/server/src/auth.ts
+apps/server/src/people.ts
+apps/server/src/sync.ts
+apps/server/src/sync/assets.ts
+apps/server/src/work-orders.ts
+packages/session/src/review.ts
+packages/sync/src/device/store.ts
+packages/sync/src/protocol.ts

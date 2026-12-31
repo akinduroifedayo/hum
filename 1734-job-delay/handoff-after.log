@@ -1,0 +1,1818 @@
+TAP version 13
+# (node:10983) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: iPhone: a job opened from a sheet is there as the sheet leaves
+    # Subtest: prompt: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+    ok 1 - prompt: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 810.202579
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, already linked: Back, then the same row again
+    ok 2 - prompt: Records, a stop alone, already linked: Back, then the same row again
+      ---
+      duration_ms: 384.759011
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, already linked: the job leaves this phone, at once or later
+    ok 3 - prompt: Records, a stop alone, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 294.611167
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+    ok 4 - prompt, Reduce Motion: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 151.414154
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, already linked: Back, then the same row again
+    ok 5 - prompt, Reduce Motion: Records, a stop alone, already linked: Back, then the same row again
+      ---
+      duration_ms: 308.851615
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, already linked: the job leaves this phone, at once or later
+    ok 6 - prompt, Reduce Motion: Records, a stop alone, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 319.430185
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+    ok 7 - held: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 148.935449
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, already linked: Back, then the same row again
+    ok 8 - held: Records, a stop alone, already linked: Back, then the same row again
+      ---
+      duration_ms: 319.315373
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, already linked: the job leaves this phone, at once or later
+    ok 9 - held: Records, a stop alone, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 317.620727
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+    ok 10 - held, Reduce Motion: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 150.88152
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, already linked: Back, then the same row again
+    ok 11 - held, Reduce Motion: Records, a stop alone, already linked: Back, then the same row again
+      ---
+      duration_ms: 367.075056
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, already linked: the job leaves this phone, at once or later
+    ok 12 - held, Reduce Motion: Records, a stop alone, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 344.660221
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+    ok 13 - never: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 135.428701
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, already linked: Back, then the same row again
+    ok 14 - never: Records, a stop alone, already linked: Back, then the same row again
+      ---
+      duration_ms: 274.55564
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, already linked: the job leaves this phone, at once or later
+    ok 15 - never: Records, a stop alone, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 351.572346
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+    ok 16 - never, Reduce Motion: Records, a stop alone, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 159.205248
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, already linked: Back, then the same row again
+    ok 17 - never, Reduce Motion: Records, a stop alone, already linked: Back, then the same row again
+      ---
+      duration_ms: 318.145626
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, already linked: the job leaves this phone, at once or later
+    ok 18 - never, Reduce Motion: Records, a stop alone, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 335.234907
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 19 - prompt: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 288.520989
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, just linked from a short list: Back, then the same row again
+    ok 20 - prompt: Records, a stop alone, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 423.601827
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+    ok 21 - prompt: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 596.701486
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 22 - prompt, Reduce Motion: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 272.621868
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, just linked from a short list: Back, then the same row again
+    ok 23 - prompt, Reduce Motion: Records, a stop alone, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 471.435338
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+    ok 24 - prompt, Reduce Motion: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 566.739364
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 25 - held: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 271.580682
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a short list: Back, then the same row again
+    ok 26 - held: Records, a stop alone, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 463.825102
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+    ok 27 - held: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 561.836663
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 28 - held, Reduce Motion: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 267.576982
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, just linked from a short list: Back, then the same row again
+    ok 29 - held, Reduce Motion: Records, a stop alone, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 449.621211
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+    ok 30 - held, Reduce Motion: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 543.581146
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 31 - never: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 226.40935
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a short list: Back, then the same row again
+    ok 32 - never: Records, a stop alone, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 405.071158
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+    ok 33 - never: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 538.290661
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 34 - never, Reduce Motion: Records, a stop alone, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 293.492875
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, just linked from a short list: Back, then the same row again
+    ok 35 - never, Reduce Motion: Records, a stop alone, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 414.477443
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+    ok 36 - never, Reduce Motion: Records, a stop alone, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 548.279079
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 37 - prompt: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 279.047803
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, just linked from a long list: Back, then the same row again
+    ok 38 - prompt: Records, a stop alone, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 443.65904
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+    ok 39 - prompt: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 636.373262
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 40 - prompt, Reduce Motion: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 279.178456
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, just linked from a long list: Back, then the same row again
+    ok 41 - prompt, Reduce Motion: Records, a stop alone, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 443.063133
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+    ok 42 - prompt, Reduce Motion: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 581.242011
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 43 - held: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 279.565492
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a long list: Back, then the same row again
+    ok 44 - held: Records, a stop alone, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 439.790651
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+    ok 45 - held: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 653.295318
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 46 - held, Reduce Motion: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 262.188031
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, just linked from a long list: Back, then the same row again
+    ok 47 - held, Reduce Motion: Records, a stop alone, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 446.108953
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+    ok 48 - held, Reduce Motion: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 609.680388
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 49 - never: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 289.59297
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a long list: Back, then the same row again
+    ok 50 - never: Records, a stop alone, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 473.474271
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+    ok 51 - never: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 637.809078
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 52 - never, Reduce Motion: Records, a stop alone, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 399.673943
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, just linked from a long list: Back, then the same row again
+    ok 53 - never, Reduce Motion: Records, a stop alone, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 455.642523
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+    ok 54 - never, Reduce Motion: Records, a stop alone, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 618.412856
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+    ok 55 - prompt: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 160.999898
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, already linked: Back, then the same row again
+    ok 56 - prompt: Records, a stop among several, already linked: Back, then the same row again
+      ---
+      duration_ms: 344.247851
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, already linked: the job leaves this phone, at once or later
+    ok 57 - prompt: Records, a stop among several, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 293.610038
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+    ok 58 - prompt, Reduce Motion: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 154.570105
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, already linked: Back, then the same row again
+    ok 59 - prompt, Reduce Motion: Records, a stop among several, already linked: Back, then the same row again
+      ---
+      duration_ms: 346.767268
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, already linked: the job leaves this phone, at once or later
+    ok 60 - prompt, Reduce Motion: Records, a stop among several, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 360.734939
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+    ok 61 - held: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 161.066552
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, already linked: Back, then the same row again
+    ok 62 - held: Records, a stop among several, already linked: Back, then the same row again
+      ---
+      duration_ms: 416.464741
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, already linked: the job leaves this phone, at once or later
+    ok 63 - held: Records, a stop among several, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 386.692542
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+    ok 64 - held, Reduce Motion: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 151.136352
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, already linked: Back, then the same row again
+    ok 65 - held, Reduce Motion: Records, a stop among several, already linked: Back, then the same row again
+      ---
+      duration_ms: 433.498144
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, already linked: the job leaves this phone, at once or later
+    ok 66 - held, Reduce Motion: Records, a stop among several, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 293.667775
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+    ok 67 - never: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 161.472875
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, already linked: Back, then the same row again
+    ok 68 - never: Records, a stop among several, already linked: Back, then the same row again
+      ---
+      duration_ms: 286.313638
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, already linked: the job leaves this phone, at once or later
+    ok 69 - never: Records, a stop among several, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 373.112335
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+    ok 70 - never, Reduce Motion: Records, a stop among several, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 156.774716
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, already linked: Back, then the same row again
+    ok 71 - never, Reduce Motion: Records, a stop among several, already linked: Back, then the same row again
+      ---
+      duration_ms: 341.493576
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, already linked: the job leaves this phone, at once or later
+    ok 72 - never, Reduce Motion: Records, a stop among several, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 346.363338
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 73 - prompt: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 286.92108
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, just linked from a short list: Back, then the same row again
+    ok 74 - prompt: Records, a stop among several, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 476.27407
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+    ok 75 - prompt: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 590.517425
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 76 - prompt, Reduce Motion: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 329.221934
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, just linked from a short list: Back, then the same row again
+    ok 77 - prompt, Reduce Motion: Records, a stop among several, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 521.915878
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+    ok 78 - prompt, Reduce Motion: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 775.650277
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 79 - held: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 380.572843
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a short list: Back, then the same row again
+    ok 80 - held: Records, a stop among several, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 446.382503
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+    ok 81 - held: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 633.554095
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 82 - held, Reduce Motion: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 343.370329
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, just linked from a short list: Back, then the same row again
+    ok 83 - held, Reduce Motion: Records, a stop among several, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 501.835191
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+    ok 84 - held, Reduce Motion: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 619.949695
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 85 - never: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 285.602112
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a short list: Back, then the same row again
+    ok 86 - never: Records, a stop among several, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 452.629447
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+    ok 87 - never: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 624.19281
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 88 - never, Reduce Motion: Records, a stop among several, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 282.749156
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, just linked from a short list: Back, then the same row again
+    ok 89 - never, Reduce Motion: Records, a stop among several, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 491.801196
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+    ok 90 - never, Reduce Motion: Records, a stop among several, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 605.811854
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 91 - prompt: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 431.676301
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, just linked from a long list: Back, then the same row again
+    ok 92 - prompt: Records, a stop among several, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 478.318136
+      type: 'test'
+      ...
+    # Subtest: prompt: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+    ok 93 - prompt: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 613.148336
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 94 - prompt, Reduce Motion: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 298.600816
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, just linked from a long list: Back, then the same row again
+    ok 95 - prompt, Reduce Motion: Records, a stop among several, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 460.960814
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+    ok 96 - prompt, Reduce Motion: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 602.243969
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 97 - held: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 337.006466
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a long list: Back, then the same row again
+    ok 98 - held: Records, a stop among several, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 403.614418
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+    ok 99 - held: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 561.839329
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 100 - held, Reduce Motion: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 315.979956
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, just linked from a long list: Back, then the same row again
+    ok 101 - held, Reduce Motion: Records, a stop among several, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 484.789984
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+    ok 102 - held, Reduce Motion: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 601.795916
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 103 - never: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 292.318298
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a long list: Back, then the same row again
+    ok 104 - never: Records, a stop among several, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 512.975883
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+    ok 105 - never: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 752.398044
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 106 - never, Reduce Motion: Records, a stop among several, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 316.448234
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, just linked from a long list: Back, then the same row again
+    ok 107 - never, Reduce Motion: Records, a stop among several, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 483.890667
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+    ok 108 - never, Reduce Motion: Records, a stop among several, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 804.17681
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+    ok 109 - prompt: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 69.497216
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, already linked: Back, then the same row again
+    ok 110 - prompt: a machine’s page, already linked: Back, then the same row again
+      ---
+      duration_ms: 53.154873
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, already linked: the job leaves this phone, at once or later
+    ok 111 - prompt: a machine’s page, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 54.223209
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+    ok 112 - prompt, Reduce Motion: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 29.54391
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, already linked: Back, then the same row again
+    ok 113 - prompt, Reduce Motion: a machine’s page, already linked: Back, then the same row again
+      ---
+      duration_ms: 58.152971
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, already linked: the job leaves this phone, at once or later
+    ok 114 - prompt, Reduce Motion: a machine’s page, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 66.346377
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+    ok 115 - held: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 35.569101
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, already linked: Back, then the same row again
+    ok 116 - held: a machine’s page, already linked: Back, then the same row again
+      ---
+      duration_ms: 63.867604
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, already linked: the job leaves this phone, at once or later
+    ok 117 - held: a machine’s page, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 67.202367
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+    ok 118 - held, Reduce Motion: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 37.54756
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, already linked: Back, then the same row again
+    ok 119 - held, Reduce Motion: a machine’s page, already linked: Back, then the same row again
+      ---
+      duration_ms: 65.603511
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, already linked: the job leaves this phone, at once or later
+    ok 120 - held, Reduce Motion: a machine’s page, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 64.028474
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+    ok 121 - never: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 35.200016
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, already linked: Back, then the same row again
+    ok 122 - never: a machine’s page, already linked: Back, then the same row again
+      ---
+      duration_ms: 70.250345
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, already linked: the job leaves this phone, at once or later
+    ok 123 - never: a machine’s page, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 79.005607
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+    ok 124 - never, Reduce Motion: a machine’s page, already linked: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 33.994222
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, already linked: Back, then the same row again
+    ok 125 - never, Reduce Motion: a machine’s page, already linked: Back, then the same row again
+      ---
+      duration_ms: 60.172058
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, already linked: the job leaves this phone, at once or later
+    ok 126 - never, Reduce Motion: a machine’s page, already linked: the job leaves this phone, at once or later
+      ---
+      duration_ms: 68.539564
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 127 - prompt: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 76.569294
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, just linked from a short list: Back, then the same row again
+    ok 128 - prompt: a machine’s page, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 107.806663
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+    ok 129 - prompt: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 144.391704
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 130 - prompt, Reduce Motion: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 68.263566
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, just linked from a short list: Back, then the same row again
+    ok 131 - prompt, Reduce Motion: a machine’s page, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 101.396219
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+    ok 132 - prompt, Reduce Motion: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 144.406536
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 133 - held: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 74.356736
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a short list: Back, then the same row again
+    ok 134 - held: a machine’s page, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 94.148038
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+    ok 135 - held: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 144.994528
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 136 - held, Reduce Motion: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 72.280298
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, just linked from a short list: Back, then the same row again
+    ok 137 - held, Reduce Motion: a machine’s page, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 98.273283
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+    ok 138 - held, Reduce Motion: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 139.467379
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 139 - never: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 74.294628
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a short list: Back, then the same row again
+    ok 140 - never: a machine’s page, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 99.970884
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+    ok 141 - never: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 139.586342
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+    ok 142 - never, Reduce Motion: a machine’s page, just linked from a short list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 72.315899
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, just linked from a short list: Back, then the same row again
+    ok 143 - never, Reduce Motion: a machine’s page, just linked from a short list: Back, then the same row again
+      ---
+      duration_ms: 97.503383
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+    ok 144 - never, Reduce Motion: a machine’s page, just linked from a short list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 136.706219
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 145 - prompt: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 77.159764
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, just linked from a long list: Back, then the same row again
+    ok 146 - prompt: a machine’s page, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 103.1228
+      type: 'test'
+      ...
+    # Subtest: prompt: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+    ok 147 - prompt: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 155.783991
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 148 - prompt, Reduce Motion: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 75.222944
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, just linked from a long list: Back, then the same row again
+    ok 149 - prompt, Reduce Motion: a machine’s page, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 104.19472
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+    ok 150 - prompt, Reduce Motion: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 157.879835
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 151 - held: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 80.234758
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a long list: Back, then the same row again
+    ok 152 - held: a machine’s page, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 106.881465
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+    ok 153 - held: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 179.448572
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 154 - held, Reduce Motion: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 100.635828
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, just linked from a long list: Back, then the same row again
+    ok 155 - held, Reduce Motion: a machine’s page, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 212.052196
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+    ok 156 - held, Reduce Motion: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 155.750979
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 157 - never: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 85.879242
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a long list: Back, then the same row again
+    ok 158 - never: a machine’s page, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 107.711288
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+    ok 159 - never: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 154.748797
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+    ok 160 - never, Reduce Motion: a machine’s page, just linked from a long list: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 72.092803
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, just linked from a long list: Back, then the same row again
+    ok 161 - never, Reduce Motion: a machine’s page, just linked from a long list: Back, then the same row again
+      ---
+      duration_ms: 103.905075
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+    ok 162 - never, Reduce Motion: a machine’s page, just linked from a long list: the job leaves this phone, at once or later
+      ---
+      duration_ms: 155.840335
+      type: 'test'
+      ...
+    # Subtest: prompt: Records’ own row, alone: under it at the tap, once, and nothing is presented
+    ok 163 - prompt: Records’ own row, alone: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 104.928168
+      type: 'test'
+      ...
+    # Subtest: prompt: Records’ own row, alone: Back, then the same row again
+    ok 164 - prompt: Records’ own row, alone: Back, then the same row again
+      ---
+      duration_ms: 187.617521
+      type: 'test'
+      ...
+    # Subtest: prompt: Records’ own row, alone: the job leaves this phone, at once or later
+    ok 165 - prompt: Records’ own row, alone: the job leaves this phone, at once or later
+      ---
+      duration_ms: 236.915309
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records’ own row, alone: under it at the tap, once, and nothing is presented
+    ok 166 - prompt, Reduce Motion: Records’ own row, alone: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 102.695413
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records’ own row, alone: Back, then the same row again
+    ok 167 - prompt, Reduce Motion: Records’ own row, alone: Back, then the same row again
+      ---
+      duration_ms: 188.909063
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records’ own row, alone: the job leaves this phone, at once or later
+    ok 168 - prompt, Reduce Motion: Records’ own row, alone: the job leaves this phone, at once or later
+      ---
+      duration_ms: 222.496683
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, alone: under it at the tap, once, and nothing is presented
+    ok 169 - held: Records’ own row, alone: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 104.15302
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, alone: Back, then the same row again
+    ok 170 - held: Records’ own row, alone: Back, then the same row again
+      ---
+      duration_ms: 186.838749
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, alone: the job leaves this phone, at once or later
+    ok 171 - held: Records’ own row, alone: the job leaves this phone, at once or later
+      ---
+      duration_ms: 292.993616
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records’ own row, alone: under it at the tap, once, and nothing is presented
+    ok 172 - held, Reduce Motion: Records’ own row, alone: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 149.170535
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records’ own row, alone: Back, then the same row again
+    ok 173 - held, Reduce Motion: Records’ own row, alone: Back, then the same row again
+      ---
+      duration_ms: 268.893402
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records’ own row, alone: the job leaves this phone, at once or later
+    ok 174 - held, Reduce Motion: Records’ own row, alone: the job leaves this phone, at once or later
+      ---
+      duration_ms: 289.422004
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, alone: under it at the tap, once, and nothing is presented
+    ok 175 - never: Records’ own row, alone: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 111.645573
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, alone: Back, then the same row again
+    ok 176 - never: Records’ own row, alone: Back, then the same row again
+      ---
+      duration_ms: 225.30442
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, alone: the job leaves this phone, at once or later
+    ok 177 - never: Records’ own row, alone: the job leaves this phone, at once or later
+      ---
+      duration_ms: 232.374504
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records’ own row, alone: under it at the tap, once, and nothing is presented
+    ok 178 - never, Reduce Motion: Records’ own row, alone: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 101.188014
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records’ own row, alone: Back, then the same row again
+    ok 179 - never, Reduce Motion: Records’ own row, alone: Back, then the same row again
+      ---
+      duration_ms: 191.852461
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records’ own row, alone: the job leaves this phone, at once or later
+    ok 180 - never, Reduce Motion: Records’ own row, alone: the job leaves this phone, at once or later
+      ---
+      duration_ms: 231.521527
+      type: 'test'
+      ...
+    # Subtest: prompt: Records’ own row, among several: under it at the tap, once, and nothing is presented
+    ok 181 - prompt: Records’ own row, among several: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 114.437154
+      type: 'test'
+      ...
+    # Subtest: prompt: Records’ own row, among several: Back, then the same row again
+    ok 182 - prompt: Records’ own row, among several: Back, then the same row again
+      ---
+      duration_ms: 203.197533
+      type: 'test'
+      ...
+    # Subtest: prompt: Records’ own row, among several: the job leaves this phone, at once or later
+    ok 183 - prompt: Records’ own row, among several: the job leaves this phone, at once or later
+      ---
+      duration_ms: 228.002641
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records’ own row, among several: under it at the tap, once, and nothing is presented
+    ok 184 - prompt, Reduce Motion: Records’ own row, among several: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 104.518918
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records’ own row, among several: Back, then the same row again
+    ok 185 - prompt, Reduce Motion: Records’ own row, among several: Back, then the same row again
+      ---
+      duration_ms: 182.049297
+      type: 'test'
+      ...
+    # Subtest: prompt, Reduce Motion: Records’ own row, among several: the job leaves this phone, at once or later
+    ok 186 - prompt, Reduce Motion: Records’ own row, among several: the job leaves this phone, at once or later
+      ---
+      duration_ms: 185.483157
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, among several: under it at the tap, once, and nothing is presented
+    ok 187 - held: Records’ own row, among several: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 88.532096
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, among several: Back, then the same row again
+    ok 188 - held: Records’ own row, among several: Back, then the same row again
+      ---
+      duration_ms: 162.675931
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, among several: the job leaves this phone, at once or later
+    ok 189 - held: Records’ own row, among several: the job leaves this phone, at once or later
+      ---
+      duration_ms: 181.912992
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records’ own row, among several: under it at the tap, once, and nothing is presented
+    ok 190 - held, Reduce Motion: Records’ own row, among several: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 83.088301
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records’ own row, among several: Back, then the same row again
+    ok 191 - held, Reduce Motion: Records’ own row, among several: Back, then the same row again
+      ---
+      duration_ms: 190.802139
+      type: 'test'
+      ...
+    # Subtest: held, Reduce Motion: Records’ own row, among several: the job leaves this phone, at once or later
+    ok 192 - held, Reduce Motion: Records’ own row, among several: the job leaves this phone, at once or later
+      ---
+      duration_ms: 222.943183
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, among several: under it at the tap, once, and nothing is presented
+    ok 193 - never: Records’ own row, among several: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 118.422172
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, among several: Back, then the same row again
+    ok 194 - never: Records’ own row, among several: Back, then the same row again
+      ---
+      duration_ms: 364.459089
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, among several: the job leaves this phone, at once or later
+    ok 195 - never: Records’ own row, among several: the job leaves this phone, at once or later
+      ---
+      duration_ms: 238.203738
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records’ own row, among several: under it at the tap, once, and nothing is presented
+    ok 196 - never, Reduce Motion: Records’ own row, among several: under it at the tap, once, and nothing is presented
+      ---
+      duration_ms: 107.782762
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records’ own row, among several: Back, then the same row again
+    ok 197 - never, Reduce Motion: Records’ own row, among several: Back, then the same row again
+      ---
+      duration_ms: 198.986233
+      type: 'test'
+      ...
+    # Subtest: never, Reduce Motion: Records’ own row, among several: the job leaves this phone, at once or later
+    ok 198 - never, Reduce Motion: Records’ own row, among several: the job leaves this phone, at once or later
+      ---
+      duration_ms: 235.389036
+      type: 'test'
+      ...
+    # Subtest: prompt: records, pressed while Link’s a short list is still going
+    ok 199 - prompt: records, pressed while Link’s a short list is still going
+      ---
+      duration_ms: 260.273224
+      type: 'test'
+      ...
+    # Subtest: prompt: asset, pressed while Link’s a short list is still going
+    ok 200 - prompt: asset, pressed while Link’s a short list is still going
+      ---
+      duration_ms: 66.891853
+      type: 'test'
+      ...
+    # Subtest: prompt: records, pressed while Link’s a long list is still going
+    ok 201 - prompt: records, pressed while Link’s a long list is still going
+      ---
+      duration_ms: 247.859578
+      type: 'test'
+      ...
+    # Subtest: prompt: asset, pressed while Link’s a long list is still going
+    ok 202 - prompt: asset, pressed while Link’s a long list is still going
+      ---
+      duration_ms: 62.874178
+      type: 'test'
+      ...
+    # Subtest: prompt: pressed just as Record restart closes
+    ok 203 - prompt: pressed just as Record restart closes
+      ---
+      duration_ms: 335.558984
+      type: 'test'
+      ...
+    # Subtest: prompt: pressed just as Correct downtime closes
+    ok 204 - prompt: pressed just as Correct downtime closes
+      ---
+      duration_ms: 271.641448
+      type: 'test'
+      ...
+    # Subtest: prompt: pressed just as Unlink work order closes
+    ok 205 - prompt: pressed just as Unlink work order closes
+      ---
+      duration_ms: 231.925208
+      type: 'test'
+      ...
+    # Subtest: prompt: Refresh as the sheets leave
+    ok 206 - prompt: Refresh as the sheets leave
+      ---
+      duration_ms: 198.35126
+      type: 'test'
+      ...
+    # Subtest: prompt: Refresh once the job is up
+    ok 207 - prompt: Refresh once the job is up
+      ---
+      duration_ms: 202.019562
+      type: 'test'
+      ...
+    # Subtest: prompt: a check of the report as the sheets leave
+    ok 208 - prompt: a check of the report as the sheets leave
+      ---
+      duration_ms: 206.051876
+      type: 'test'
+      ...
+    # Subtest: prompt: a check of the report once the job is up
+    ok 209 - prompt: a check of the report once the job is up
+      ---
+      duration_ms: 219.424215
+      type: 'test'
+      ...
+    # Subtest: prompt: Records closed as the sheets leave
+    ok 210 - prompt: Records closed as the sheets leave
+      ---
+      duration_ms: 184.654558
+      type: 'test'
+      ...
+    # Subtest: prompt: Records closed once the job is up
+    ok 211 - prompt: Records closed once the job is up
+      ---
+      duration_ms: 196.383164
+      type: 'test'
+      ...
+    # Subtest: prompt: the site, the access or the person goes, at once
+    ok 212 - prompt: the site, the access or the person goes, at once
+      ---
+      duration_ms: 155.838169
+      type: 'test'
+      ...
+    # Subtest: prompt: the site, the access or the person goes, later
+    ok 213 - prompt: the site, the access or the person goes, later
+      ---
+      duration_ms: 171.013538
+      type: 'test'
+      ...
+    # Subtest: prompt: the job’s own sheet opens once a finger reaches it
+    ok 214 - prompt: the job’s own sheet opens once a finger reaches it
+      ---
+      duration_ms: 151.668166
+      type: 'test'
+      ...
+    # Subtest: held: records, pressed while Link’s a short list is still going
+    ok 215 - held: records, pressed while Link’s a short list is still going
+      ---
+      duration_ms: 203.083403
+      type: 'test'
+      ...
+    # Subtest: held: asset, pressed while Link’s a short list is still going
+    ok 216 - held: asset, pressed while Link’s a short list is still going
+      ---
+      duration_ms: 67.53688
+      type: 'test'
+      ...
+    # Subtest: held: records, pressed while Link’s a long list is still going
+    ok 217 - held: records, pressed while Link’s a long list is still going
+      ---
+      duration_ms: 239.379806
+      type: 'test'
+      ...
+    # Subtest: held: asset, pressed while Link’s a long list is still going
+    ok 218 - held: asset, pressed while Link’s a long list is still going
+      ---
+      duration_ms: 57.722008
+      type: 'test'
+      ...
+    # Subtest: held: pressed just as Record restart closes
+    ok 219 - held: pressed just as Record restart closes
+      ---
+      duration_ms: 190.792324
+      type: 'test'
+      ...
+    # Subtest: held: pressed just as Correct downtime closes
+    ok 220 - held: pressed just as Correct downtime closes
+      ---
+      duration_ms: 201.988376
+      type: 'test'
+      ...
+    # Subtest: held: pressed just as Unlink work order closes
+    ok 221 - held: pressed just as Unlink work order closes
+      ---
+      duration_ms: 178.251772
+      type: 'test'
+      ...
+    # Subtest: held: Refresh as the sheets leave
+    ok 222 - held: Refresh as the sheets leave
+      ---
+      duration_ms: 157.496692
+      type: 'test'
+      ...
+    # Subtest: held: Refresh once the job is up
+    ok 223 - held: Refresh once the job is up
+      ---
+      duration_ms: 164.548742
+      type: 'test'
+      ...
+    # Subtest: held: a check of the report as the sheets leave
+    ok 224 - held: a check of the report as the sheets leave
+      ---
+      duration_ms: 169.704742
+      type: 'test'
+      ...
+    # Subtest: held: a check of the report once the job is up
+    ok 225 - held: a check of the report once the job is up
+      ---
+      duration_ms: 179.666533
+      type: 'test'
+      ...
+    # Subtest: held: Records closed as the sheets leave
+    ok 226 - held: Records closed as the sheets leave
+      ---
+      duration_ms: 151.996585
+      type: 'test'
+      ...
+    # Subtest: held: Records closed once the job is up
+    ok 227 - held: Records closed once the job is up
+      ---
+      duration_ms: 196.332744
+      type: 'test'
+      ...
+    # Subtest: held: the site, the access or the person goes, at once
+    ok 228 - held: the site, the access or the person goes, at once
+      ---
+      duration_ms: 254.522005
+      type: 'test'
+      ...
+    # Subtest: held: the site, the access or the person goes, later
+    ok 229 - held: the site, the access or the person goes, later
+      ---
+      duration_ms: 152.794593
+      type: 'test'
+      ...
+    # Subtest: held: the job’s own sheet opens once a finger reaches it
+    ok 230 - held: the job’s own sheet opens once a finger reaches it
+      ---
+      duration_ms: 155.366361
+      type: 'test'
+      ...
+    # Subtest: never: records, pressed while Link’s a short list is still going
+    ok 231 - never: records, pressed while Link’s a short list is still going
+      ---
+      duration_ms: 214.252192
+      type: 'test'
+      ...
+    # Subtest: never: asset, pressed while Link’s a short list is still going
+    ok 232 - never: asset, pressed while Link’s a short list is still going
+      ---
+      duration_ms: 55.983096
+      type: 'test'
+      ...
+    # Subtest: never: records, pressed while Link’s a long list is still going
+    ok 233 - never: records, pressed while Link’s a long list is still going
+      ---
+      duration_ms: 242.123015
+      type: 'test'
+      ...
+    # Subtest: never: asset, pressed while Link’s a long list is still going
+    ok 234 - never: asset, pressed while Link’s a long list is still going
+      ---
+      duration_ms: 71.889237
+      type: 'test'
+      ...
+    # Subtest: never: pressed just as Record restart closes
+    ok 235 - never: pressed just as Record restart closes
+      ---
+      duration_ms: 227.048342
+      type: 'test'
+      ...
+    # Subtest: never: pressed just as Correct downtime closes
+    ok 236 - never: pressed just as Correct downtime closes
+      ---
+      duration_ms: 221.942069
+      type: 'test'
+      ...
+    # Subtest: never: pressed just as Unlink work order closes
+    ok 237 - never: pressed just as Unlink work order closes
+      ---
+      duration_ms: 237.216789
+      type: 'test'
+      ...
+    # Subtest: never: Refresh as the sheets leave
+    ok 238 - never: Refresh as the sheets leave
+      ---
+      duration_ms: 193.310807
+      type: 'test'
+      ...
+    # Subtest: never: Refresh once the job is up
+    ok 239 - never: Refresh once the job is up
+      ---
+      duration_ms: 204.780997
+      type: 'test'
+      ...
+    # Subtest: never: a check of the report as the sheets leave
+    ok 240 - never: a check of the report as the sheets leave
+      ---
+      duration_ms: 209.189818
+      type: 'test'
+      ...
+    # Subtest: never: a check of the report once the job is up
+    ok 241 - never: a check of the report once the job is up
+      ---
+      duration_ms: 222.97908
+      type: 'test'
+      ...
+    # Subtest: never: Records closed as the sheets leave
+    ok 242 - never: Records closed as the sheets leave
+      ---
+      duration_ms: 186.730134
+      type: 'test'
+      ...
+    # Subtest: never: Records closed once the job is up
+    ok 243 - never: Records closed once the job is up
+      ---
+      duration_ms: 207.756692
+      type: 'test'
+      ...
+    # Subtest: never: the site, the access or the person goes, at once
+    ok 244 - never: the site, the access or the person goes, at once
+      ---
+      duration_ms: 175.600129
+      type: 'test'
+      ...
+    # Subtest: never: the site, the access or the person goes, later
+    ok 245 - never: the site, the access or the person goes, later
+      ---
+      duration_ms: 176.115348
+      type: 'test'
+      ...
+    # Subtest: never: the job’s own sheet opens once a finger reaches it
+    ok 246 - never: the job’s own sheet opens once a finger reaches it
+      ---
+      duration_ms: 185.361994
+      type: 'test'
+      ...
+    # Subtest: the sheets keep their own motion, and the job has none
+    ok 247 - the sheets keep their own motion, and the job has none
+      ---
+      duration_ms: 287.74993
+      type: 'test'
+      ...
+    # Subtest: ASSUMPTION: a finger let through while a sheet leaves would strand a window
+    ok 248 - ASSUMPTION: a finger let through while a sheet leaves would strand a window
+      ---
+      duration_ms: 335.257138
+      type: 'test'
+      ...
+    1..248
+ok 1 - iPhone: a job opened from a sheet is there as the sheet leaves
+  ---
+  duration_ms: 65178.799351
+  type: 'suite'
+  ...
+# Subtest: which jobs are drawn in the app
+    # Subtest: only one from a sheet, and only on an iPhone
+    ok 1 - only one from a sheet, and only on an iPhone
+      ---
+      duration_ms: 0.16369
+      type: 'test'
+      ...
+    # Subtest: the next job, or its form, stays where the first was
+    ok 2 - the next job, or its form, stays where the first was
+      ---
+      duration_ms: 0.110526
+      type: 'test'
+      ...
+    # Subtest: the other ways to a job keep its window
+    ok 3 - the other ways to a job keep its window
+      ---
+      duration_ms: 0.381919
+      type: 'test'
+      ...
+    # Subtest: the shell hides its messages, and closes a job that has left
+    ok 4 - the shell hides its messages, and closes a job that has left
+      ---
+      duration_ms: 0.283777
+      type: 'test'
+      ...
+    1..4
+ok 2 - which jobs are drawn in the app
+  ---
+  duration_ms: 1.070529
+  type: 'suite'
+  ...
+# Subtest: iPhone: the job shows, whenever the last window’s event comes
+    # Subtest: held: Records, a stop alone, already linked
+    ok 1 - held: Records, a stop alone, already linked
+      ---
+      duration_ms: 163.196802
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a short list
+    ok 2 - held: Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 287.763739
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a long list
+    ok 3 - held: Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 288.496919
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, already linked
+    ok 4 - held: Records, a stop among several, already linked
+      ---
+      duration_ms: 163.030909
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a short list
+    ok 5 - held: Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 290.482715
+      type: 'test'
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a long list
+    ok 6 - held: Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 295.627349
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, already linked
+    ok 7 - held: a machine’s page, already linked
+      ---
+      duration_ms: 30.911964
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a short list
+    ok 8 - held: a machine’s page, just linked from a short list
+      ---
+      duration_ms: 73.312386
+      type: 'test'
+      ...
+    # Subtest: held: a machine’s page, just linked from a long list
+    ok 9 - held: a machine’s page, just linked from a long list
+      ---
+      duration_ms: 74.453198
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, alone
+    ok 10 - held: Records’ own row, alone
+      ---
+      duration_ms: 83.313654
+      type: 'test'
+      ...
+    # Subtest: held: Records’ own row, among several
+    ok 11 - held: Records’ own row, among several
+      ---
+      duration_ms: 81.976161
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, already linked
+    ok 12 - never: Records, a stop alone, already linked
+      ---
+      duration_ms: 157.877474
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a short list
+    ok 13 - never: Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 312.394902
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a long list
+    ok 14 - never: Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 442.279325
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, already linked
+    ok 15 - never: Records, a stop among several, already linked
+      ---
+      duration_ms: 181.831779
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a short list
+    ok 16 - never: Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 334.983584
+      type: 'test'
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a long list
+    ok 17 - never: Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 330.060516
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, already linked
+    ok 18 - never: a machine’s page, already linked
+      ---
+      duration_ms: 29.131878
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a short list
+    ok 19 - never: a machine’s page, just linked from a short list
+      ---
+      duration_ms: 75.814306
+      type: 'test'
+      ...
+    # Subtest: never: a machine’s page, just linked from a long list
+    ok 20 - never: a machine’s page, just linked from a long list
+      ---
+      duration_ms: 79.948996
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, alone
+    ok 21 - never: Records’ own row, alone
+      ---
+      duration_ms: 122.030374
+      type: 'test'
+      ...
+    # Subtest: never: Records’ own row, among several
+    ok 22 - never: Records’ own row, among several
+      ---
+      duration_ms: 114.864276
+      type: 'test'
+      ...
+    # Subtest: held: Refresh in between loses nothing
+    ok 23 - held: Refresh in between loses nothing
+      ---
+      duration_ms: 175.421629
+      type: 'test'
+      ...
+    # Subtest: held: a check of the report in between loses nothing
+    ok 24 - held: a check of the report in between loses nothing
+      ---
+      duration_ms: 173.504439
+      type: 'test'
+      ...
+    # Subtest: held: Records closed in between loses nothing
+    ok 25 - held: Records closed in between loses nothing
+      ---
+      duration_ms: 172.985991
+      type: 'test'
+      ...
+    # Subtest: never: Refresh in between loses nothing
+    ok 26 - never: Refresh in between loses nothing
+      ---
+      duration_ms: 181.055513
+      type: 'test'
+      ...
+    # Subtest: never: a check of the report in between loses nothing
+    ok 27 - never: a check of the report in between loses nothing
+      ---
+      duration_ms: 177.379178
+      type: 'test'
+      ...
+    # Subtest: never: Records closed in between loses nothing
+    ok 28 - never: Records closed in between loses nothing
+      ---
+      duration_ms: 166.917135
+      type: 'test'
+      ...
+    # Subtest: held: a touch brings a waiting event before what it presses
+    ok 29 - held: a touch brings a waiting event before what it presses
+      ---
+      duration_ms: 175.76357
+      type: 'test'
+      ...
+    1..29
+ok 3 - iPhone: the job shows, whenever the last window’s event comes
+  ---
+  duration_ms: 5239.049871
+  type: 'suite'
+  ...
+# Subtest: ios: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 1734.57711
+      type: 'test'
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 1451.626882
+      type: 'test'
+      ...
+    1..2
+ok 4 - ios: Back from a job
+  ---
+  duration_ms: 3186.514964
+  type: 'suite'
+  ...
+# Subtest: android: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 1494.29107
+      type: 'test'
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 1581.000401
+      type: 'test'
+      ...
+    1..2
+ok 5 - android: Back from a job
+  ---
+  duration_ms: 3075.601218
+  type: 'suite'
+  ...
+# Subtest: Android opens the job at once
+    # Subtest: Records, a stop alone, already linked
+    ok 1 - Records, a stop alone, already linked
+      ---
+      duration_ms: 112.384505
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list
+    ok 2 - Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 218.866596
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list
+    ok 3 - Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 211.326385
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked
+    ok 4 - Records, a stop among several, already linked
+      ---
+      duration_ms: 104.112127
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list
+    ok 5 - Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 212.697558
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list
+    ok 6 - Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 221.035481
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked
+    ok 7 - a machine’s page, already linked
+      ---
+      duration_ms: 21.759494
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list
+    ok 8 - a machine’s page, just linked from a short list
+      ---
+      duration_ms: 59.698643
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list
+    ok 9 - a machine’s page, just linked from a long list
+      ---
+      duration_ms: 57.924851
+      type: 'test'
+      ...
+    1..9
+ok 6 - Android opens the job at once
+  ---
+  duration_ms: 1220.607091
+  type: 'suite'
+  ...
+1..6
+# tests 294
+# suites 6
+# pass 294
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 79170.473802
