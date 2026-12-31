@@ -192,6 +192,7 @@ export function CloseOutEditor({
   guest = saveForLater,
   catalogueParts = false,
   onPress,
+  readAfterPatch,
   onCheck,
   ...shared
 }: Shared & {
@@ -215,6 +216,7 @@ export function CloseOutEditor({
   checklistReady: boolean;
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
+  readAfterPatch?: CloseOutValues | undefined;
   onCheck?: () => Promise<boolean>;
   /** A press is about to send its first step: all three can save first. */
   onPress?: (
@@ -277,11 +279,13 @@ export function CloseOutEditor({
         guest && !pendingSave
           ? refreshGuest(form, detail.closeout, newId, edits, refused.current)
           : withSaved(form, detail.closeout, newId);
-      // A successful read may still show the original row (even null)
-      // when every attempt was dropped. A failed read retains the page.
+      // A GET sent before a loss can still show the original row, even
+      // after four commits. Only a read started after the latest loss can
+      // settle every remaining candidate, including when all were dropped.
       if (
-        read.detail !== detail &&
-        next.uncertain?.length === MAX_CLOSE_OUT_SUBMISSIONS
+        readAfterPatch &&
+        readAfterPatch === form.uncertain?.[0]?.expected &&
+        read.detail !== detail
       )
         return { ...next, uncertain: undefined };
       return recoverCloseOut(next, recovery, newId);

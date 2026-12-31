@@ -123,6 +123,8 @@ interface WorkPage {
   access: "checking" | "open" | "failed";
   held: boolean;
   value: WorkOrderDetail | null;
+  /** Identity of the last unanswered PATCH when this detail GET started. */
+  readAfterPatch?: CloseOutValues | undefined;
   /** Parts two overlapping answers differ on, until a fresh read settles them. */
   doubt: readonly string[];
   counting: CountWindow | null;
@@ -752,6 +754,7 @@ function Work({
    */
   const now = useRef({
     page: OPENING,
+    lastUnanswered: undefined as CloseOutValues | undefined,
     saved: null as WorkOrderDetail["closeout"],
     refusals: 0,
     flights: new Set<Flight>(),
@@ -819,7 +822,11 @@ function Work({
    * part no count covers: where they differ, that part is in doubt.
    */
   const join = useCallback(
-    (value: WorkOrderDetail, { met }: Flight): boolean => {
+    (
+      value: WorkOrderDetail,
+      { met }: Flight,
+      readAfterPatch?: CloseOutValues,
+    ): boolean => {
       const { page: was } = now.current;
       const rivals = met.filter((m) => !m.stale).map((m) => m.value);
       const unsure = rivals.flatMap((rival) => differs(rival, value));
@@ -837,7 +844,7 @@ function Work({
             ...(opens || !was.value ? unsure : differs(was.value, value)),
           ];
       setRecovery(saves.recover(next));
-      show({ access: "open", held: true, value: next, doubt });
+      show({ access: "open", held: true, value: next, doubt, readAfterPatch });
       const landed = onStanding(
         id,
         next.media.flatMap((media) => (media.verified_at ? media.id : [])),
@@ -874,6 +881,7 @@ function Work({
       const flight = send();
       const since = sentAt();
       const sent = latestPhotos.current.filter((photo) => photo.sent);
+      const readAfterPatch = now.current.lastUnanswered;
       const got = await works.detail(id).catch(unanswered);
       if (settles) now.current.settling = null;
       const stale = land(flight, got);
@@ -908,7 +916,7 @@ function Work({
           },
           since,
         );
-        const again = join(got.value, flight);
+        const again = join(got.value, flight, readAfterPatch);
         // Hum took these before it was asked. One it doesn't list is gone.
         const listed = got.value.media.map((media) => media.id);
         for (const { id, photo } of sent)
@@ -1272,7 +1280,14 @@ function Work({
         step((act) => {
           const call = works
             .editCloseOut(id, changes, seen, submitted)
-            .catch(unanswered);
+            .catch(unanswered)
+            .then((answer) => {
+              now.current.lastUnanswered =
+                !answer.ok && isUnanswered(answer.error)
+                  ? act.expected
+                  : undefined;
+              return answer;
+            });
           if (order.status === "in_progress")
             void saves.track(
               value.closeout,
@@ -1320,6 +1335,7 @@ function Work({
     <CloseOutEditor
       key={`${order.id}-${cancels}`}
       {...shared}
+      readAfterPatch={page.readAfterPatch}
       onCheck={async () => !!(await load())?.ok}
       recovery={recovery?.failure ? recovery : undefined}
       pendingSave={recovery?.pending}

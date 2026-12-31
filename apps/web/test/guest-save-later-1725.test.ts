@@ -6047,6 +6047,86 @@ describe("guest recovery across visits", () => {
     const kit = { name: "Seal kit", quantity: 2 };
     assert.deepEqual(server.stored?.parts_used, [kit, kit, kit]);
   });
+  // A read may finish after every PATCH even though it saw none of them.
+  for (const staleFirst of [false, true]) {
+    it(`retains recovery at the limit, pre-save read released first=${staleFirst}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      server.hold = true;
+      guest.ask();
+      await guest.settled();
+      assert.equal(server.waiting.length, 1);
+      outcomes.push(
+        "commit-and-lose",
+        "commit-and-lose",
+        "commit-and-lose",
+        "commit-and-lose",
+      );
+      for (const note of "ABCDE") {
+        guest.note(note);
+        await guest.press(words.saveForLater);
+      }
+      assert.equal(supplied.length, 4);
+      assert.equal(server.stored?.note, "D");
+      if (staleFirst) server.waiting.shift()?.();
+      await guest.settled();
+      assert.equal(guest.shows.note, "E");
+      server.hold = false;
+      guest.ask();
+      await guest.settled();
+      assert.equal(guest.shows.note, "E");
+      assert.equal(supplied.length, 4);
+      await guest.press(words.saveForLater);
+      assert.equal(
+        server.stored?.note,
+        "E",
+        JSON.stringify({ supplied, alert: guest.alert() }),
+      );
+      assert.equal(server.patches.length, 5);
+      if (!staleFirst) server.waiting.shift()?.();
+      await guest.settled();
+      assert.equal(guest.shows.note, "E");
+      assert.equal(supplied.length, 5);
+    });
+  }
+
+  for (const committed of [0, 2, 4]) {
+    it(`waits for a read sent after the last loss, committed=${committed}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      server.hold = true;
+      guest.ask();
+      await guest.settled();
+      for (const note of "ABCD") {
+        outcomes.push(supplied.length < committed ? "commit-and-lose" : "drop");
+        guest.note(note);
+        await guest.press(words.saveForLater);
+      }
+      guest.note("E");
+      server.waiting.shift()?.();
+      await guest.settled();
+      await guest.press(words.saveForLater);
+      assert.equal(supplied.length, 4);
+      assert.equal(guest.shows.note, "E");
+      server.hold = false;
+      guest.ask();
+      await guest.settled();
+      assert.equal(supplied.length, 4);
+      if (committed === 4) server.write({ note: "Staff inspection" });
+      await guest.press(words.saveForLater);
+      assert.equal(supplied.length, 5);
+      assert.deepEqual(supplied[4], []);
+      assert.equal(
+        server.stored?.note,
+        committed === 4 ? "Staff inspection" : "E",
+      );
+      if (committed === 4) {
+        assert.equal(guest.shows.note, "E");
+        assert.equal(guest.choice("note").checked, false);
+      }
+    });
+  }
+
   it("releases the limit when a fresh read shows no row after four drops", async () => {
     const { server, outcomes, supplied } = guardedHum();
     const guest = await open(server);
