@@ -9,6 +9,8 @@ type Mark = ({ row: string } | { el: Element }) & { top: number };
  */
 export interface Stay {
   marks: readonly Mark[];
+  /** The row with focus, to be kept drawn even when it isn't kept still. */
+  focused: string | null;
   /** How far down the page was, so a scroll since can be told apart. */
   scroll: number;
 }
@@ -17,7 +19,11 @@ export interface Stay {
 export const onRecord = (
   section: HTMLElement | null,
   { record, top }: RecordPlace,
-): Stay => ({ marks: [{ row: record, top }], scroll: pageTop(section) });
+): Stay => ({
+  marks: [{ row: record, top }],
+  focused: record,
+  scroll: pageTop(section),
+});
 
 const rowsOf = (section: HTMLElement | null) => [
   ...(section?.querySelectorAll<HTMLElement>("[data-record]") ?? []),
@@ -34,52 +40,66 @@ function shows(area: Element, el: Element): boolean {
 }
 
 /**
- * What the person is on now: what has focus, if it shows; else the first row
- * that shows. At the top of the page, or with no row in view, that is nothing,
- * and the page stays as far down as it is. A row's neighbours stand in for it,
- * nearest first, in case it isn't in the next list.
+ * What the person is on now. At the top of the page that is the top, whatever
+ * has focus, so nothing is marked and the page isn't moved. Below it, it is
+ * what has focus, if it shows; else the first row that shows. With no row in
+ * view the page stays as far down as it is. A row's neighbours stand in for
+ * it, nearest first, in case it isn't in the next list.
  */
 export function whatTheyAreOn(section: HTMLElement | null): Stay {
   const area = areaOf(section);
   const scroll = area?.scrollTop ?? 0;
-  if (!area) return { marks: [], scroll };
   const rows = rowsOf(section);
-  const { activeElement: focused, body } = document;
+  const { activeElement: el, body } = document;
+  const inRow = el ? rows.findIndex((row) => row.contains(el)) : -1;
+  const focused = rows[inRow] ? nameOf(rows[inRow]) : null;
+  if (!area || scroll < 1) return { marks: [], focused, scroll };
   const marks: Mark[] = [];
   let at = -1;
-  if (
-    focused &&
-    focused !== body &&
-    area.contains(focused) &&
-    shows(area, focused)
-  ) {
-    at = rows.findIndex((row) => row.contains(focused));
-    if (at < 0) marks.push({ el: focused, top: topOf(focused) });
+  if (el && el !== body && area.contains(el) && shows(area, el)) {
+    at = inRow;
+    if (at < 0) marks.push({ el, top: topOf(el) });
   }
-  if (at < 0 && scroll >= 1) at = rows.findIndex((row) => shows(area, row));
+  if (at < 0) at = rows.findIndex((row) => shows(area, row));
   if (at >= 0)
     for (let by = 0; by < rows.length; by++)
       for (const row of by === 0 ? [rows[at]] : [rows[at + by], rows[at - by]])
         if (row) marks.push({ row: nameOf(row), top: topOf(row) });
-  return { marks, scroll };
+  return { marks, focused, scroll };
+}
+
+/**
+ * How far the person has scrolled since, heard of or not. A shorter page ends
+ * sooner: the browser moved it then, not the person.
+ */
+function scrolledBy(area: Element, { scroll }: Stay): number {
+  const now = area.scrollTop;
+  const cut = now < scroll && now >= area.scrollHeight - area.clientHeight;
+  return cut || Math.abs(now - scroll) < 1 ? 0 : now - scroll;
 }
 
 /** Whether the page has been scrolled since, by anyone but Hum. */
-export const hasScrolled = (section: HTMLElement | null, { scroll }: Stay) =>
-  Math.abs(pageTop(section) - scroll) >= 1;
+export function hasScrolled(section: HTMLElement | null, stay: Stay): boolean {
+  const area = areaOf(section);
+  return area !== null && scrolledBy(area, stay) !== 0;
+}
 
-/** The row to be kept still, by the names in a list; null when it's no row. */
-export function rowToKeep(
-  { marks }: Stay,
+/** How many of a list's rows must be drawn: to the one with focus and the one kept still. */
+export function rowsToDraw(
+  { marks, focused }: Stay,
   names: readonly string[],
-): string | null {
-  const there = new Set(names);
-  for (const mark of marks) {
-    if ("el" in mark) {
-      if (mark.el.isConnected) return null;
-    } else if (there.has(mark.row)) return mark.row;
-  }
-  return null;
+): number {
+  const at = new Map(names.map((name, n) => [name, n]));
+  const kept = marks.find((mark) =>
+    "el" in mark ? mark.el.isConnected : at.has(mark.row),
+  );
+  return (
+    1 +
+    Math.max(
+      at.get(focused ?? "") ?? -1,
+      kept && "row" in kept ? (at.get(kept.row) ?? -1) : -1,
+    )
+  );
 }
 
 /**
@@ -92,12 +112,10 @@ export function keepStill(
 ): { stay: Stay; scrolled: boolean } {
   const area = areaOf(section);
   if (!area) return { stay, scrolled: false };
-  const now = area.scrollTop;
-  // A shorter page ends sooner. The browser moved it then, not the person.
-  const cut = now < stay.scroll && now >= area.scrollHeight - area.clientHeight;
-  const by = cut ? 0 : now - stay.scroll;
-  const scrolled = Math.abs(by) >= 1;
-  if (scrolled && now < 1) return { stay: whatTheyAreOn(section), scrolled };
+  const by = scrolledBy(area, stay);
+  const scrolled = by !== 0;
+  if (scrolled && area.scrollTop < 1)
+    return { stay: whatTheyAreOn(section), scrolled };
   const rows = new Map(rowsOf(section).map((row) => [nameOf(row), row]));
   for (const mark of stay.marks) {
     const el =

@@ -49,8 +49,8 @@ export interface MovesList {
 /**
  * Whether to read the next page before the list is shown. The same figures
  * read again go as far down as before. Back from a job it goes on until the
- * job's row is there with what was below it, or the pages are past where the
- * row would be.
+ * job's row, or the place it had if it has gone, is there with what was below
+ * it: the person can be on any of those rows by now.
  */
 export function readsOn(
   list: MovesList,
@@ -62,8 +62,10 @@ export function readsOn(
   const wanted = moveKey(back.move);
   const at = list.rows.findIndex((row) => moveKey(row) === wanted);
   if (at >= 0) return list.rows.length - 1 - at < back.below;
-  const last = list.rows.at(-1);
-  return last !== undefined && newestMoveFirst(last, back.move) < 0;
+  const next = list.rows.findIndex(
+    (row) => newestMoveFirst(row, back.move) > 0,
+  );
+  return next < 0 || list.rows.length - next < back.below;
 }
 
 /** A list whose next page was already read, or that brought no rows, ends there. */

@@ -41,7 +41,7 @@ import {
   keepStill,
   onlyHumKeepsStill,
   onRecord,
-  rowToKeep,
+  rowsToDraw,
   type Stay,
   whatTheyAreOn,
 } from "../stay-put.ts";
@@ -118,12 +118,16 @@ export function WorkJobs({
     return there;
   };
   const old = !current || (left !== null && !readSince);
-  const drawn = jobsDrawn(
+  const fits = jobsDrawn(
     keys,
     jobsThatFit(room),
     open !== null && open === listed,
     left,
   );
+  // What they are on can be further down the new list. It is drawn at once, as
+  // a row that goes for one drawing takes focus with it.
+  const needs = left && stay.current ? rowsToDraw(stay.current, keys) : 0;
+  const drawn = needs > fits ? rows.length : fits;
   useLayoutEffect(() => {
     if (!left) return;
     const forget = () => {
@@ -133,6 +137,9 @@ export function WorkJobs({
     };
     // Another choice has its own list, which starts where the person is.
     if (report.where !== left.where) return forget();
+    // Their scroll can be ahead of its event.
+    if (stay.current && hasScrolled(section.current, stay.current))
+      moved.current ??= "scrolled";
     const back = backTo(left, keys, readSince);
     if (back === "there" && !stay.current) {
       byHum.current = true;
@@ -142,12 +149,7 @@ export function WorkJobs({
     } else if (back === "gone" && !moved.current) {
       if (focusIsLost()) startAt((close ? name : pageHeading).current);
     } else if (stay.current) {
-      const row = rowToKeep(stay.current, keys);
-      // What they are on can be further down the new list than is drawn.
-      if (row && keys.indexOf(row) >= drawn) return setOpen(listed);
-      const kept = keepStill(section.current, stay.current);
-      stay.current = kept.stay;
-      if (kept.scrolled) moved.current ??= "scrolled";
+      stay.current = keepStill(section.current, stay.current).stay;
       if (readSince && moved.current !== "chose" && focusIsLost())
         if (!focusTheRow(left.record))
           (close ? name : pageHeading).current?.focus({ preventScroll: true });
@@ -377,8 +379,11 @@ export function WorkJobs({
               if (moves.foundByMore && current) return moves.more();
               // This button goes, and the row is still being looked for.
               if (left && stay.current && focusTheRow(left.record)) {
-                moved.current &&= "scrolled";
-                stay.current = whatTheyAreOn(section.current);
+                // Someone who hasn't moved is still on the row they left.
+                if (moved.current) {
+                  moved.current = "scrolled";
+                  stay.current = whatTheyAreOn(section.current);
+                }
               }
               moves.retry();
             }}
