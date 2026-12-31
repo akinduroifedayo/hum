@@ -1883,7 +1883,7 @@ describe("custom reports in the signed-in app", () => {
     );
     assert.match(
       shell,
-      /<CustomReportScreen\s[\s\S]*?covered=\{pmTrail\.length > 0 \|\| workOrderOpen !== null\}\s*backLabel=\{tabLabels\[tab\]\}/,
+      /<CustomReportScreen\s[\s\S]*?covered=\{pmTrail\.length > 0 \|\| workOrderOpen !== null \|\| jobClosing\}\s*backLabel=\{tabLabels\[tab\]\}/,
     );
   });
 

@@ -27,7 +27,8 @@ import { approvalMark } from "../work-order-approval-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
-import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import { StoppedSignal } from "./AssetDowntime.tsx";
+import { AssetStops } from "./AssetStops.tsx";
 import { OrderStatePill } from "./OrderApproval.tsx";
 import { pendingSummary, UnmetChecks } from "./QueueControls.tsx";
 
@@ -47,6 +48,7 @@ export function AssetWork({
   asset,
   timeZone,
   mayCorrect,
+  mayRecordStops,
   online,
   onDowntimeChanged,
   onOpen,
@@ -59,6 +61,8 @@ export function AssetWork({
   asset: AssetRow;
   timeZone: string;
   mayCorrect: boolean;
+  /** The permission to record a stop with no work order (#1734). */
+  mayRecordStops: boolean;
   online: boolean;
   onDowntimeChanged: () => void;
   onOpen: (id: string) => void;
@@ -69,7 +73,8 @@ export function AssetWork({
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "loaded"; view: AssetWorkView }
-    | { kind: "failed" }
+    /** The last answer, for a downtime form still open. */
+    | { kind: "failed"; view: AssetWorkView | null }
   >({ kind: "loading" });
   const [tries, setTries] = useState(0);
   const asked = useRef("");
@@ -82,10 +87,13 @@ export function AssetWork({
     void api.forAsset(assetId, automatic).then((result) => {
       if (live && result.ok) asked.current = ask;
       if (live)
-        setState(
+        setState((was) =>
           result.ok
             ? { kind: "loaded", view: result.value }
-            : { kind: "failed" },
+            : {
+                kind: "failed",
+                view: was.kind === "loading" ? null : was.view,
+              },
         );
     });
     return () => {
@@ -121,17 +129,7 @@ export function AssetWork({
     placeLink(target, offset);
   }, [state]);
 
-  if (state.kind === "failed")
-    return (
-      <SectionLoadFailed
-        title={words.workLoadFailedTitle}
-        body={statesCopy.serverBody}
-        offlineBody={t("web.work-orders.AssetWork.offlineBody")}
-        offline={!online}
-        onRetry={() => setTries((n) => n + 1)}
-      />
-    );
-  const view = state.kind === "loaded" ? state.view : null;
+  const view = state.kind === "loading" ? null : state.view;
   const lists = view ? workOrderLists(view.work_orders) : null;
   const children = view?.child_assets ?? 0;
   const onlyHere = direct && children > 0;
@@ -170,63 +168,40 @@ export function AssetWork({
       />
     );
   };
-  const stopped = asset.downtime?.restarted_at === null;
-  const recordableIds = view?.downtime_work_order_ids ?? [];
-  const options =
-    lists?.open.filter((order) => recordableIds.includes(order.id)) ?? [];
-  const workOrderId = stopped
-    ? asset.downtime?.work_order_id
-    : options.length === 1
-      ? options[0]?.id
-      : undefined;
-  const mayRecord =
-    asset.state !== "retired" &&
-    !!workOrderId &&
-    recordableIds.includes(workOrderId);
+  const stopped = asset.latest_stop?.restarted_at === null;
+  const orders = lists ? [...lists.open, ...lists.closed] : [];
+  const among = (ids: readonly string[] = []) =>
+    orders.filter((order) => ids.includes(order.id));
+  const downtime = (
+    <AssetStops
+      asset={asset}
+      timeZone={timeZone}
+      recordable={among(view?.downtime_work_order_ids)}
+      linkable={among(view?.downtime_link_work_order_ids)}
+      mayRecordHere={mayRecordStops}
+      mayCorrect={mayCorrect}
+      online={online}
+      onChanged={onDowntimeChanged}
+      onOpenOrder={onOpen}
+    />
+  );
+  // Downtime keeps its place, so a form open in it outlives a failed read.
+  if (state.kind === "failed")
+    return (
+      <>
+        {downtime}
+        <SectionLoadFailed
+          title={words.workLoadFailedTitle}
+          body={statesCopy.serverBody}
+          offlineBody={t("web.work-orders.AssetWork.offlineBody")}
+          offline={!online}
+          onRetry={() => setTries((n) => n + 1)}
+        />
+      </>
+    );
   return (
     <>
-      {asset.downtime || mayRecord || options.length > 1 ? (
-        <section className="asset-section">
-          <div className="asset-section-title">
-            <h2 className="hum-type-title-section">
-              {stopped
-                ? t("web.work-orders.AssetWork.AssetWork")
-                : t("web.work-orders.AssetWork.AssetWork.2")}
-            </h2>
-          </div>
-          <AssetDowntimePanel
-            asset={asset}
-            interval={asset.downtime}
-            siteId={asset.site_id}
-            timeZone={timeZone}
-            workOrderId={workOrderId}
-            mayRecord={mayRecord}
-            mayCorrect={asset.state !== "retired" && mayCorrect}
-            online={online}
-            onChanged={onDowntimeChanged}
-            onOpenOrder={onOpen}
-          />
-          {!stopped &&
-          asset.state !== "retired" &&
-          online &&
-          options.length > 1 ? (
-            <div className="asset-downtime-actions">
-              <p>{t("web.work-orders.AssetWork.AssetWork.3")}</p>
-              {options.map((order) => (
-                <button
-                  key={order.id}
-                  type="button"
-                  className="wo-link"
-                  onClick={() => onOpen(order.id)}
-                >
-                  {codeOf(order)} · {order.title}{" "}
-                  <WordsBy by={order.title_by} />
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+      {downtime}
       <section className="asset-section wo-asset-work">
         <div className="asset-section-title">
           <h2 className="hum-type-title-section">

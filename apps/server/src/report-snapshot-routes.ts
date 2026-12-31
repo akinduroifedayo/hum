@@ -10,6 +10,7 @@ import {
 } from "./report-routes.ts";
 import type { ReportSnapshotsService } from "./report-snapshots.ts";
 import type { RouteGate } from "./route-gate.ts";
+import { evidenceFor, snapshotFor } from "./stop-shapes.ts";
 
 export function mountReportSnapshotRoutes(
   gate: RouteGate,
@@ -31,7 +32,10 @@ export function mountReportSnapshotRoutes(
       const id = idAt(c, "id");
       if (!id) return notFound(c);
       return withBody(c, parseSaveReportSnapshot, async (input) =>
-        answer(c, await snapshots.capture(actor, siteId, id, input)),
+        answer(
+          c,
+          snapshotFor(c, await snapshots.capture(actor, siteId, id, input)),
+        ),
       );
     },
   );
@@ -44,7 +48,10 @@ export function mountReportSnapshotRoutes(
       const limit = limitAt(c);
       return limit === null
         ? badRequest(c, "limit")
-        : answer(c, await snapshots.read(actor, siteId, id, limit));
+        : answer(
+            c,
+            snapshotFor(c, await snapshots.read(actor, siteId, id, limit)),
+          );
     },
   );
 
@@ -54,7 +61,13 @@ export function mountReportSnapshotRoutes(
       const id = idAt(c, "id");
       if (!id) return notFound(c);
       return withEvidenceAsk(c, async (chart, ask) =>
-        answer(c, await snapshots.evidence(actor, siteId, id, chart, ask)),
+        answer(
+          c,
+          evidenceFor(
+            c,
+            await snapshots.evidence(actor, siteId, id, chart, ask),
+          ),
+        ),
       );
     },
   );

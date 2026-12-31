@@ -15,6 +15,7 @@ import {
 import { parsePurchasePreview } from "@hum/session";
 import { createPmsService, runPmSweep } from "../src/pms.ts";
 import { sweepStockAlerts } from "../src/stock-replenishment.ts";
+import { addStopPermission } from "./before-stop-permission.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
 test("upgrades an earlier work order without adding a requirement and replays the migration once", async (t) => {
@@ -29,6 +30,7 @@ test("upgrades an earlier work order without adding a requirement and replays th
       copyFile(join(migrationsDir, name), join(previous, name)),
     ),
   );
+  await addStopPermission(previous);
   const { h, fixture } = await purchasePhoneData(undefined, previous);
   t.after(() => h.close());
   const before = await h.pool.query(

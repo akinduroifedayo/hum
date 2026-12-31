@@ -53,6 +53,11 @@ export function useRejectionSight(
   const layout = useCallback(() => {
     if (ios || pending.current) action();
   }, [ios, action]);
+  /** A finger on the page: nothing covers it any more. */
+  const touch = useCallback(() => {
+    view.current.shown = true;
+    action();
+  }, [action]);
   const uncover = useRef(() => {});
   useLayoutEffect(() => {
     if (
@@ -201,6 +206,7 @@ export function useRejectionSight(
     view,
     check: layout,
     action,
+    touch,
     drag,
     release,
     momentum,

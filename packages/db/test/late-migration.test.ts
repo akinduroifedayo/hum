@@ -170,6 +170,10 @@ const ORDERS_BATCH = "0228_import_work_orders.sql";
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 // Guards a link with a function 0169 makes, so an install without that lacks this too.
 const FAILED_COMPONENT = "0245_failed_component.sql";
+// Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
+const STOPS = "0258_stop_without_work_order.sql";
+// In the order they run: 0258 comes between the other two.
+const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
   // Not an order main had, but the files allow it: 0238 and 0239 widen what
   // 0236 sets, so they wait with it.
@@ -191,7 +195,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -223,7 +227,7 @@ const ORDERS = {
     WEBHOOK_DISPATCH,
     WEBHOOK_CLAIMS,
     "0239_import_work_order_refresh.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -250,7 +254,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -280,7 +284,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -328,7 +332,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     FAILED_COMPONENT,
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
     EXCEPTIONS,
   ],
 };
@@ -376,8 +380,24 @@ describe("every order the restore's files can land in ends the same", () => {
         ORDERS_BACK,
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
-        ...FINDINGS,
+        ...FINDINGS_AND_STOPS,
       ],
+    },
+    {
+      name: "the inspection findings before the stops with no work order",
+      missing: [STOPS],
+    },
+    {
+      name: "the stops with no work order before the inspection findings",
+      missing: [...FINDINGS],
+    },
+    {
+      name: "the coverage exceptions before the stops without a work order",
+      missing: [STOPS],
+    },
+    {
+      name: "the stops without a work order before the coverage exceptions",
+      missing: [EXCEPTIONS],
     },
     {
       name: "equipment and work order refresh before first week and proposals",
@@ -404,7 +424,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0236_import_part_refresh.sql",
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
-        ...FINDINGS,
+        ...FINDINGS_AND_STOPS,
       ],
     },
     {

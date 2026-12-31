@@ -30,6 +30,10 @@ import {
   finishClaimedUpload,
 } from "../src/restore-upload.ts";
 import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
+import {
+  dropStopPermission,
+  standInStopPermission,
+} from "./before-stop-permission.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase, restoreUtility } from "./restore-db.ts";
 import {
@@ -40,6 +44,7 @@ import {
   before0217,
   before0221,
   before0226,
+  before0258,
   beforeWebhooks,
   editArchive,
   exported,
@@ -102,6 +107,7 @@ const LATER_IMPORTS = [
 ];
 /** It guards a link with a function 0169 makes, and landed after every import. */
 const FAILED_COMPONENT = "0245_failed_component.sql";
+const STOPS = "0258_stop_without_work_order.sql";
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
 const undoZip = join(dir, "undo.zip");
@@ -296,7 +302,9 @@ before(async () => {
   await standInRestoreOff(source.owner);
   await standInImportPerson(source.owner);
   await standInFirstWeek(source.owner);
+  await standInStopPermission(source.owner);
   await seed(source);
+  await dropStopPermission(source.owner);
   await source.owner.query(
     "DROP TABLE restore_off, import_person, first_week_list",
   );
@@ -308,6 +316,7 @@ before(async () => {
       n !== SOURCES &&
       !LATER_IMPORTS.includes(n) &&
       n !== FAILED_COMPONENT &&
+      n !== STOPS &&
       !WEBHOOK_MIGRATIONS.includes(n) &&
       !RESTORES.includes(n),
   ))
@@ -326,7 +335,7 @@ before(async () => {
     EXPORT_RECORDS,
     "import_batch_kept",
   );
-  const refresh = LATER_TABLES.map((name) => {
+  const refresh = [...LATER_TABLES, "stop_observation"].map((name) => {
     const descriptor = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
     assert.ok(descriptor);
     Reflect.deleteProperty(EXPORT_RECORDS, name);
@@ -380,6 +389,7 @@ before(async () => {
       ...LATER_IMPORTS,
       ...WEBHOOK_MIGRATIONS,
       FAILED_COMPONENT,
+      STOPS,
     ].sort(),
   );
   await exported(source.app, admin, current);
@@ -416,6 +426,7 @@ before(async () => {
     beforeWebhooks(m, files);
     before0189(m, files);
     before0221(m, files);
+    before0258(m, files);
     for (const table of [
       "import_batch",
       "import_matches",
@@ -725,6 +736,7 @@ for (const kind of [
         "restore_off",
         "import_batch_kept",
         ...LATER_TABLES,
+        "stop_observation",
         ...ORDER_TABLES,
         "checklist_finding_response",
         ...WEBHOOK_TABLES,
@@ -733,6 +745,7 @@ for (const kind of [
       assert.deepEqual(check.missingTables, [
         "restore_off",
         ...LATER_TABLES,
+        "stop_observation",
         ...ORDER_TABLES,
         "checklist_finding_response",
         ...WEBHOOK_TABLES,

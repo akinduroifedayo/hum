@@ -1142,9 +1142,54 @@ export const mobile = {
   "mobile.cost.rollup.codeOnUpload": "Code on upload",
   "mobile.cost.rollup.showMore": "Show more",
   "mobile.cost.rollup.openWorkOrder": "Open work order {code}",
-  "mobile.assets.DowntimePanel.AssetDowntimePanel":
-    "Stopped {siteStepTime} · Restarted {value}",
-  "mobile.assets.DowntimePanel.AssetDowntimePanel.notYet": "not yet",
+  "mobile.people.recordStops": "Record downtime without a work order",
+  "mobile.people.recordStopsHelp":
+    "On any machine at this site. Gives no rights to work orders or to correct downtime.",
+  "mobile.stops.from": "Stop of {start}",
+  "mobile.stops.refused.asset_retired":
+    "This asset is retired, so its downtime can’t change.",
+  "mobile.stops.refused.not_assigned":
+    "You may no longer record downtime here. Ask a Supervisor to record it.",
+  "mobile.stops.refused.already_stopped":
+    "Hum already holds another stop of this machine that isn’t over.",
+  "mobile.stops.refused.already_restarted":
+    "Hum already holds another restart for this stop.",
+  "mobile.stops.refused.before_stop":
+    "The restart is before the stop, or the times can’t be read.",
+  "mobile.stops.refused.already_linked":
+    "This stop is already on a work order.",
+  "mobile.stops.refused.changed":
+    "Someone changed this stop first. Open it and correct it again.",
+  "mobile.stops.refused.link": "This stop can’t be linked to that work order.",
+  "mobile.stops.title": "Downtime",
+  "mobile.stops.now": "Downtime now",
+  "mobile.stops.all": "All stops",
+  "mobile.stops.open": "Open this stop",
+  "mobile.stops.earlier": "Record an earlier stop",
+  "mobile.stops.sendsLater":
+    "Sends when you have signal. No work order was made.",
+  "mobile.stops.close": "Close",
+  "mobile.stops.notHere": "This stop isn’t on this phone.",
+  "mobile.stops.planned": "Planned?",
+  "mobile.stops.recordedBy": "Recorded by",
+  "mobile.stops.reachedHum": "Reached Hum",
+  "mobile.stops.workOrder": "Work order",
+  "mobile.stops.reason": "Reason",
+  "mobile.stops.link": "Link work order",
+  "mobile.stops.unlink": "Unlink work order",
+  "mobile.stops.unlinkHelp":
+    "The stop and its times stay. Say why it doesn’t belong to this work order.",
+  "mobile.stops.unlinkReason": "Reason for unlinking",
+  "mobile.stops.unlinkReasonMissing": "Enter a reason for unlinking.",
+  "mobile.stops.stopClock": "Time stopped",
+  "mobile.stops.restartClock": "Time restarted",
+  "mobile.stops.clockPlaceholder": "HH:MM",
+  "mobile.stops.day": "Day",
+  "mobile.stops.uncertain":
+    "It was already stopped. I don’t know exactly when.",
+  "mobile.stops.wasPlanned": "Was it planned?",
+  "mobile.stops.workOrderOptional": "Work order (optional)",
+  "mobile.stops.noWorkOrder": "None",
   "mobile.assets.DowntimePanel.AssetDowntimePanel.label":
     "Open linked work order",
   "mobile.assets.DowntimePanel.AssetDowntimePanel.label.2": "Record restart",
@@ -1154,8 +1199,6 @@ export const mobile = {
     "Enter a valid stop and a later restart in the site’s time zone.",
   "mobile.assets.DowntimePanel.DowntimeForm.save.2":
     "Enter a reason for the correction.",
-  "mobile.assets.DowntimePanel.DowntimeForm.field.placeholder":
-    "YYYY-MM-DD HH:MM",
   "mobile.assets.DowntimePanel.DowntimeForm.title": "Downtime on {name}",
   "mobile.assets.DowntimePanel.DowntimeForm.leading.label": "Cancel",
   "mobile.assets.DowntimePanel.DowntimeForm":

@@ -24,6 +24,7 @@ import type { ReportSharingService } from "./report-sharing.ts";
 import type { ReportTrashService } from "./report-trash.ts";
 import type { ReportVersionsService } from "./report-versions.ts";
 import type { RouteGate } from "./route-gate.ts";
+import { evidenceFor, openedRunFor, runFor } from "./stop-shapes.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -503,7 +504,7 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
 
   gate.post("/api/sites/:siteId/report-runs", (c, { actor, siteId }) =>
     withBody(c, parseStartReportRun, async ({ id, source }) =>
-      answer(c, await runs.start(actor, siteId, id, source), 202),
+      answer(c, runFor(c, await runs.start(actor, siteId, id, source)), 202),
     ),
   );
 
@@ -515,7 +516,7 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
       const limit = limitAt(c);
       return limit === null
         ? badRequest(c, "limit")
-        : answer(c, await runs.read(actor, siteId, id, limit));
+        : answer(c, runFor(c, await runs.read(actor, siteId, id, limit)));
     },
   );
 
@@ -523,7 +524,9 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
     "/api/sites/:siteId/report-runs/:id/opened",
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");
-      return id ? answer(c, await runs.opened(actor, siteId, id)) : notFound(c);
+      return id
+        ? answer(c, openedRunFor(c, await runs.opened(actor, siteId, id)))
+        : notFound(c);
     },
   );
 
@@ -533,7 +536,10 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
       const id = idAt(c, "id");
       if (!id) return notFound(c);
       return withEvidenceAsk(c, async (chart, ask) =>
-        answer(c, await runs.evidence(actor, siteId, id, chart, ask)),
+        answer(
+          c,
+          evidenceFor(c, await runs.evidence(actor, siteId, id, chart, ask)),
+        ),
       );
     },
   );
@@ -542,7 +548,9 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
     "/api/sites/:siteId/report-runs/:id/cancel",
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");
-      return id ? answer(c, await runs.cancel(actor, siteId, id)) : notFound(c);
+      return id
+        ? answer(c, runFor(c, await runs.cancel(actor, siteId, id)))
+        : notFound(c);
     },
   );
 }

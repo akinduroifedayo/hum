@@ -46,8 +46,9 @@ const destination = (id: string) => ({
 test("import matching is off after an upgrade, a copy and a restore, whatever older versions stored (#1486)", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-opt-in-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Every request reads who may record a stop, which 0258 adds (#1734).
   for (const name of fs.readdirSync(migrationsDir))
-    if (name < "0230_")
+    if (name < "0230_" || name === "0258_stop_without_work_order.sql")
       fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
   const db = await freshDatabase(dir);
   t.after(db.close);

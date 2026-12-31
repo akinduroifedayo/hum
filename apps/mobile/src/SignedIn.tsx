@@ -65,7 +65,11 @@ import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
 import { phoneTypesCache } from "./asset-types/storage.ts";
 import { assetRefusal } from "./assets/copy.ts";
-import { changeAssetDowntime, saveAssetDowntime } from "./assets/downtime.ts";
+import {
+  changeAssetDowntime,
+  saveAssetDowntime,
+  stopsByAsset,
+} from "./assets/downtime.ts";
 import { nameplateApi } from "./assets/nameplate-api.ts";
 import { PictureAccess } from "./assets/picture";
 import { pictureKeeper } from "./assets/picture-shelf.ts";
@@ -1121,6 +1125,12 @@ export function SignedIn({
         })
       : [];
   }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
+  const assetStops = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? stopsByAsset(store.current, siteId)
+      : null;
+  }, [ready, mayReadRecords, siteId, revision]);
   const meterMe = useMemo(
     () => ({ id: me.id, name: me.name }),
     [me.id, me.name],
@@ -2531,6 +2541,7 @@ export function SignedIn({
               ),
           },
           personName: session.person.name,
+          stopsOf: (assetId) => assetStops?.get(assetId) ?? [],
           downtime: {
             record: (input) => {
               saveAssetDowntime(opened, currentSite(session).id, input);

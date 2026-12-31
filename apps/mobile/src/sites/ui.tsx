@@ -602,6 +602,8 @@ export function useArrivalFocus(
   visit: unknown,
   waiting: boolean,
   settledFor: unknown,
+  /** Moves VoiceOver too, for a page no iPhone window comes up with. */
+  voiceOver = false,
 ) {
   const { platform } = useShell();
   const title = useRef<HostInstance>(null);
@@ -631,7 +633,7 @@ export function useArrivalFocus(
     // Never late: nothing moves focus more than 2 s after arrival, however
     // the visit got ready.
     if (Date.now() - now.since > 2000) now.done = true;
-    if (now.done || platform !== "android") return;
+    if (now.done || (platform !== "android" && !voiceOver)) return;
     const node = findNodeHandle(title.current);
     // No heading drawn yet: try again on the next commit.
     if (!node) return;

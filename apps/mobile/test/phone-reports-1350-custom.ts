@@ -307,6 +307,8 @@ export interface Net {
   /** What Hum adds to a chart: nothing, its observation, or no answer. */
   insight: "none" | "said" | "lost";
   combined: CombinedReportSource["answer"];
+  /** A page of records of another kind than the chart's own figures. */
+  page?: (ask: session.ReportEvidenceAsk) => session.ReportEvidencePage;
   /** Each page of records asked for, oldest first. */
   asked: session.ReportEvidenceAsk[];
 }
@@ -418,6 +420,7 @@ export function customProps({
       net.asked.push(ask);
       await net.evidenceWaits();
       if (net.down || net.evidenceDown) return down;
+      if (net.page) return ok(net.page(ask));
       const given = shownFor.get(run)?.charts.find(({ id }) => id === chart);
       assert.ok(given);
       return ok(

@@ -26,6 +26,7 @@ import {
   roleName,
   roles,
   rolesOfferedAt,
+  stopGrantOffered,
   type TakenPerson,
   toggleSiteRole,
 } from "@hum/session";
@@ -182,6 +183,8 @@ const LATER: readonly Action[] = [
 export function abilities(
   siteRoles: readonly Role[],
   companyRole: Role | null,
+  /** Given the permission to record a stop without a work order here (#1734). */
+  recordsStops = false,
 ): { may: string[]; mayNot: string[] } {
   const may: string[] = [];
   const mayNot: string[] = [];
@@ -194,7 +197,11 @@ export function abilities(
           : []
         : [...siteRoles, ...(companyRole ? [companyRole] : [])];
     const label = permissions[action].specLabel.replaceAll("'", "’");
-    (held.some((r) => can(r, action)) ? may : mayNot).push(label);
+    const given =
+      action === "recordStopWithoutWorkOrder" &&
+      recordsStops &&
+      stopGrantOffered(siteRoles, companyRole);
+    (given || held.some((r) => can(r, action)) ? may : mayNot).push(label);
   }
   return { may, mayNot };
 }

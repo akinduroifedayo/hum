@@ -78,7 +78,11 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { raisedForGuest, withRaisedBy } from "./agent-fields.ts";
-import { type DowntimeError, insertAssetDowntime } from "./asset-downtime.ts";
+import {
+  type DowntimeError,
+  insertAssetDowntime,
+  lockStopsOn,
+} from "./asset-downtime.ts";
 import {
   type AssetCommandError,
   assetCreateValues,
@@ -952,6 +956,7 @@ export function createSyncService({
       start.timer_snapshot,
     );
     // Concurrent reports of the same stopped machine share its open interval.
+    await lockStopsOn(tx, fields.asset_id);
     await tx.client.query(
       "SELECT id FROM asset WHERE id = $1 AND site_id = $2 FOR UPDATE",
       [fields.asset_id, site],
@@ -996,27 +1001,23 @@ export function createSyncService({
     }
     let sharedStop: string | undefined;
     if (start.machine_stopped) {
-      const open = await tx.client.query<{ id: string }>(
-        "SELECT id FROM asset_downtime WHERE asset_id = $1 AND restarted_at IS NULL AND deleted_at IS NULL",
-        [fields.asset_id],
+      const stop = await insertAssetDowntime(
+        tx,
+        who.person_id,
+        site,
+        id,
+        {
+          asset_id: fields.asset_id,
+          work_order_id: id,
+          stopped_at: at,
+          restarted_at: null,
+          planned: "unknown",
+          start_uncertain: false,
+        },
+        { madeAt, share: "open" },
       );
-      sharedStop = open.rows[0]?.id;
-      if (!sharedStop) {
-        const stop = await insertAssetDowntime(
-          tx,
-          who.person_id,
-          site,
-          id,
-          {
-            asset_id: fields.asset_id,
-            work_order_id: id,
-            stopped_at: at,
-            restarted_at: null,
-          },
-          madeAt,
-        );
-        if ("error" in stop) return commandRefusal(change, stop);
-      }
+      if ("error" in stop) return commandRefusal(change, stop);
+      if (stop.row.id !== id) sharedStop = stop.row.id;
     }
     return {
       change_id: change.change_id,
@@ -1152,12 +1153,19 @@ export function createSyncService({
         change.site_id,
         change.record_id,
         input,
-        deviceTime(change.made_at),
+        {
+          madeAt: deviceTime(change.made_at),
+          // A phone from before #1734 can't follow its stop into another one.
+          ...(change.fields.planned !== undefined && { share: "over" }),
+        },
       );
       if ("error" in result) return commandRefusal(change, result);
       return {
         change_id: change.change_id,
         outcome: "applied",
+        ...(result.row.id !== change.record_id && {
+          downtime_id: result.row.id,
+        }),
         record_version: result.row.version,
         field_versions: result.row.field_versions,
         conflicts: [],
@@ -1877,7 +1885,7 @@ export function createSyncService({
        WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3
          AND refused.table_name = $4 AND refused.record_id = $5
          AND refused.outcome = 'refused'
-         AND (NOT $6::boolean OR (
+         AND (NOT $6::boolean OR refused.table_name = 'asset_downtime' OR (
            refused.payload ->> 'op' = 'create'
            AND EXISTS (
              SELECT 1 FROM sync_change report
@@ -3437,10 +3445,13 @@ export function createSyncService({
     const reasonRefused = reasonProblem(change);
     if (visible.rows.length === 0) {
       // A still-signed-in sender can discard their own offline report and its
-      // refused photos, without reading anything from the old site (#287).
+      // refused photos, without reading anything from the old site (#287), and
+      // their own refused stop (#1734).
       if (
         change.op === "discard" &&
-        (change.table === "request" || change.table === "media") &&
+        (change.table === "request" ||
+          change.table === "media" ||
+          change.table === "asset_downtime") &&
         !reasonRefused &&
         change.resends === undefined
       )

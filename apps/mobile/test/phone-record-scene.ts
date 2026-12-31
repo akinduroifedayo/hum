@@ -17,6 +17,7 @@ import * as assetWords from "../src/assets/copy.ts";
 import * as assetScore from "../src/assets/criticality.ts";
 import * as movePicker from "../src/assets/move-picker.ts";
 import * as placement from "../src/assets/placement.ts";
+import * as dateField from "../src/auth/date-field.ts";
 import * as plot from "../src/charts/plot.ts";
 import { withLabelNote } from "../src/labels/refused.ts";
 import * as meterApi from "../src/meters/api.ts";
@@ -28,6 +29,7 @@ import {
   phoneMeterActions,
 } from "../src/meters/data.ts";
 import * as meterView from "../src/meters/view.ts";
+import { calendarDay } from "../src/pm-compliance/model.ts";
 import * as states from "../src/shell/states-model.ts";
 import type { Look, Part } from "./draw-part.ts";
 import { asset, place, placeRows } from "./phone-assets-scene.ts";
@@ -74,6 +76,10 @@ const extra = {
   DocumentsEntry: () => null,
   BusyForm: ({ children }: { children?: unknown }) => h("View", { children }),
   Platform: { OS: "ios" },
+  ...dateField,
+  calendarDay,
+  DateTimePicker: () => null,
+  switchLook: () => ({}),
   selectionAsync: () => Promise.resolve(),
   // What these files keep beside their screens.
   keyOf: (place: { kind: string; id: string }) => `${place.kind}:${place.id}`,
@@ -107,6 +113,7 @@ const extra = {
   }) => h("View", { children, onScrub: gesture.onPick }),
 };
 const more = [
+  "auth/DateField.tsx",
   "people/ui.tsx",
   "pms/problem-focus.ts",
   "meters/MeterPage.tsx",

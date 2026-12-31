@@ -1367,6 +1367,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     "import_proposal_decision",
     "import_proposal_set",
     "pm_coverage_exception",
+    "stop_observation",
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {
@@ -2182,14 +2183,22 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
 // with names taken off its list.
 const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
+const STOPS = "stop_observation";
 for (const [made, before, missing] of [
   [
     "before import proposals",
     "0230_",
-    ["import_proposal_decision", "import_proposal_set", FINDINGS, EXCEPTIONS],
+    [
+      "import_proposal_decision",
+      "import_proposal_set",
+      FINDINGS,
+      STOPS,
+      EXCEPTIONS,
+    ],
   ],
-  ["before the failed component", "0245_", [FINDINGS, EXCEPTIONS]],
-  ["before the inspection findings", "0257_", [FINDINGS, EXCEPTIONS]],
+  ["before the failed component", "0245_", [FINDINGS, STOPS, EXCEPTIONS]],
+  ["before the inspection findings", "0257_", [FINDINGS, STOPS, EXCEPTIONS]],
+  ["before the stops with no work order", "0258_", [STOPS, EXCEPTIONS]],
   ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
   ["today", "9999_", []],
 ] as const)
@@ -2246,6 +2255,13 @@ for (const [made, before, missing] of [
           site_id: site,
           ...values,
         });
+        await createRecord(tx, "asset_downtime", {
+          site_id: site,
+          asset_id: pump.id,
+          work_order_id: order.id,
+          stopped_at: "2026-12-02T08:00:00Z",
+          restarted_at: "2026-12-02T09:00:00Z",
+        });
         return { id: order.id, ...values };
       };
       if (!current) return [await job({ cause: wear })];
@@ -2288,4 +2304,20 @@ for (const [made, before, missing] of [
       (await h.app.query("SELECT components FROM site_closeout_setting")).rows,
       [{ components: current ? list : [] }],
     );
+    // A stop from before 0258 says neither how it was planned nor any doubt.
+    assert.deepEqual(
+      (
+        await h.app.query(
+          `SELECT work_order_id AS id, planned, start_uncertain
+           FROM asset_downtime`,
+        )
+      ).rows.sort(byId),
+      jobs
+        .map(({ id }) => ({ id, planned: "unknown", start_uncertain: false }))
+        .sort(byId),
+    );
+    const { rows: members } = await h.app.query(
+      "SELECT may_record_stops FROM site_member",
+    );
+    assert.ok(members.every((m) => m.may_record_stops === false));
   });

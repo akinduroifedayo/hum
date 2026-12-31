@@ -22,6 +22,10 @@ import type pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
 import { insertWorkOrder } from "../src/work-orders.ts";
 import {
+  addStopPermission,
+  dropStopPermission,
+} from "./before-stop-permission.ts";
+import {
   callHeaders,
   readyToSchedule,
   startSyncHarness,
@@ -63,6 +67,7 @@ it("applies 0177, 0186 and 0197 last to an install with work, rules, grants and 
   for (const file of files)
     if (file <= BASE && !APPROVALS.includes(file))
       fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+  await addStopPermission(dir);
   const h = await startSyncHarness({ migrationDirectory: dir });
   const fresh = await freshDatabase(migrationsDir);
   t.after(async () => {
@@ -197,6 +202,7 @@ it("applies 0177, 0186 and 0197 last to an install with work, rules, grants and 
   };
   const before = await data();
 
+  await dropStopPermission(pool);
   assert.deepEqual(await migrate(pool), [
     ...APPROVALS,
     ...files.filter((file) => file > BASE).sort(),

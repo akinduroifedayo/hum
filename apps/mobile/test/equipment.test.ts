@@ -10,7 +10,9 @@ const stopped = {
   version: 1,
   stopped_at: "2026-12-21T06:12:00Z",
   restarted_at: null,
-};
+  planned: "unknown",
+  start_uncertain: false,
+} as const;
 const pump = {
   id: "pump",
   name: "Pump",

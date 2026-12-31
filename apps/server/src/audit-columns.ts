@@ -323,6 +323,13 @@ const oneOf = (
       : UNSHOWN,
 });
 
+const plannedStop = (): Shown =>
+  oneOf(t("server.stops.planned"), {
+    planned: t("server.stops.planned.planned"),
+    unplanned: t("server.stops.planned.unplanned"),
+    unknown: t("server.stops.planned.unknown"),
+  });
+
 /** A fixed set whose words name something else its row holds. */
 const oneOfNaming = (
   name: string,
@@ -1484,6 +1491,7 @@ export const AUDIT_COLUMNS = perLanguage(
         ...RECORD,
         ...hidden("site_id", "person_id"),
         roles: siteRoles,
+        may_record_stops: yesNo(t("server.stops.mayRecord")),
       },
       site_shift: {
         ...RECORD,
@@ -1916,6 +1924,17 @@ export const AUDIT_COLUMNS = perLanguage(
             "server.audit-columns.AUDIT_COLUMNS.asset_downtime.correction_reason",
           ),
         ),
+        planned: plannedStop(),
+        start_uncertain: yesNo(t("server.stops.startUncertain")),
+      },
+      stop_observation: {
+        ...RECORD,
+        ...hidden("site_id", "asset_id", "downtime_id", "work_order_id"),
+        stopped_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_downtime.stopped_at"),
+        ),
+        planned: plannedStop(),
+        start_uncertain: yesNo(t("server.stops.startUncertain")),
       },
       pm_coverage_exception: {
         ...RECORD,

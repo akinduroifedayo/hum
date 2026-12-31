@@ -63,6 +63,7 @@ function person(
     company,
     sites: new Map(Object.entries(sites)),
     ended,
+    stopSites: new Set(),
     guestSite: null,
   };
 }

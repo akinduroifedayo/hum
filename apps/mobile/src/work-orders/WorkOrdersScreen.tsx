@@ -142,6 +142,9 @@ import {
   AssetDowntimePanel,
   type DowntimeActions,
 } from "../assets/DowntimePanel";
+import type { PhoneStop } from "../assets/downtime.ts";
+import { StopsSection } from "../assets/Stops";
+import { stopRights } from "../assets/stops.ts";
 import { timeText } from "../audit/model.ts";
 import {
   ActivityPanel,
@@ -201,7 +204,7 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { Modal, WindowCoverage } from "../shell/window";
+import { LayerWindow, Modal, WindowCoverage } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
 import {
   useFormChanged,
@@ -518,6 +521,8 @@ export interface PhoneWorkOrders {
   otherCost: PhoneOtherCost;
   personName: string;
   downtime: DowntimeActions;
+  /** An asset's stops, a running one first (#1734). */
+  stopsOf?: (assetId: string) => readonly PhoneStop[];
   /** The site's shifts, crews and people as last pulled (#157). */
   schedule: PhoneSchedule;
   /** Who is using the phone, and their roles at the site, for WO rule 8's narrowing. */
@@ -605,9 +610,12 @@ export type WorkOrderOpen =
       proposalId?: string;
       /** From a kit or shortage on Home: scrolled to the Pick list once it loads. */
       toPickList?: true;
+      /** From a sheet that leaves to show it: see `onJobLayer`. */
+      layer?: true;
     }
   | {
       kind: "new";
+      layer?: true;
       source?: WorkOrderNode;
       checklistFollowUp?: ChecklistFollowUp;
       /** A follow-up Ask Hum drafted; Cancel returns to `back`, saving nothing. */
@@ -752,8 +760,11 @@ export function WorkOrderScreens({
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
-  /** An earlier record: a layer in the open window, not one of its own. */
-  layered?: boolean;
+  /**
+   * A layer, not a window of its own: `true` for an earlier record in the open
+   * one, `"app"` for a job in the app's own window (`onJobLayer`).
+   */
+  layered?: boolean | "app";
   review?: OrderReview;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
@@ -910,29 +921,35 @@ type Step =
  * changes are not. Opened with a sheet already up (Put on hold from Today),
  * the sheet has the screen: the title waits for the page, within 2 s.
  */
-export function useRecordArrival(orderId: string, step: { kind: string }) {
+export function useRecordArrival(
+  orderId: string,
+  step: { kind: string },
+  /** No window comes up to move VoiceOver either, as with `onJobLayer`. */
+  voiceOver = false,
+) {
   const visit = step.kind === "activity" ? `${orderId}:activity` : orderId;
   const onPage = step.kind === "page" || step.kind === "activity";
-  return useArrivalFocus(visit, !onPage, onPage ? visit : null);
+  return useArrivalFocus(visit, !onPage, onPage ? visit : null, voiceOver);
 }
 
-/** The page's own window, or a layer in the one that is open. */
-function RecordWindow({
+/** The page's own window, or a layer: `true` in the open one, `"app"` in the app's. */
+export function RecordWindow({
   layered,
   onCovered,
   children,
   ...window
 }: ComponentProps<typeof Modal> & {
-  layered: boolean;
+  layered: boolean | "app";
   onCovered: (up: boolean) => void;
 }) {
   const content = (
     <WindowCoverage onCovered={onCovered}>{children}</WindowCoverage>
   );
-  return layered ? (
-    <Layer covered={false}>{content}</Layer>
-  ) : (
-    <Modal {...window}>{content}</Modal>
+  if (!layered) return <Modal {...window}>{content}</Modal>;
+  return (
+    <Layer covered={false} modal={layered === "app"}>
+      {layered === "app" ? <LayerWindow>{content}</LayerWindow> : content}
+    </Layer>
   );
 }
 
@@ -981,7 +998,7 @@ function WorkOrderPage({
   initialStep: string | null;
   proposalId?: string;
   toPickList: boolean;
-  layered: boolean;
+  layered: boolean | "app";
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   /** Null takes down the one that is up. */
@@ -1018,7 +1035,7 @@ function WorkOrderPage({
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
-  const arrival = useRecordArrival(order.id, step);
+  const arrival = useRecordArrival(order.id, step, layered === "app");
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [showMissingSteps, setShowMissingSteps] = useState(false);
   const [costRevision, setCostRevision] = useState(0);
@@ -2696,7 +2713,7 @@ function WorkOrderPage({
     rejected?.id,
     rejected?.started_before ?? false,
     data.seenRejection,
-    layered,
+    layered === true,
     ios,
   );
   const rejection = rejected ? (
@@ -2974,7 +2991,7 @@ function WorkOrderPage({
       onRequestClose={similar.open ? goBack : back}
     >
       <View
-        onTouchStart={sight.action}
+        onTouchStart={sight.touch}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
         pointerEvents={covered ? "none" : "auto"}
@@ -5179,32 +5196,21 @@ export function PhoneAssetDowntime({
 }: {
   data: PhoneWorkOrders;
   assetId: string;
-  onOpenOrder: (id: string) => void;
+  onOpenOrder: ComponentProps<typeof StopsSection>["onOpenOrder"];
 }) {
   const asset = data.assets.find((a) => a.id === assetId);
   if (!asset) return null;
-  const stopped = asset.downtime?.restarted_at === null;
-  const linked = stopped
-    ? data.orders.filter((w) => w.id === asset.downtime?.work_order_id)
-    : data.orders.filter(
-        (w) =>
-          asset.state !== "retired" &&
-          w.asset_id === asset.id &&
-          !isLocked(w.status) &&
-          mayRecordDowntimeOn(
-            data.roles,
-            w,
-            data.personId,
-            data.schedule.crews,
-          ),
-      );
+  const { granted, mine } = stopRights(data, asset);
+  const running = data.stopsOf?.(assetId)[0]?.restarted_at === null;
+  // Someone who may record one anywhere here has the button under `Report a problem`.
+  const linked = granted || running ? [] : mine;
   return (
     <View style={[styles.assetWork, styles.inset]}>
-      <PhoneWorkOrderDowntime
+      <StopsSection
         key={assetId}
         data={data}
         asset={asset}
-        order={linked.length === 1 ? linked[0] : undefined}
+        orderId={linked.length === 1 ? linked[0]?.id : undefined}
         onOpenOrder={onOpenOrder}
       />
       {linked.length > 1 ? (

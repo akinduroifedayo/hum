@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { stopLine } from "@hum/session";
 import { createElement } from "react";
 import { spokenLabel } from "../src/shell/spoken.ts";
 import { h, mount } from "./render-bar.ts";
@@ -118,10 +119,20 @@ describe("screen-reader text for ·-joined lines (#547)", () => {
     assert.deepEqual(bare, []);
   });
   it("reads an asset's open downtime as restarted not yet (Ink on #562)", () => {
-    const panel = readFileSync(
-      new URL("../src/assets/DowntimePanel.tsx", import.meta.url),
+    const { shown, spoken } = stopLine(
+      {
+        stopped_at: "2026-12-03T14:05:00Z",
+        restarted_at: null,
+        start_uncertain: false,
+      },
+      "America/Chicago",
+    );
+    assert.match(shown, /–$/);
+    assert.match(spoken, /not yet$/);
+    const list = readFileSync(
+      new URL("../src/assets/Stops.tsx", import.meta.url),
       "utf8",
     );
-    assert.match(panel, /AssetDowntimePanel\.notYet/);
+    assert.match(list, /accessibilityLabel=\{spokenText\(line\.spoken\)\}/);
   });
 });

@@ -383,6 +383,12 @@ function entryRecord(
       if (typeof key === "string") return recordRef(store, parent, key);
     }
   }
+  // A stop is named by its machine: its work order may be one nobody may see.
+  if (table === "asset_downtime") {
+    const asset =
+      fields.asset_id ?? store.record("asset_downtime", id)?.data.asset_id;
+    return typeof asset === "string" ? recordRef(store, "asset", asset) : null;
+  }
   const orderId = entryOrderId(table, id, fields);
   return orderId
     ? recordRef(store, "work_order", orderId)
@@ -564,7 +570,9 @@ function lateItems(
     const assetId =
       entry.table_name === "part_movement"
         ? (target?.data.asset_id ?? order?.data.asset_id)
-        : order?.data.asset_id;
+        : entry.table_name === "asset_downtime"
+          ? (target?.data.asset_id ?? fields.asset_id)
+          : order?.data.asset_id;
     const asset =
       typeof assetId === "string" ? store.record("asset", assetId) : undefined;
     const decision =
