@@ -31,6 +31,8 @@ const states = {
   changed: "work changed between two pages",
   /** The figures change each time a list is asked for. */
   churn: "figures that never settle",
+  /** Each answer takes eight seconds. */
+  slow: "late answers",
   hold: "no answer",
   fail: "a failed answer",
   gone: "a site the person can’t see",
@@ -77,8 +79,12 @@ createServer((from, to) => {
     const said = answer(pathname, search.slice(1));
     console.log(state, pathname.split("/").at(-1), search, said?.[0] ?? "held");
     if (!said) return;
-    to.writeHead(said[0], { "content-type": "application/json" });
-    to.end(JSON.stringify(said[1]));
+    const send = () => {
+      to.writeHead(said[0], { "content-type": "application/json" });
+      to.end(JSON.stringify(said[1]));
+    };
+    if (state === "slow") setTimeout(send, 8000);
+    else send();
     return;
   }
   const hum = request(

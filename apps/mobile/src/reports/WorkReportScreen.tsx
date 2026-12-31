@@ -932,6 +932,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
+    alignContent: "center",
     minHeight: 36,
     paddingHorizontal: 16,
     borderTopWidth: 1,

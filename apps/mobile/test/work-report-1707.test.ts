@@ -21,7 +21,9 @@ import {
 import { workPlot } from "../src/reports/work-report-plot.ts";
 import {
   activeFilters,
+  isNarrowed,
   type ListChoice,
+  startingChoice,
   withoutFilters,
   workListOf,
 } from "../src/work-orders/list.ts";
@@ -566,6 +568,59 @@ describe("Right now", () => {
     };
     assert.deepEqual(show(without(anyStatus, "asset")), everything);
     assert.deepEqual(show(withoutFilters(target.choice)), everything);
+  });
+
+  it("knows an asset from a location of the same name", () => {
+    const name = "Line 3 · Filler";
+    const target = nowTarget(
+      "overdue",
+      { ...NO_WORK_FILTERS, asset: "a1", location: "other" },
+      AS_OF,
+      { ...site, nameOf: () => name },
+    );
+    assert.equal(target.screen, "work");
+    const chips = activeFilters(target.choice);
+    assert.deepEqual(
+      chips.map(({ key, label }) => [key, label]),
+      [
+        ["counted", "Late"],
+        ["asset", name],
+        ["location", name],
+      ],
+    );
+    const left = (key: string) => {
+      const chip = chips.find((each) => each.key === key);
+      assert.ok(chip);
+      return {
+        fields: chip.without.scope.map(({ field }) => field),
+        rows: listed(orders, { screen: "work", choice: chip.without }),
+      };
+    };
+    assert.deepEqual(left("asset"), {
+      fields: ["location"],
+      rows: ["late elsewhere"],
+    });
+    assert.deepEqual(left("location"), {
+      fields: ["asset"],
+      rows: ["late here"],
+    });
+  });
+
+  it("keeps Clear for a carried filter left on its own", () => {
+    for (const field of ["asset", "location", "assignee"] as const) {
+      const target = nowTarget(
+        "overdue",
+        { ...NO_WORK_FILTERS, [field]: "a1" },
+        AS_OF,
+        site,
+      );
+      assert.equal(target.screen, "work");
+      const alone = { ...target.choice, counted: null };
+      // What the list's count and the filter sheet's Clear each wait for.
+      assert.equal(isNarrowed(alone), true);
+      assert.equal(activeFilters(alone).length, 1);
+      assert.deepEqual(withoutFilters(alone), startingChoice);
+    }
   });
 
   it("leaves no filter without a chip, held on this phone or not", () => {
