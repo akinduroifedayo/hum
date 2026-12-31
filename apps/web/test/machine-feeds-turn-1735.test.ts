@@ -10,6 +10,9 @@ import {
 } from "./drive-component.ts";
 
 const { createMachineFeedsDesk } = await import("../src/machine-feeds-desk.ts");
+const { noToasts, sayToast, settleToasts, toastWaited } = await import(
+  "../src/shell/toast-line.ts"
+);
 const { TurnAsk } = await import("../src/machine-feeds/MachineFeedsPage.tsx");
 
 // #1735: once Hum refuses to turn a changed feed on or off, the dialog shows
@@ -60,9 +63,13 @@ const cases: ["on" | "off", string, MachineFeedView][] = [
 const settle = () => new Promise((done) => setTimeout(done, 5));
 
 /** Hum with one feed, which another Admin changes. */
-async function hum(first: MachineFeedView) {
-  const held = { feed: first };
+async function hum(
+  first: MachineFeedView,
+  turned: (feed: MachineFeedView) => void = () => {},
+) {
+  const held = { feed: first, gone: false };
   const sent: unknown[] = [];
+  const said: string[] = [];
   const turn = (state: "on" | "off") => async (_id: string, seen: unknown) => {
     sent.push(seen);
     const { version, signals } = held.feed;
@@ -80,20 +87,23 @@ async function hum(first: MachineFeedView) {
   };
   const desk = createMachineFeedsDesk({
     api: {
-      list: async () => ({ ok: true, value: [held.feed] }),
+      list: async () => ({ ok: true, value: held.gone ? [] : [held.feed] }),
       turnOn: turn("on"),
       turnOff: turn("off"),
     } as never,
     onRefused: () => {},
     onGone: () => {},
+    onTurned: (feed) => {
+      said.push(`${feed.id} ${feed.state}`);
+      turned(feed);
+    },
   });
   await desk.load();
-  return { held, sent, desk };
+  return { held, sent, said, desk };
 }
 
 /** The dialog as the page opens it on what it has read. */
 function open(server: Awaited<ReturnType<typeof hum>>, to: "on" | "off") {
-  const said: string[] = [];
   const focused: string[] = [];
   const asks = mount(TurnAsk as unknown as Drawn["type"], {
     to,
@@ -103,7 +113,6 @@ function open(server: Awaited<ReturnType<typeof hum>>, to: "on" | "off") {
     busy: false,
     online: true,
     onClose: () => {},
-    onSaved: (message: string) => said.push(message),
   });
   const first = asks.tree() as Drawn;
   const ask = mount(first.type, first.props, (element) => ({
@@ -114,7 +123,6 @@ function open(server: Awaited<ReturnType<typeof hum>>, to: "on" | "off") {
     return one(ask.tree(), "Modal").props;
   };
   return {
-    said,
     focused,
     modal,
     /** Whatever presses it: a button, a key or the browser. */
@@ -157,7 +165,7 @@ describe("a feed that changed while its turn on or off was open", () => {
       for (let press = 0; press < 10; press++) await dialog.submit();
       assert.equal(server.sent.length, 1);
       assert.equal(server.held.feed, theirs);
-      assert.deepEqual(dialog.said, []);
+      assert.deepEqual(server.said, []);
 
       // Opened again on purpose, it asks for the feed as it is now.
       const again = open(server, to);
@@ -170,6 +178,74 @@ describe("a feed that changed while its turn on or off was open", () => {
           : { version: theirs.version, signals: [{ id: "s1", mapping: 4 }] },
       );
       assert.equal(server.held.feed.state, to);
-      assert.equal(again.said.length, 1);
+      assert.deepEqual(server.said, [`f1 ${to}`]);
     });
+});
+
+describe("what a toast says about a feed's state", () => {
+  /** The desk, with the shell's messages as the page keeps them. */
+  async function page(first: MachineFeedView) {
+    let line = noToasts;
+    const say = (text: string) => {
+      line = sayToast(line, { text }, true);
+    };
+    const server = await hum(first, ({ id, name, state }) => {
+      line = sayToast(
+        line,
+        { text: `${name} is ${state}.`, about: { site: "s1", id, state } },
+        true,
+      );
+    });
+    const { desk } = server;
+    /** Whether the page and the messages ever disagreed. */
+    const wrong: string[] = [];
+    const texts = () =>
+      [line.now, ...line.after].flatMap((each) => (each ? [each.text] : []));
+    desk.subscribe(() => {
+      const { feeds } = desk.get();
+      line = settleToasts(line, "s1", (id, state) =>
+        feeds.some((feed) => feed.id === id && feed.state === state),
+      );
+      const state = feeds[0]?.state;
+      for (const text of texts())
+        if (/ is o/.test(text) && text !== `Line 3 gateway is ${state}.`)
+          wrong.push(`${state}: ${text}`);
+    });
+    const turn = async (to: "on" | "off") => {
+      const [feed] = desk.get().feeds;
+      assert.ok(feed);
+      await desk.turn(to, feed);
+    };
+    const waits = () => {
+      line = toastWaited(line);
+    };
+    return { ...server, say, texts, turn, waits, wrong };
+  }
+
+  it("is the newer state in the older one's place, when the same Admin turns it", async () => {
+    const { say, texts, turn, waits, wrong } = await page(testing);
+    await turn("on");
+    waits();
+    say("Signal saved.");
+    assert.deepEqual(texts(), ["Line 3 gateway is on.", "Signal saved."]);
+    await turn("off");
+    assert.deepEqual(texts(), ["Line 3 gateway is off.", "Signal saved."]);
+    await turn("on");
+    assert.deepEqual(texts(), ["Line 3 gateway is on.", "Signal saved."]);
+    assert.deepEqual(wrong, []);
+  });
+
+  it("goes when another Admin turns it off or removes it, and nothing takes its place", async () => {
+    for (const now of [[{ ...on, state: "off", version: 9 }], []]) {
+      const { desk, held, say, texts, turn, waits, wrong } =
+        await page(testing);
+      await turn("on");
+      waits();
+      say("Signal saved.");
+      Object.assign(held, { feed: now[0], gone: now.length === 0 });
+      await desk.load();
+      assert.deepEqual(texts(), ["Signal saved."]);
+      assert.deepEqual(wrong, []);
+    }
+  });
 });

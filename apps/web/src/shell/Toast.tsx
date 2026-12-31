@@ -11,6 +11,13 @@ export interface ToastAction {
   run: () => void;
 }
 
+/** A record and the state a message says it is in. Its name may be another's too. */
+export interface ToastState {
+  site: string;
+  id: string;
+  state: string;
+}
+
 export interface ToastMessage {
   id: number;
   text: string;
@@ -19,6 +26,8 @@ export interface ToastMessage {
   /** Only a late refusal for this proposal can be retired by its retry. */
   staleProposal?: string;
   proposalOrder?: number;
+  /** The state it names, for as long as that is true (`settleToasts`). */
+  about?: ToastState;
   /** Something finished (first run's set-up toast): shows the check. */
   done?: boolean;
   /** A cobalt action; the dismiss becomes `×`. */
@@ -140,12 +149,13 @@ export function Toast({
       setSpot(null);
       return;
     }
-    if (!message || waits || !size.current) return;
+    if (!message) return;
+    // Also for a later message, when the one before it went while it waited.
+    if (waits) return onWait?.();
+    if (!size.current) return;
     return watchPlace(size.current, dialog, (place) => {
-      if (place === null) {
-        setWaits(true);
-        onWait?.();
-      } else
+      if (place === null) setWaits(true);
+      else
         setSpot({
           message,
           dialog,

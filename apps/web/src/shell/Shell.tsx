@@ -355,6 +355,7 @@ import {
   Toast,
   type ToastAction,
   type ToastMessage,
+  type ToastState,
   toastFor,
 } from "./Toast.tsx";
 import { ToastRegion } from "./ToastRegion.tsx";
@@ -365,6 +366,7 @@ import {
   noToasts,
   retellToast,
   sayToast,
+  settleToasts,
   toastWaited,
 } from "./toast-line.ts";
 import { WorkSheet } from "./WorkSheet.tsx";
@@ -768,6 +770,15 @@ export function Shell({
     setToasts((line) => eachToast(line, (each) => toastFor(each, visitKey)));
   }, [visitKey]);
   const clearToast = useCallback(() => setToasts(nextToast), []);
+  const notifyState = useCallback((text: string, about: ToastState) => {
+    const waits = keepsToasts.current;
+    setToasts((line) => sayToast(line, { text, about }, waits));
+  }, []);
+  const settleStates = useCallback(
+    (at: string, still: (id: string, state: string) => boolean) =>
+      setToasts((line) => settleToasts(line, at, still)),
+    [],
+  );
   const toastWaits = useCallback(() => setToasts(toastWaited), []);
   const clearExportToast = useCallback((text: string) => {
     setToasts((line) =>
@@ -4681,6 +4692,8 @@ export function Shell({
               online={sites.online}
               compact={layout === "compact"}
               notify={notify}
+              notifyState={notifyState}
+              settleStates={settleStates}
               tray={{
                 ...settingsLinks,
                 organisation: sites.organisation,

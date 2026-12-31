@@ -80,12 +80,18 @@ export function createMachineFeedsDesk({
   api,
   onRefused,
   onGone,
+  onTurned,
 }: {
   api: MachineFeedsApi;
   /** The session or the role has ended. */
   onRefused: () => void;
   /** Feeds that were shown and are no longer there. Hum doesn't say who removed them. */
   onGone: (feeds: readonly MachineFeedView[]) => void;
+  /**
+   * A turn on or off was saved. Called before the feeds show it, so what is said
+   * takes the place of an older state, which the feeds would drop.
+   */
+  onTurned: (feed: MachineFeedView) => void;
 }): MachineFeedsDesk {
   let state = empty;
   let visit = 0;
@@ -200,11 +206,13 @@ export function createMachineFeedsDesk({
         });
         return { failure: null, read: now, look: "changed" };
       }
-      const { failure, fresh } = await send((api) =>
-        to === "on"
+      const { failure, fresh } = await send(async (api) => {
+        const answer = await (to === "on"
           ? api.turnOn(seen.id, seenFeed(seen))
-          : api.turnOff(seen.id, seen.version),
-      );
+          : api.turnOff(seen.id, seen.version));
+        if (answer.ok && mine === visit) onTurned(answer.value);
+        return answer;
+      });
       const latest = fresh && state.feeds.find(({ id }) => id === seen.id);
       if (failure && latest && maybeSaved(failure)) {
         if (nothingToTurn(to, latest))

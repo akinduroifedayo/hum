@@ -480,6 +480,7 @@ describe("the machine feeds desk", () => {
         refused += 1;
       },
       onGone: (feeds) => gone.push(...feeds.map(({ name }) => name)),
+      onTurned: () => {},
     });
     return { desk, gone, refused: () => refused };
   }

@@ -10,6 +10,7 @@ import {
   noToasts,
   retellToast,
   sayToast,
+  settleToasts,
   type ToastLine,
   toastWaited,
 } from "../src/shell/toast-line.ts";
@@ -394,6 +395,20 @@ describe("a toast that waits for a dialog it would lie on", () => {
     assert.deepEqual(read, ["Saved Dismiss"]);
   });
 
+  it("says that a later one waits too, when the first is dropped under a dialog", async () => {
+    await draw(null);
+    const over = await open(page, 40);
+    await draw(saved);
+    assert.equal(waited, 1);
+    await draw(null);
+    await draw({ id: 2, text: "Added" });
+    assert.equal(waited, 2);
+    assert.deepEqual(showing(), []);
+    await close(over);
+    assert.deepEqual(showing(), ["Added"]);
+    assert.deepEqual(read, ["Added Dismiss"]);
+  });
+
   it("leaves nothing behind when the dialog closes or the page is left", async () => {
     await draw(saved);
     await known();
@@ -468,6 +483,80 @@ describe("the shell's messages", () => {
       "Approved",
       "Then this",
     ]);
+  });
+
+  // Two feeds can have the same name, so only the id says which one it is.
+  const state = (
+    line: ToastLine,
+    is: "on" | "off",
+    { id = "f1", site = "s1" } = {},
+  ) =>
+    sayToast(
+      line,
+      { text: `Line 3 is ${is}.`, about: { site, id, state: is } },
+      true,
+    );
+  const now =
+    (feeds: Record<string, string>, site = "s1") =>
+    (line: ToastLine) =>
+      settleToasts(line, site, (id, was) => feeds[id] === was);
+
+  it("puts a feed's newer state in the place of the older one, wherever that is", () => {
+    // Case A: it waited for a dialog, shows again, and the feed is turned off.
+    const again = toastWaited(state(noToasts, "on"));
+    assert.deepEqual(texts(state(again, "off")), ["Line 3 is off."]);
+    const line = say(state(say(again, "Signal saved."), "on"), "Added.");
+    const turned = state(state(line, "off"), "on");
+    assert.deepEqual(texts(turned), [
+      "Line 3 is on.",
+      "Signal saved.",
+      "Added.",
+    ]);
+    assert.notEqual(turned.now?.id, line.now?.id);
+    // In the line, behind one that shows.
+    const behind = state(toastWaited(say(noToasts, "Signal saved.")), "on");
+    assert.deepEqual(texts(say(state(behind, "off"), "Added.")), [
+      "Signal saved.",
+      "Line 3 is off.",
+      "Added.",
+    ]);
+  });
+
+  it("drops a state that a read no longer finds, and nothing else", () => {
+    // Case B: another Admin turned it off, or removed it.
+    const line = say(
+      state(toastWaited(say(noToasts, "Signal saved.")), "on"),
+      "Added.",
+    );
+    assert.equal(now({ f1: "on" })(line), line);
+    for (const feeds of [{ f1: "off" }, {}] as Record<string, string>[])
+      assert.deepEqual(texts(now(feeds)(line)), ["Signal saved.", "Added."]);
+    // This page has only one site's feeds.
+    assert.equal(now({}, "s2")(line), line);
+    const only = now({ f1: "off" })(toastWaited(state(noToasts, "on")));
+    assert.deepEqual([texts(only), only.waited], [[null], false]);
+  });
+
+  it("tells two feeds with the same name apart", () => {
+    const both = state(toastWaited(state(noToasts, "on")), "on", { id: "f2" });
+    assert.deepEqual(texts(state(both, "off", { id: "f2" })), [
+      "Line 3 is on.",
+      "Line 3 is off.",
+    ]);
+    const left = now({ f1: "off", f2: "on" })(both);
+    assert.equal(left.now?.about?.id, "f2");
+    assert.deepEqual(left.after, []);
+  });
+
+  it("gives every other message its turn until the line is done", () => {
+    // The one that waited shows again. A new one still doesn't cut it short.
+    const line = say(toastWaited(say(noToasts, "Signal saved.")), "Added.");
+    assert.deepEqual(texts(line), ["Signal saved.", "Added."]);
+    const one = nextToast(line);
+    assert.deepEqual(texts(say(one, "Removed.")), ["Added.", "Removed."]);
+    // Then the next one takes its place at once again.
+    const done = say(nextToast(one), "Renamed.");
+    assert.deepEqual(texts(say(done, "Tested.")), ["Tested."]);
   });
 
   it("withholds each message meant for another site or role", () => {

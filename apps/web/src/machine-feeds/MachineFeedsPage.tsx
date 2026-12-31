@@ -60,6 +60,7 @@ import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import { ProgramName } from "../people/ProgramBadge.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, SkeletonLines } from "../shell/States.tsx";
+import type { ToastState } from "../shell/Toast.tsx";
 import { copy } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
@@ -82,6 +83,8 @@ export function MachineFeedsPage({
   compact,
   tray,
   notify,
+  notifyState,
+  settleStates,
   onDirty,
   onMachine,
   onRefused,
@@ -94,6 +97,12 @@ export function MachineFeedsPage({
     "current" | "notify" | "onClose"
   >;
   notify: (message: string) => void;
+  /** A message that goes once the feed is no longer in the state it names. */
+  notifyState: (message: string, about: ToastState) => void;
+  settleStates: (
+    siteId: string,
+    still: (feedId: string, state: string) => boolean,
+  ) => void;
   onDirty: (dirty: boolean) => void;
   onMachine: (assetId: string) => void;
   /** The session or the role has ended. */
@@ -105,6 +114,9 @@ export function MachineFeedsPage({
   const refused = useRef(onRefused);
   refused.current = onRefused;
   const gone = useRef<(feeds: readonly MachineFeedView[]) => void>(() => {});
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [over, setOver] = useState<Over | null>(null);
+  const [land, setLand] = useState<string | null>(null);
   const [{ api, quiet, desk }] = useState(() => {
     const api = createMachineFeedsApi(site.id);
     return {
@@ -114,14 +126,22 @@ export function MachineFeedsPage({
         api,
         onRefused: () => refused.current(),
         onGone: (feeds) => gone.current(feeds),
+        onTurned: ({ id, name, state }) => {
+          // With its question, or the toast would start in the dialog that closes.
+          setOver(null);
+          setLand("main");
+          notifyState(
+            state === "on"
+              ? t("web.machineFeeds.said.on", { name })
+              : t("web.machineFeeds.said.off", { name }),
+            { site: site.id, id, state },
+          );
+        },
       }),
     };
   });
   const { load, feeds, busy } = useSyncExternalStore(desk.subscribe, desk.get);
   const now = useMinute();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [over, setOver] = useState<Over | null>(null);
-  const [land, setLand] = useState<string | null>(null);
   const feed = feeds.find((one) => one.id === openId) ?? null;
   const timeZone = site.time_zone;
 
@@ -132,6 +152,13 @@ export function MachineFeedsPage({
   useEffect(() => {
     if (online && desk.get().load === "failed") void desk.load();
   }, [online, desk]);
+  // Before the page shows a new state, whoever changed it.
+  useLayoutEffect(() => {
+    if (load === "ready")
+      settleStates(site.id, (feedId, state) =>
+        feeds.some((one) => one.id === feedId && one.state === state),
+      );
+  }, [load, feeds, settleStates, site.id]);
   // Last good readings move while a feed is open. A sheet keeps what it opened on.
   const refresh = useCallback(() => desk.load(quiet), [desk, quiet]);
   useWhileOpen(refresh, online && openId !== null && over === null && !busy);
@@ -486,11 +513,9 @@ function FeedOver({
       );
     }
     case "turn-on":
-      return <TurnAsk key="on" {...ask} to="on" {...{ feed, site, onSaved }} />;
+      return <TurnAsk key="on" {...ask} to="on" {...{ feed, site }} />;
     case "turn-off":
-      return (
-        <TurnAsk key="off" {...ask} to="off" {...{ feed, site, onSaved }} />
-      );
+      return <TurnAsk key="off" {...ask} to="off" {...{ feed, site }} />;
     case "remove":
       return (
         <Ask
@@ -867,13 +892,11 @@ export function TurnAsk({
   to,
   feed,
   site,
-  onSaved,
   ...ask
 }: {
   to: "on" | "off";
   feed: MachineFeedView;
   site: Pick<Site, "name" | "time_zone">;
-  onSaved: (message: string, land?: string) => void;
 } & Pick<ComponentProps<typeof Ask>, "desk" | "busy" | "online" | "onClose">) {
   // A read that lands while this is open doesn't replace what the Admin is answering.
   // Once Hum has refused it, the dialog only closes. To go on they open it again.
@@ -881,7 +904,6 @@ export function TurnAsk({
     read: MachineFeedView;
     look: TurnLook;
   }>({ read: feed, look: "opened" });
-  const { name } = read;
   const words = turnWords(to, read, look, site.name, site.time_zone);
   return (
     <Ask
@@ -921,14 +943,6 @@ export function TurnAsk({
         flushSync(() => setShown({ read: answer.read, look: answer.look }));
         return "shown";
       }}
-      onDone={() =>
-        onSaved(
-          to === "on"
-            ? t("web.machineFeeds.said.on", { name })
-            : t("web.machineFeeds.said.off", { name }),
-          "main",
-        )
-      }
     />
   );
 }
@@ -966,7 +980,8 @@ function Ask({
   online: boolean;
   /** `shown`: the question itself now says what happened. */
   send: () => Promise<ChangeFailure | "shown" | null>;
-  onDone: () => void;
+  /** Not for a turn on or off: the desk tells the page (`onTurned`). */
+  onDone?: () => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -983,7 +998,7 @@ function Ask({
     // Leaving meanwhile drops the page's feeds, and the answer with them.
     if (desk.get().load === "loading" || failure === "shown") return;
     if (failure) setFailed(failure);
-    else onDone();
+    else onDone?.();
   }
   return (
     <Modal

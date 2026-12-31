@@ -4,7 +4,10 @@ import type { ToastMessage } from "./Toast.tsx";
 export interface ToastLine {
   now: ToastMessage | null;
   after: readonly ToastMessage[];
-  /** One had to wait for a dialog, so the next ones go after it until all are done. */
+  /**
+   * One had to wait for a dialog, so each has its turn, for its full time, until
+   * all are done. That goes on once it shows again: a new one would cut it short.
+   */
   waited: boolean;
   /** The last `id` given, so none comes back. */
   last: number;
@@ -34,7 +37,8 @@ export function eachToast(
 
 /**
  * A new message takes the place of the one that shows, as on every page. Where
- * the page keeps them (`keeps`) and one had to wait, it goes after that one.
+ * the page keeps them (`keeps`) and one had to wait, it goes after that one. A
+ * record's newer state goes where the older one is, which is no longer true.
  */
 export function sayToast(
   line: ToastLine,
@@ -43,10 +47,29 @@ export function sayToast(
 ): ToastLine {
   const last = line.last + 1;
   const next = { ...message, id: last };
+  const { about } = message;
+  const older = (each: ToastMessage | null) =>
+    about !== undefined &&
+    each?.about?.id === about.id &&
+    each.about.site === about.site;
+  if ([line.now, ...line.after].some(older))
+    return eachToast({ ...line, last }, (each) => (older(each) ? next : each));
   return keeps && line.waited
     ? { ...line, last, after: [...line.after, next] }
     : { ...line, last, now: next };
 }
+
+/** Drops each message about a record at `site` that is no longer in the state it names. */
+export const settleToasts = (
+  line: ToastLine,
+  site: string,
+  still: (id: string, state: string) => boolean,
+): ToastLine =>
+  eachToast(line, (each) =>
+    each.about?.site === site && !still(each.about.id, each.about.state)
+      ? null
+      : each,
+  );
 
 /** The one that shows is done. */
 export const nextToast = (line: ToastLine): ToastLine =>

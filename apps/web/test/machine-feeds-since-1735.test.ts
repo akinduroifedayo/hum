@@ -105,6 +105,7 @@ async function hum() {
     } as never,
     onRefused: () => {},
     onGone: () => {},
+    onTurned: () => {},
   });
   await desk.load();
   return { line, held, sent, desk };
