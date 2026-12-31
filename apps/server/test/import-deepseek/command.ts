@@ -65,9 +65,14 @@ function readSettings(
   return { trials: Number(trials), concurrency: Number(concurrency) };
 }
 
-/** The database is dropped and filled again, so only one on this machine will do. */
-function databaseProblem(url: string | undefined): string[] {
-  if (!url) return [];
+/** The run makes and fills a database, so only a server on this machine will do. */
+function databaseProblem(url: string | undefined, root: boolean): string[] {
+  if (!url)
+    return root
+      ? [
+          "PostgreSQL won't start as root. Run this as another user, such as with: runuser -u postgres --",
+        ]
+      : [];
   let local = false;
   try {
     const { hostname, searchParams } = new URL(url);
@@ -90,7 +95,7 @@ function databaseProblem(url: string | undefined): string[] {
 export function readCommand(
   argv: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
-  now: Date,
+  { now, root }: { now: Date; root: boolean },
 ): Parsed {
   const [first] = argv;
   const named = first !== undefined && !first.startsWith("-");
@@ -106,18 +111,22 @@ export function readCommand(
   };
   const UNKNOWN = `An option isn't known here or lacks its value. No option takes a key, an address, a file or a folder: the key goes in ${KEY_VARIABLE}.`;
 
+  const database = databaseProblem(env.DATABASE_URL, root);
+
   if (mode === "control") {
     const [name, ...more] = args;
-    return name !== undefined && isControl(name) && more.length === 0
-      ? { command: { mode, control: name } }
-      : refuse(`control takes one name: ${controlNames.join(", ")}.`);
+    if (name === undefined || !isControl(name) || more.length > 0)
+      return refuse(`control takes one name: ${controlNames.join(", ")}.`);
+    return database.length > 0
+      ? { refused: database }
+      : { command: { mode, control: name } };
   }
   if (mode === "preflight" || mode === "offline") {
     const values = parse(SETTINGS);
     if (!values) return refuse(UNKNOWN);
     const refused: string[] = [];
     const settings = readSettings(values, refused);
-    if (mode === "offline") refused.push(...databaseProblem(env.DATABASE_URL));
+    if (mode === "offline") refused.push(...database);
     return refused.length > 0 ? { refused } : { command: { mode, settings } };
   }
   if (mode !== "live")
@@ -127,7 +136,7 @@ export function readCommand(
 
   const values = parse(LIVE);
   if (!values) return refuse(UNKNOWN);
-  const refused = databaseProblem(env.DATABASE_URL);
+  const refused = [...database];
   const settings = readSettings(values, refused);
   if (!values["spend-real-money"])
     refused.push("--spend-real-money is missing.");

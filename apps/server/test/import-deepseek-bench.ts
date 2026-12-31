@@ -5,7 +5,8 @@
  *   node apps/server/test/import-deepseek-bench.ts [preflight|offline|control|live]
  *
  * The JSON goes to stdout and a few plain lines to stderr. It exits with 0
- * for a complete run, 1 for a failed or incomplete one and 2 for a refusal.
+ * for a complete run, 1 for a failed or incomplete one, 2 for a refusal, 3
+ * when a control's guard didn't fire and 4 when the bench itself broke.
  */
 import { pathToFileURL } from "node:url";
 import { type Aim, runBench, runOneControl } from "./import-deepseek/bench.ts";
@@ -29,6 +30,8 @@ export interface World {
   argv: readonly string[];
   env: Readonly<Record<string, string | undefined>>;
   now: Date;
+  /** Whether this process is root, which PostgreSQL refuses to be. */
+  root: boolean;
   /** The live transport. Nothing else ever uses it. */
   fetch: typeof fetch;
   out: (text: string) => void;
@@ -66,7 +69,7 @@ export async function main(
   only?: readonly Packet[],
 ): Promise<number> {
   const clean = cleaner(world.env);
-  const parsed = readCommand(world.argv, world.env, world.now);
+  const parsed = readCommand(world.argv, world.env, world);
   const say = (lines: readonly string[]) =>
     world.err(clean(`${lines.join("\n")}\n`));
   const print = (value: unknown) => {
@@ -167,7 +170,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.stderr.write(
       `${clean(error instanceof Error ? (error.stack ?? error.message) : "It stopped for an unknown reason.")}\n`,
     );
-    process.exit(1);
+    process.exit(4);
   };
   process.on("uncaughtException", crashed);
   process.on("unhandledRejection", crashed);
@@ -175,6 +178,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     argv: process.argv.slice(2),
     env,
     now: new Date(),
+    root: process.getuid?.() === 0,
     fetch,
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),

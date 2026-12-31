@@ -52,6 +52,11 @@ describe("the corpus", () => {
   });
 
   it("has a key for every file and for nothing else", () => {
+    assert.equal(
+      packets.length,
+      families.length + questions.length + 1,
+      "every family, every question and the summary go out",
+    );
     assert.deepEqual(
       Object.keys(fileKeys).sort(),
       families.map(({ id }) => id).sort(),

@@ -339,13 +339,8 @@ function matchingTargets(
 const textOf = ({ records }: KeyedSheet) =>
   records.map(({ cells }) => cells.join(" ")).join(" ");
 
-/** Everything a model is scored on. A request's targets come from its packet and the hand key alone. */
+/** Everything a model is scored on in these packets. A request's targets come from its packet and the hand key alone. */
 export function targetsOf(packets: readonly Packet[]): Target[] {
-  const packetOf = (id: string) => {
-    const packet = packets.find((p) => p.id === id);
-    assert.ok(packet, `no packet for ${id}`);
-    return packet;
-  };
   const lists = [
     ...questions.map((question) => ({
       id: question.id,
@@ -362,28 +357,27 @@ export function targetsOf(packets: readonly Packet[]): Target[] {
       answer: goodSummary,
     },
   ];
-  return [
-    ...families.flatMap((family) =>
-      matchingTargets(family, packetOf(family.id)),
-    ),
-    ...lists.map(({ id, family, group, job, answer }): Target => {
-      const { bytes } = packetOf(id);
-      for (const wanted of answer)
-        assert.ok(offeredIn(bytes).allowed.has(wanted), `${id}: ${wanted}`);
-      return {
+  return packets.flatMap((packet) => {
+    const { id, bytes } = packet;
+    const family = families.find((f) => f.id === id);
+    if (family) return matchingTargets(family, packet);
+    const list = lists.find((l) => l.id === id);
+    assert.ok(list, `no key for ${id}`);
+    for (const wanted of list.answer)
+      assert.ok(offeredIn(bytes).allowed.has(wanted), `${id}: ${wanted}`);
+    return [
+      {
+        ...list,
         request: id,
         target: id,
-        job,
         case: id,
-        family,
-        group,
-        answer: [...answer].sort(),
+        answer: [...list.answer].sort(),
         kept_back: false,
         content: bytes,
         as_sent: bytes,
-      };
-    }),
-  ];
+      } satisfies Target & { id: string },
+    ];
+  });
 }
 
 /** What Hum's own rules should make of a sheet once the model's answers are right. */
