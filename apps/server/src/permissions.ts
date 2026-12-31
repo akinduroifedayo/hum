@@ -154,7 +154,7 @@ const kitParts = { kind: "action", action: "kitPartReservations" } as const;
 const pmCoverageExceptions = {
   kind: "roles",
   roles: PM_COVERAGE_EXCEPTION_ROLES,
-  why: "M6.5 Work and PM (issue 1709): a Supervisor, Manager or Admin at the site documents a coverage exception",
+  why: "M6.5 Work and PM (issue 1709): a Supervisor, at the site or for the company, documents a coverage exception",
 } as const;
 const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 /** The approval must also ask them, which its own answer checks (Approval rule 2). */

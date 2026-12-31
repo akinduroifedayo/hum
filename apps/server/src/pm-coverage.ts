@@ -23,7 +23,7 @@ import {
   pmCoverageExceptionRole,
   siteToday,
 } from "@hum/session";
-import type { Pool, PoolClient } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import { type HeldRoles, heldList, holdRoles } from "./access.ts";
 import { pmShared } from "./pms.ts";
 
@@ -139,6 +139,32 @@ function reasonIn(body: unknown): { reason: string } | PmCoverageError {
   return problem
     ? { error: "invalid", field: "reason", problem }
     : { reason: reason.trim() };
+}
+
+/**
+ * Adds the exception, or answers false when its id was used first. The same
+ * add waits its turn on the machine, so the id can only be taken here by an
+ * add for another machine, saved since this one looked. The savepoint takes
+ * back all this insert wrote and leaves the transaction usable.
+ */
+async function insertOnce(
+  tx: ActorTx,
+  values: Record<string, unknown>,
+): Promise<boolean> {
+  await tx.client.query("SAVEPOINT exception_add");
+  try {
+    await createRecord<RecordFields>(tx, "pm_coverage_exception", values);
+    return true;
+  } catch (err) {
+    if (
+      !(err instanceof pg.DatabaseError) ||
+      err.code !== "23505" ||
+      err.constraint !== "pm_coverage_exception_pkey"
+    )
+      throw err;
+    await tx.client.query("ROLLBACK TO SAVEPOINT exception_add");
+    return false;
+  }
 }
 
 const changedBy = (row: ExceptionRow): PmCoverageError => ({
@@ -290,14 +316,14 @@ export function createPmCoverageService({
         ).machines;
         if (!machine) return { error: "asset_not_in_service" };
         if (machine.cover === "covered") return { error: "asset_covered" };
-        await createRecord<RecordFields>(tx, "pm_coverage_exception", {
+        const made = await insertOnce(tx, {
           id,
           site_id: site,
           asset_id: asset,
           reason: read.reason,
           ...(await givenBy(tx)),
         });
-        return undefined;
+        return made ? undefined : ID_TAKEN;
       });
     },
 

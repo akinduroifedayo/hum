@@ -213,7 +213,7 @@ The share of due PM cycles completed inside their tolerance window. Early, late,
 How many of the machines In service now have an active PM or an active route stopping at them. Each machine counts once however many cover it. A PM that is paused, switched off or ended does not cover. Machines In storage or Out of service are listed apart, outside the count, and Retired ones are left out. It says nothing about whether work was on time; that is PM compliance.
 
 **Coverage exception**:
-A Supervisor's, Manager's or Admin's reason for leaving a machine without preventive coverage, kept with their name and the time until someone withdraws it. The machine stays in the count and is not covered. If it gains cover, it counts as covered.
+A Supervisor's reason for leaving a machine without preventive coverage, kept with their name and the time until someone withdraws it. The machine stays in the count and is not covered. If it gains cover, it counts as covered.
 
 **Out of service**:
 An asset state that pauses its PMs until the asset returns to In service. In storage pauses them too.

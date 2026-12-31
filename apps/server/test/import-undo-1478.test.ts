@@ -1111,7 +1111,7 @@ describe("undoing an import (#1478)", () => {
         (asset_id) => ({
           asset_id,
           reason: "The vendor maintains it",
-          reason_by_name: "Ada Admin",
+          reason_by_name: "Sol Supervisor",
           reason_at: new Date(),
         }),
       ],

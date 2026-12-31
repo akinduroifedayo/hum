@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import {
   createRecord,
   type RecordFields,
@@ -13,6 +14,8 @@ import {
 } from "@hum/db";
 import type { PmCoverageAnswer, Role } from "@hum/session";
 import { SYNC_REGISTRY } from "@hum/sync";
+import type { Pool, PoolClient } from "pg";
+import { createApp } from "../src/app.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPmCoverageService } from "../src/pm-coverage.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -24,6 +27,7 @@ import {
   noonZone,
   readyToSchedule,
   type SyncHarness,
+  services,
   startSyncHarness,
 } from "./sync-harness.ts";
 
@@ -38,7 +42,15 @@ let h: SyncHarness;
 let site: string;
 let line: string;
 
-type Who = Role | "Other supervisor" | "Outsider";
+type Who =
+  | Role
+  | "Other supervisor"
+  | "Supervisor and planner"
+  | "Site admin"
+  | "Company supervisor"
+  | "Company manager"
+  | "Company admin"
+  | "Outsider";
 const people = new Map<Who, { id: string; token: string }>();
 const MEMBERS: [Who, Role[]][] = [
   ["Admin", ["Admin", "Planner"]],
@@ -46,10 +58,18 @@ const MEMBERS: [Who, Role[]][] = [
   ["Planner", ["Planner"]],
   ["Supervisor", ["Supervisor"]],
   ["Other supervisor", ["Supervisor"]],
+  ["Supervisor and planner", ["Planner", "Supervisor"]],
+  ["Site admin", ["Admin"]],
   ["Team lead", ["Team lead"]],
   ["Technician", ["Technician"]],
   ["Viewer", ["Viewer"]],
   ["Requester", ["Requester"]],
+];
+/** People with a role for the whole company and none given at a site. */
+const COMPANY: [Who, Role][] = [
+  ["Company supervisor", "Supervisor"],
+  ["Company manager", "Manager"],
+  ["Company admin", "Admin"],
 ];
 const person = (who: Who) => people.get(who)?.id ?? "";
 
@@ -200,8 +220,13 @@ const COUNTS = {
 
 before(async () => {
   h = await startSyncHarness();
-  for (const [who] of [...MEMBERS, ["Outsider", []] as [Who, Role[]]]) {
-    const id = await h.person(`Sample ${who}`);
+  const everyone: [Who, Role?][] = [
+    ...MEMBERS.map(([who]): [Who] => [who]),
+    ...COMPANY,
+    ["Outsider"],
+  ];
+  for (const [who, company] of everyone) {
+    const id = await h.person(`Sample ${who}`, company);
     people.set(who, { id, token: (await h.signIn(id)).token });
   }
 });
@@ -388,12 +413,6 @@ it("an exception needs a reason, a role that may give one, and an uncovered in-s
     assert.equal((await send(who)).status, 403, who);
   for (const who of ["Requester", "Outsider"] as const)
     assert.ok([403, 404].includes((await send(who)).status), who);
-  // A role lost after the route let the call in: the change itself looks again.
-  const service = createPmCoverageService({ pool: h.appPool });
-  const late = { id: randomUUID(), asset_id: m.palletiser, reason: "Late" };
-  assert.deepEqual(await service.add(person("Planner"), here, late), {
-    error: "role_refused",
-  });
   for (const [asset_id, error] of [
     [m.filler, "asset_covered"],
     [m.spare, "asset_not_in_service"],
@@ -429,6 +448,226 @@ it("an exception needs a reason, a role that may give one, and an uncovered in-s
     );
   site = here;
   assert.deepEqual((await view()).machines, before.machines, "nothing changed");
+});
+
+it("only a Supervisor adds, changes and withdraws exceptions, at the site or for the company", async () => {
+  const m = await fourMachines("Example Bottling 15");
+  const wrong: string[] = [];
+  const check = (who: Who, what: string, was: unknown, is: unknown) => {
+    if (was !== is) wrong.push(`${who} ${what}: ${was}, not ${is}`);
+  };
+  const add = (who: Who) =>
+    call(who, "POST", exceptions(), {
+      id: randomUUID(),
+      asset_id: m.palletiser,
+      reason: `From ${who}`,
+    });
+  const change = (who: Who, id: string, version: number) =>
+    call(who, "PUT", `${exceptions()}/${id}`, {
+      version,
+      reason: `Changed by ${who}`,
+    });
+  const withdraw = (who: Who, id: string, version: number) =>
+    call(who, "POST", `${exceptions()}/${id}/withdraw`, { version });
+
+  for (const who of [
+    "Supervisor",
+    "Company supervisor",
+    "Supervisor and planner",
+  ] as const) {
+    check(who, "may_except", (await view(who)).may_except, true);
+    const added = await add(who);
+    assert.equal(added.status, 200, who);
+    const { id, version } = exceptionOf(added.data, "Palletiser");
+    assert.equal((await change(who, id, version)).status, 200, who);
+    const after = await withdraw(who, id, version + 1);
+    assert.equal(after.status, 200, who);
+    assert.equal(machine(after.data, "Palletiser").cover, "gap", who);
+  }
+
+  const { id, version } = exceptionOf(await view(), "Labeller");
+  for (const who of [
+    "Manager",
+    "Company manager",
+    "Site admin",
+    "Company admin",
+    "Planner",
+    "Team lead",
+    "Technician",
+    "Viewer",
+    "Requester",
+    "Outsider",
+  ] as const) {
+    const reads = who !== "Requester" && who !== "Outsider";
+    if (reads) check(who, "may_except", (await view(who)).may_except, false);
+    // Someone who can't read the site's records isn't told what is there.
+    const refused = reads ? 403 : 404;
+    check(who, "add", (await add(who)).status, refused);
+    check(who, "change", (await change(who, id, version)).status, refused);
+    check(who, "withdraw", (await withdraw(who, id, version)).status, refused);
+    // The change itself looks again, for a role lost after the route let it in.
+    const late = createPmCoverageService({ pool: h.appPool });
+    const error = reads ? "role_refused" : "not_found";
+    const actor = person(who);
+    for (const [what, answer] of [
+      [
+        "late add",
+        await late.add(actor, site, {
+          id: randomUUID(),
+          asset_id: m.palletiser,
+          reason: "Late",
+        }),
+      ],
+      [
+        "late change",
+        await late.save(actor, site, id, { version, reason: "Late" }),
+      ],
+      ["late withdraw", await late.withdraw(actor, site, id, { version })],
+    ] as const)
+      check(who, what, "error" in answer ? answer.error : "done", error);
+  }
+  assert.deepEqual(wrong, []);
+  assert.equal(exceptionOf(await view(), "Labeller").version, version);
+  assert.equal(machine(await view(), "Palletiser").cover, "gap");
+});
+
+/** `h`'s app on a pool that holds each of the first two adds once it has looked for an earlier one. */
+function appHoldingTwoAdds() {
+  let held = 0;
+  let release = () => {};
+  const both = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const holding = (client: PoolClient): PoolClient =>
+    new Proxy(client, {
+      get(target, key) {
+        const value = Reflect.get(target, key);
+        if (typeof value !== "function") return value;
+        if (key !== "query") return value.bind(target);
+        return async (...args: unknown[]) => {
+          const result = await value.apply(target, args);
+          if (
+            String(args[0]).includes("FROM audit_entry") &&
+            String(args[0]).includes("'pm_coverage_exception'")
+          ) {
+            held += 1;
+            if (held === 2) release();
+            await both;
+          }
+          return result;
+        };
+      },
+    });
+  const pool = new Proxy(h.appPool, {
+    get(target, key) {
+      if (key === "connect") return async () => holding(await target.connect());
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) as Pool;
+  return {
+    app: createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: services(pool),
+    }),
+    held: () => held,
+  };
+}
+
+const writtenWith = async (id: string) =>
+  (
+    await h.pool.query(
+      `SELECT (SELECT count(*)::int FROM pm_coverage_exception WHERE id = $1) AS made,
+         (SELECT count(*)::int FROM audit_entry WHERE record_id = $1) AS told`,
+      [id],
+    )
+  ).rows[0];
+
+for (const where of ["one site", "two sites"] as const)
+  it(`one id used at once for two machines at ${where} makes one exception, and the other add is told the id is taken`, async (t) => {
+    t.mock.method(console, "error", () => {});
+    const m = await fourMachines(`Example Bottling 16, ${where}`);
+    const first = { at: exceptions(), asset: m.palletiser };
+    if (where === "two sites") await newSite("Example Bottling 17");
+    const second = { at: exceptions(), asset: await makeAsset("Oven") };
+    const id = randomUUID();
+    const race = appHoldingTwoAdds();
+    const answers = await Promise.all(
+      [first, second].map(async ({ at, asset }) => {
+        const res = await race.app.request(at, {
+          method: "POST",
+          headers: {
+            ...h.bearer(people.get("Supervisor")?.token ?? ""),
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ id, asset_id: asset, reason: "Leased" }),
+        });
+        const body = (await res.json().catch(() => null)) as Answer | null;
+        return [res.status, body?.error ?? null];
+      }),
+    );
+    assert.equal(race.held(), 2, "both adds were past the earlier-add check");
+    assert.deepEqual(
+      answers.toSorted((a, b) => Number(a[0]) - Number(b[0])),
+      [
+        [200, null],
+        [409, "id_taken"],
+      ],
+    );
+    assert.deepEqual(await writtenWith(id), { made: 1, told: 1 });
+    // The loser's machine still takes one, under an id of its own.
+    const loser = answers[0]?.[0] === 409 ? first : second;
+    const again = { id: randomUUID(), asset_id: loser.asset, reason: "Leased" };
+    await api("Supervisor", "POST", loser.at, again);
+  });
+
+it("the identical add, twice at once, answers both and is made once", async () => {
+  const m = await fourMachines("Example Bottling 18");
+  const sent = { id: randomUUID(), asset_id: m.palletiser, reason: "Leased" };
+  // Both wait for the machine, then go one after the other.
+  const holder = await h.pool.connect();
+  await holder.query("BEGIN");
+  await holder.query("SELECT 1 FROM asset WHERE id = $1 FOR UPDATE", [
+    m.palletiser,
+  ]);
+  const both = [0, 1].map(() => call("Supervisor", "POST", exceptions(), sent));
+  for (let waiting = 0; waiting < 2; await wait(10)) {
+    const { rows } = await h.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM asset WHERE id%'`,
+    );
+    waiting = rows[0]?.n ?? 0;
+  }
+  await holder.query("COMMIT");
+  holder.release();
+  assert.deepEqual(
+    (await Promise.all(both)).map((r) => r.status),
+    [200, 200],
+  );
+  assert.deepEqual(await writtenWith(sent.id), { made: 1, told: 1 });
+  assert.equal(
+    (await call("Supervisor", "POST", exceptions(), sent)).status,
+    200,
+  );
+  assert.deepEqual(await writtenWith(sent.id), { made: 1, told: 1 });
+});
+
+it("an add that fails for another reason is not called a taken id", async (t) => {
+  const m = await fourMachines("Example Bottling 19");
+  await h.pool.query(`
+    CREATE FUNCTION sample_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE unique_violation USING CONSTRAINT = 'pm_coverage_exception_once'; END; $$;
+    CREATE TRIGGER z_sample_failure BEFORE INSERT ON pm_coverage_exception
+      FOR EACH ROW EXECUTE FUNCTION sample_failure()`);
+  t.after(() => h.pool.query("DROP FUNCTION sample_failure CASCADE"));
+  await assert.rejects(
+    createPmCoverageService({ pool: h.appPool }).add(
+      person("Supervisor"),
+      site,
+      { id: randomUUID(), asset_id: m.palletiser, reason: "Leased" },
+    ),
+    { code: "23505", constraint: "pm_coverage_exception_once" },
+  );
 });
 
 it("the same add sent again after a lost answer adds nothing, and is refused once the role is gone", async () => {
@@ -560,8 +799,6 @@ it("only people who read PMs at the site see its coverage, and no count holds an
     "Viewer",
   ] as const)
     assert.deepEqual((await view(who)).counts, COUNTS, who);
-  assert.equal((await view("Planner")).may_except, false);
-  assert.equal((await view("Manager")).may_except, true);
   for (const who of ["Requester", "Outsider"] as const) {
     const { status, data } = await call(who, "GET", path());
     assert.ok([403, 404].includes(status), `${who} ${status}`);
@@ -588,11 +825,11 @@ it("reading coverage and changing exceptions writes no plan", async () => {
     await except(m.palletiser, "Scrapped next month"),
     "Palletiser",
   );
-  await api("Manager", "PUT", `${exceptions()}/${id}`, {
+  await api("Other supervisor", "PUT", `${exceptions()}/${id}`, {
     version,
     reason: "Scrapped in May",
   });
-  await api("Admin", "POST", `${exceptions()}/${id}/withdraw`, {
+  await api("Supervisor", "POST", `${exceptions()}/${id}/withdraw`, {
     version: version + 1,
   });
   assert.deepEqual(await plans(), before);
@@ -601,11 +838,11 @@ it("reading coverage and changing exceptions writes no plan", async () => {
 it("the audit trail keeps each reason, with who gave it", async () => {
   const m = await fourMachines("Example Bottling 13");
   const { id, version } = exceptionOf(await view(), "Labeller");
-  await api("Manager", "PUT", `${exceptions()}/${id}`, {
+  await api("Other supervisor", "PUT", `${exceptions()}/${id}`, {
     version,
     reason: "Vendor contract to June",
   });
-  await api("Manager", "POST", `${exceptions()}/${id}/withdraw`, {
+  await api("Other supervisor", "POST", `${exceptions()}/${id}/withdraw`, {
     version: version + 1,
   });
   const { rows } = await h.pool.query(
@@ -622,7 +859,7 @@ it("the audit trail keeps each reason, with who gave it", async () => {
     },
     {
       action: "update",
-      created_by: person("Manager"),
+      created_by: person("Other supervisor"),
       reason: "Vendor contract to June",
     },
   ]);

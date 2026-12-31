@@ -121,17 +121,13 @@ export interface PmCoverageAnswer extends PmCoverage {
   may_except: boolean;
 }
 
-/** A Supervisor decides, or a role above; a Planner never excuses a gap in their own plan. */
+/** Only a Supervisor decides, at the site or for the company. No other role stands in for it. */
 export const PM_COVERAGE_EXCEPTION_ROLES: readonly Role[] = [
   // i18n-ignore: a role key, not words
   "Supervisor",
-  // i18n-ignore: a role key, not words
-  "Manager",
-  // i18n-ignore: a role key, not words
-  "Admin",
 ];
 
-/** The role an exception is made in: the first of the three the person holds, or null. */
+/** The role an exception is made in, or null for someone who doesn't hold it. */
 export function pmCoverageExceptionRole(roles: readonly Role[]): Role | null {
   return PM_COVERAGE_EXCEPTION_ROLES.find((r) => roles.includes(r)) ?? null;
 }
