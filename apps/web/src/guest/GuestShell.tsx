@@ -38,6 +38,7 @@ import {
   guestToday,
 } from "../guest-model.ts";
 import { emailLink } from "../links.ts";
+import { openModal } from "../modal-dialog.ts";
 import { BinCountDialog } from "../parts/BinCountDialog.tsx";
 import { partsCopy } from "../parts-copy.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
@@ -183,7 +184,7 @@ function KeptWindow({
   useLayoutEffect(() => {
     if (mode === "visible") {
       for (const dialog of shut.current.splice(0))
-        if (dialog.isConnected && !dialog.open) dialog.showModal();
+        if (dialog.isConnected) openModal(dialog, { current: null });
       return;
     }
     shut.current = [
