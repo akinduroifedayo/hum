@@ -90,6 +90,7 @@ import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { createPmComplianceService } from "./pm-compliance.ts";
 import { createPmComplianceViewsService } from "./pm-compliance-views.ts";
+import { createPmCoverageService } from "./pm-coverage.ts";
 import { sweepIntervalProposals } from "./pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
@@ -266,6 +267,9 @@ const closeOutDrafts = createCloseOutDrafts({
   pool,
   gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
 });
+const documents = createDocumentsService({ pool });
+// One reader for every feature, so their limit on PDFs read at once is shared.
+const pagesOf = createDocumentPages({ pool });
 const workOrders = createWorkOrdersService({
   pool,
   drafting: closeOutDrafts.drafting,
@@ -437,13 +441,15 @@ const services = databaseUrl
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
         similarFixes: workOrders.similarFixes,
+        technicalDocuments: documents.technicalFor,
+        pagesOf,
       }),
       approvalBriefs: createApprovalBriefs({
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
       }),
       media,
-      documents: createDocumentsService({ pool }),
+      documents,
       requests: createRequestsService({ pool, media, mail: siteMail }),
       comments: createCommentsService(pool, {
         mail: siteMail,
@@ -462,7 +468,7 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
         pms: createPmsService(pool),
-        pagesOf: createDocumentPages({ pool }),
+        pagesOf,
       }),
       pmIntervalProposals: createPmIntervalProposalsService({
         pool,
@@ -557,6 +563,7 @@ const services = databaseUrl
       }),
       pmCompliance,
       pmComplianceViews: createPmComplianceViewsService({ pool }),
+      pmCoverage: createPmCoverageService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,

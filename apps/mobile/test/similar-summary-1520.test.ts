@@ -74,7 +74,13 @@ const FIXES = jobs.map((w) => fix(w));
 const written = (fixes = FIXES, text = TEXT): SimilarFixSummary => ({
   ai_on: true,
   ready: true,
-  summary: { text, written_at: WRITTEN, fixes: structuredClone(fixes) },
+  summary: {
+    text,
+    claims: [],
+    counted: fixes.map(({ id }) => id),
+    written_at: WRITTEN,
+    fixes: structuredClone(fixes),
+  },
 });
 const OFF: SimilarFixSummary = { ai_on: false, ready: false, summary: null };
 /** AI is on, but the list has too little in common to say anything. */
@@ -2165,5 +2171,8 @@ it("reads and writes at the list's own address, as this person", async () => {
     assert.equal((await api(odd).read(open.id, signal)).kind, "unreachable");
   const refused = api({ error: "not_found" }, 404);
   for (const ask of [refused.read, refused.write])
-    assert.equal((await ask(open.id, signal)).kind, "unreachable");
+    assert.deepEqual(await ask(open.id, signal), {
+      kind: "refused",
+      error: "not_found",
+    });
 });

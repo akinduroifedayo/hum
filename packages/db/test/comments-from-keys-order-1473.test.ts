@@ -47,10 +47,12 @@ const ORDERS = [
     widens: true,
   },
   {
+    // 0258 and 0261 use 0169's link check.
     late: [
       "0169_import_undo.sql",
       ...LATE_IMPORT_SOURCES,
       "0258_stop_without_work_order.sql",
+      "0261_pm_coverage_exceptions.sql",
     ],
     adds: [],
     widens: false,

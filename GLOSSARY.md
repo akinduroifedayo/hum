@@ -209,6 +209,12 @@ Not yet Complete and not Cancelled.
 **PM compliance**:
 The share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused and switched-off cycles are left out. A work order still open when its window passes counts as due and late from then, once; completing it later does not count the cycle again. A route counts each stop against its own asset, by the day it was done, and while the work order is open past its window only stops not yet done count late. A cycle counts for the crew that was the PM's default when it fell due.
 
+**Preventive coverage**:
+How many of the machines In service now have an active PM or an active route stopping at them. Each machine counts once however many cover it. A PM that is paused, switched off or ended does not cover. Machines In storage or Out of service are listed apart, outside the count, and Retired ones are left out. It says nothing about whether work was on time; that is PM compliance.
+
+**Coverage exception**:
+A Supervisor's reason for leaving a machine without preventive coverage, kept with their name and the time until someone withdraws it. The machine stays in the count and is not covered. If it gains cover, it counts as covered.
+
 **Out of service**:
 An asset state that pauses its PMs until the asset returns to In service. In storage pauses them too.
 

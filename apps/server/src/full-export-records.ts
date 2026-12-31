@@ -72,6 +72,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "person_insight_setting",
     "person_notification_setting",
     "pm_compliance_view",
+    "pm_coverage_exception",
     "report",
     "report_audience",
     "report_block",

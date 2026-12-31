@@ -10,8 +10,9 @@ import { createRecord, withActor } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 // Stops without a work order (0258, #1734) and answers to an inspection's
-// findings (0257 and 0260, #1701) landed side by side, so an install can have
-// either first. Both orders keep what was recorded and end the same.
+// findings (0257 and 0260, #1701) landed side by side, and so did the reasons a
+// machine has no PM (0261, #1709). An install can have any of them first. Every
+// order keeps what was recorded and ends the same.
 
 const ACTOR = "system:test-setup";
 const STOPS = "0258_stop_without_work_order.sql";
@@ -19,7 +20,9 @@ const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
 ];
+const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 const TABLES = [
+  "pm_coverage_exception",
   "asset_downtime",
   "stop_observation",
   "checklist_result",
@@ -96,6 +99,23 @@ async function plant(pool: pg.Pool) {
         }),
       );
     },
+    /** Why this machine has no PM: a withdrawn reason, then one that stands. */
+    exceptions: async () => {
+      for (const reason of ["Leaves in the spring", "The hirer maintains it"])
+        await setup(async (tx) => {
+          await tx.client.query(
+            "UPDATE pm_coverage_exception SET deleted_at = now() WHERE asset_id = $1 AND deleted_at IS NULL",
+            [at.asset_id],
+          );
+          await createRecord(tx, "pm_coverage_exception", {
+            site_id: at.site_id,
+            asset_id: at.asset_id,
+            reason,
+            reason_by_name: "Sam",
+            reason_at: new Date(),
+          });
+        });
+    },
     /** Two failed inspections, one answered with a reason and one with work. */
     findings: async () => {
       for (const linked of [null, await order()]) {
@@ -152,13 +172,13 @@ const kept = async (pool: pg.Pool, tables: readonly string[]) =>
     ),
   ) as Record<string, Record<string, unknown>[]>;
 
-/** What both sets of files make, by its text. */
+/** What these files make, by its text. */
 const made = async (pool: pg.Pool) =>
   (
     await pool.query<{ what: string }>(
       `SELECT pg_get_functiondef(oid) AS what FROM pg_proc
          WHERE pronamespace = 'public'::regnamespace
-           AND proname ~ '^hum_(checklist_finding|stop_observation|asset_downtime)'
+           AND proname ~ '^hum_(checklist_finding|stop_observation|asset_downtime|pm_coverage_exception)'
        UNION ALL SELECT pg_get_triggerdef(t.oid) || t.tgenabled::text FROM pg_trigger t
          WHERE NOT tgisinternal AND tgrelid::regclass::text = ANY ($1)
        UNION ALL SELECT conrelid::regclass || pg_get_constraintdef(oid) FROM pg_constraint
@@ -172,9 +192,10 @@ const everything = async (p: Plant) => {
   await p.linkedStop();
   await p.stopAlone();
   await p.findings();
+  await p.exceptions();
 };
 
-test("a new install takes both", async (t) => {
+test("a new install takes them all", async (t) => {
   const { pool, close } = await freshDatabase();
   t.after(close);
   await everything(await plant(pool));
@@ -182,21 +203,33 @@ test("a new install takes both", async (t) => {
   assert.equal(rows.asset_downtime?.length, 2);
   assert.equal(rows.stop_observation?.length, 1);
   assert.equal(rows.checklist_finding_response?.length, 2);
+  assert.equal(rows.pm_coverage_exception?.length, 2);
 });
 
 for (const [name, missing, first, added] of [
   [
-    "an install with the findings takes the stops",
+    "an install with the findings and the exceptions takes the stops",
     [STOPS],
     async (p: Plant) => {
       await p.linkedStop();
       await p.findings();
+      await p.exceptions();
     },
     { planned: "unknown", start_uncertain: false },
   ],
   [
-    "an install with the stops takes the findings",
-    FINDINGS,
+    "an install with the stops and the findings takes the exceptions",
+    [EXCEPTIONS],
+    async (p: Plant) => {
+      await p.linkedStop();
+      await p.stopAlone();
+      await p.findings();
+    },
+    {},
+  ],
+  [
+    "an install with the stops takes the findings and the exceptions",
+    [...FINDINGS, EXCEPTIONS],
     async (p: Plant) => {
       await p.linkedStop();
       await p.stopAlone();
@@ -223,7 +256,7 @@ for (const [name, missing, first, added] of [
     );
     const held = rows.map((row) => row.name);
     const before = await kept(older.pool, held);
-    assert.equal(held.length, TABLES.length - 1);
+    assert.ok(held.length < TABLES.length);
 
     assert.deepEqual(await migrate(older.pool), [...missing]);
 

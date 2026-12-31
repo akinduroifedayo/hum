@@ -333,6 +333,8 @@ before(async () => {
           pool,
           gateway: createAiGateway({ pool, config }),
           similarFixes: all.workOrders.similarFixes,
+          technicalDocuments: all.documents.technicalFor,
+          pagesOf: async () => ({ problem: "no_text" }),
         }),
       },
     });
@@ -491,9 +493,11 @@ it("shows Hum's lines, sends only numbers for them once, and keeps them for no s
 
 it("hides kept lines once a source changes, and takes the new ones", async () => {
   await correct(earlier[2] as Job, "cause", picked("Pulley loose"));
-  // The phone hasn't synced the change: Hum's lines aren't about its copy.
-  assert.equal((await online()).text, `${SAME_CAUSE_2} ${TOOK_40_MIN}`);
   assert.equal(offline(), `${SAME_CAUSE_3} ${TOOK_40_MIN}`);
+  // The phone hasn't synced the change: Hum's lines aren't about its copy, and
+  // the ones it kept are no longer what Hum says.
+  assert.equal((await online()).text, `${SAME_CAUSE_2} ${TOOK_40_MIN}`);
+  assert.equal(offline(), null);
   await pull();
   assert.equal(offline(), null);
   await online();
@@ -590,8 +594,9 @@ for (const [what, of, pick, was, change, is] of [
     assert.equal((await online(id)).text, was);
     assert.equal(offline(id), was, "an unchanged, synced list is kept");
     await change(done);
+    assert.equal(offline(id), was, "Hum hasn't said otherwise");
     assert.equal((await online(id)).text, is);
-    assert.equal(offline(id), was, "the lines still match the list");
+    assert.equal(offline(id), null, "Hum no longer says so");
     await pull();
     assert.equal(offline(id), null);
     await online(id);
@@ -1189,7 +1194,10 @@ it("keeps a guest's lines over only their work and time, until it is no longer t
   const { api } = summariesOf(kai);
   const { signal } = new AbortController();
   for (const call of [api.read, api.write])
-    assert.equal((await call(id, signal)).kind, "unreachable");
+    assert.deepEqual(await call(id, signal), {
+      kind: "refused",
+      error: "not_found",
+    });
   assert.deepEqual((await follow(kai, id, two.fixes)).states, [null]);
   assert.equal(received.length, asked);
   await pull(kai);
@@ -1740,4 +1748,39 @@ it("shows and keeps none once AI is off, and asks it nothing", async () => {
   assert.equal(fixes.length, 3);
   assert.equal(received.length, asked);
   assert.equal(offline(), null);
+});
+
+it("forgets a kept line once Hum counts other work, though its new lines never come (#1695)", async () => {
+  await setAi("local");
+  show = ["same_part"];
+  const { id, done } = await history();
+  await pull();
+  const PART_3 = "The same part was used on 3 of 3 work orders.";
+  assert.equal((await online(id)).text, PART_3);
+  assert.equal(offline(id), PART_3);
+  // Hum has a correction this phone hasn't pulled, and the AI is down.
+  await correct(done[0] as Job, "parts_used", parts("Pulley"));
+  aiStatus = 503;
+  assert.equal((await online(id)).text, null);
+  aiStatus = 200;
+  assert.equal(offline(id), null, "Hum no longer says 3 of 3");
+});
+
+it("forgets a kept line when Hum says the work order is not theirs (#1695)", async () => {
+  await setAi("local");
+  show = ["same_part"];
+  const kai = await guest("ines.moreau@northside.example");
+  const { id, done } = await history({ assignees: [kai.id] });
+  await pull(kai);
+  const { text, fixes } = await online(id, kai);
+  assert.ok(text);
+  assert.equal(offline(id, kai), text);
+  await act((tx) =>
+    tx.client.query("UPDATE work_order SET assignee_ids = '[]' WHERE id = $1", [
+      id,
+    ]),
+  );
+  assert.equal(done.length, 3);
+  assert.deepEqual((await follow(kai, id, fixes)).states, [null]);
+  assert.equal(offline(id, kai), null);
 });
