@@ -39,6 +39,13 @@ export const importedText = (
      WHERE i.work_order_id = ${w}.id AND btrim(line ->> '${field}') <> ''
      GROUP BY 1) said)`;
 
+/**
+ * SQL: whether `w` is on `o`'s own asset with the same specific recorded
+ * problem (`recordedProblem`). `$3` is the key of `Other`.
+ */
+const SAME_PROBLEM = `(w.asset_id = o.asset_id AND c.problem ->> 'key' = own_c.problem ->> 'key'
+  AND own_c.problem ->> 'key' <> $3) IS TRUE`;
+
 interface Row {
   id: string;
   code: string;
@@ -51,6 +58,7 @@ interface Row {
   asset_code: string | null;
   asset_name: string | null;
   other: boolean;
+  same_problem: boolean;
 }
 
 async function stockUsed(
@@ -77,6 +85,12 @@ async function stockUsed(
   );
 }
 
+/** The list, and which of it the order put first for the same recorded problem. */
+export interface RankedFixes {
+  fixes: SimilarFix[];
+  same_problem: string[];
+}
+
 /**
  * Up to three earlier finished work orders most like this one (AI rule 14):
  * its own asset first, then others of the type at its site; in each, the same
@@ -87,18 +101,19 @@ async function stockUsed(
  * The caller has checked that the person may read the work order. A guest gets
  * only work assigned to them, and only their own time on it.
  */
-export async function readSimilarFixes(
+export async function readRankedFixes(
   db: Pool | PoolClient,
   personId: string,
   workOrderId: string,
   { guest, now }: { guest: boolean; now: number },
-): Promise<SimilarFix[]> {
+): Promise<RankedFixes> {
   const found = await db.query<Row>(
     `SELECT w.id, w.code, coalesce(c.problem ->> 'text', ${importedText("w", "problem")}) AS problem, w.title,
             coalesce(c.cause ->> 'text', ${importedText("w", "cause")}) AS cause,
             coalesce(c.remedy ->> 'text', ${importedText("w", "remedy")}) AS remedy, c.parts_used,
             done.at AS completed_at, a.code AS asset_code, a.name AS asset_name,
-            w.asset_id IS DISTINCT FROM o.asset_id AS other
+            w.asset_id IS DISTINCT FROM o.asset_id AS other,
+            ${SAME_PROBLEM} AS same_problem
      FROM work_order o
      JOIN site s ON s.id = o.site_id
      CROSS JOIN LATERAL (
@@ -120,23 +135,21 @@ export async function readSimilarFixes(
        AND ${workOrderVisibleTo("$1")}
        AND done.at > '-infinity'
        AND (o.status NOT IN ('complete', 'closed') OR (done.at, w.id) < (own.at, o.id))
-     ORDER BY other,
-       (w.asset_id = o.asset_id AND c.problem ->> 'key' = own_c.problem ->> 'key'
-        AND own_c.problem ->> 'key' <> $3) IS TRUE DESC,
+     ORDER BY other, same_problem DESC,
        (w.work_type = o.work_type) DESC, done.at DESC, w.id DESC
      LIMIT ${MAX_FIXES}`,
     [personId, workOrderId, OTHER_KEY],
   );
   const rows = await withTitleBy(db, found.rows, ({ id }) => id);
   const ids = rows.map((row) => row.id);
-  if (ids.length === 0) return [];
+  if (ids.length === 0) return { fixes: [], same_problem: [] };
   const [time, holds, stock] = await Promise.all([
     timeOf(db, ids, guest ? personId : undefined),
     holdsOf(db, ids),
     guest ? new Map<string, SimilarFix["parts"]>() : stockUsed(db, ids),
   ]);
   const at = new Date(now).toISOString();
-  return rows.map((row) => ({
+  const fixes = rows.map((row) => ({
     id: row.id,
     code: row.code,
     problem: row.problem ?? row.title,
@@ -159,4 +172,58 @@ export async function readSimilarFixes(
         ? { code: row.asset_code, name: row.asset_name }
         : null,
   }));
+  return {
+    fixes,
+    same_problem: rows.filter((row) => row.same_problem).map(({ id }) => id),
+  };
+}
+
+/** `readRankedFixes`, for a reader who needs only the list. */
+export const readSimilarFixes = async (
+  ...ask: Parameters<typeof readRankedFixes>
+): Promise<SimilarFix[]> => (await readRankedFixes(...ask)).fixes;
+
+/**
+ * A mark of every record an answer about these fixes comes from: who the person
+ * is and what they may see, the work with its close-outs, time, holds and
+ * stock, the site's AI setting and the manuals. The same mark twice means none
+ * of it was changed, removed or put out of reach in between, so what was read
+ * between the two still stands. One statement, so it is all as of one moment.
+ */
+export async function markOf(
+  db: Pool | PoolClient,
+  personId: string,
+  workOrderIds: readonly string[],
+  documentIds: readonly string[],
+): Promise<string> {
+  const rows = (from: string, where: string) =>
+    `(SELECT string_agg(r.ctid::text || r.xmin::text, ' ' ORDER BY r.ctid) FROM ${from} r WHERE ${where})`;
+  const { rows: found } = await db.query<{ mark: string }>(
+    `WITH RECURSIVE work AS (SELECT * FROM work_order WHERE id = ANY($2::uuid[])),
+       up AS (
+         SELECT a.id, a.parent_id FROM asset a JOIN work ON work.asset_id = a.id
+         UNION SELECT p.id, p.parent_id FROM up JOIN asset p ON p.id = up.parent_id)
+     SELECT jsonb_build_array(
+       -- A guest's access ends by the clock, with no record changed.
+       (SELECT jsonb_agg(w.id ORDER BY w.id) FROM work w JOIN site s ON s.id = w.site_id
+        WHERE w.deleted_at IS NULL AND ${workOrderVisibleTo("$1")}),
+       ${rows("person", "r.id = $1::uuid")},
+       ${rows("login", "r.person_id = $1::uuid")},
+       ${rows("site_guest", "r.person_id = $1::uuid")},
+       ${rows("site_member", "r.person_id = ($1::uuid)::text")},
+       ${rows("site", "r.id IN (SELECT site_id FROM work)")},
+       ${rows("site_ai_setting", "r.site_id IN (SELECT site_id FROM work)")},
+       ${rows("work_order", "r.id = ANY($2::uuid[])")},
+       ${rows("work_order_closeout", "r.id = ANY($2::uuid[])")},
+       ${rows("work_order_import", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("work_order_time", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("work_order_hold", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("part_movement", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("asset", "r.id IN (SELECT id FROM up)")},
+       ${rows("document", "r.id = ANY($3::uuid[])")},
+       ${rows("document_version", "r.document_id = ANY($3::uuid[])")}
+     )::text AS mark`,
+    [personId, workOrderIds, documentIds],
+  );
+  return found[0]?.mark ?? "";
 }

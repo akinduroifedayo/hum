@@ -40,6 +40,7 @@ import {
   editArchive,
   exported,
   limits,
+  omitEmpty,
   readArchive,
   replace,
   server,
@@ -1356,6 +1357,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   const path = await editArchive(await readArchive(now), dir, (m, files) => {
     before0230(m, files);
     before0257(m, files);
+    omitEmpty(m, files, "pm_coverage_exception");
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0230_");
   });
   const older = await checkRestore(path, server, limits);
@@ -1364,6 +1366,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     "checklist_finding_response",
     "import_proposal_decision",
     "import_proposal_set",
+    "pm_coverage_exception",
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {
@@ -2178,14 +2181,16 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
 // Each package comes from a database those migrations built, not from today's
 // with names taken off its list.
 const FINDINGS = "checklist_finding_response";
+const EXCEPTIONS = "pm_coverage_exception";
 for (const [made, before, missing] of [
   [
     "before import proposals",
     "0230_",
-    ["import_proposal_decision", "import_proposal_set", FINDINGS],
+    ["import_proposal_decision", "import_proposal_set", FINDINGS, EXCEPTIONS],
   ],
-  ["before the failed component", "0245_", [FINDINGS]],
-  ["before the inspection findings", "0257_", [FINDINGS]],
+  ["before the failed component", "0245_", [FINDINGS, EXCEPTIONS]],
+  ["before the inspection findings", "0257_", [FINDINGS, EXCEPTIONS]],
+  ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
