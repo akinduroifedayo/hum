@@ -1032,6 +1032,66 @@ describe("undoing an import (#1478)", () => {
         });
   });
 
+  async function machineFeed(name: string) {
+    const added = await call(ada, "POST", "/api/agents", {
+      kind: "integration",
+      name,
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Technician"] }],
+      company_role: null,
+    });
+    assert.equal(added.status, 201);
+    const { agent } = added.body as { agent: { id: string } };
+    return make("machine_feed", { name, sender_id: agent.id });
+  }
+
+  it("a machine signal moved off an imported asset stops it only once a reading was accepted there", async () => {
+    const feed_id = await machineFeed("Press gateway");
+    const yard = await make("location", { name: "Gateway yard" });
+    const other = await make("asset", {
+      name: "Older press",
+      location_id: yard,
+    });
+    const pumps = await run(
+      "asset",
+      "ID,Name,Location\nG-1,Coil press,Gateway yard\n",
+    );
+    const asset_id = idOf(pumps, "G-1");
+    const hours = { meaning: "hours", unit: "hr" };
+    const signal = await make("machine_signal", {
+      feed_id,
+      name: "press.hours",
+      asset_id,
+      ...hours,
+    });
+    await withActor(h.pool, h.admin, async (tx) => {
+      await tx.client.query(
+        `INSERT INTO machine_mapping (site_id, feed_id, signal_id, number, asset_id, meaning, unit, words)
+         VALUES ($1, $2, $3, 1, $4, 'hours', 'hr', '[]')`,
+        [site, feed_id, signal, asset_id],
+      );
+      await updateRecord(tx, "machine_signal", signal, {
+        asset_id: other,
+        mapping: 2,
+      });
+    });
+    assert.equal((await look(pumps)).state, "ready");
+    await withActor(h.pool, h.admin, (tx) =>
+      tx.client.query(
+        `INSERT INTO machine_event (site_id, feed_id, event_id, sent, observed_at, received_at, result, signal_id, mapping_id, asset_id)
+         SELECT site_id, feed_id, 'e-1', '{}', now(), now(), 'accepted', signal_id, id, asset_id
+         FROM machine_mapping WHERE signal_id = $1`,
+        [signal],
+      ),
+    );
+    const now = await look(pumps);
+    assert.ok(now.state === "blocked");
+    assert.deepEqual(
+      now.dependents.map((d) => [d.kind, d.records[0]?.id]),
+      [["machine_signal", signal]],
+    );
+  });
+
   it("anything made since on an imported record stops it, and nothing changes", async () => {
     const { organisation_id } = (
       await h.pool.query("SELECT organisation_id FROM site WHERE id = $1", [
@@ -1045,7 +1105,18 @@ describe("undoing an import (#1478)", () => {
       stock_unit: "each",
     });
     const id = randomUUID;
+    const feed_id = await machineFeed("Line gateway");
     const cases: [string, (asset: string, place: string) => Values][] = [
+      [
+        "machine_signal",
+        (asset_id) => ({
+          feed_id,
+          name: "press.hours",
+          asset_id,
+          meaning: "hours",
+          unit: "hr",
+        }),
+      ],
       ["work_order", (asset_id) => ({ ...JOB, asset_id })],
       [
         "pm",

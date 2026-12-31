@@ -4,6 +4,8 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
+A gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.
+
 `GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.
 
 New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.

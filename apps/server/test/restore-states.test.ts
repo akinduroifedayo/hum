@@ -192,7 +192,7 @@ test("settlement only changes pending work and active credentials", async (t) =>
 // Every newly exported table must explicitly opt in to history-only replay
 // or decide how to disable credentials, automation and outbound activity.
 test("every exported kind has a restore decision", () => {
-  const settled = `webhook webhook_delivery agent agent_key agent_proposal audit_export closeout_draft hum_event login mail_delivery
+  const settled = `webhook webhook_delivery machine_feed agent agent_key agent_proposal audit_export closeout_draft hum_event login mail_delivery
  pm_interval_look report_export report_run report_schedule request restore_off site_ai_setting site_mail_setting sync_conflict time_sheet_export`;
   const history = `site_webhook_setting webhook_try agent_grant approval_rule asset asset_downtime asset_event asset_part asset_type asset_type_part
 audit_entry automation_rule automation_rule_draft_decision automation_rule_run backlog_insight_dismissal backlog_view chart_insight_dismissal
@@ -200,7 +200,7 @@ checklist_finding_response checklist_result checklist_signoff checklist_step che
 closeout_ai_field comment comment_version document document_note document_part
 document_version equipment_flag equipment_flag_photo first_week_list home_default home_filter home_layout
 home_layout_name home_pin home_start_choice home_starting_layout import_batch import_batch_kept import_batch_missing import_batch_refresh import_batch_row import_matches import_person import_proposal_decision import_proposal_set label_print labour_rate
-location media media_part meter meter_decision meter_reading notification
+location machine_event machine_event_repeat machine_mapping machine_signal media media_part meter meter_decision meter_reading notification
 notification_item organisation part part_bin part_bin_count part_bin_count_movement
 part_bin_count_reversal part_issue_hole part_movement part_opening_balance part_site_cost
 part_stock_alert part_stock_target part_transfer part_transfer_site part_vendor person
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "969", tables: "177" }],
+    [{ triggers: "987", tables: "181" }],
   );
   for (const name of [
     "hum_undone_link()",
@@ -306,7 +306,7 @@ test("imports are history, record events stay quiet and the receiving install ow
   );
   assert.deepEqual(
     links.rows.map((r) => r.name),
-    "agent_proposal approval_rule asset asset_downtime asset_event asset_part comment document equipment_flag location meter part_movement pm pm_ai_draft pm_coverage_exception request stop_observation work_order work_order_checkpoint work_order_closeout".split(
+    "agent_proposal approval_rule asset asset_downtime asset_event asset_part comment document equipment_flag location machine_mapping machine_signal meter part_movement pm pm_ai_draft pm_coverage_exception request stop_observation work_order work_order_checkpoint work_order_closeout".split(
       " ",
     ),
   );

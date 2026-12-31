@@ -23,6 +23,7 @@ const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
 const { createNotices } = await import("../src/guest/notices.ts");
+const { clockFor } = await import("../src/shell/Toast.tsx");
 const { partsCopy } = await import("../src/parts-copy.ts");
 const { unsavedDraft } = await import("../src/unsaved-draft.ts");
 
@@ -3684,6 +3685,38 @@ describe("a failure after the guest left", () => {
       assert.equal(guest.notice, null);
     });
   }
+
+  // The toast's own clock, which goes by the message it is given.
+  it("gives a refusal its full time in the toast, on screen, after a wait and pushed aside", async () => {
+    const FULL = 4000;
+    let clock: ReturnType<typeof clockFor> | null = null;
+    /** What is left for the notice up now. `ms` of it then go by. */
+    const left = (guest: Guest, ms: number) => {
+      assert.ok(guest.notice);
+      clock = clockFor(clock, guest.notice as Parameters<typeof clockFor>[1]);
+      const was = clock.ms;
+      clock.ms -= ms;
+      return was;
+    };
+    const { server, guest, answer } = await pressing("dismiss");
+    server.extra = drafted("confirmed");
+    const timer = await pressing("start", { server, guest });
+    await timer.answer(LOCKED);
+    assert.equal(left(guest, 3000), FULL);
+    await answer(DECIDED);
+    assert.equal(left(guest, 0), FULL - 3000, "the timer's keeps its own");
+    guest.dismiss();
+    assert.equal(says(guest), guestCopy.draftRefused);
+    assert.equal(left(guest, 1000), FULL, "after its wait");
+    guest.given.reader.current.read();
+    await guest.settled();
+    assert.equal(left(guest, 1000), FULL - 1000, "a read is no new notice");
+    guest.raise("Newer");
+    assert.equal(left(guest, 1000), FULL);
+    guest.dismiss();
+    assert.equal(says(guest), guestCopy.draftRefused);
+    assert.equal(left(guest, 0), FULL, "pushed aside, then back");
+  });
 
   it("keeps a refusal beside an unanswered press in the same words", () => {
     for (const first of ["refused", "unanswered"]) {

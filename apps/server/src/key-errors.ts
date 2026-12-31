@@ -103,6 +103,7 @@ const MESSAGES = {
   request_id_required: () => t("server.key-errors.requestIdRequired"),
   request_id_invalid: () => t("server.key-errors.requestIdInvalid"),
   request_id_reused: () => t("server.key-errors.requestIdReused"),
+  feed_off: () => t("server.key-errors.feedOff"),
   grant_ended: () => t("server.key-errors.grantEnded"),
   page_limit_invalid: (d) =>
     t("server.key-errors.pageLimitInvalid", { max: String(d.max) }),

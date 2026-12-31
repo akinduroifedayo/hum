@@ -33,6 +33,9 @@
    "name": "Assets"
   },
   {
+   "name": "Machine feeds"
+  },
+  {
    "name": "Locations"
   },
   {
@@ -16458,6 +16461,379 @@
       "Admin"
      ],
      "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    }
+   }
+  },
+  "/api/sites/{siteId}/machine-events/{feedId}": {
+   "post": {
+    "operationId": "post-api-sites-siteid-machine-events-feedid",
+    "tags": [
+     "Machine feeds"
+    ],
+    "summary": "Send what a gateway read from its machines.",
+    "description": "Only the key of the integration the feed belongs to can send, and only once an Admin turned the feed on in Settings: until then it is refused with `feed_off`. A role or another permission gives no feed. Send 1 to 100 events in `events`, each with an `event_id`, the `signal` name, `observed_at` with its UTC offset, a `value`, its `unit` where the signal has one, and `quality`: `good`, `uncertain` or `bad`. Hum answers each event in `receipts`, in the order sent. `accepted` is saved as the signal's reading. `held` is saved, not used, because it leaves a doubt: no quality, a quality other than good, no value, or no unit. `rejected` is saved, not used, because it is wrong: another unit, an unknown signal or a value that isn't one. Hum never converts a unit. `refused` isn't saved: the signal's setup changed and no Admin turned the change on yet, or the event ID was used for other values. After a lost answer, send the same events again with the same `event_id`: Hum saves each once and answers as before, with `repeated` true. An event ID belongs to its feed, so another feed can use the same one. An accepted event changes no meter, PM, job or stop.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "feedId",
+      "in": "path",
+      "required": true,
+      "description": "The machine feed's id, in the address its page in Settings shows.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/MachineFeeds"
+          },
+          {
+           "$ref": "#/components/schemas/MachineSenders"
+          },
+          {
+           "$ref": "#/components/schemas/MachineFeedView"
+          },
+          {
+           "$ref": "#/components/schemas/MachineEventPage"
+          },
+          {
+           "$ref": "#/components/schemas/MachineEventView"
+          },
+          {
+           "$ref": "#/components/schemas/MachineTests"
+          },
+          {
+           "$ref": "#/components/schemas/MachineReceipts"
+          },
+          {
+           "$ref": "#/components/schemas/AssetMachineSignals"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "removed": {
+             "type": "boolean",
+             "enum": [
+              true
+             ]
+            }
+           },
+           "required": [
+            "removed"
+           ]
+          }
+         ]
+        },
+        "example": {
+         "receipts": [
+          {
+           "event_id": "gw3-000184",
+           "result": "accepted",
+           "reason": null,
+           "message": null,
+           "received_at": "2026-12-03T14:05:02.000Z",
+           "mapping": 1,
+           "repeated": false
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.\n\n`feed_off`: This machine feed isn’t turned on. An Admin at the site turns it on in Settings, Machine feeds. Until then, send to its test address.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "role_refused"
+       },
+       {
+        "code": "feed_off"
+       },
+       {
+        "code": "agent_read_only"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin.",
+     "write": "Needs no proposal and no grant."
+    }
+   }
+  },
+  "/api/sites/{siteId}/machine-events/{feedId}/test": {
+   "post": {
+    "operationId": "post-api-sites-siteid-machine-events-feedid-test",
+    "tags": [
+     "Machine feeds"
+    ],
+    "summary": "Send events as a test.",
+    "description": "Takes and answers what the live address does, whether or not the feed is on. Hum keeps tests apart for 7 days and shows them only to the site's Admins. They never reach a machine, meter, PM, report, notification, webhook or export, and turning the feed on doesn't bring them in.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "feedId",
+      "in": "path",
+      "required": true,
+      "description": "The machine feed's id, in the address its page in Settings shows.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/MachineFeeds"
+          },
+          {
+           "$ref": "#/components/schemas/MachineSenders"
+          },
+          {
+           "$ref": "#/components/schemas/MachineFeedView"
+          },
+          {
+           "$ref": "#/components/schemas/MachineEventPage"
+          },
+          {
+           "$ref": "#/components/schemas/MachineEventView"
+          },
+          {
+           "$ref": "#/components/schemas/MachineTests"
+          },
+          {
+           "$ref": "#/components/schemas/MachineReceipts"
+          },
+          {
+           "$ref": "#/components/schemas/AssetMachineSignals"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "removed": {
+             "type": "boolean",
+             "enum": [
+              true
+             ]
+            }
+           },
+           "required": [
+            "removed"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.\n\n`feed_off`: This machine feed isn’t turned on. An Admin at the site turns it on in Settings, Machine feeds. Until then, send to its test address.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "role_refused"
+       },
+       {
+        "code": "feed_off"
+       },
+       {
+        "code": "agent_read_only"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin.",
+     "write": "Needs no proposal and no grant."
     }
    }
   },
@@ -47270,6 +47646,7 @@
        "request_id_required",
        "request_id_invalid",
        "request_id_reused",
+       "feed_off",
        "grant_ended",
        "page_limit_invalid",
        "cursor_invalid",
@@ -51001,6 +51378,62 @@
     "required": [
      "flags",
      "kept_photos"
+    ]
+   },
+   "AssetMachineSignal": {
+    "description": "An accepted signal, for anyone who can read the asset.",
+    "type": "object",
+    "properties": {
+     "signal_id": {
+      "type": "string"
+     },
+     "meaning": {
+      "type": "string",
+      "enum": [
+       "condition",
+       "cycles",
+       "fault",
+       "hours",
+       "state"
+      ]
+     },
+     "measures": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "reading": {
+      "$ref": "#/components/schemas/MachineReading"
+     },
+     "observed_at": {
+      "type": "string"
+     },
+     "sender_name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "signal_id",
+     "meaning",
+     "measures",
+     "reading",
+     "observed_at",
+     "sender_name"
+    ]
+   },
+   "AssetMachineSignals": {
+    "type": "object",
+    "properties": {
+     "signals": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AssetMachineSignal"
+      }
+     }
+    },
+    "required": [
+     "signals"
     ]
    },
    "AssetPartsCostLine": {
@@ -60133,6 +60566,932 @@
      "week_start",
      "planned",
      "finished"
+    ]
+   },
+   "MachineEventPage": {
+    "type": "object",
+    "properties": {
+     "events": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineEventView"
+      }
+     },
+     "next": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "events",
+     "next"
+    ]
+   },
+   "MachineEventView": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "event_id": {
+      "type": "string"
+     },
+     "sent": {
+      "$ref": "#/components/schemas/MachineSent"
+     },
+     "observed_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "received_at": {
+      "type": "string"
+     },
+     "result": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "held",
+       "rejected"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "asset_unavailable",
+       "quality_bad",
+       "quality_missing",
+       "quality_uncertain",
+       "time_ahead",
+       "time_invalid",
+       "unit_missing",
+       "unit_uncertain",
+       "unit_wrong",
+       "unknown_signal",
+       "value_invalid",
+       "value_not_set_up",
+       null
+      ]
+     },
+     "read_with": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/MachineReadWith"
+       }
+      ]
+     },
+     "asset": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "code": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "code",
+       "name"
+      ]
+     },
+     "reading": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "state"
+          ]
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "running",
+           "stopped"
+          ]
+         }
+        },
+        "required": [
+         "kind",
+         "state"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "fault"
+          ]
+         },
+         "code": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "code",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "number"
+          ]
+         },
+         "value": {
+          "type": "number"
+         },
+         "unit": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "value",
+         "unit"
+        ]
+       }
+      ]
+     },
+     "times_sent": {
+      "description": "Deliveries of it, the first included.",
+      "type": "number"
+     },
+     "conflicts": {
+      "description": "Deliveries of other values under its ID, none of them saved.",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "event_id",
+     "sent",
+     "observed_at",
+     "received_at",
+     "result",
+     "reason",
+     "read_with",
+     "asset",
+     "reading",
+     "times_sent",
+     "conflicts"
+    ]
+   },
+   "MachineFeedView": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "off",
+       "on",
+       "restored",
+       "testing"
+      ]
+     },
+     "state_since": {
+      "type": "string"
+     },
+     "state_by": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "sender": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "keys": {
+        "description": "The last four characters of each key it holds.",
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "problem": {
+        "description": "Why nothing it sends can arrive, whatever the feed says.",
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "no_access",
+         "no_key",
+         "read_only",
+         null
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "name",
+       "keys",
+       "problem"
+      ]
+     },
+     "signals": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineSignalView"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "version",
+     "state",
+     "state_since",
+     "state_by",
+     "sender",
+     "signals"
+    ]
+   },
+   "MachineFeeds": {
+    "type": "object",
+    "properties": {
+     "feeds": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineFeedView"
+      }
+     }
+    },
+    "required": [
+     "feeds"
+    ]
+   },
+   "MachineReadWith": {
+    "description": "How a mapping stood when an event was read.",
+    "type": "object",
+    "properties": {
+     "number": {
+      "type": "number"
+     },
+     "created_at": {
+      "type": "string"
+     },
+     "asset_id": {
+      "type": "string"
+     },
+     "meaning": {
+      "type": "string",
+      "enum": [
+       "condition",
+       "cycles",
+       "fault",
+       "hours",
+       "state"
+      ]
+     },
+     "measures": {
+      "description": "What a condition measures, such as a bearing's temperature.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "unit": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "words": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineWord"
+      }
+     }
+    },
+    "required": [
+     "number",
+     "created_at",
+     "asset_id",
+     "meaning",
+     "measures",
+     "unit",
+     "words"
+    ]
+   },
+   "MachineReading": {
+    "description": "What a value was read as.",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "state"
+        ]
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "running",
+         "stopped"
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "state"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "fault"
+        ]
+       },
+       "code": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "code",
+       "text"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "number"
+        ]
+       },
+       "value": {
+        "type": "number"
+       },
+       "unit": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value",
+       "unit"
+      ]
+     }
+    ]
+   },
+   "MachineReceipt": {
+    "description": "One answer for each event of a delivery, in its order.",
+    "type": "object",
+    "properties": {
+     "event_id": {
+      "description": "Null when the event had no usable ID.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "result": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "held",
+       "refused",
+       "rejected"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "asset_unavailable",
+       "event_id_reused",
+       "event_invalid",
+       "quality_bad",
+       "quality_missing",
+       "quality_uncertain",
+       "signal_not_approved",
+       "time_ahead",
+       "time_invalid",
+       "unit_missing",
+       "unit_uncertain",
+       "unit_wrong",
+       "unknown_signal",
+       "value_invalid",
+       "value_not_set_up",
+       null
+      ]
+     },
+     "message": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "received_at": {
+      "description": "When Hum first saved it. Null when nothing is saved.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mapping": {
+      "description": "The signal's mapping it was read with.",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "repeated": {
+      "description": "This ID and payload were already saved, so nothing was saved again.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "event_id",
+     "result",
+     "reason",
+     "message",
+     "received_at",
+     "mapping",
+     "repeated"
+    ]
+   },
+   "MachineReceipts": {
+    "type": "object",
+    "properties": {
+     "receipts": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineReceipt"
+      }
+     }
+    },
+    "required": [
+     "receipts"
+    ]
+   },
+   "MachineSender": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "keys": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "keys"
+    ]
+   },
+   "MachineSenders": {
+    "type": "object",
+    "properties": {
+     "senders": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineSender"
+      }
+     }
+    },
+    "required": [
+     "senders"
+    ]
+   },
+   "MachineSent": {
+    "description": "An event as it came, but for its ID.",
+    "type": "object",
+    "properties": {
+     "signal": {
+      "type": "string"
+     },
+     "observed_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "value": {
+      "type": [
+       "boolean",
+       "null",
+       "string",
+       "number"
+      ]
+     },
+     "unit": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "quality": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "signal",
+     "observed_at",
+     "value",
+     "unit",
+     "quality"
+    ]
+   },
+   "MachineSignalView": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "asset_code": {
+      "type": "string"
+     },
+     "asset_name": {
+      "type": "string"
+     },
+     "mapping": {
+      "type": "number"
+     },
+     "approved": {
+      "description": "Its current mapping is the one an Admin turned on.",
+      "type": "boolean"
+     },
+     "last_good": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "reading": {
+        "$ref": "#/components/schemas/MachineReading"
+       },
+       "observed_at": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "reading",
+       "observed_at"
+      ]
+     },
+     "asset_id": {
+      "type": "string"
+     },
+     "meaning": {
+      "type": "string",
+      "enum": [
+       "condition",
+       "cycles",
+       "fault",
+       "hours",
+       "state"
+      ]
+     },
+     "measures": {
+      "description": "What a condition measures, such as a bearing's temperature.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "unit": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "words": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineWord"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "asset_code",
+     "asset_name",
+     "mapping",
+     "approved",
+     "last_good",
+     "asset_id",
+     "meaning",
+     "measures",
+     "unit",
+     "words"
+    ]
+   },
+   "MachineTestView": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "sent": {
+      "$ref": "#/components/schemas/MachineSent"
+     },
+     "received_at": {
+      "type": "string"
+     },
+     "observed_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "result": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "held",
+       "rejected"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "asset_unavailable",
+       "quality_bad",
+       "quality_missing",
+       "quality_uncertain",
+       "time_ahead",
+       "time_invalid",
+       "unit_missing",
+       "unit_uncertain",
+       "unit_wrong",
+       "unknown_signal",
+       "value_invalid",
+       "value_not_set_up",
+       null
+      ]
+     },
+     "read_with": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "number": {
+        "type": "number"
+       },
+       "asset_id": {
+        "type": "string"
+       },
+       "unit": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "words": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/MachineWord"
+        }
+       },
+       "meaning": {
+        "type": "string",
+        "enum": [
+         "condition",
+         "cycles",
+         "fault",
+         "hours",
+         "state"
+        ]
+       },
+       "measures": {
+        "description": "What a condition measures, such as a bearing's temperature.",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "asset_code": {
+        "type": "string"
+       },
+       "asset_name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "number",
+       "asset_id",
+       "unit",
+       "words",
+       "meaning",
+       "measures",
+       "asset_code",
+       "asset_name"
+      ]
+     },
+     "reading": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "state"
+          ]
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "running",
+           "stopped"
+          ]
+         }
+        },
+        "required": [
+         "kind",
+         "state"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "fault"
+          ]
+         },
+         "code": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "code",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "number"
+          ]
+         },
+         "value": {
+          "type": "number"
+         },
+         "unit": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "value",
+         "unit"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "sent",
+     "received_at",
+     "observed_at",
+     "result",
+     "reason",
+     "read_with",
+     "reading"
+    ]
+   },
+   "MachineTests": {
+    "type": "object",
+    "properties": {
+     "tests": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MachineTestView"
+      }
+     }
+    },
+    "required": [
+     "tests"
+    ]
+   },
+   "MachineWord": {
+    "description": "What one value of a state or a fault means.",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "value": {
+        "type": "string"
+       },
+       "means": {
+        "type": "string",
+        "enum": [
+         "running",
+         "stopped"
+        ]
+       }
+      },
+      "required": [
+       "value",
+       "means"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "value": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "value",
+       "text"
+      ]
+     }
     ]
    },
    "MailDeliveryStatus": {
@@ -76719,6 +78078,10 @@
    "message": "This request ID was already used for a different request. Send a new ID."
   },
   {
+   "code": "feed_off",
+   "message": "This machine feed isn’t turned on. An Admin at the site turns it on in Settings, Machine feeds. Until then, send to its test address."
+  },
+  {
    "code": "grant_ended",
    "message": "The direct-write grant this request used has ended, so Hum won’t repeat its answer."
   },
@@ -83790,7 +85153,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "A gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.\n\n`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

@@ -162,6 +162,7 @@ const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
 ];
+const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
@@ -333,6 +334,8 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     FAILED_COMPONENT,
     ...FINDINGS_AND_STOPS,
+    // Uses 0169's guard.
+    MACHINE_FEEDS,
     EXCEPTIONS,
   ],
 };
@@ -361,6 +364,30 @@ describe("every order the restore's files can land in ends the same", () => {
       // 0257 and 0260 ran on a findings install before main had 0240 (#1701).
       name: "the inspection findings before the saved report dates",
       missing: ["0240_report_overview_period.sql"],
+    },
+    {
+      name: "the inspection findings before the machine feeds",
+      missing: [MACHINE_FEEDS, EXCEPTIONS],
+    },
+    {
+      name: "the machine feeds before the inspection findings",
+      missing: [...FINDINGS],
+    },
+    {
+      name: "neither the inspection findings nor the machine feeds",
+      missing: [...FINDINGS, MACHINE_FEEDS].sort(),
+    },
+    {
+      name: "main's findings, stops and coverage exceptions before the machine feeds",
+      missing: [MACHINE_FEEDS],
+    },
+    {
+      name: "the machine feeds before main's findings, stops and coverage exceptions",
+      missing: [...FINDINGS_AND_STOPS, EXCEPTIONS],
+    },
+    {
+      name: "a Hum from before the findings, the stops, the machine feeds and the coverage exceptions",
+      missing: [...FINDINGS_AND_STOPS, MACHINE_FEEDS, EXCEPTIONS].sort(),
     },
     {
       name: "the coverage exceptions before the inspection findings",

@@ -50,6 +50,7 @@ import {
   exported,
   exportsBefore0226,
   limits,
+  MACHINE_TABLES,
   omitEmpty,
   readArchive,
   replace,
@@ -740,6 +741,7 @@ for (const kind of [
         ...ORDER_TABLES,
         "checklist_finding_response",
         ...WEBHOOK_TABLES,
+        ...MACHINE_TABLES,
       ]);
     if (kind === "undo")
       assert.deepEqual(check.missingTables, [
@@ -749,6 +751,7 @@ for (const kind of [
         ...ORDER_TABLES,
         "checklist_finding_response",
         ...WEBHOOK_TABLES,
+        ...MACHINE_TABLES,
       ]);
     const client = await h.owner.connect();
     try {

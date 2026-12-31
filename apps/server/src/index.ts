@@ -60,6 +60,8 @@ import { pruneKeyCalls } from "./key-requests.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
+import { createMachineFeeds } from "./machine-feeds.ts";
+import { createMachineIngest } from "./machine-ingest.ts";
 import { createMailDispatcher } from "./mail-dispatch.ts";
 import { createMailSetup } from "./mail-setup.ts";
 import { createMediaService } from "./media.ts";
@@ -614,6 +616,8 @@ const services = databaseUrl
           webhookPayload,
         },
       }),
+      machineFeeds: createMachineFeeds({ pool }),
+      machineIngest: createMachineIngest({ pool }),
       push,
       agents: createAgentsService({
         pool,
@@ -932,11 +936,15 @@ const pushDispatch =
   services && push ? setInterval(dispatchPush, 1000).unref() : undefined;
 void dispatchPush();
 
-const pruneOld = () =>
-  services &&
-  pruneNotifications(pool).catch((err) =>
+const pruneOld = () => {
+  if (!services) return;
+  void pruneNotifications(pool).catch((err) =>
     console.error("could not remove old notifications:", err),
   );
+  void services.machineFeeds
+    .prune()
+    .catch((err) => console.error("could not remove old machine tests:", err));
+};
 const notificationPrune = services
   ? setInterval(pruneOld, 24 * 60 * 60 * 1000).unref()
   : undefined;

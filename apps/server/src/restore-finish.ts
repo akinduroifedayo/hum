@@ -77,6 +77,8 @@ export async function validateLoaded(
     UNION ALL SELECT FROM webhook w JOIN site s ON s.id=w.site_id JOIN agent a ON a.id=w.account_id
       WHERE a.organisation_id<>s.organisation_id OR a.acts_for_id IS NOT NULL
         OR (a.kind='webhook' AND EXISTS(SELECT FROM webhook o WHERE o.account_id=w.account_id AND o.id<>w.id))
+    UNION ALL SELECT FROM machine_feed f JOIN site s ON s.id=f.site_id JOIN agent a ON a.id=f.sender_id
+      WHERE a.organisation_id<>s.organisation_id OR a.kind<>'integration'
     UNION ALL SELECT FROM agent a WHERE a.kind='webhook' AND (EXISTS(SELECT FROM agent_key WHERE agent_id=a.id)
       OR EXISTS(SELECT FROM agent_grant WHERE agent_id=a.id))
     UNION ALL SELECT FROM work_order_approval a JOIN work_order w ON w.id=a.work_order_id JOIN approval_rule r ON r.id=a.rule_id

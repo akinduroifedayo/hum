@@ -23,7 +23,7 @@ import {
 import type { PullResponse, PushResponse } from "@hum/sync";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createAiService, parseAiConfig } from "../src/ai.ts";
-import { EXPORT_RECORDS } from "../src/full-export-records.ts";
+import { EXPORT_RECORDS, LEFT_OUT } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -44,6 +44,7 @@ import {
   editArchive,
   exported,
   limits,
+  MACHINE_TABLES,
   omitEmpty,
   readArchive,
   replace,
@@ -1370,6 +1371,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     "checklist_finding_response",
     "import_proposal_decision",
     "import_proposal_set",
+    ...[...MACHINE_TABLES].sort(),
     "pm_coverage_exception",
     "stop_observation",
   ]);
@@ -2197,12 +2199,26 @@ for (const [made, before, missing] of [
       "import_proposal_set",
       FINDINGS,
       STOPS,
+      ...MACHINE_TABLES,
       EXCEPTIONS,
     ],
   ],
-  ["before the failed component", "0245_", [FINDINGS, STOPS, EXCEPTIONS]],
-  ["before the inspection findings", "0257_", [FINDINGS, STOPS, EXCEPTIONS]],
-  ["before the stops with no work order", "0258_", [STOPS, EXCEPTIONS]],
+  [
+    "before the failed component",
+    "0245_",
+    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  [
+    "before the inspection findings",
+    "0257_",
+    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  [
+    "before the stops with no work order",
+    "0258_",
+    [STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  ["before the machine feeds", "0259_", [...MACHINE_TABLES, EXCEPTIONS]],
   ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
   ["today", "9999_", []],
 ] as const)
@@ -2284,11 +2300,14 @@ for (const [made, before, missing] of [
       ];
     });
 
-    const absent = missing.map((name) => {
-      const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+    const absent = [
+      ...missing.map((name) => [EXPORT_RECORDS, name] as const),
+      ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
+    ].map(([list, name]) => {
+      const entry = Object.getOwnPropertyDescriptor(list, name);
       assert.ok(entry);
-      Reflect.deleteProperty(EXPORT_RECORDS, name);
-      return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+      Reflect.deleteProperty(list, name);
+      return () => Object.defineProperty(list, name, entry);
     });
     let zip: Awaited<ReturnType<typeof exported>>;
     try {
