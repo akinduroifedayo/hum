@@ -9,7 +9,7 @@ type Mark = ({ row: string } | { el: Element }) & { top: number };
  */
 export interface Stay {
   marks: readonly Mark[];
-  /** The row with focus, to be kept drawn even when it isn't kept still. */
+  /** The row with focus. It is drawn even when it isn't kept still. */
   focused: string | null;
   /** How far down the page was, so a scroll since can be told apart. */
   scroll: number;
@@ -30,6 +30,98 @@ const rowsOf = (section: HTMLElement | null) => [
 ];
 const nameOf = (row: HTMLElement) => row.dataset.record ?? "";
 const topOf = (el: Element) => el.getBoundingClientRect().top;
+
+/** What has focus, and where it was when it was last looked at. */
+export interface Focus {
+  el: Element;
+  /** The name of the row it is in. */
+  row: string | null;
+  top: number;
+  height: number;
+  across: number;
+  scroll: number;
+  /** The person's window. What they put out of view by changing it is theirs. */
+  size: string;
+}
+
+const windowSize = () => `${window.innerWidth} ${window.innerHeight}`;
+
+/** From where to where the page shows, clear of anything that sticks over it. */
+function sight(section: Element | null, area: Element, across: number) {
+  const page = area === document.scrollingElement;
+  const top = page ? 0 : topOf(area);
+  let from = Math.max(0, top);
+  let to = Math.min(window.innerHeight, top + area.clientHeight);
+  const stuckAt = (y: number) => {
+    let at = document.elementFromPoint(across, y);
+    // What holds the list itself, such as the drawer, isn't over it.
+    for (; at && at !== area && !at.contains(section); at = at.parentElement)
+      if (/sticky|fixed/.test(getComputedStyle(at).position))
+        return area.contains(at) ? at.getBoundingClientRect() : null;
+    return null;
+  };
+  from = Math.max(from, stuckAt(from + 1)?.bottom ?? 0);
+  to = Math.min(to, stuckAt(to - 1)?.top ?? to);
+  return { from, to };
+}
+
+type Box = Pick<Focus, "top" | "height" | "across">;
+const boxOf = (el: Element): Box => {
+  const { top, bottom, left, right } = el.getBoundingClientRect();
+  return { top, height: bottom - top, across: (left + right) / 2 };
+};
+/** How much of its height shows. */
+function shown(section: Element | null, area: Element, box: Box): number {
+  const { from, to } = sight(section, area, box.across);
+  return Math.min(box.top + box.height, to) - Math.max(box.top, from);
+}
+
+/** Whether a person can see it: at least half of its height shows. */
+export function inSight(section: HTMLElement | null, el: Element | null) {
+  const area = areaOf(section);
+  if (!area || !el?.isConnected) return false;
+  const box = boxOf(el);
+  return shown(section, area, box) >= box.height / 2;
+}
+
+/** What has focus on the page now, or null for nothing on it. */
+export function focusNow(section: HTMLElement | null): Focus | null {
+  const area = areaOf(section);
+  const { activeElement: el, body } = document;
+  if (!area || !el || el === body || !area.contains(el)) return null;
+  const row = rowsOf(section).find((row) => row.contains(el));
+  return {
+    el,
+    row: row ? nameOf(row) : null,
+    ...boxOf(el),
+    scroll: area.scrollTop,
+    size: windowSize(),
+  };
+}
+
+/**
+ * Whether Hum's own update, not the person, put what has focus out of view
+ * since: it showed more then, and less than half of it shows now. They may
+ * have scrolled it away themselves, heard of or not, or changed the window.
+ */
+export function putOutOfSight(
+  section: HTMLElement | null,
+  was: Focus,
+): boolean {
+  const area = areaOf(section);
+  const { activeElement: el, body } = document;
+  const there = was.el.isConnected;
+  if (!area || was.size !== windowSize()) return false;
+  if (there ? el !== was.el : el && el !== body) return false;
+  const before = shown(section, area, {
+    ...was,
+    top: was.top - scrolledBy(area, was),
+  });
+  if (before < 1) return false;
+  if (!there) return true;
+  const now = shown(section, area, boxOf(was.el));
+  return now < was.height / 2 && before - now >= 1;
+}
 
 /** Whether some of it shows in the part of the page that scrolls. */
 function shows(area: Element, el: Element): boolean {
@@ -72,7 +164,7 @@ export function whatTheyAreOn(section: HTMLElement | null): Stay {
  * How far the person has scrolled since, heard of or not. A shorter page ends
  * sooner: the browser moved it then, not the person.
  */
-function scrolledBy(area: Element, { scroll }: Stay): number {
+function scrolledBy(area: Element, { scroll }: Pick<Stay, "scroll">): number {
   const now = area.scrollTop;
   const cut = now < scroll && now >= area.scrollHeight - area.clientHeight;
   return cut || Math.abs(now - scroll) < 1 ? 0 : now - scroll;
@@ -169,14 +261,23 @@ export function onlyHumKeepsStill(section: HTMLElement | null): () => void {
   };
 }
 
-/** How far each key goes: up, down, or not at all. */
+/** Which way each key scrolls a page. */
+const KEYS: { readonly [key: string]: number } = {
+  ArrowUp: -1,
+  PageUp: -1,
+  Home: -1,
+  ArrowDown: 1,
+  PageDown: 1,
+  End: 1,
+};
+/** Which way a key scrolls: up, down, or not at all. */
 function keyGoes({ key, shiftKey, target }: KeyboardEvent): number {
   const on = target instanceof Element ? target : null;
   // These have a use of their own for the keys that scroll a page.
   if (on?.closest("input,select,textarea,[role=slider],[role=radio]")) return 0;
-  if (key === " ") return on?.closest("button,a") ? 0 : shiftKey ? -1 : 1;
-  if (["ArrowUp", "PageUp", "Home"].includes(key)) return -1;
-  return ["ArrowDown", "PageDown", "End"].includes(key) ? 1 : 0;
+  if (key !== " ") return KEYS[key] ?? 0;
+  if (on?.closest("button") || on?.closest("a")) return 0;
+  return shiftKey ? -1 : 1;
 }
 
 /** Whether something can scroll up (-1) or down (1) from where it is. */
@@ -215,6 +316,8 @@ export function followScroll(
   section: () => HTMLElement | null,
   /** Something they did that scrolls the page, heard of before it shows. */
   onScrolling: () => void,
+  /** Runs the jump to the top, from what was the top. */
+  atOldTop: (toTop: () => void) => void,
 ): { scrolledByHum: (by: number) => void; stop: () => void } {
   /** Where the top of the list they were looking at is now, while it matters. */
   let oldTop: number | null = null;
@@ -265,8 +368,10 @@ export function followScroll(
       if (!area || oldTop === null || left - area.scrollTop < 1) return;
       going = true;
       if (area.scrollTop > oldTop + 1) return;
+      const go = (top: number) => area.scrollTo({ top, behavior: "instant" });
+      go(oldTop);
       oldTop = null;
-      area.scrollTo({ top: 0, behavior: "instant" });
+      atOldTop(() => go(0));
     },
     scrollend: () => {
       going = false;

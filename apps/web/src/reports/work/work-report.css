@@ -28,8 +28,7 @@
 .wkr-head h1 {
   flex: 1;
 }
-.wkr-head h1:focus,
-.wkr-jobs h2:focus {
+.wkr-head h1:focus {
   outline: none;
 }
 .wkr .wkr-back {

@@ -136,6 +136,9 @@ const BODY = { closest: () => null };
 /** The title, Close and the kinds of move, above the rows. */
 const HEAD = 120;
 const VIEW = 844;
+/** The window's height, and what sticks over its foot. */
+let view = VIEW;
+let foot = 0;
 /** Where the kinds of move are: lower once the counts take another line. */
 let kindsAt = 80;
 /** The room under the last row. */
@@ -160,6 +163,9 @@ class Row {
     this.dataset = { record: key };
   }
   parentElement = null;
+  get isConnected() {
+    return drawnRows.includes(this.key);
+  }
   getBoundingClientRect = () => {
     const top = HEAD + drawnRows.indexOf(this.key) * ROW - scroll + above;
     return { top, bottom: top + ROW };
@@ -187,7 +193,7 @@ const named = (name: string, at: number | (() => number) = 0) => {
   return node;
 };
 const nodes = {
-  jobs: named("jobs heading"),
+  jobs: named("jobs heading", 30),
   page: named("page heading"),
   refresh: named("Refresh list"),
   retry: named("Try again"),
@@ -252,6 +258,7 @@ beforeEach(() => {
   [entries, on, replaced] = [[{ address: OPENING, state: null }], 0, 0];
   kindsAt = 80;
   under = VIEW;
+  [view, foot] = [VIEW, 0];
   [written, beside, figuresHeld] = [[], true, null];
   instead = () => undefined;
   focus = BODY;
@@ -263,10 +270,21 @@ beforeEach(() => {
   const page = Object.assign(new EventTarget(), {
     body: BODY,
     querySelectorAll: () => [],
+    // Something stuck over the foot of the page, when a test puts it there.
+    elementFromPoint: (_: number, y: number) =>
+      foot && y >= view - foot && y < view
+        ? {
+            contains: () => false,
+            getBoundingClientRect: () => ({ top: view - foot, bottom: view }),
+            sticks: true,
+          }
+        : null,
     scrollingElement: {
-      clientHeight: VIEW,
+      get clientHeight() {
+        return view;
+      },
       get scrollHeight() {
-        return Math.max(VIEW, HEAD + drawnRows.length * ROW + under);
+        return Math.max(view, HEAD + drawnRows.length * ROW + under);
       },
       contains: (node: unknown) => node !== BODY,
       get scrollTop() {
@@ -276,7 +294,7 @@ beforeEach(() => {
         this.scrollTo({ top: scroll + top });
       },
       scrollTo({ top }: { top: number }) {
-        const end = this.scrollHeight - VIEW;
+        const end = this.scrollHeight - view;
         scroll = Math.max(0, Math.min(end, top));
       },
     },
@@ -291,8 +309,15 @@ beforeEach(() => {
     cancelAnimationFrame: clearImmediate,
     Node: Object,
     HTMLElement: class {},
+    getComputedStyle: (el: { sticks?: boolean }) => ({
+      position: el.sticks ? "sticky" : "static",
+    }),
     window: Object.assign(new EventTarget(), {
       onscrollend: null,
+      get innerHeight() {
+        return view;
+      },
+      innerWidth: 1440,
       history: tab,
       matchMedia: () => ({
         matches: beside,
@@ -577,6 +602,14 @@ function open(reader = "a", siteId = SITE) {
 }
 
 const topOf = (key: string) => rowNode(key).getBoundingClientRect().top;
+/** The job Enter would open. A person has to be able to see it. */
+const opensOnEnter = () => {
+  if (!(focus instanceof Row)) return null;
+  const { top, bottom } = focus.getBoundingClientRect();
+  const shown = Math.min(bottom, view - foot) - Math.max(top, 0);
+  assert.ok(shown >= ROW / 2, `Enter opens ${focus.key}, which is out of view`);
+  return focus.key;
+};
 /** Focus was on the row at every step, and never on nothing. */
 const neverLeft = (key: string) =>
   assert.deepEqual([...new Set(seen.map((each) => each.focus))], [key]);
@@ -967,7 +1000,7 @@ describe("Another choice while the row is looked for (#1707, F1)", () => {
       instead = () => undefined;
       held = null;
       [pages, seen] = [[], []];
-      focus = { name: "what was pressed" };
+      focus = named("what was pressed", 100);
       const top = scroll;
       choose(at);
       await at.settle();
@@ -1037,7 +1070,7 @@ describe("Show more that fails (#1707)", () => {
   it("takes focus from nothing else", async () => {
     const at = await opened(500);
     instead = () => refusal(500, "failed");
-    focus = { name: "what was pressed" };
+    focus = named("what was pressed", 100);
     await at.more();
     assert.equal(at.control.moves.notice, "failed");
     assert.equal(focusName(), "what was pressed");
@@ -1271,57 +1304,58 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
   });
 });
 
-describe("What a person is on while the list is read again (#1707)", () => {
-  const scrollTo = (to: number) => {
-    scroll = to;
-    window.dispatchEvent(new Event("scroll"));
-  };
-  const pressNothing = () => {
-    window.dispatchEvent(new Event("pointerdown"));
-    focus = BODY;
-    window.dispatchEvent(new Event("focusout"));
-  };
-  const firstShown = () =>
-    drawnRows.find((key) => rowNode(key).getBoundingClientRect().bottom > 1);
-  /** Back to row 100, held before the figures or after the first new page. */
-  const reading = async (
-    when: "before" | "after",
-    newer: Move[],
-    wide = true,
-  ) => {
-    beside = wide;
-    work = run("job", 250);
-    const at = open();
-    await at.settle();
-    if (!wide) await at.openFigure();
-    await at.more();
-    if (wide) await at.more();
-    at.leave("job100:0");
-    change([...work, ...newer]);
-    let letGo = () => {};
-    const gate = new Promise<void>((done) => {
-      letGo = done;
-    });
-    if (when === "before") figuresHeld = gate;
-    else
-      instead = (_, start) => {
-        if (start === 100) held = gate;
-        return undefined;
-      };
-    at.land(-1);
-    await at.settle();
-    assert.equal(focusName(), "job100:0");
-    assert.equal(drawnRows[0], "job001:0", "the old list still shows");
-    return {
-      at,
-      finish: async () => {
-        [figuresHeld, held] = [null, null];
-        letGo();
-        await at.settle();
-        assert.equal(at.control.moves.busy, false);
-      },
+const scrollTo = (to: number) => {
+  scroll = to;
+  window.dispatchEvent(new Event("scroll"));
+};
+const pressNothing = () => {
+  window.dispatchEvent(new Event("pointerdown"));
+  focus = BODY;
+  window.dispatchEvent(new Event("focusout"));
+};
+const firstShown = () =>
+  drawnRows.find((key) => rowNode(key).getBoundingClientRect().bottom > 1);
+/** Back to row 100, held before the figures or after the first new page. */
+const reading = async (
+  when: "before" | "after",
+  newer: Move[],
+  wide = true,
+) => {
+  beside = wide;
+  work = run("job", 250);
+  const at = open();
+  await at.settle();
+  if (!wide) await at.openFigure();
+  await at.more();
+  if (wide) await at.more();
+  at.leave("job100:0");
+  change([...work, ...newer]);
+  let letGo = () => {};
+  const gate = new Promise<void>((done) => {
+    letGo = done;
+  });
+  if (when === "before") figuresHeld = gate;
+  else
+    instead = (_, start) => {
+      if (start === 100) held = gate;
+      return undefined;
     };
+  at.land(-1);
+  await at.settle();
+  assert.equal(focusName(), "job100:0");
+  assert.equal(drawnRows[0], "job001:0", "the old list still shows");
+  return {
+    at,
+    finish: async () => {
+      [figuresHeld, held] = [null, null];
+      letGo();
+      await at.settle();
+      assert.equal(at.control.moves.busy, false);
+    },
   };
+};
+
+describe("What a person is on while the list is read again (#1707)", () => {
   const moves: [string, () => void][] = [
     ["scrolled to the top", () => scrollTo(0)],
     ["scrolled part way", () => scrollTo(scroll - 1500)],
@@ -1432,7 +1466,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     for (const count of [3, 110])
       for (const when of ["before", "after"] as const)
         for (const [how, act] of heard)
-          it(`keeps the top when a person focuses its first job, ${how}, ${when} the first page, ${count} newer, ${wide ? "beside" : "drawer"}`, async () => {
+          it(`acts on nothing unseen from the first job at the top, ${how}, ${when} the first page, ${count} newer, ${wide ? "beside" : "drawer"}`, async () => {
             const { at, finish } = await reading(
               when,
               run("new", count, 500),
@@ -1446,8 +1480,13 @@ describe("What a person is on while the list is read again (#1707)", () => {
             window.dispatchEvent(new Event("scroll"));
             await at.settle(5);
             assert.equal(scroll, 0, "the page stays at the top");
-            assert.equal(focusName(), "job001:0");
-            assert.ok(seen.every(({ focus }) => focus === "job001:0"));
+            if (count === 3) {
+              assert.equal(opensOnEnter(), "job001:0");
+              assert.ok(seen.every(({ focus }) => focus === "job001:0"));
+            } else {
+              assert.equal(opensOnEnter(), null);
+              assert.equal(focusName(), "jobs heading");
+            }
           });
 
   for (const [from, holds] of [
@@ -1525,7 +1564,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     });
 
   for (const count of [3, 110])
-    it(`keeps a focused row below the opened one drawn, at the top, ${count} newer`, async () => {
+    it(`draws a focused row below the opened one, at the top, before it says if it shows, ${count} newer`, async () => {
       const finish = await shortReading("job001:0", () => [
         ...work,
         ...run("new", count, 500),
@@ -1534,9 +1573,11 @@ describe("What a person is on while the list is read again (#1707)", () => {
       rowNode("job009:0").focus();
       seen = [];
       await finish();
+      assert.equal(scroll, 0);
+      if (count === 110) return assert.equal(focusName(), "jobs heading");
       neverLeft("job009:0");
       assert.equal(drawnRows.indexOf("job009:0"), count + 8);
-      assert.equal(scroll, 0);
+      assert.equal(opensOnEnter(), "job009:0");
     });
 
   it("keeps it drawn, and read, when the opened row has gone", async () => {
@@ -1601,7 +1642,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     await at.settle();
     assert.equal(drawnRows[0], "new001:0");
     assert.equal(scroll, 0);
-    assert.equal(focusName(), "job100:0");
+    assert.equal(focusName(), "jobs heading", "not a job out of view");
   });
 
   it("holds the nearest row left when the one looked at has gone", async () => {
@@ -1668,6 +1709,183 @@ describe("What a person is on while the list is read again (#1707)", () => {
     for (const call of laidOut) call();
     assert.equal(scroll, 0, "nothing is held at the top");
     await finish();
+    assert.equal(scroll, 0);
+  });
+});
+
+describe("Focus that Hum's own update puts out of view (#1707)", () => {
+  /** Back to row 100, then at the top with focus on `on`, and `count` land. */
+  const landOn = async (
+    on: { focus: () => void },
+    count: number,
+    {
+      wide = true,
+      height = VIEW,
+      next,
+    }: { wide?: boolean; height?: number; next?: Move[] } = {},
+  ) => {
+    view = height;
+    const { at, finish } = await reading(
+      "before",
+      run("new", count, 500),
+      wide,
+    );
+    if (next) change(next);
+    scrollTo(0);
+    on.focus();
+    await finish();
+    assert.equal(scroll, 0);
+    return at;
+  };
+  const first = () => rowNode("job001:0");
+
+  // With 3 newer the first job is from 291 to 348 down.
+  for (const wide of [true, false])
+    for (const [height, stays] of [
+      [844, true],
+      [348, true],
+      [320, true],
+      [319, false],
+      [292, false],
+      [200, false],
+    ] as const)
+      it(`${stays ? "stays on" : "leaves"} a job 3 newer push down in a window ${height} high, ${wide ? "beside" : "drawer"}`, async () => {
+        await landOn(first(), 3, { wide, height });
+        assert.equal(opensOnEnter(), stays ? "job001:0" : null);
+        if (!stays) assert.equal(focusName(), "jobs heading");
+      });
+
+  it("counts what sticks over the page as out of view", async () => {
+    foot = 60;
+    await landOn(first(), 3, { height: 380 });
+    assert.equal(opensOnEnter(), "job001:0", "just half of it shows");
+    unmountAll();
+    pages = [];
+    await landOn(first(), 3, { height: 379 });
+    assert.equal(opensOnEnter(), null);
+  });
+
+  it("holds a job that only just shows below the top, and leaves it focus", async () => {
+    const { finish } = await reading("before", run("new", 110, 500));
+    scrollTo(HEAD + 20 * ROW + 40);
+    rowNode("job021:0").focus();
+    const top = topOf("job021:0");
+    await finish();
+    assert.equal(topOf("job021:0"), top);
+    assert.equal(focusName(), "job021:0");
+  });
+
+  for (const wide of [true, false])
+    it(`leaves a kind of move only once it is pushed out, ${wide ? "beside" : "drawer"}`, async () => {
+      const kinds = {
+        focus: () => {
+          nodes.kinds.focus();
+          kindsAt = 100;
+        },
+      };
+      await landOn(kinds, 3, { wide, height: 200 });
+      assert.equal(focusName(), "All");
+      unmountAll();
+      [pages, kindsAt] = [[], 80];
+      await landOn(kinds, 3, { wide, height: 105 });
+      assert.equal(focusName(), "jobs heading");
+    });
+
+  it("leaves focus alone when the heading isn't on screen either", async () => {
+    // The heading is from 30 to 60 down.
+    await landOn(rowNode("job001:0"), 0, { height: 200 });
+    unmountAll();
+    pages = [];
+    nodes.jobs.getBoundingClientRect = () => ({ top: 210, bottom: 240 });
+    try {
+      await landOn(first(), 110, { height: 200 });
+      assert.equal(focusName(), "job001:0");
+    } finally {
+      nodes.jobs.getBoundingClientRect = () => ({
+        top: 30 - scroll,
+        bottom: 60 - scroll,
+      });
+    }
+  });
+
+  it("goes to the heading when the focused job itself has gone", async () => {
+    await landOn(first(), 0, {
+      next: run("job", 250).filter(({ id }) => id !== "job001"),
+    });
+    assert.equal(focusName(), "jobs heading");
+  });
+
+  it("moves focus once, and never from where they go next", async () => {
+    const at = await landOn(first(), 110);
+    assert.equal(focusName(), "jobs heading");
+    rowNode("new002:0").focus();
+    for (const call of laidOut) call();
+    await at.settle();
+    assert.equal(focusName(), "new002:0");
+    nodes.close.focus();
+    for (const call of laidOut) call();
+    await at.settle();
+    assert.equal(focusName(), "Close");
+  });
+
+  it("minds what the page around it does, and not the person's own window", async () => {
+    const { finish } = await reading("before", run("new", 3, 500));
+    scrollTo(0);
+    first().focus();
+    view = 150;
+    for (const call of laidOut) call();
+    assert.equal(focusName(), "job001:0", "they made the window smaller");
+    view = VIEW;
+    for (const call of laidOut) call();
+    above = 800;
+    for (const call of laidOut) call();
+    assert.equal(focusName(), "jobs heading");
+    above = 0;
+    await finish();
+    assert.equal(focusName(), "jobs heading");
+  });
+
+  it("holds when the list is read again with no job to go back to", async () => {
+    const at = await opened(250);
+    change([...work, ...run("new", 110, 500)]);
+    let letGo = () => {};
+    figuresHeld = new Promise((done) => {
+      letGo = done;
+    });
+    // The kind chosen no longer fits the figures, so Hum reads both again.
+    at.control.show({ ...at.control.place, kind: "new" });
+    await at.settle();
+    assert.equal(drawnRows[0], "job001:0");
+    scrollTo(0);
+    first().focus();
+    figuresHeld = null;
+    letGo();
+    await at.settle();
+    assert.equal(drawnRows[0], "new001:0");
+    assert.equal(opensOnEnter(), null);
+    assert.equal(focusName(), "jobs heading");
+  });
+
+  it("leaves focus on Show more, which a person pressed to push it down", async () => {
+    work = run("job", 250);
+    const at = open();
+    await at.settle();
+    nodes.more.focus();
+    await at.more();
+    await at.more();
+    assert.equal(focusName(), "Show more");
+  });
+
+  it("gives Try again's focus to the job only where it shows", async () => {
+    const { finish, at } = await reading("before", run("new", 3, 500), false);
+    instead = () => refusal(500, "failed");
+    await finish();
+    scrollTo(0);
+    instead = () => undefined;
+    at.tryAgain();
+    assert.equal(focusName(), "jobs heading");
+    await at.settle();
+    assert.equal(focusName(), "jobs heading");
     assert.equal(scroll, 0);
   });
 });
@@ -1812,6 +2030,54 @@ describe("A scroll that is ahead of the page (#1707)", () => {
     rowNode("job002:0").focus();
     heard();
     assert.equal(scroll, 110 * ROW);
+  });
+
+  for (const wide of [true, false])
+    for (const count of [3, 110]) {
+      const how = `${count} newer, ${wide ? "beside" : "drawer"}`;
+      const lands = (key: string) =>
+        assert.equal(
+          focusName(),
+          count === 3 ? key : "jobs heading",
+          "on nothing unseen",
+        );
+
+      it(`minds focus when the scroll to the top is late, after a Tab: ${how}`, async () => {
+        const { at, from, draw } = await loading(count, wide);
+        // A job that shows at the top of the old list too.
+        rowNode("job008:0").focus();
+        await draw();
+        scroll -= from;
+        input("wheel", { deltaY: -900 });
+        heard();
+        assert.equal(scroll, 0);
+        lands("job008:0");
+        opensOnEnter();
+        await at.settle(5);
+        lands("job008:0");
+      });
+
+      it(`minds focus when a Tab follows the late scroll: ${how}`, async () => {
+        const { from, draw } = await loading(count, wide);
+        input("wheel", { deltaY: -900 });
+        rowNode("job001:0").focus();
+        await draw();
+        scroll -= from;
+        heard();
+        assert.equal(scroll, 0);
+        lands("job001:0");
+        opensOnEnter();
+      });
+    }
+
+  it("leaves focus where they scrolled away from it, however late", async () => {
+    const { from, draw } = await loading(110, true, "job100:0");
+    await draw();
+    scroll -= from;
+    input("wheel", { deltaY: -9000 });
+    heard();
+    assert.equal(scroll, 0);
+    assert.equal(focusName(), "job100:0");
   });
 
   it("never takes Hum's own scroll for theirs", async () => {

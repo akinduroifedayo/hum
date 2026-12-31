@@ -34,14 +34,24 @@ import { Icon } from "../../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import type { IconId } from "../../shell-model.ts";
 import { workOrderStatusIcon } from "../../work-order-status-icon.ts";
-import { recordPlace, returnToRecord, toPageTop } from "../record-place.ts";
 import {
+  pageTop,
+  recordPlace,
+  returnToRecord,
+  rowOf,
+  toPageTop,
+} from "../record-place.ts";
+import {
+  type Focus,
+  focusNow,
   focusRecord,
   followScroll,
   hasScrolled,
+  inSight,
   keepStill,
   onlyHumKeepsStill,
   onRecord,
+  putOutOfSight,
   rowsToDraw,
   type Stay,
   whatTheyAreOn,
@@ -110,19 +120,6 @@ export function WorkJobs({
   const stay = useRef<Stay | null>(null);
   /** What the person has done since. Once they chose, focus is theirs. */
   const moved = useRef<"scrolled" | "chose" | null>(null);
-  /** Their own scroll, which the page can hear of after Hum has scrolled it. */
-  const theirs = useRef<ReturnType<typeof followScroll> | null>(null);
-  useLayoutEffect(() => {
-    theirs.current = followScroll(
-      () => section.current,
-      () => {
-        if (!stay.current) return;
-        moved.current ??= "scrolled";
-        stay.current = whatTheyAreOn(section.current);
-      },
-    );
-    return () => theirs.current?.stop();
-  }, []);
   /** Hum is moving focus, not the person. */
   const byHum = useRef(false);
   const focusTheRow = (record: string) => {
@@ -130,6 +127,59 @@ export function WorkJobs({
     const there = focusRecord(section.current, record);
     byHum.current = false;
     return there;
+  };
+  /** What has focus and where, as it was before the next rows are drawn. */
+  const focused = useRef<Focus | null>(null);
+  const focusHeading = (to: HTMLElement | null) => {
+    byHum.current = true;
+    to?.focus({ preventScroll: true });
+    byHum.current = false;
+  };
+  /**
+   * A key must never act on a job that Hum has put out of view, so focus goes
+   * to the list's heading, unless that is out of view too. Someone who hasn't
+   * moved since they came back is put back on their row instead. Outside a
+   * return only new rows can do that.
+   */
+  const watchFocus = (returning: boolean) => {
+    const was = focused.current;
+    if (
+      was &&
+      (returning ? moved.current !== null : was.row !== null) &&
+      putOutOfSight(section.current, was)
+    ) {
+      if (inSight(section.current, name.current)) focusHeading(name.current);
+      if (stay.current) stay.current = whatTheyAreOn(section.current);
+    }
+    focused.current = focusNow(section.current);
+  };
+  const watch = useRef(watchFocus);
+  watch.current = watchFocus;
+  /** Their own scroll, which the page can hear of after Hum has scrolled it. */
+  const theirs = useRef<ReturnType<typeof followScroll> | null>(null);
+  useLayoutEffect(() => {
+    const scrolling = () => {
+      if (!stay.current) return;
+      moved.current ??= "scrolled";
+      stay.current = whatTheyAreOn(section.current);
+    };
+    theirs.current = followScroll(
+      () => section.current,
+      scrolling,
+      (toTop) => {
+        // They had reached the top. The new rows are what moves the rest.
+        const was = focusNow(section.current);
+        toTop();
+        focused.current = was && { ...was, scroll: pageTop(section.current) };
+        scrolling();
+        watch.current(stay.current !== null);
+      },
+    );
+    return () => theirs.current?.stop();
+  }, []);
+  const humScrolled = (by: number) => {
+    if (focused.current) focused.current.scroll += by;
+    theirs.current?.scrolledByHum(by);
   };
   const old = !current || (left !== null && !readSince);
   const fits = jobsDrawn(
@@ -147,6 +197,7 @@ export function WorkJobs({
     const forget = () => {
       report.recordPlace.current = null;
       if (drawn > jobsThatFit(room)) setOpen(listed);
+      stay.current = null;
       setLeft(null);
     };
     // Another choice has its own list, which starts where the person is.
@@ -165,7 +216,7 @@ export function WorkJobs({
     } else if (stay.current) {
       const kept = keepStill(section.current, stay.current);
       stay.current = kept.stay;
-      theirs.current?.scrolledByHum(kept.by);
+      humScrolled(kept.by);
       // The rows drawn end too soon to scroll it back to its place.
       if (kept.short && drawn < rows.length) return setOpen(listed);
       if (readSince && moved.current !== "chose" && focusIsLost())
@@ -174,6 +225,29 @@ export function WorkJobs({
     }
     if (readSince) forget();
   });
+  useLayoutEffect(() => watch.current(left !== null));
+  useEffect(() => {
+    let pressed = false;
+    const look = (event: Event) => {
+      // A row that goes takes focus with it, which is no act of theirs.
+      if (event.type === "focusout" && !pressed) return;
+      pressed = event.type === "pointerdown";
+      focused.current = focusNow(section.current);
+    };
+    const settle = new ResizeObserver(() => {
+      // While a return holds the page still, it looks once it has done so.
+      if (!stay.current) watch.current(false);
+    });
+    const parts = [section.current, section.current?.parentElement];
+    for (const part of parts) if (part) settle.observe(part);
+    const heard = ["scroll", "pointerdown", "focusin", "focusout"];
+    const all = { capture: true, passive: true };
+    for (const type of heard) window.addEventListener(type, look, all);
+    return () => {
+      settle.disconnect();
+      for (const type of heard) window.removeEventListener(type, look, all);
+    };
+  }, []);
   useLayoutEffect(
     () => (left ? onlyHumKeepsStill(section.current) : undefined),
     [left],
@@ -217,7 +291,8 @@ export function WorkJobs({
         moved.current ??= "scrolled";
       const kept = keepStill(section.current, stay.current);
       stay.current = kept.stay;
-      theirs.current?.scrolledByHum(kept.by);
+      humScrolled(kept.by);
+      watch.current(true);
     });
     for (const part of [section.current, section.current?.parentElement])
       if (part) settle.observe(part);
@@ -398,9 +473,18 @@ export function WorkJobs({
             onClick={() => {
               if (moves.foundByMore && current) return moves.more();
               // This button goes, and the row is still being looked for.
-              if (left && stay.current && focusTheRow(left.record)) {
+              if (left && stay.current) {
+                const row = rowOf(section.current, left.record);
                 // Someone who hasn't moved is still on the row they left.
-                if (moved.current) {
+                if (!moved.current) focusTheRow(left.record);
+                else {
+                  if (inSight(section.current, row)) focusTheRow(left.record);
+                  else
+                    focusHeading(
+                      inSight(section.current, name.current) || close
+                        ? name.current
+                        : pageHeading.current,
+                    );
                   moved.current = "scrolled";
                   stay.current = whatTheyAreOn(section.current);
                 }
@@ -423,8 +507,11 @@ export function WorkJobs({
           }
           onClick={() => {
             if (!current) return;
-            if (held) setOpen(listed);
-            else if (!old) moves.more();
+            if (held) {
+              // They push this button down themselves.
+              focused.current = null;
+              setOpen(listed);
+            } else if (!old) moves.more();
           }}
         >
           {workMoreText(more)}
