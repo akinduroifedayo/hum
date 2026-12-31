@@ -115,6 +115,7 @@ import {
   mayManagePeople,
   rolesAt,
   siteVisibleTo,
+  workOrderVisibleTo,
 } from "./access.ts";
 import { raisedByOf, wordsOfOrders } from "./agent-fields.ts";
 import { AGENT_PROPOSALS_ACTOR } from "./agent-proposals.ts";
@@ -1381,7 +1382,9 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM webhook
        WHERE id = ANY ($1::uuid[]) AND site_id = $2 AND $6::boolean
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, code, title, NULL, NULL FROM work_order WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT w.id::text, w.code, w.title, NULL, NULL
+       FROM work_order w JOIN site s ON s.id = w.site_id
+       WHERE w.id = ANY ($1::uuid[]) AND w.site_id = $2 AND ${workOrderVisibleTo("$7")}
      UNION ALL SELECT id::text, code, name, NULL, NULL FROM part
        WHERE id = ANY ($1::uuid[]) AND organisation_id = $3 AND (site_id IS NULL OR site_id = $2)
      UNION ALL SELECT p.id::text, NULL, s.name || ' · ' || b.name, NULL, NULL
@@ -1423,6 +1426,7 @@ async function readNames(
       sessionText("session.records.nameplatePhoto"),
       rows.some((row) => row.table_name === "automation_rule") &&
         (await mayNameWebhooks(db, viewer)),
+      viewer.personId,
     ],
   );
   const photos = await db.query<{ id: string; n: number }>(

@@ -76,6 +76,8 @@ const TO_PLAN_AT: Readonly<Record<string, readonly string[]>> = {
   list_asset_work_orders: ["work_orders.*.status"],
   get_backlog: ["orders.*.status"],
   get_backlog_change: ["after.orders.*.status"],
+  list_work_movement_jobs: ["jobs.*.status"],
+  list_work_movement_moves: ["moves.*.status"],
   get_proposal: ["proposal.record.status"],
   list_work_order_proposals: ["proposals.*.record.status"],
   list_reports: ["reports.*.definition.combined.0.report.filters.0.is.0"],
@@ -86,6 +88,15 @@ const TO_PLAN_AT: Readonly<Record<string, readonly string[]>> = {
 /** What is about the caller or the moment of the call, so two callers differ. */
 const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_backlog: ["as_of"],
+  get_work_movement: [
+    "as_of",
+    "dates.as_of",
+    "dates.current.end",
+    "dates.previous.end",
+    "now.as_of",
+  ],
+  list_work_movement_jobs: ["as_of", "dates.as_of", "dates.current.end"],
+  list_work_movement_moves: ["as_of", "dates.as_of", "dates.current.end"],
   get_performance: ["as_of"],
   get_performance_measure: ["as_of"],
   get_pm_coverage: ["as_of.at"],

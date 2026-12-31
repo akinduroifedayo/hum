@@ -2439,21 +2439,9 @@ export const AUDIT_COLUMNS = perLanguage(
           "created_at",
           "created_by",
         ),
-        step_id: reference(
-          t(
-            "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.step_id",
-          ),
-        ),
-        linked_work_order_id: reference(
-          t(
-            "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.linked_work_order_id",
-          ),
-        ),
-        reason: literal(
-          t(
-            "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.reason",
-          ),
-        ),
+        step_id: reference(auditDisplayWords.step),
+        linked_work_order_id: reference(auditDisplayWords.linkedWorkOrder),
+        reason: literal(auditDisplayWords.whyNoAction),
         decided_at: siteTime(
           t(
             "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.decided_at",
