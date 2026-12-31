@@ -69,6 +69,15 @@ type Load<T> =
   | { kind: "failed" }
   | { kind: "ready"; value: T };
 
+/**
+ * Whether `was` was read after `now`. Each of these only counts up: a move
+ * or an edit, a close-out save, and a timer entry, which changes neither.
+ */
+const readSince = (was: WorkOrderDetail, now: WorkOrderDetail): boolean =>
+  was.work_order.version > now.work_order.version ||
+  savedSince(was.closeout, now.closeout) ||
+  was.time.length > now.time.length;
+
 const subscribeOnline = (onChange: () => void) => {
   window.addEventListener("online", onChange);
   window.addEventListener("offline", onChange);
@@ -384,11 +393,11 @@ function Work({
   const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
   const [openingCount, setOpeningCount] = useState(false);
 
-  /** Shows an answer, unless the close-out was saved again after it was read. */
+  /** Shows an answer, unless the page has a later one or, for a write, has gone. */
   const keep = useCallback(
-    (value: WorkOrderDetail) =>
+    (value: WorkOrderDetail, fromRead = false) =>
       setDetail((was) =>
-        was.kind === "ready" && savedSince(was.value.closeout, value.closeout)
+        (was.kind === "ready" ? readSince(was.value, value) : !fromRead)
           ? was
           : { kind: "ready", value },
       ),
@@ -396,7 +405,7 @@ function Work({
   );
   const load = useCallback(async () => {
     const got = await works.detail(id);
-    if (got.ok) keep(got.value);
+    if (got.ok) keep(got.value, true);
     // A reload that couldn't be made leaves the page, and what is typed on it.
     else if (got.error.error === "not_found") setDetail({ kind: "failed" });
     else setDetail((was) => (was.kind === "ready" ? was : { kind: "failed" }));

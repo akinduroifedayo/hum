@@ -38,7 +38,7 @@ type Answer = { ok: boolean; value?: Props; error?: { error: string } };
 const DOWN: Answer = { ok: false, error: { error: "no_connection" } };
 
 const entry = (kind: string, at: string) => ({
-  id: kind,
+  id: at,
   person_id: "g1",
   person_name: "Noor Haddad",
   kind,
@@ -53,6 +53,12 @@ const entry = (kind: string, at: string) => ({
 /** Hum with one Breakdown under way, holding the close-out as the server does. */
 function hum() {
   let status = "in_progress";
+  /** Counts each change to the work order itself, which a timer isn't. */
+  let version = 1;
+  const time = [
+    entry("start", "2026-12-30T08:00:00.000Z"),
+    entry("stop", "2026-12-30T09:00:00.000Z"),
+  ];
   let closeout: Props | null = null;
   /** Detail reads wait here while `hold` is on. */
   const waiting: ((answer?: Answer) => void)[] = [];
@@ -70,6 +76,11 @@ function hum() {
       return status;
     },
     waiting,
+    /** A supervisor sends the work back, or the guest completes it. */
+    become(next: string) {
+      status = next;
+      version += 1;
+    },
     /** Someone else types on the same close-out. */
     write(changes: Props) {
       closeout = {
@@ -98,13 +109,11 @@ function hum() {
           title: "Pump casing leaks",
           work_type: "breakdown",
           status,
+          version,
           description: null,
         },
         media: [],
-        time: [
-          entry("start", "2026-12-30T08:00:00.000Z"),
-          entry("stop", "2026-12-30T09:00:00.000Z"),
-        ],
+        time,
         holds: [],
         late_closeout: [],
         closeout,
@@ -158,11 +167,14 @@ function hum() {
     async move() {
       const no = failed("move");
       if (no) return no;
-      status = "complete";
+      at.become("complete");
       return at.now();
     },
-    async logTime() {
-      return failed("logTime") ?? at.now();
+    async logTime(_: string, { kind }: { kind: string }): Promise<Answer> {
+      const no = failed("logTime");
+      if (no) return no;
+      time.push(entry(kind, `2026-12-30T10:0${time.length}:00.000Z`));
+      return at.now();
     },
   };
   const guests = {
@@ -258,6 +270,29 @@ async function open(server: ReturnType<typeof hum>) {
       await settled();
     },
     tap: (text: string) => button(text).props.onClick(),
+    /** Presses the page's own timer button. */
+    timer: (text: string) => {
+      const found = elements(work.tree()).find(
+        (e) => e.type === "button" && e.props.children === text,
+      );
+      assert.ok(found, `no ${text} button`);
+      found.props.onClick();
+    },
+    /** What the page offers to press: the form, and the timer as it stands. */
+    get offers() {
+      return elements(work.tree())
+        .filter(
+          (e) =>
+            nameOf(e) === "CloseOutEditor" ||
+            (e.type === "button" && /my timer$/.test(e.props.children)),
+        )
+        .map((e) => (e.type === "button" ? e.props.children : words.heading));
+    },
+    /** The page reads the work order again, as a refusal makes it. */
+    reload: async () => {
+      one(work.tree(), "CloseOutSummary").props.onRefused();
+      await settled();
+    },
     work: () => work.tree(),
     problem: (v: string) => set("Problem", v),
     cause: (v: string) => set("Cause", v),
@@ -417,11 +452,7 @@ describe("a guest's Save for later", () => {
       new Promise((done) => {
         answer = done;
       });
-    const timer = elements(guest.work()).find(
-      (e) => e.type === "button" && e.props.children === "Start my timer",
-    );
-    assert.ok(timer);
-    timer.props.onClick();
+    guest.timer("Start my timer");
     fill(guest);
     await guest.press(words.saveForLater);
     answer(before);
@@ -518,5 +549,87 @@ describe("a guest's close-out form under other reloads", () => {
     server.fail.detail = { ok: false, error: { error: "not_found" } };
     await guest.press(words.saveForLater).catch(() => {});
     assert.ok(elements(guest.work()).some((e) => nameOf(e) === "Retry"));
+  });
+});
+
+describe("a guest's timer answer that comes late", () => {
+  afterEach(unmountAll);
+
+  /** The guest presses the timer while Complete is on its way; its answer waits. */
+  async function completed(press: string) {
+    const server = hum();
+    const guest = await open(server);
+    if (press === "Stop my timer") {
+      guest.timer("Start my timer");
+      await guest.settled();
+    }
+    fill(guest);
+    const { logTime, move } = server.works;
+    let late = () => {};
+    server.works.logTime = async (id, input) => {
+      const answer = await logTime(id, input);
+      return new Promise((done) => {
+        late = () => done(answer);
+      });
+    };
+    server.works.move = async () => {
+      guest.timer(press);
+      await land();
+      return move();
+    };
+    await complete(guest);
+    server.works.logTime = logTime;
+    assert.deepEqual(guest.offers, []);
+    return {
+      server,
+      guest,
+      land: async () => {
+        late();
+        await guest.settled();
+      },
+    };
+  }
+
+  for (const press of ["Stop my timer", "Start my timer"])
+    it(`doesn't bring back the form or the timer after Complete (${press})`, async () => {
+      const { server, guest, land } = await completed(press);
+      await land();
+      assert.deepEqual(guest.offers, []);
+      kept(server);
+    });
+
+  it("leaves the form to come back when the work is reopened", async () => {
+    const { server, guest, land } = await completed("Stop my timer");
+    await land();
+    server.become("in_progress");
+    await guest.reload();
+    assert.deepEqual(guest.offers, ["Start my timer", words.heading]);
+    assert.deepEqual(guest.shows, SAVED);
+  });
+
+  it("leaves the load error when the work is no longer theirs", async () => {
+    const { server, guest, land } = await completed("Stop my timer");
+    server.fail.detail = { ok: false, error: { error: "not_found" } };
+    await guest.reload();
+    await land();
+    assert.ok(elements(guest.work()).some((e) => nameOf(e) === "Retry"));
+    assert.deepEqual(guest.offers, []);
+  });
+
+  it("keeps the timer as pressed when an older read lands, and what is typed", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    server.hold = true;
+    await guest.press(words.saveForLater);
+    server.hold = false;
+    guest.timer("Start my timer");
+    await guest.settled();
+    guest.note("Seal replaced");
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+    for (const answer of server.waiting.splice(0)) answer();
+    await guest.settled();
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+    assert.deepEqual(guest.shows, { ...SAVED, note: "Seal replaced" });
   });
 });
