@@ -368,12 +368,21 @@ export function WorkJobs({
               {title}
             </h2>
             <p role="status">
-              {list && !old ? (
+              {list ? (
+                // Old counts aren't shown, but keep their lines, so the rows
+                // are at their place before the new ones are in.
                 workJobsCounts(
                   { ...list, moves: list.rows, next_cursor: list.cursor },
                   kind,
                   now,
-                ).map((line) => <span key={line}>{line}</span>)
+                ).map((line) => (
+                  <span
+                    key={old ? `old ${line}` : line}
+                    data-old={old || undefined}
+                  >
+                    {line}
+                  </span>
+                ))
               ) : (
                 <span />
               )}

@@ -445,6 +445,9 @@
   display: block;
   min-height: 20px;
 }
+.wkr-jobs-top p > span[data-old] {
+  visibility: hidden;
+}
 .wkr-kinds {
   display: flex;
   width: 100%;

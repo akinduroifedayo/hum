@@ -675,6 +675,40 @@ describe("Back to a row that newer work has moved down (#1707, F1)", () => {
     assert.equal(topOf("job100:0"), 300);
   });
 
+  for (const [kind, lines] of [
+    [null, 2],
+    ["new", 1],
+  ] as const)
+    it(`keeps the room of the counts of ${kind ?? "all"} moves, unseen, from the first drawing`, async () => {
+      const at = await opened(250);
+      at.control.show({ ...at.control.place, kind });
+      await at.settle();
+      const counts = () => {
+        const status = at
+          .jobs()
+          .find(({ type, props }) => type === "p" && props.role === "status");
+        assert.ok(status);
+        return elements(status.props.children).map(({ props }) => ({
+          unseen: props["data-old"] === true,
+          words: props.children,
+        }));
+      };
+      const were = counts();
+      assert.equal(were.length, lines);
+      assert.ok(were.every(({ unseen }) => !unseen));
+      at.leave("job001:0");
+      change([...work, ...run("new", 3, 500)]);
+      at.land(-1);
+      // Fewer lines here put every row of an unscrolled page too high.
+      assert.deepEqual(
+        counts(),
+        were.map((line) => ({ ...line, unseen: true })),
+      );
+      await at.settle();
+      assert.equal(counts().length, lines);
+      assert.ok(counts().every(({ unseen }) => !unseen));
+    });
+
   it("stays put while the page around it finds its size", async () => {
     const at = await opened(250);
     at.leave("job100:0");
