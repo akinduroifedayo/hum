@@ -5459,6 +5459,50 @@ describe("guest recovery across visits", () => {
             assert.deepEqual(server.patches, [final]);
           });
 
+      for (const choice of ["mine", "saved"]) {
+        it(`offers the removed ring separately from the staff quantity: ${choice}`, async () => {
+          const { server } = guardedHum();
+          const insert = { name: "Coupling insert", quantity: 1 };
+          const ring = { name: "Packing ring", quantity: 4 };
+          const latest = [insert, { ...ring, quantity: 9 }];
+          server.write({ parts_used: [insert, ring] });
+          const guest = await open(server);
+          guest.removePart(ring.name, 2);
+          server.write({ parts_used: latest });
+          if (choice === "mine") await guest.press(words.saveForLater);
+          else await read(guest);
+          assert.equal(guest.choice("parts_used").checked, false);
+          assert.equal(guest.control(words.saveForLater).disabled, true);
+          assert.deepEqual(guest.partNames(), [insert.name]);
+          // The saved list and the counted omissions each show the new quantity.
+          assert.equal(
+            guest
+              .rows()
+              .filter((e) => e.props.children === words.partLine(ring.name, 9))
+              .length,
+            2,
+          );
+          assert.deepEqual(server.stored?.parts_used, latest);
+          guest.choice("parts_used", choice).onChange();
+          await guest.press(words.saveForLater);
+          assert.deepEqual(
+            server.stored?.parts_used,
+            choice === "mine" ? [insert] : latest,
+          );
+        });
+      }
+
+      it("keeps a separate addition when the removed occurrence is still saved", async () => {
+        const server = hum();
+        server.write({ parts_used: [pin, seal(4)] });
+        const guest = await open(server);
+        guest.removePart("Seal", 2);
+        server.write({ parts_used: [seal(9), pin, seal(4), gasket] });
+        await read(guest);
+        assert.deepEqual(guest.partNames(), ["Seal", "Pin", "Gasket"]);
+        assert.equal(guest.partValue(qty), "9");
+      });
+
       it("keeps duplicate staff additions and honors a subsequent explicit removal", async () => {
         const server = hum();
         server.write({ parts_used: [pin, seal(2)] });

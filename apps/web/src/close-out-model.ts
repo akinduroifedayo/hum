@@ -581,11 +581,20 @@ function refreshGuestParts(
     }
     break;
   }
+  // When a removed occurrence is gone, a new quantity of that name
+  // could be its replacement. Keep unmatched lines of that name on the
+  // saved side and in the counted omissions, without guessing row identity.
+  // An exact surviving occurrence already accounts for its removal.
+  const removed = new Set(
+    previous
+      .filter((p) => !local.has(p.id) && !reserved.has(p.id))
+      .map((p) => p.name),
+  );
   const merged: PartRow[] = [];
   const baseline = saved.map((row) => {
     const base = assigned.get(row);
     if (!base) {
-      merged.push(row);
+      if (!removed.has(row.name)) merged.push(row);
       return row;
     }
     const current = local.get(base.id);
