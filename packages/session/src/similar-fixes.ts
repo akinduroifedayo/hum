@@ -1,4 +1,5 @@
 import { type CloseOutValues, OTHER_KEY } from "./close-out.ts";
+import type { DocumentGroup } from "./documents.ts";
 import {
   amount,
   bool,
@@ -164,6 +165,36 @@ export function countedFixes<T>(
 ): readonly T[] {
   const same = fixes.filter(sameProblem);
   return same.length > 0 ? same : fixes;
+}
+
+/**
+ * Whether a phone with no signal may show a manual page (#1695): only when the
+ * documents it last synced for the work order still have that very version as
+ * the one they open, and its whole file is on the phone. Another version is
+ * another text, so it never stands in. The AI lines are a separate question,
+ * decided by the work they came from: neither answer changes the other.
+ */
+export function citesHeldPage(
+  { document_id, version_id }: Pick<ManualPage, "document_id" | "version_id">,
+  synced: readonly {
+    documents: readonly Pick<
+      DocumentGroup["documents"][number],
+      "id" | "newest" | "archived_at"
+    >[];
+  }[],
+  holds: (versionId: string) => boolean,
+): boolean {
+  return (
+    holds(version_id) &&
+    synced.some(({ documents }) =>
+      documents.some(
+        (document) =>
+          document.id === document_id &&
+          document.newest.id === version_id &&
+          document.archived_at === null,
+      ),
+    )
+  );
 }
 
 const parseParts = (raw: unknown): SimilarFix["parts"] =>
