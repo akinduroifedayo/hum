@@ -11,7 +11,10 @@ import {
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   AppState,
+  findNodeHandle,
+  type HostInstance,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -35,7 +38,6 @@ import {
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { useWindowLeave } from "../shell/window-leave.ts";
 import { ChartInsight } from "./ChartInsight";
 import { CombinedReports } from "./CombinedReports";
 import { CustomReportChart, ReportCard } from "./CustomReportChart";
@@ -74,7 +76,8 @@ interface ScreenProps {
   ask?: AskParts | null;
   /** Starts a new Ask Hum conversation from one chart. */
   onAskChart?: ((asked: AskedChart) => void) | undefined;
-  onOpenOrder: (id: string) => void;
+  /** `fromRecords`: the sheet leaves, on an iPhone to show the job under it. */
+  onOpenOrder: (id: string, fromRecords?: true) => void;
   stops?: StopSource | undefined;
   onPinned: () => void;
   onClose: () => void;
@@ -163,7 +166,7 @@ export function CustomReportScreen({
             covered={covered}
             openable={openable}
             onAskChart={onAskChart}
-            onOpenOrder={onOpenOrder}
+            onOpenOrder={(id) => onOpenOrder(id)}
             onPinned={onPinned}
           />
         ) : (
@@ -675,6 +678,8 @@ function ChartActions({
 interface RecordsPlace {
   ask: RecordsState["ask"];
   y: number;
+  /** The row it was opened from, by its key. */
+  row: string;
   /** It was gone back to, but a page that failed stood before it. */
   short?: true;
 }
@@ -706,16 +711,26 @@ function Records({
   const { ask, pages, next, loading, problem } = records;
   const scroll = useRef<ScrollViewInstance>(null);
   const y = useRef(0);
-  // The job opens in a window of its own over the report, so this one goes
-  // first. It comes back if the job left the phone on the way.
-  const { modal, leave } = useWindowLeave(() => {});
-  const held = useRef(openable);
-  held.current = openable;
+  const ios = useShell().platform === "ios";
+  const opened = useRef(false);
+  const row = useRef("");
   const openOrder = (id: string) => {
-    left.current = { ask, y: y.current };
-    leave(() => {
-      if (held.current?.has(id)) onOpenOrder(id);
-    });
+    if (opened.current) return;
+    opened.current = true;
+    left.current = { ask, y: y.current, row: row.current };
+    onOpenOrder(id, true);
+  };
+  // Back from a job, VoiceOver goes to its row once the sheet is up and the
+  // row in place: the sheet coming up moves it first.
+  const [returned] = useState(() => left.current?.row);
+  const fromRow = useRef<HostInstance>(null);
+  const arrived = useRef({ up: false, inPlace: false });
+  const focusRow = () => {
+    const node = findNodeHandle(fromRow.current);
+    if (!ios || !node || !arrived.current.up || !arrived.current.inPlace)
+      return;
+    arrived.current.inPlace = false;
+    AccessibilityInfo.setAccessibilityFocus(node);
   };
   // Its rows are read again on the way back, so the place waits for them. Once
   // a page fails it goes as far as they reach, and on when the rest is there.
@@ -729,6 +744,9 @@ function Records({
       here && problem && place.y > bottom.current
         ? { ...place, short: true }
         : null;
+    if (!here || left.current) return;
+    arrived.current.inPlace = true;
+    focusRow();
   };
   const chart = state.definition.charts.find(({ id }) => id === ask.chart);
   const currency = recordsCurrency(state.results, ask.chart);
@@ -749,7 +767,17 @@ function Records({
       onClose={store.closeRecords}
       scroll={scroll}
       scrollY={y}
-      modal={modal}
+      modal={
+        ios
+          ? {
+              visible: true,
+              onShow: () => {
+                arrived.current.up = true;
+                focusRow();
+              },
+            }
+          : undefined
+      }
       androidSystemInsets
     >
       {rows.length > 0 ? (
@@ -772,6 +800,13 @@ function Records({
               const [alone] = stops;
               const opensStop =
                 !several && alone && holdsStop(alone) ? alone : null;
+              const from = (at: string, open: () => void) => ({
+                pressRef: at === returned ? fromRow : undefined,
+                onPress: () => {
+                  row.current = at;
+                  open();
+                },
+              });
               return [
                 <InfoRow
                   key={key}
@@ -783,13 +818,11 @@ function Records({
                       ? [only.code]
                       : []),
                   ].join(" · ")}
-                  onPress={
-                    opens
-                      ? () => openOrder(opens.id)
-                      : opensStop
-                        ? () => setStop(opensStop)
-                        : undefined
-                  }
+                  {...(opens
+                    ? from(key, () => openOrder(opens.id))
+                    : opensStop
+                      ? from(key, () => setStop(opensStop))
+                      : null)}
                 />,
                 ...(several
                   ? orders.map(({ id, code }) => (
@@ -803,7 +836,9 @@ function Records({
                               })
                             : code
                         }
-                        onPress={holds(id) ? () => openOrder(id) : undefined}
+                        {...(holds(id)
+                          ? from(`${key}/${id}`, () => openOrder(id))
+                          : null)}
                       />
                     ))
                   : []),
@@ -815,9 +850,9 @@ function Records({
                         label={t("mobile.stops.from", {
                           start: stopStart(each, timeZone),
                         })}
-                        onPress={
-                          holdsStop(each) ? () => setStop(each) : undefined
-                        }
+                        {...(holdsStop(each)
+                          ? from(`${key}/${each.id}`, () => setStop(each))
+                          : null)}
                       />
                     ))
                   : []),
@@ -850,7 +885,15 @@ function Records({
         />
       ) : null}
       {stop
-        ? source?.sheet(stop.asset_id, stop.id, () => setStop(null), openOrder)
+        ? source?.sheet(
+            stop.asset_id,
+            stop.id,
+            () => setStop(null),
+            (id) => {
+              setStop(null);
+              openOrder(id);
+            },
+          )
         : null}
     </FormSheet>
   );

@@ -10,8 +10,14 @@ import {
   stopStart,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { type Ref, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  findNodeHandle,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import {
   FormSheet,
   InfoRow,
@@ -23,7 +29,6 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { stateTag } from "../locations/view.ts";
 import { OwnInsets } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
-import { useWindowLeave } from "../shell/window-leave.ts";
 import { ListRow, PanelRow, StatusLine } from "../work-orders/blocks";
 import { codeOf } from "../work-orders/model.ts";
 import type {
@@ -158,11 +163,21 @@ export function StopsSection({
   asset: WorkAssetRef;
   /** The one work order this person records stops on here. */
   orderId?: string | undefined;
-  onOpenOrder: (id: string) => void;
+  /** One opened from a stop's sheet brings `back`: VoiceOver's way to its row. */
+  onOpenOrder: (id: string, back?: () => void) => void;
 }) {
   const { colors, type } = useShell();
   const [mode, setMode] = useState<StopMode | null>(null);
   const [open, setOpen] = useState<StopsOpen | null>(null);
+  /** What the sheet was opened from: a stop's ID, or `all`. */
+  const openedFrom = useRef("");
+  const opener = useRef<HostInstance>(null);
+  const openerRef = (from: string) =>
+    from === openedFrom.current ? opener : undefined;
+  const show = (start: StopsOpen) => {
+    openedFrom.current = start.kind === "stop" ? start.id : start.kind;
+    setOpen(start);
+  };
   const stops = data.stopsOf?.(asset.id) ?? [];
   const running = stops[0]?.restarted_at === null ? stops[0] : null;
   const past = running ? stops.slice(1) : stops;
@@ -221,7 +236,8 @@ export function StopsSection({
           <TextButton
             align="start"
             label={t("mobile.stops.open")}
-            onPress={() => setOpen({ kind: "stop", id: running.id })}
+            ref={openerRef(running.id)}
+            onPress={() => show({ kind: "stop", id: running.id })}
           />
           {rights.granted ? (
             <TextButton
@@ -238,7 +254,8 @@ export function StopsSection({
           stop={stop}
           timeZone={data.timeZone}
           now={now}
-          onPress={() => setOpen({ kind: "stop", id: stop.id })}
+          pressRef={openerRef(stop.id)}
+          onPress={() => show({ kind: "stop", id: stop.id })}
         />
       ))}
       {past.length > 0 ? (
@@ -246,7 +263,8 @@ export function StopsSection({
           <TextButton
             align="start"
             label={t("mobile.stops.all")}
-            onPress={() => setOpen({ kind: "all" })}
+            ref={openerRef("all")}
+            onPress={() => show({ kind: "all" })}
           />
         </PanelRow>
       ) : null}
@@ -275,7 +293,13 @@ export function StopsSection({
           data={data}
           assetId={asset.id}
           start={open}
-          onOpenOrder={onOpenOrder}
+          onOpenOrder={(id) => {
+            setOpen(null);
+            onOpenOrder(id, () => {
+              const node = findNodeHandle(opener.current);
+              if (node) AccessibilityInfo.setAccessibilityFocus(node);
+            });
+          }}
           onClose={() => setOpen(null)}
         />
       ) : null}
@@ -302,11 +326,13 @@ function StopRow({
   stop,
   timeZone,
   now,
+  pressRef,
   onPress,
 }: {
   stop: PhoneStop;
   timeZone: string;
   now: number;
+  pressRef?: Ref<HostInstance> | undefined;
   onPress: () => void;
 }) {
   const start = stopStart(stop, timeZone);
@@ -320,6 +346,7 @@ function StopRow({
       under={planned}
       state={<StopSync stop={stop} />}
       label={[start, lasted, planned].join(", ")}
+      pressRef={pressRef}
       onPress={onPress}
     />
   );
@@ -329,9 +356,7 @@ type StopsOpen = { kind: "all" } | { kind: "stop"; id: string };
 
 /**
  * One stop, or every stop of a machine and then one of them (#1734). A work
- * order this person can't open isn't mentioned. One that is opened comes in a
- * window of its own, so the sheet closes first and `onOpenOrder` follows once
- * it has gone.
+ * order this person can't open isn't mentioned. `onOpenOrder` closes the sheet.
  */
 export function StopsSheet({
   data,
@@ -352,16 +377,13 @@ export function StopsSheet({
   const now = useClock(stops[0]?.restarted_at === null);
   const stop = at.kind === "stop" && stops.find(({ id }) => id === at.id);
   const listed = start.kind === "all" && at.kind === "stop";
-  const { modal, leave } = useWindowLeave(onClose);
-  // Swiped away on its way out, it drops the work order too.
-  const back = listed && modal.visible ? () => setAt(start) : onClose;
-  // A work order can leave the phone while the sheet goes.
-  const orders = useRef(data.orders);
-  orders.current = data.orders;
-  const openOrder = (id: string) =>
-    leave(() => {
-      if (orders.current.some((order) => order.id === id)) onOpenOrder(id);
-    });
+  const back = listed ? () => setAt(start) : onClose;
+  const opened = useRef(false);
+  const openOrder = (id: string) => {
+    if (opened.current) return;
+    opened.current = true;
+    onOpenOrder(id);
+  };
   return (
     <FormSheet
       title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
@@ -372,7 +394,6 @@ export function StopsSheet({
         back: listed,
       }}
       onClose={back}
-      modal={modal}
       androidSystemInsets
     >
       {at.kind === "all" ? (
@@ -420,9 +441,6 @@ function OneStop({
   const { colors, type } = useShell();
   const [mode, setMode] = useState<StopMode | null>(null);
   const [linking, setLinking] = useState(false);
-  // Its list still stands over the stop while it goes: a work order pressed
-  // then waits for it.
-  const list = useWindowLeave(() => setLinking(false));
   const rights = stopRights(data, asset);
   const does = rights.on(stop);
   const { order } = does;
@@ -471,11 +489,7 @@ function OneStop({
           <InfoRow
             label={t("mobile.stops.workOrder")}
             detail={orderLabel(order)}
-            onPress={() =>
-              linking
-                ? list.leave(() => onOpenOrder(order.id))
-                : onOpenOrder(order.id)
-            }
+            onPress={() => onOpenOrder(order.id)}
           />
         ) : null}
       </Section>
@@ -517,10 +531,8 @@ function OneStop({
               id: each.id,
               label: orderLabel(each),
             }))}
-            modal={list.modal}
             onPick={(work_order_id) => {
-              if (!list.modal.visible) return;
-              if (!list.leave(() => {})) setLinking(false);
+              setLinking(false);
               data.downtime.change(stop.id, {
                 kind: "downtime_link",
                 work_order_id,

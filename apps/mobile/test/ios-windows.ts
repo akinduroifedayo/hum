@@ -37,9 +37,18 @@ interface Win {
 /** When the last window's `onDismiss` reaches JavaScript. */
 export type LastDismiss = "prompt" | "held" | "never";
 
+/**
+ * A finger while a window is leaving the app. `"kept off"`: UIKit's own cover
+ * stays over the app until it has gone, and takes the touch. Hum relies on that
+ * for a job drawn in the app (`onJobLayer`), and no device has shown it yet.
+ * `"let through"` is what would break if it isn't so.
+ */
+export type Touches = "kept off" | "let through";
+
 export function iosWindows(
   nameOf: (path: string) => string,
   last: LastDismiss = "prompt",
+  touches: Touches = "kept off",
 ) {
   /** Queued events, first in first out, until the phone wakes. */
   const queue: (() => void)[] = [];
@@ -162,6 +171,13 @@ export function iosWindows(
     wake() {
       for (const event of queue.splice(0)) event();
     },
+    /**
+     * Whether a finger reaches what is drawn at `path`. One on the app itself
+     * finds any window that is up, and one that is leaving too.
+     */
+    reaches: (path: string, drawn: Drawn) =>
+      drawn.parts.some((p) => p.props.native && path.startsWith(p.path)) ||
+      over(null).every((w) => w.at === "going" && touches === "let through"),
     /** A swipe down, which an iPhone only asks about (`onRequestClose`). */
     swipe: (name: string) => (named(name).props.onRequestClose as () => void)(),
   };

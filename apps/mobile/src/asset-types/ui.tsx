@@ -413,6 +413,7 @@ export function InfoRow({
   chosen,
   plain = false,
   mono = false,
+  pressRef,
 }: {
   label: string;
   /** The program whose words the label is. */
@@ -421,6 +422,8 @@ export function InfoRow({
   value?: string;
   /** The value is a code or an ID, like a serial number. */
   mono?: boolean;
+  /** For moving a screen reader's focus to a row that opens something. */
+  pressRef?: ComponentProps<typeof Press>["ref"];
   trailing?: ReactNode;
   /** Android: a ⋮ button at the end opening the row's actions. */
   menu?: { label: string; onPress: () => void };
@@ -520,6 +523,7 @@ export function InfoRow({
   return (
     <View style={[styles.rowWrap, acts && { opacity: form.opacity }]}>
       <Press
+        ref={pressRef}
         label={label_}
         role={chosen === undefined ? undefined : "radio"}
         state={chosen === undefined ? undefined : { checked: chosen }}
@@ -908,7 +912,7 @@ export function PickRow({
 /** From `useWindowLeave`, for a window that makes way for another. */
 type LeavingModal = Pick<
   ComponentProps<typeof Modal>,
-  "visible" | "onDismiss" | "window"
+  "visible" | "onShow" | "onDismiss" | "window"
 >;
 
 export interface SheetOption {
@@ -928,14 +932,12 @@ export function OptionSheet({
   selected,
   onPick,
   onClose,
-  modal = { visible: true },
 }: {
   title: string;
   options: readonly SheetOption[];
   selected?: string;
   onPick: (id: string) => void;
   onClose: () => void;
-  modal?: LeavingModal;
 }) {
   const { colors, platform, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
@@ -1050,7 +1052,7 @@ export function OptionSheet({
   );
   if (ios && options.length <= 5)
     return (
-      <Modal {...modal} transparent {...motion.modal} onRequestClose={close}>
+      <Modal visible transparent {...motion.modal} onRequestClose={close}>
         <View style={styles.shortSheet}>
           <SheetScrim motion={motion} onPress={close} />
           <SheetCard
@@ -1093,7 +1095,7 @@ export function OptionSheet({
   if (ios)
     return (
       <Modal
-        {...modal}
+        visible
         animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={onClose}
