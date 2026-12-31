@@ -64,7 +64,8 @@ export function PartsRequired(
     });
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  // Put away, a sheet that waits for the connection comes back with it.
+  // Put away, a sheet that waits for the connection comes back with it. One that
+  // went because Hum refused to answer comes back when a person opens one.
   const [away, setAway] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   // After a save, in the step that takes the sheet away: left on the page, focus
@@ -86,7 +87,10 @@ export function PartsRequired(
     editor.host.source.revision === host.source.revision &&
     editor.allowedBy(access);
   const waiting = !!editor?.awaits(host) && !(ready && host.source.current());
-  if (away && !waiting) setAway(false);
+  if (away && !waiting && !editor?.refused) setAway(false);
+  /** Opens a sheet, or the one whose change is still in doubt: never both. */
+  const start = (next: ReservationEditor) =>
+    editor?.inDoubt && (ready || waiting) ? setAway(false) : setEditor(next);
   const failure = !host.source.failed ? null : (
     <div className="nq-panel-failed" role="alert">
       <p>{t("session.reservations.failed")}</p>
@@ -113,7 +117,7 @@ export function PartsRequired(
           <button
             className="hum-btn hum-btn--secondary"
             type="button"
-            onClick={() => setEditor(new ReservationEditor(host, null))}
+            onClick={() => start(new ReservationEditor(host, null))}
           >
             <Icon id="plus" size={16} />
             {t("session.reservations.reserve")}
@@ -143,10 +147,8 @@ export function PartsRequired(
           <PartsTable
             rows={rows}
             onOrder={host.renderPurchase ? openPurchase : undefined}
-            onMove={(id) => setEditor(new ReservationEditor(host, id))}
-            onFill={(part) =>
-              setEditor(new ReservationEditor(host, null, part))
-            }
+            onMove={(id) => start(new ReservationEditor(host, id))}
+            onFill={(part) => start(new ReservationEditor(host, null, part))}
           />
         ))}
       {access.fillsFailed && !failure ? (
@@ -177,7 +179,7 @@ export function PartsRequired(
           editor={editor}
           waiting={waiting}
           close={() => {
-            if (waiting) return setAway(true);
+            if (waiting || editor.refused) return setAway(true);
             editor.close();
             setEditor(null);
           }}
@@ -337,7 +339,7 @@ function ReservationDialog({
   saved,
 }: {
   editor: ReservationEditor;
-  /** Its fill can't be checked until a new load arrives. */
+  /** Its change can't be checked until a new load arrives. */
   waiting: boolean;
   close: () => void;
   open: (id: string) => void;
@@ -404,7 +406,8 @@ function ReservationDialog({
     if (result) {
       finished.current = editor;
       saved(reservationOther(result));
-    } else render();
+    } else if (editor.refused) close();
+    else render();
   };
   const idle = () => waiting || finished.current === editor;
   /** What the form drawn now does, short of confirming a review. */

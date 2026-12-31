@@ -34,6 +34,12 @@ export async function checkReviewedMove(
         endpoint === path(3) ? target : { reservations: host.source.lines },
       );
     const body = JSON.parse(String(init.body));
+    if (endpoint.endsWith("/resolve"))
+      return Response.json({
+        outcome: JSON.stringify(target ?? null).includes(body.reservation_id)
+          ? "saved"
+          : "not_saved",
+      });
     posts.push({ endpoint, body });
     const preview = await host.source.preview(body);
     assert.ok(preview);

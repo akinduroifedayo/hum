@@ -60,6 +60,8 @@ import {
   newStepFields,
   normalisePassword,
   notificationFilters,
+  type PartReservationCommand,
+  type PartShortageFill,
   type PeopleError,
   parseAddAgentRequest,
   parseAddPersonRequest,
@@ -3769,6 +3771,31 @@ export function createApp({
     );
     app.post("/api/work-orders/:id/part-reservations/preview", (c) =>
       reservationCommand(c, true),
+    );
+
+    // A save whose answer was lost: it was saved, or it never can be (#1766).
+    const resolveChange = async (
+      c: Context,
+      parse: (
+        body: unknown,
+      ) => PartReservationCommand | PartShortageFill | null,
+    ) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const change = parse(await readBody(c));
+      if (!change) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.resolvePartChange(
+        req.personId,
+        req.id,
+        change,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    };
+    app.post("/api/work-orders/:id/part-reservations/resolve", (c) =>
+      resolveChange(c, parsePartReservationCommand),
+    );
+    app.post("/api/work-orders/:id/part-shortage-fills/resolve", (c) =>
+      resolveChange(c, parsePartShortageFill),
     );
 
     app.get("/api/work-orders/:id/part-shortage-fills", async (c) => {

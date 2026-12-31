@@ -118,10 +118,16 @@ function shortageSources(body: unknown): PartShortageSource[] {
   });
 }
 /**
- * Filling a shortage (#1704). Hum keeps a receipt for each fill, so a preview
- * with a saved fill's id has no token: that is how a lost answer is checked
- * without sending the fill again. One that isn't saved needs a fresh review.
+ * What came of a fill or move already sent, by its own id (#1766). `stale`
+ * only once Hum has made sure no copy of it can be saved later. The change
+ * itself is never sent again. `null` when Hum answered neither.
  */
+function resolved(answer: unknown): "saved" | "stale" | null {
+  if (!isObject(answer)) return null;
+  if (answer.outcome === "saved") return "saved";
+  return answer.outcome === "not_saved" ? "stale" : null;
+}
+/** Filling a shortage (#1704). */
 function shortageFills(
   orderId: string,
   read: { sources: readonly PartShortageSource[]; failed: boolean },
@@ -138,6 +144,12 @@ function shortageFills(
   });
   const both = (c: ReviewedShortageFill) => [c.source_work_order_id, orderId];
   let reviewed: { token: string; command: string } | undefined;
+  const outcome: ShortageFills["outcome"] = async (command) => {
+    if (!current()) return "unknown";
+    const answer = await send(`${path}/resolve`, wire(command));
+    if (!current()) return "unknown";
+    return resolved(answer) ?? "refused";
+  };
   return {
     ...read,
     reread,
@@ -169,19 +181,12 @@ function shortageFills(
       )
         return "stale";
       const result = await send(path, { ...body, review_token: prior.token });
-      if (result === null) return "stale";
+      // Another copy could still be saved once the figures are as they were.
+      if (result === null) return outcome(command);
       snapshot(result, both(command));
       return "saved";
     },
-    async outcome(command) {
-      if (!current()) return "stale";
-      const result = await send(`${path}/preview`, wire(command));
-      if (result === null) return "stale";
-      snapshot(result, both(command));
-      return isObject(result) && result.review_token === undefined
-        ? "saved"
-        : "stale";
-    },
+    outcome,
   };
 }
 export function parseReservationError(body: unknown) {
@@ -357,7 +362,7 @@ export function reservationClient(
             ...command,
             review_token: prior.token,
           });
-          if (result === null) return "stale";
+          if (result === null) return source.outcome(command);
           const [, target] = snapshot(result, [
             orderId,
             command.destination_work_order_id,
@@ -370,14 +375,20 @@ export function reservationClient(
         return confirmed(command, job) ? "saved" : "unknown";
       },
       async outcome(command) {
-        if (!current()) return "stale";
         if (command.kind === "move_part_reservation") {
+          if (!current()) return "unknown";
+          const answer = resolved(await send(`${path}/resolve`, command));
+          if (answer) return answer;
+          // A Hum from before #1766 can still show that it was saved.
           const target = await send(
             `/api/work-orders/${encodeURIComponent(command.destination_work_order_id)}/part-reservations`,
           );
-          if (target === null) return "stale";
-          return moved(command, target) ? "saved" : "unknown";
+          if (!current()) return "unknown";
+          return target !== null && moved(command, target)
+            ? "saved"
+            : "refused";
         }
+        if (!current()) return "stale";
         const result = await send(path);
         if (result === null) return "stale";
         return confirmed(command, result) ? "saved" : "unknown";

@@ -180,7 +180,7 @@ describe("a fill whose answer was lost, after a reconnect (#1704)", () => {
         );
         assert.equal(hum.fills().length, 1, "the fill was sent once");
         assert.equal(
-          hum.previews().at(-1)?.body?.fill_id,
+          hum.checks().at(-1)?.body?.fill_id,
           hum.fills()[0]?.body?.fill_id,
         );
       });
@@ -376,7 +376,7 @@ describe("while the connection is down after a fill was sent (#1704)", () => {
       await page.press();
       assert.equal(page.sheet(), undefined);
       assert.equal(hum.fills().length, 1);
-      assert.equal(hum.previews().at(-1)?.body?.fill_id, fill);
+      assert.equal(hum.checks().at(-1)?.body?.fill_id, fill);
     });
 
   it("can be put away while it waits, and is back with the connection", async () => {

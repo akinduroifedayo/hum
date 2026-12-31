@@ -148,6 +148,45 @@ export async function lockPartReservations(tx: ActorTx, siteId: string) {
   );
 }
 
+/** Everything about one reservation's id waits here. An id is unique across sites. */
+async function lockReservationId(tx: ActorTx, id: string) {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('part-reservation-id:' || $1::uuid::text, 0))",
+    [id],
+  );
+}
+
+/** The same for a fill's id. */
+async function lockFillId(tx: ActorTx, id: string) {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('part-fill-id:' || $1::uuid::text, 0))",
+    [id],
+  );
+}
+
+type PartChangeTable = typeof TABLE | typeof FILL_TABLE;
+/**
+ * Where `sync_change` keeps that a person's own change can never be saved. Its
+ * key names them, so nobody can retire a change someone else sent.
+ */
+const retiredKey = (table: PartChangeTable, personId: string, id: string) =>
+  // i18n-ignore: a key in the database
+  `part-change-retired:${table}:${personId}:${id}`;
+
+/** Asked under the id's lock, so a retired change can't slip past. */
+async function isRetired(
+  tx: ActorTx,
+  table: PartChangeTable,
+  personId: string,
+  id: string,
+) {
+  const { rowCount } = await tx.client.query(
+    "SELECT 1 FROM sync_change WHERE change_id = $1",
+    [retiredKey(table, personId, id)],
+  );
+  return rowCount === 1;
+}
+
 async function visibleOrder(db: Db, personId: string, orderId: string) {
   const found = await db.query<{ site_id: string }>(
     `SELECT w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
@@ -796,10 +835,7 @@ export async function applyPartReservationCommand(
 
   // A client-generated id binds a retry to the original actor and intent.
   // The id also has to be unique across sites.
-  await tx.client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('part-reservation-id:' || $1::uuid::text, 0))",
-    [command.reservation_id],
-  );
+  await lockReservationId(tx, command.reservation_id);
   const kept = (
     await tx.client.query<Line>(
       `SELECT ${LINE} FROM work_order_part_reservation r WHERE r.id = $1`,
@@ -825,6 +861,9 @@ export async function applyPartReservationCommand(
     );
     return preview ? { ...current, before: current } : current;
   }
+  // Someone was told this one wasn't saved, so it needs a new review and id.
+  if (await isRetired(tx, TABLE, personId, command.reservation_id))
+    return { error: "part_reservation_review_required" };
   if (orders.rows.some((row) => isLocked(row.status)))
     return { error: "work_order_locked" };
   if (source && command.quantity > source.reserved)
@@ -984,10 +1023,7 @@ export async function applyPartShortageFill(
   if (!mayDo(held, action)) return { error: "role_refused" };
 
   // The id has to be unique across sites, which the site's lock doesn't cover.
-  await tx.client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('part-fill-id:' || $1::uuid::text, 0))",
-    [fill.fill_id],
-  );
+  await lockFillId(tx, fill.fill_id);
   const lines = await tx.client.query<Line>(
     `SELECT ${LINE} FROM work_order_part_reservation r
      WHERE r.id = ANY($1::uuid[]) AND r.site_id = $2 AND r.deleted_at IS NULL`,
@@ -1037,6 +1073,9 @@ export async function applyPartShortageFill(
     const current = await now();
     return preview ? { ...current, before: current } : current;
   }
+  // Someone was told this one wasn't saved, so it needs a new review and id.
+  if (await isRetired(tx, FILL_TABLE, personId, fill.fill_id))
+    return { error: "part_reservation_review_required" };
   if (orders.rows.some((row) => isLocked(row.status)))
     return { error: "work_order_locked" };
   if (fill.quantity > Math.min(source.reserved, demand.shortage))
@@ -1111,6 +1150,86 @@ export async function applyPartShortageFill(
       ],
     });
   return now();
+}
+
+/**
+ * Settles a fill or move whose answer never came (#1766). It was saved, or from
+ * now on it can't be: under the locks a save takes, its id is retired, so a
+ * copy still on its way is refused. Asking again gives the same answer.
+ *
+ * It doesn't look at stock, status or whether the lines still stand, so every
+ * change this person could have sent from this job gets an answer.
+ */
+export async function resolvePartChange(
+  tx: ActorTx,
+  personId: string,
+  orderId: string,
+  change: PartShortageFill | PartReservationCommand,
+): Promise<{ outcome: "saved" | "not_saved" } | WorkOrderError> {
+  const fill = "fill_id" in change;
+  if (!fill && change.kind !== "move_part_reservation")
+    return { error: "bad_request" };
+  const siteId = await visibleOrder(tx.client, personId, orderId);
+  if (!siteId) return { error: "not_found" };
+  await lockPartReservations(tx, siteId);
+  const held = await rolesAt(tx.client, personId, siteId);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  if (!mayDo(held, partReservationCommandAction.move_part_reservation))
+    return { error: "role_refused" };
+
+  // Only for lines and jobs that are, or were, here: it can't fill up with
+  // ids that no save could have used.
+  const { rowCount: real } = fill
+    ? await tx.client.query(
+        `SELECT 1 FROM ${TABLE} demand JOIN ${TABLE} source ON source.id = $2
+         WHERE demand.id = $1 AND demand.work_order_id = $3
+           AND demand.site_id = $4 AND source.site_id = $4`,
+        [change.demand_id, change.source_id, orderId, siteId],
+      )
+    : await tx.client.query(
+        `SELECT 1 FROM ${TABLE} source JOIN work_order w ON w.id = $2
+         WHERE source.id = $1 AND source.work_order_id = $3
+           AND source.site_id = $4 AND w.site_id = $4`,
+        [change.source_id, change.destination_work_order_id, orderId, siteId],
+      );
+  if (!real) return { error: "not_found" };
+
+  const table = fill ? FILL_TABLE : TABLE;
+  const id = fill ? change.fill_id : change.reservation_id;
+  await (fill ? lockFillId(tx, id) : lockReservationId(tx, id));
+  const kept = (
+    await tx.client.query<{ mine: boolean }>(
+      fill
+        ? `SELECT created_by = $2 AND demand_id = $3 AND source_id = $4 AS mine
+           FROM ${FILL_TABLE} WHERE id = $1`
+        : `SELECT created_by = $2 AND work_order_id = $3 AND moved_from_id = $4 AS mine
+           FROM ${TABLE} WHERE id = $1`,
+      [
+        id,
+        personId,
+        fill ? change.demand_id : change.destination_work_order_id,
+        change.source_id,
+      ],
+    )
+  ).rows[0];
+  // An id another change has can never be this one's, which is all it says.
+  if (kept) return { outcome: kept.mine ? "saved" : "not_saved" };
+  await tx.client.query(
+    `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
+                              table_name, record_id, outcome, response, payload)
+     VALUES ($1, $2, 'server', $3, $4, $5, 'applied', $6, $7)
+     ON CONFLICT (change_id) DO NOTHING`,
+    [
+      retiredKey(table, personId, id),
+      siteId,
+      personId,
+      table,
+      id,
+      JSON.stringify({ outcome: "not_saved" }),
+      JSON.stringify({ op: "retire", table, record_id: id, site_id: siteId }),
+    ],
+  );
+  return { outcome: "not_saved" };
 }
 
 interface KitJobRow extends KitState {

@@ -56,7 +56,8 @@ export function PartsRequired(
   const { colors } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  // Put away, a sheet that waits for the connection comes back with it.
+  // Put away, a sheet that waits for the connection comes back with it. One that
+  // went because Hum refused to answer comes back when a person opens one.
   const [away, setAway] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const latest = useRef(host);
@@ -102,7 +103,10 @@ export function PartsRequired(
     editor.host.source.revision === host.source.revision &&
     editor.allowedBy(access);
   const waiting = !!editor?.awaits(host) && !(ready && host.source.current());
-  if (away && !waiting) setAway(false);
+  if (away && !waiting && !editor?.refused) setAway(false);
+  /** Opens a sheet, or the one whose change is still in doubt: never both. */
+  const start = (next: ReservationEditor) =>
+    editor?.inDoubt && (ready || waiting) ? setAway(false) : setEditor(next);
   const failure = host.source.failed ? (
     <View>
       <StepNote icon="alert">{t("session.reservations.failed")}</StepNote>
@@ -145,10 +149,8 @@ export function PartsRequired(
             rows={rows}
             menu={menu}
             onMenu={setMenu}
-            onMove={(id) => setEditor(new ReservationEditor(live, id))}
-            onFill={(part) =>
-              setEditor(new ReservationEditor(live, null, part))
-            }
+            onMove={(id) => start(new ReservationEditor(live, id))}
+            onFill={(part) => start(new ReservationEditor(live, null, part))}
             onPurchase={host.renderPurchase ? openPurchase : undefined}
           />
         ))}
@@ -169,7 +171,7 @@ export function PartsRequired(
         <TextButton
           align="start"
           label={t("session.reservations.reserve")}
-          onPress={() => setEditor(new ReservationEditor(live, null))}
+          onPress={() => start(new ReservationEditor(live, null))}
         />
       )}
       {saved !== null && (
@@ -191,7 +193,7 @@ export function PartsRequired(
           maySend={maySend}
           waiting={waiting}
           close={() => {
-            if (waiting) return setAway(true);
+            if (waiting || editor.refused) return setAway(true);
             editor.close();
             setEditor(null);
           }}
@@ -225,7 +227,7 @@ function ReservationSheet({
   saved,
 }: {
   editor: ReservationEditor;
-  /** Its fill can't be checked until a new load arrives. */
+  /** Its change can't be checked until a new load arrives. */
   waiting: boolean;
   webOnly: ReadonlySet<string> | undefined;
   maySend: (command: ReservationChange) => boolean;
@@ -301,6 +303,7 @@ function ReservationSheet({
     render();
     const result = await pending;
     if (result) saved(reservationOther(result));
+    else if (editor.refused) close();
     else render();
   };
   return (

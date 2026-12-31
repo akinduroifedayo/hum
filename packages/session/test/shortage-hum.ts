@@ -17,6 +17,8 @@ export function shortageHum(need = 1) {
     pump: 0,
     vent: 1,
     receipts: new Set<unknown>(),
+    /** Fills Hum said weren't saved, so they never can be (#1766). */
+    retired: new Set<unknown>(),
     /** What happens to the next fill's answer. */
     answer: "arrives" as "arrives" | "lost" | "hangs" | "never sent",
     sourcesDown: false,
@@ -97,11 +99,16 @@ export function shortageHum(need = 1) {
     const now = jobs(at.pump, at.vent);
     if (at.receipts.has(body.fill_id) && at.checkHangs)
       return untilAborted(init?.signal);
+    if (path.endsWith("/resolve")) {
+      const saved = at.receipts.has(body.fill_id);
+      if (!saved) at.retired.add(body.fill_id);
+      return Response.json({ outcome: saved ? "saved" : "not_saved" });
+    }
     if (at.receipts.has(body.fill_id))
       return Response.json(
         path.endsWith("/preview") ? { ...now, before: now } : now,
       );
-    if (at.vent < 1) return refused();
+    if (at.vent < 1 || at.retired.has(body.fill_id)) return refused();
     if (path.endsWith("/preview"))
       return Response.json({
         ...jobs(at.pump + 1, 0),
@@ -121,9 +128,10 @@ export function shortageHum(need = 1) {
     at,
     host,
     fetch: answer,
-    /** The fills sent, and the reads that checked or reviewed one. */
+    /** The fills sent, the reviews, and the asks after what came of one. */
     fills: () => calls.filter((c) => c.path === FILLS && c.body),
     previews: () => calls.filter((c) => c.path === `${FILLS}/preview`),
+    checks: () => calls.filter((c) => c.path === `${FILLS}/resolve`),
     lookups: () => calls.filter((c) => c.path === FILLS && !c.body),
   };
 }

@@ -63,7 +63,7 @@ export function liveSource(
         // Another order or load replaced this one, and may have missed a write.
         if (!source.current()) screen.reload();
         // The same revision keeps the dialog open to check the outcome.
-        else if (answer === "unknown")
+        else if (answer === "unknown" || answer === "refused")
           void reread().then((next) =>
             screen.put({ ...next, revision: source.revision }),
           );

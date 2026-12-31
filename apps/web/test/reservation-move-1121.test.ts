@@ -25,6 +25,8 @@ async function liveMove(
     const path = new URL(String(url), "https://hum.invalid").pathname;
     if (path.endsWith("/parts")) return Response.json(partsBody(host));
     if (!init?.body) return Response.json({ reservations: host.source.lines });
+    if (path.endsWith("/resolve"))
+      return Response.json({ outcome: "not_saved" });
     const body = JSON.parse(String(init.body));
     const preview = await host.source.preview(body);
     assert.ok(preview);

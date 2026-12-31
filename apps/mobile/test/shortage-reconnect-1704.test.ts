@@ -163,7 +163,7 @@ for (const platform of ["ios", "android"] as const)
           assert.match(page.words(), /Reservation updated/);
           assert.equal(hum.fills().length, 1, "the fill was sent once");
           assert.equal(
-            hum.previews().at(-1)?.body?.fill_id,
+            hum.checks().at(-1)?.body?.fill_id,
             hum.fills()[0]?.body?.fill_id,
           );
         });

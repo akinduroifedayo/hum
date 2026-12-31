@@ -875,12 +875,20 @@ export const ROUTE_RULES = {
   "GET /api/work-orders/:id/part-reservations": read,
   "POST /api/work-orders/:id/part-reservations": reservationCommand,
   "POST /api/work-orders/:id/part-reservations/preview": reservationCommand,
+  "POST /api/work-orders/:id/part-reservations/resolve": {
+    kind: "action",
+    action: "movePartReservations",
+  },
   "GET /api/work-orders/:id/part-shortage-fills": read,
   "POST /api/work-orders/:id/part-shortage-fills": {
     kind: "action",
     action: "movePartReservations",
   },
   "POST /api/work-orders/:id/part-shortage-fills/preview": {
+    kind: "action",
+    action: "movePartReservations",
+  },
+  "POST /api/work-orders/:id/part-shortage-fills/resolve": {
     kind: "action",
     action: "movePartReservations",
   },

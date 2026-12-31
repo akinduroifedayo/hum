@@ -219,7 +219,12 @@ async function fill() {
   const hum = shortageHum();
   const at = { online: true };
   /** Answers the next request of this kind in the server's place. */
-  const instead: { fill?: Answer; preview?: Answer; read?: Answer } = {};
+  const instead: {
+    fill?: Answer;
+    preview?: Answer;
+    read?: Answer;
+    check?: Answer;
+  } = {};
   let sent = 0;
   const reach: typeof fetch = async (url, init) => {
     const path = new URL(String(url), "https://hum.invalid").pathname;
@@ -228,7 +233,9 @@ async function fill() {
       ? "read"
       : path.endsWith("/preview")
         ? "preview"
-        : "fill";
+        : path.endsWith("/resolve")
+          ? "check"
+          : "fill";
     return instead[kind]?.() ?? hum.fetch(url, init);
   };
   const client = createPartsApi(observeWrites(reach)).reservations;

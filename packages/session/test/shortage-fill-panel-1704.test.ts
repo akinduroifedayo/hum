@@ -78,6 +78,8 @@ function server() {
               ]
             : [],
       };
+    if (url.endsWith("/resolve"))
+      return { outcome: at.receipts.has(body.fill_id) ? "saved" : "not_saved" };
     if (at.receipts.has(body.fill_id))
       return url.endsWith("/preview")
         ? { ...jobs(at.pump, at.vent), before: jobs(at.pump, at.vent) }
@@ -245,7 +247,7 @@ describe("Fill shortage (#1704)", () => {
     assert.ok(await e.checkOutcome());
     assert.deepEqual(
       hum.posts().map((c) => c.path),
-      [`${path}/preview`, path, `${path}/preview`],
+      [`${path}/preview`, path, `${path}/resolve`],
     );
 
     // One that never arrived goes back to a review, not to a silent resend.
