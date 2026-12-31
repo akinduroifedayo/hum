@@ -5,13 +5,13 @@ import type { Slot } from "../pm-compliance/store.ts";
 import { readStatus } from "../pms/contents.ts";
 import {
   type Arrangement,
-  type OverviewWeeks,
+  type ChosenDates,
+  openingDates,
   parseArrangement,
+  parseChosenDates,
 } from "./overview-model.ts";
 
-export interface OverviewView {
-  readonly weeks: OverviewWeeks;
-  readonly compare: boolean;
+export interface OverviewView extends ChosenDates {
   readonly tab: "work" | "pms";
   /** The records' own narrowing, from a priority bar or a trend mark. */
   readonly priority: Priority | null;
@@ -22,8 +22,7 @@ export interface OverviewView {
 }
 
 export const openingOverviewView: OverviewView = {
-  weeks: "12",
-  compare: true,
+  ...openingDates,
   tab: "work",
   priority: null,
   since: null,
@@ -77,7 +76,8 @@ export function overviewStore({
   const listeners = new Set<() => void>();
   const readings = new Map<string, Slot<BacklogAnswer>>();
   let running: Asked | null = null;
-  let view = openingOverviewView;
+  let dates = parseChosenDates(saved.get());
+  let view: OverviewView = { ...openingOverviewView, ...dates };
   let arrangement = parseArrangement(saved.get());
   let version = 0;
   let gone = false;
@@ -96,8 +96,9 @@ export function overviewStore({
   const drop = () => {
     stop();
     readings.clear();
-    view = openingOverviewView;
+    view = { ...openingOverviewView, ...dates };
   };
+  const keep = () => saved.set(JSON.stringify({ ...arrangement, ...dates }));
   const ask = async (ats: readonly string[]) => {
     const asked: Asked = { ats, control: new AbortController() };
     running = asked;
@@ -133,12 +134,16 @@ export function overviewStore({
     view: () => view,
     show: (change) => {
       view = { ...view, ...change };
+      if (change.period || change.compare !== undefined) {
+        dates = { period: view.period, compare: view.compare };
+        keep();
+      }
       changed();
     },
     arrangement: () => arrangement,
     arrange: (next) => {
       arrangement = next;
-      saved.set(JSON.stringify(next));
+      keep();
       changed();
     },
     reading: (at) => readings.get(at) ?? NOTHING,

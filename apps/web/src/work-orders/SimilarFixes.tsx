@@ -111,7 +111,7 @@ export function SimilarSummary({
   );
 }
 
-/** Similar past fixes (#1470). Key it by what the work is on, so another work order's list never shows. */
+/** Similar past fixes (#1470). Key it by what the work is on and its recorded problem, so another list never shows. */
 export function SimilarFixes({
   api,
   workOrderId,

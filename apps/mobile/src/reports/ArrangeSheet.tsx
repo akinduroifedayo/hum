@@ -6,25 +6,22 @@ import { switchLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { arrangeCopy, compareText, sectionNames } from "./overview-copy.ts";
+import { arrangeCopy, overviewCopy, sectionNames } from "./overview-copy.ts";
 import {
   type Arrangement,
   moveSection,
   type OverviewSection,
-  type OverviewWeeks,
   toggleSection,
 } from "./overview-model.ts";
 
 export function ArrangeSheet({
   arrangement,
-  weeks,
   compare,
   onCompare,
   onChange,
   onClose,
 }: {
   arrangement: Arrangement;
-  weeks: OverviewWeeks;
   compare: boolean;
   onCompare: (compare: boolean) => void;
   onChange: (next: Arrangement) => void;
@@ -46,10 +43,10 @@ export function ArrangeSheet({
             color={colors.textPrimary}
             style={styles.name}
           >
-            {compareText(weeks)}
+            {overviewCopy.compare}
           </HumText>
           <Switch
-            accessibilityLabel={spokenText(compareText(weeks))}
+            accessibilityLabel={spokenText(overviewCopy.compare)}
             value={compare}
             onValueChange={onCompare}
             {...switchLook(colors)}

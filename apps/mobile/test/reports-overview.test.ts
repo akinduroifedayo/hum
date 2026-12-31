@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import * as overviewDates from "@hum/session/report-overview-dates";
+import type { ReportPeriod } from "@hum/session/report-period";
 import type { Answer } from "../src/auth/api.ts";
 import type { BacklogError } from "../src/backlog/api.ts";
 import { backlogStore } from "../src/backlog/store.ts";
@@ -74,34 +76,53 @@ const unavailable: session.BacklogAnswer = {
 type Reply = Answer<session.BacklogAnswer, BacklogError>;
 const settle = () => new Promise((done) => setImmediate(done));
 
+const weeks12: ReportPeriod = { kind: "rolling", days: 84 };
+const month: ReportPeriod = { kind: "rolling", days: 30 };
+const november: ReportPeriod = {
+  kind: "fixed",
+  from: "2026-11-01",
+  to: "2026-11-30",
+};
+const periodOf = (period: ReportPeriod, compare = true) =>
+  model.overviewPeriod({ period, compare }, new Date(NOW), ZONE);
+
 describe("the overview's period", () => {
-  it("lines up equal periods a week apart and ends on the live reading", () => {
-    const period = model.overviewPeriod("4", new Date(NOW), ZONE);
+  it("opens on the last 30 site days beside the 30 before", () => {
+    const period = periodOf(model.openingDates.period);
+    assert.deepEqual([period.from, period.to], ["2026-11-23", "2026-12-22"]);
+    const { previous } = period.dates;
     assert.deepEqual(
-      period.current.map(({ day }) => day),
-      ["2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22"],
+      [previous?.from, previous?.to],
+      ["2026-10-24", "2026-11-22"],
     );
     assert.equal(period.current.at(-1)?.at, null);
-    assert.equal(period.current[0]?.at, "2026-11-24T06:00:00.000Z");
-    assert.deepEqual(period.previous.at(-1), period.current[0]);
-    assert.deepEqual([period.from, period.to], ["2026-11-25", "2026-12-22"]);
+    assert.equal(period.earlier?.day, "2026-11-22");
   });
 
-  it("asks for each reading once, the period's start first", () => {
-    const period = model.overviewPeriod("12", new Date(NOW), ZONE);
-    const both = model.readingsFor(period, true);
-    assert.equal(both.length, 24);
-    assert.equal(both[0], period.current[0]?.at);
-    assert.equal(model.readingsFor(period, false).length, 12);
+  it("asks for each reading once, the one now compares with first", () => {
+    const period = periodOf(weeks12);
+    const both = model.readingsFor(period);
+    assert.equal(new Set(both).size, both.length);
+    assert.ok(both.length <= session.MAX_BACKLOG_HISTORY_INSTANTS);
+    assert.equal(both[0], period.earlier?.at);
+    assert.ok(model.readingsFor(periodOf(weeks12, false)).length < both.length);
   });
 
-  it("asks only for the start while the trend is hidden", () => {
-    const period = model.overviewPeriod("12", new Date(NOW), ZONE);
-    assert.deepEqual(model.readingsShown(period, true, false), [
-      period.current[0]?.at,
-    ]);
-    assert.deepEqual(model.readingsShown(period, false, false), []);
-    assert.equal(model.readingsShown(period, true, true).length, 24);
+  it("asks only for the compared reading while the trend is hidden", () => {
+    const period = periodOf(weeks12);
+    assert.deepEqual(model.readingsShown(period, false), [period.earlier?.at]);
+    assert.deepEqual(model.readingsShown(periodOf(weeks12, false), false), []);
+    assert.deepEqual(
+      model.readingsShown(period, true),
+      model.readingsFor(period),
+    );
+  });
+
+  it("never compares now with a period that has ended", () => {
+    const period = periodOf(november);
+    assert.equal(period.earlier, null);
+    assert.equal(period.current.at(-1)?.day, "2026-11-30");
+    assert.notEqual(period.current.at(-1)?.at, null);
   });
 });
 
@@ -153,6 +174,63 @@ describe("the overview's numbers", () => {
       ids(model.narrowRecords(orders, 1, [order("2"), order("3")])),
       ["2"],
     );
+  });
+});
+
+describe("the dates kept on the phone", () => {
+  const kept = (first: string | null = null) => {
+    let value = first;
+    return {
+      value: () => value,
+      open: () =>
+        stores.overviewStore({
+          api: { history: async () => assert.fail("asks for no readings") },
+          saved: { get: () => value, set: (next) => (value = next) },
+          now: () => NOW,
+          onLost: () => {},
+        }),
+    };
+  };
+
+  it("opens again on the dates and comparison a person chose", () => {
+    const phone = kept();
+    phone.open().show({ period: november, compare: false });
+    const { period, compare } = phone.open().view();
+    assert.deepEqual({ period, compare }, { period: november, compare: false });
+  });
+
+  it("keeps the dates when the sections move or the records are dropped", () => {
+    const phone = kept();
+    const store = phone.open();
+    store.show({ period: november, compare: false });
+    store.arrange(model.toggleSection(model.openingArrangement, "trend"));
+    store.forget();
+    assert.deepEqual(store.view().period, november);
+    const again = phone.open();
+    assert.deepEqual(again.view().period, november);
+    assert.deepEqual(again.arrangement().hidden, ["trend"]);
+  });
+
+  it("saves nothing for a choice that isn't dates", () => {
+    const phone = kept();
+    phone.open().show({ priority: 1 });
+    assert.equal(phone.value(), null);
+  });
+
+  it("reads an older arrangement, and opens the default for broken dates", () => {
+    const { order } = model.openingArrangement;
+    const older = kept(JSON.stringify({ order, hidden: ["trend"] })).open();
+    assert.deepEqual(older.arrangement().hidden, ["trend"]);
+    assert.deepEqual(older.view().period, month);
+    for (const period of [
+      { kind: "rolling" },
+      "12",
+      { kind: "fixed", from: "x", to: "y" },
+    ])
+      assert.deepEqual(
+        model.parseChosenDates(JSON.stringify({ order, hidden: [], period })),
+        model.openingDates,
+      );
   });
 });
 
@@ -310,13 +388,14 @@ describe("the dated Backlog readings", () => {
     await settle();
     assert.equal(store.reading("a").status, "ok");
     store.want(["a", "b"]);
-    store.show({ weeks: "4" });
+    store.show({ since: "a", day: "b" });
     store.forget();
     held[1]?.(known([order("2")]));
     await settle();
     assert.equal(store.reading("a").saved, null);
     assert.equal(store.reading("b").saved, null);
-    assert.equal(store.view().weeks, "12");
+    assert.equal(store.view().since, null);
+    assert.equal(store.view().day, null);
     store.want(["a"]);
     held[2]?.(known([]));
     await settle();
@@ -706,6 +785,7 @@ function screen({
       ...session,
       ...complianceText,
       ...exporting,
+      ...overviewDates,
       ...copy,
       ...model,
       ...stores,
@@ -723,6 +803,8 @@ function screen({
         [
           "ActionButton",
           "ArrangeSheet",
+          "DatesSheet",
+          "RangeButton",
           "Chip",
           "InfoRow",
           "LoadFailed",
@@ -945,11 +1027,8 @@ describe("the overview on the phone", () => {
         loadSummary: async () => "ok",
       },
     });
-    const { from, to } = model.overviewPeriod(
-      page.overview.view().weeks,
-      new Date(page.overview.now()),
-      ZONE,
-    );
+    const { from, to } = periodOf(weeks12);
+    page.overview.show({ period: weeks12 });
     const range = { kind: "dates", from, to };
     call(measure(await page.show(), "PM compliance")?.onPress);
     page.store.show(
@@ -961,6 +1040,178 @@ describe("the overview on the phone", () => {
       whole,
       { ...whole, filters: { ...whole.filters, asset: ASSET } },
     ]);
+  });
+
+  it("moves PM compliance out of a report it can't follow, and says why", async () => {
+    const page = screen({ live, compliance: pmRead(20, 90) });
+    const inside = await page.show();
+    assert.ok(measure(inside, "PM compliance"));
+    assert.equal(
+      named(inside, "Section").some(({ title }) =>
+        String(title).startsWith("Not filtered"),
+      ),
+      false,
+    );
+    page.store.show(
+      session.filterBacklog(session.openingBacklogView, "priority", "2"),
+    );
+    const drawn = await page.show();
+    assert.ok(
+      named(drawn, "Section").some(
+        ({ title }) => title === "Not filtered by priority",
+      ),
+    );
+    assert.equal(
+      named(drawn, "Measure").filter((m) => m.label === "PM compliance").length,
+      1,
+    );
+    assert.equal(stateOf(drawn, "PM compliance").amber, false);
+    assert.equal(
+      named(drawn, "Segments").some((each) => each.label === "Records"),
+      false,
+    );
+  });
+
+  it("never shows one period's PM figure under another's dates", async () => {
+    const answers = new Map<string, Partial<ComplianceStore>>();
+    const key = (range: unknown) => JSON.stringify(range);
+    let asked = "";
+    const page = screen({
+      live,
+      compliance: {
+        summary: (range, filters) => {
+          asked = key(range);
+          return (
+            answers.get(asked)?.summary?.(range, filters) ?? {
+              saved: null,
+              status: "loading",
+            }
+          );
+        },
+        loadSummary: async () => "ok",
+      },
+    });
+    const shown = async () =>
+      measure(await page.show(), "PM compliance")?.value ?? null;
+    page.overview.show({
+      period: { kind: "rolling", days: 84 },
+      compare: true,
+    });
+    await page.show();
+    const weeks = asked;
+    answers.set(weeks, pmRead(50, null));
+    assert.equal(await shown(), "50%");
+    page.overview.show({ period: { kind: "rolling", days: 1 }, compare: true });
+    assert.notEqual(await shown(), "50%");
+    assert.notEqual(asked, weeks);
+    page.overview.show({
+      period: { kind: "rolling", days: 84 },
+      compare: true,
+    });
+    assert.equal(await shown(), "50%");
+  });
+
+  it("names the dates it covers and what it compares with", async () => {
+    const page = screen({ live });
+    const range = named(await page.show(), "RangeButton")[0];
+    assert.equal(range?.label, "Last 30 days");
+    page.overview.show({ period: november, compare: false });
+    const fixed = await page.show();
+    assert.equal(named(fixed, "RangeButton")[0]?.label, "1 Nov to 30 Nov 2026");
+    assert.equal(measure(fixed, "Open backlog")?.note, undefined);
+  });
+
+  for (const platform of ["ios", "android"] as const)
+    it(`says the chosen dates once on the period button: ${platform}`, async () => {
+      const page = screen({ live });
+      const button = async (period: ReportPeriod) => {
+        page.overview.show({ period, compare: false });
+        const given = named(await page.show(), "RangeButton")[0];
+        assert.ok(given);
+        const drawn = mount(
+          { ...world, platform },
+          "pm-compliance/PmComplianceScreens.tsx",
+          "RangeButton",
+          { ...session, ...complianceText, usePad: () => null },
+        )
+          .show(() => given)
+          .at(-1);
+        assert.ok(drawn);
+        const of = (type: string) =>
+          drawn.parts.filter((p) => p.type === type).map((p) => p.props);
+        return {
+          name: of("Press")[0]?.label,
+          lines: of("HumText").map(({ children }) => children),
+        };
+      };
+      const said = (...lines: string[]) => ({
+        name: complianceText.complianceCopy.rangeLabel(lines.join(", ")),
+        lines,
+      });
+      const day = session.siteToday(new Date(NOW), "America/Chicago");
+      const today = complianceText.datesText(day, day);
+      assert.deepEqual(await button(november), said("1 Nov to 30 Nov 2026"));
+      assert.deepEqual(
+        await button({ kind: "fixed", from: day, to: day }),
+        said(`${today}, today so far`),
+      );
+      assert.deepEqual(
+        await button({ kind: "rolling", days: 1 }),
+        said("Today", `${today}, today so far`),
+      );
+    });
+
+  it("names and marks the period its figures cover before saved dates start", async () => {
+    const coming: ReportPeriod = {
+      kind: "fixed",
+      from: "2027-01-05",
+      to: "2027-01-09",
+    };
+    const said = async (period: ReportPeriod, compare = true) => {
+      const page = screen({ live });
+      page.overview.show({ period, compare });
+      const button = named(await page.show(), "RangeButton")[0];
+      call(button?.onPress);
+      const sheet = named(await page.show(), "OptionSheet")[0];
+      assert.ok(sheet);
+      const options = sheet.options as { id: string; label: string }[];
+      return {
+        page,
+        sheet,
+        words: [
+          button?.label,
+          options.find(({ id }) => id === sheet.selected)?.label,
+        ],
+      };
+    };
+    for (const compare of [true, false]) {
+      const { page, sheet, words } = await said(coming, compare);
+      assert.deepEqual(words, ["Last 30 days", "Last 30 days"]);
+      assert.deepEqual(page.overview.view().period, coming);
+      call(sheet.onPick, "weeks");
+      assert.deepEqual(page.overview.view().period, {
+        kind: "rolling",
+        days: 84,
+      });
+    }
+    // Picking the period already marked chooses it for good.
+    const { page, sheet } = await said(coming);
+    call(sheet.onPick, "days");
+    assert.deepEqual(page.overview.view().period, {
+      kind: "rolling",
+      days: 30,
+    });
+    assert.deepEqual(
+      (await said({ kind: "fixed", from: "2026-12-20", to: "2027-01-05" }))
+        .words,
+      ["20 Dec 2026 to 5 Jan 2027", "Choose dates"],
+    );
+    // Once the site's day is in them, the saved dates are the ones shown.
+    assert.deepEqual(
+      (await said({ kind: "fixed", from: "2026-12-22", to: "2027-01-05" }))
+        .words,
+      ["22 Dec 2026 to 5 Jan 2027", "Choose dates"],
+    );
   });
 
   it("narrows only the records from a bar and a trend date", async () => {
@@ -1069,14 +1320,12 @@ describe("the overview on the phone", () => {
     await page.show();
     const waiting = await page.show();
     assert.equal(measure(waiting, "Open backlog")?.note, "Loading");
-    const period = model.overviewPeriod("12", new Date(NOW), ZONE);
+    const period = periodOf(month);
     const request = {
       url: "https://hum.example.test/api/sites/s1/backlog/history",
-      instants: model.readingsFor(period, true),
+      instants: model.readingsFor(period),
     };
     assert.deepEqual(asked, [request]);
-    assert.equal(new Set(request.instants).size, 24);
-    assert.equal(session.MAX_BACKLOG_HISTORY_INSTANTS, 24);
 
     await page.show({ covered: true });
     assert.equal(stopped, 1);
@@ -1794,6 +2043,8 @@ describe("the overview on the phone", () => {
       live,
       past: { kind: "refused", error: { error: "not_found" } },
     });
+    // The earlier readings wait for the live one, so their refusal comes after it.
+    await page.show();
     const drawn = await page.show();
     assert.equal(named(drawn, "Measure").length, 0);
     assert.equal(
@@ -1802,6 +2053,13 @@ describe("the overview on the phone", () => {
     );
   });
 });
+
+/** The earlier days a summary asks to compare with. */
+const comparedIn = (period: ReportPeriod) => {
+  const { previous } = periodOf(period).dates;
+  assert.ok(previous);
+  return `compare_from=${previous.from}&compare_to=${previous.to}`;
+};
 
 const pmCycle = (
   n: number,
@@ -1941,11 +2199,11 @@ describe("the overview's due PM cycles", () => {
     assert.ok(labels(drawn).includes("3 cycles"));
     assert.equal(measure(drawn, "PM compliance")?.note, "2 of 3 on time");
 
-    const { from, to } = model.overviewPeriod("12", new Date(NOW), ZONE);
+    const { from, to } = periodOf(month);
     const dates = `from=${from}&to=${to}`;
     assert.deepEqual([...new Set(site.asked)].sort(), [
       `cycles ${dates}`,
-      `summary ${dates}`,
+      `summary ${dates}&${comparedIn(month)}`,
     ]);
 
     for (const [filters, rows, note] of [
@@ -1968,10 +2226,14 @@ describe("the overview's due PM cycles", () => {
   it("asks again for another period", async () => {
     const site = pmSite(all);
     const { page } = await open(site);
-    page.overview.show({ weeks: "4" });
+    page.overview.show({ period: weeks12 });
     await page.show();
-    const { from, to } = model.overviewPeriod("4", new Date(NOW), ZONE);
-    assert.ok(site.asked.includes(`summary from=${from}&to=${to}`));
+    const { from, to } = periodOf(weeks12);
+    assert.ok(
+      site.asked.includes(
+        `summary from=${from}&to=${to}&${comparedIn(weeks12)}`,
+      ),
+    );
     assert.ok(site.asked.includes(`cycles from=${from}&to=${to}`));
   });
 
@@ -2170,5 +2432,30 @@ describe("the overview in the signed-in app", () => {
       shell,
       /onHomeChanged=\{\(\) => void phoneHome\?\.layoutChanged\(\)\}/,
     );
+  });
+});
+
+describe("the moment the phone's figures follow (#1731)", () => {
+  const zone = "America/Chicago";
+  const morning = Date.parse("2026-12-30T14:00:00.000Z");
+  const evening = Date.parse("2026-12-30T23:00:00.000Z");
+  it("moves with the live reading, so now and the earlier moment agree", () => {
+    const at = model.overviewClock(
+      new Date(evening).toISOString(),
+      morning,
+      morning,
+      zone,
+    );
+    const period = model.overviewPeriod(model.openingDates, at, zone);
+    assert.equal(period.earlier?.at, "2026-11-30T23:00:00.000Z");
+  });
+
+  it("holds the phone's clock within a site day before a reading", () => {
+    const held = (now: number) =>
+      model.overviewClock(null, morning, now, zone).getTime();
+    assert.equal(held(evening), morning);
+    const midnight = Date.parse("2026-12-31T06:00:00.000Z");
+    assert.equal(held(midnight - 1), morning);
+    assert.equal(held(midnight), midnight);
   });
 });

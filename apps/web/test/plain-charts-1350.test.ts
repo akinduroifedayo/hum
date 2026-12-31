@@ -399,19 +399,16 @@ const { sameOverviewSettings } = await import(
 const count = (n: number) => ({ kind: "count", count: n });
 const points = [
   {
-    ago: 2,
-    current: { day: "2026-07-06", reading: count(9) },
-    previous: { day: "2026-06-15", reading: count(4) },
+    current: { day: "2026-07-06", now: false, reading: count(9) },
+    previous: { day: "2026-06-15", now: false, reading: count(4) },
   },
   {
-    ago: 1,
-    current: { day: "2026-07-13", reading: { kind: "unrecorded" } },
-    previous: { day: "2026-06-22", reading: { kind: "unread" } },
+    current: { day: "2026-07-13", now: false, reading: { kind: "unrecorded" } },
+    previous: { day: "2026-06-22", now: false, reading: { kind: "unread" } },
   },
   {
-    ago: 0,
-    current: { day: "2026-07-20", reading: count(7) },
-    previous: { day: "2026-06-29", reading: count(0) },
+    current: { day: "2026-07-20", now: true, reading: count(7) },
+    previous: { day: "2026-06-29", now: false, reading: count(0) },
   },
 ];
 const settings = {
@@ -424,7 +421,7 @@ const settings = {
 };
 
 describe("the Work trend", () => {
-  const props = { points, settings, limit: 8, selected: 1 };
+  const props = { points, settings, limit: 8, selected: "2026-07-13" };
   const plot = (over: Props = {}) =>
     returned(OverviewTrendPlot as never, {
       ...props,
@@ -458,23 +455,24 @@ describe("the Work trend", () => {
     assert.equal(bare.selected, undefined);
   });
 
-  it("selects the date that was clicked", () => {
-    const chosen: number[] = [];
+  it("selects the past date that was clicked, and nothing for now", () => {
+    const chosen: string[] = [];
     const { props: given } = plot({
-      onSelect: (ago: number) => chosen.push(ago),
+      onSelect: (day: string) => chosen.push(day),
     });
     given.onSelect(0);
+    given.onSelect(1);
     given.onSelect(2);
-    assert.deepEqual(chosen, [2, 0]);
+    assert.deepEqual(chosen, ["2026-07-06", "2026-07-13"]);
   });
 
   it("lists every reading newest first, with a button on each past date", () => {
-    const chosen: number[] = [];
+    const chosen: string[] = [];
     const table = {
       points,
       settings,
-      selected: 1,
-      onSelect: (ago: number) => chosen.push(ago),
+      selected: "2026-07-13",
+      onSelect: (day: string) => chosen.push(day),
     };
     const html = markup(createElement(TrendTable, table));
     assert.deepEqual(
@@ -484,7 +482,7 @@ describe("the Work trend", () => {
           row.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"),
         ),
       [
-        "|20 Jul|7|29 Jun| 0|",
+        "|Now, 20 Jul|7|29 Jun| 0|",
         "|13 Jul|No record|22 Jun| Not loaded|",
         "|6 Jul|9|15 Jun| 4|",
       ],
@@ -495,7 +493,7 @@ describe("the Work trend", () => {
       ({ type }) => (type as unknown) === "button",
     );
     for (const { props: button } of buttons) button.onClick();
-    assert.deepEqual(chosen, [1, 2]);
+    assert.deepEqual(chosen, ["2026-07-13", "2026-07-06"]);
   });
 });
 

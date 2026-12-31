@@ -1,5 +1,4 @@
 import {
-  addDays,
   type Backlog,
   type BacklogAnswer,
   type BacklogJudgement,
@@ -15,7 +14,6 @@ import {
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
   type PmComplianceCycle,
-  type PmComplianceRange,
   type PmCountedOutcome,
   pmComplianceScopeCycles,
   priorities,
@@ -23,9 +21,11 @@ import {
   type ReportOverviewSettings,
   siteToday,
 } from "@hum/session";
+import type {
+  ReportOverviewDates,
+  ReportOverviewMoment,
+} from "@hum/session/report-overview-dates";
 
-export const overviewWeeks = [4, 8, 12] as const;
-export type OverviewWeeks = (typeof overviewWeeks)[number];
 export type OverviewRecords = "open" | "pm";
 
 export const overviewAges = [
@@ -47,12 +47,11 @@ export interface OverviewPmSort {
   readonly direction: "asc" | "desc";
 }
 
-/** What a person has chosen on the report, and what a saved view keeps. */
+/** What a person has narrowed or sorted; the dates are kept apart, with their layout. */
 export interface OverviewView {
-  readonly weeks: OverviewWeeks;
   readonly backlog: BacklogView;
-  /** Lists work opened on or before this many weeks ago. */
-  readonly openedBy: number | null;
+  /** Lists work opened on or before this site day. */
+  readonly openedBy: string | null;
   readonly age: OverviewAge | null;
   /** Set while the opened date orders the list, in place of Backlog's own sort. */
   readonly openedSort: OverviewSort["direction"] | null;
@@ -61,7 +60,6 @@ export interface OverviewView {
 }
 
 export const openingOverviewView: OverviewView = {
-  weeks: 12,
   backlog: openingBacklogView,
   openedBy: null,
   age: null,
@@ -102,48 +100,26 @@ export type OverviewReading =
 
 export interface OverviewDay {
   day: string;
+  /** The live Backlog, not the close of a day. */
+  now: boolean;
   reading: OverviewReading;
 }
 
 export interface OverviewPoint {
-  /** Weeks before today. */
-  ago: number;
   current: OverviewDay;
-  previous: OverviewDay;
+  /** Null when nothing is compared, or before a shorter earlier period. */
+  previous: OverviewDay | null;
 }
 
 export interface OverviewSource {
   backlog: Backlog;
-  /** The instant the weekly readings count back from. */
-  anchor: string;
+  /** Resolved once, so every figure and list shares the same days. */
+  dates: ReportOverviewDates;
   readings: OverviewReadings;
   opened: OverviewOpened;
   view: OverviewView;
   timeZone: string;
 }
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-export const overviewInstant = (anchor: string, ago: number): string =>
-  new Date(Date.parse(anchor) - ago * WEEK_MS).toISOString();
-
-/** Every past reading the period and the one before it need, newest first. */
-export const overviewInstants = (
-  anchor: string,
-  weeks: OverviewWeeks,
-): string[] =>
-  Array.from({ length: 2 * weeks - 1 }, (_, index) =>
-    overviewInstant(anchor, index + 1),
-  );
-
-export const overviewPmRange = (
-  today: string,
-  weeks: OverviewWeeks,
-): PmComplianceRange => ({
-  kind: "dates",
-  from: addDays(today, 1 - 7 * weeks),
-  to: today,
-});
 
 const ordersIn = (
   answer: BacklogAnswer | undefined,
@@ -164,46 +140,49 @@ export function overviewReading(
     : { kind: "unrecorded" };
 }
 
-export function overviewDay(source: OverviewSource, ago: number): OverviewDay {
-  const { backlog, anchor, readings, view, timeZone } = source;
-  const instant = ago === 0 ? backlog.as_of : overviewInstant(anchor, ago);
-  return {
-    day: siteToday(new Date(instant), timeZone),
-    reading: overviewReading(
-      ago === 0 ? backlog : readings.get(instant),
-      view.backlog,
-    ),
-  };
-}
+const momentRead = (
+  { backlog, readings, view }: OverviewSource,
+  { day, at }: ReportOverviewMoment,
+): OverviewDay => ({
+  day,
+  now: at === null,
+  reading: overviewReading(
+    at === null ? backlog : readings.get(at),
+    view.backlog,
+  ),
+});
 
-export const overviewTrend = (source: OverviewSource): OverviewPoint[] => {
-  const { weeks } = source.view;
-  return Array.from({ length: weeks }, (_, index) => {
-    const ago = weeks - 1 - index;
-    return {
-      ago,
-      current: overviewDay(source, ago),
-      previous: overviewDay(source, ago + weeks),
-    };
-  });
-};
+export const overviewTrend = (source: OverviewSource): OverviewPoint[] =>
+  source.dates.points.map(({ current, previous }) => ({
+    current: momentRead(source, current),
+    previous: previous && momentRead(source, previous),
+  }));
+
+/** The moment now compares with: none once the period has ended, or with comparison off. */
+const earlierMoment = ({ dates: { current, points } }: OverviewSource) =>
+  current.ended ? null : (points.at(-1)?.previous ?? null);
+
+export function overviewEarlier(source: OverviewSource): OverviewDay | null {
+  const moment = earlierMoment(source);
+  return moment && momentRead(source, moment);
+}
 
 /** Why some points are blank, or null when every one shown has a reading. */
 export function overviewGap(
-  { anchor, readings, view, timeZone }: OverviewSource,
+  { dates: { points }, readings, timeZone }: OverviewSource,
   compare: boolean,
 ): { recordedFrom: string | null } | null {
-  const shown = compare ? 2 * view.weeks - 1 : view.weeks - 1;
   let gap = false;
-  for (let ago = 1; ago <= shown; ago += 1) {
-    const answer = readings.get(overviewInstant(anchor, ago));
-    if (answer?.state !== "unavailable") continue;
-    gap = true;
-    if (answer.reason === "before_history" && answer.recorded_from)
-      return {
-        recordedFrom: siteToday(new Date(answer.recorded_from), timeZone),
-      };
-  }
+  for (const { current, previous } of points)
+    for (const at of [current.at, compare ? previous?.at : null]) {
+      const answer = at ? readings.get(at) : undefined;
+      if (answer?.state !== "unavailable") continue;
+      gap = true;
+      if (answer.reason === "before_history" && answer.recorded_from)
+        return {
+          recordedFrom: siteToday(new Date(answer.recorded_from), timeZone),
+        };
+    }
   return gap ? { recordedFrom: null } : null;
 }
 
@@ -243,23 +222,6 @@ export function overviewAgeOf(opened: OverviewOpenedOn | null): OverviewAge {
 }
 
 /** Whether anything narrows the open work listed. */
-export interface HeldOverviewRead<T> {
-  siteId: string;
-  value: T;
-}
-
-/** The last period's answer at this site stays until the new period's arrives. */
-export function overviewPeriodRead<T>(
-  value: T | null,
-  waiting: boolean,
-  siteId: string,
-  held: HeldOverviewRead<T> | null,
-): { value: T | null; stale: boolean } {
-  return value === null && waiting && held?.siteId === siteId
-    ? { value: held.value, stale: true }
-    : { value, stale: false };
-}
-
 export const overviewNarrowed = (view: OverviewView): boolean =>
   view.openedBy !== null ||
   view.age !== null ||
@@ -282,8 +244,7 @@ export function overviewOpenRecords(
     view.age === null
       ? orders
       : orders.filter(({ id }) => overviewAgeOf(openedOn(id)) === view.age);
-  const by =
-    view.openedBy === null ? null : overviewDay(source, view.openedBy).day;
+  const by = view.openedBy;
   const dated =
     by === null
       ? aged
@@ -318,7 +279,7 @@ export function overviewGroups(
   source: OverviewSource,
   by: ReportOverviewBreakdown,
 ): OverviewGroup[] {
-  const { backlog, anchor, readings, view } = source;
+  const { backlog, readings, view } = source;
   if (by === "age") {
     const openedOn = overviewOpenedOn(source);
     const { orders } = backlogReport(backlog.orders, view.backlog);
@@ -335,10 +296,8 @@ export function overviewGroups(
   }
   const open = filterBacklog(view.backlog, by, null);
   const now = backlogReport(backlog.orders, open).orders;
-  const then = ordersIn(
-    readings.get(overviewInstant(anchor, view.weeks)),
-    open,
-  );
+  const earlier = earlierMoment(source)?.at;
+  const then = earlier ? ordersIn(readings.get(earlier), open) : null;
   const group = (
     id: string | null,
     name: string | null,
@@ -456,18 +415,13 @@ export function nextPmSort(
   return { field: chosen, direction: chosen === "pm" ? "asc" : "desc" };
 }
 
-export const chooseOverviewWeeks = (
-  view: OverviewView,
-  weeks: OverviewWeeks,
-): OverviewView => ({ ...view, weeks, openedBy: null });
-
 export const chooseOverviewOpenedBy = (
   view: OverviewView,
-  ago: number | null,
+  day: string | null,
 ): OverviewView => ({
   ...view,
   records: "open",
-  openedBy: ago === 0 || ago === view.openedBy ? null : ago,
+  openedBy: day === view.openedBy ? null : day,
 });
 
 export const overviewChosen = (
@@ -494,7 +448,7 @@ export function toggleOverviewFilter(
   };
 }
 
-/** Two layouts that would save and look the same. */
+/** Two layouts that would save and look the same. Their dates save by themselves. */
 export const sameOverviewSettings = (
   a: ReportOverviewSettings,
   b: ReportOverviewSettings,

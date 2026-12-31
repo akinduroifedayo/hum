@@ -1564,6 +1564,12 @@ describe("with no signal", () => {
       },
     ],
     [
+      "newer work it leaves out has an edit still to send",
+      (p) => {
+        p.data.orders = [open, job(3, { details_unsent: true }), ...jobs];
+      },
+    ],
+    [
       "the work order moved to another asset",
       (p) => {
         p.props.order = { ...open, asset_id: "other" };

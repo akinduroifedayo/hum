@@ -658,7 +658,17 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/pm-compliance": {
       is: "The site's PM compliance over a period.",
-      query: compliance,
+      query: {
+        ...compliance,
+        compare_from: may(
+          day,
+          "The first of the earlier days to compare with. Send `compare_to` as well. With neither, the same number of days just before.",
+        ),
+        compare_to: may(
+          day,
+          "The last of the earlier days, before the period starts. When both cover as many days and the period ends today, the earlier one counts only what had happened by the same time of day, given as `until`.",
+        ),
+      },
     },
     "GET /api/sites/:siteId/pm-compliance/cycles": {
       is: "The PM cycles behind the compliance figure.",
