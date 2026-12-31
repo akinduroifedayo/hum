@@ -212,7 +212,8 @@ export type QueueFilters = {
 export interface CarriedRecord {
   field: "asset" | "location" | "assignee";
   id: string;
-  name: string;
+  /** Its field and name, as one part of the search box: `Asset: Pump 4`. */
+  text: string;
 }
 
 export const initialQueue: QueueFilters = {
@@ -232,28 +233,33 @@ export const withStatuses = (
 const CARRIED_BETWEEN = " · ";
 /** What a report carried in, as the search box shows it. */
 export const carriedText = (carried: readonly CarriedRecord[]) =>
-  carried.map(({ name }) => name).join(CARRIED_BETWEEN);
+  carried.map(({ text }) => text).join(CARRIED_BETWEEN);
 
 /**
- * The carried records still named in the search box, each a part of its own,
- * and the words left to search for. A named one is matched by its id, so it
- * never finds a second record of the same name; taken out of the box, it no
- * longer narrows the list.
+ * The carried records still in the search box, each a part of its own, and the
+ * words left to search for. A part says its field, so two records of one name
+ * stay apart, and it is matched by its id, so it never finds a namesake. Taken
+ * out of the box, it no longer narrows the list.
  */
 export function carriedIn(
   query: string,
   carried: readonly CarriedRecord[],
 ): { records: CarriedRecord[]; words: string } {
   let left = `${CARRIED_BETWEEN}${query.trim()}${CARRIED_BETWEEN}`;
-  const records = carried.filter(({ name }) => {
-    const part = `${CARRIED_BETWEEN}${name}${CARRIED_BETWEEN}`;
-    if (!left.includes(part)) return false;
-    left = left.replace(part, () => CARRIED_BETWEEN);
-    return true;
-  });
-  if (records.length === 0) return { records, words: query };
+  const found = new Set<CarriedRecord>();
+  // The longest first: a name can hold a dot, or all of another part.
+  for (const record of carried.toSorted(
+    (a, b) => b.text.length - a.text.length,
+  )) {
+    const part = `${CARRIED_BETWEEN}${record.text}${CARRIED_BETWEEN}`;
+    if (!left.includes(part)) continue;
+    // The gap keeps what was on either side from reading as one part.
+    left = left.replace(part, () => `${CARRIED_BETWEEN}\n${CARRIED_BETWEEN}`);
+    found.add(record);
+  }
+  if (found.size === 0) return { records: [], words: query };
   return {
-    records,
+    records: carried.filter((record) => found.has(record)),
     words: left
       .split(/(?<=^|\s)·(?=\s|$)/)
       .map((part) => part.trim())
@@ -261,6 +267,27 @@ export function carriedIn(
       .join(CARRIED_BETWEEN),
   };
 }
+
+/** Whether anything but a plain search narrows the list, so `Clear filters` shows. */
+export const queueNarrowed = (
+  filters: QueueFilters,
+  chosen: readonly Priority[],
+  query: string,
+): boolean =>
+  filters.mine ||
+  chosen.length > 0 ||
+  filters.statuses.length > 0 ||
+  filters.notReady ||
+  filters.unplanned ||
+  !!filters.late ||
+  carriedIn(query, filters.carried ?? []).records.length > 0;
+
+/** `Clear filters`: an empty box and every filter off, in the order chosen. */
+export const clearedQueue = ({ sort }: QueueFilters) => ({
+  query: "",
+  chosen: [] as Priority[],
+  filters: { ...initialQueue, sort },
+});
 
 /** A location and every one above it. */
 export function locationsHolding(

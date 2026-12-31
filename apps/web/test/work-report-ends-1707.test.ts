@@ -17,15 +17,19 @@ import { workPlot } from "../src/reports/work/work-plot.ts";
 import { chartEndTip } from "../src/ui/chart-end-tip.ts";
 import { filtersBeyondTab, tabFilters } from "../src/work-orders/queue-tabs.ts";
 import {
+  type CarriedRecord,
   carriedIn,
   carriedText,
+  clearedQueue,
   initialQueue,
   locationsHolding,
   type QueueFilters,
+  queueNarrowed,
   queueOf,
   withStatuses,
 } from "../src/work-orders-model.ts";
 
+type CarriedField = CarriedRecord["field"];
 const TODAY = "2026-12-29";
 const AT = {
   as_of: "2026-12-29T13:02:00.000Z",
@@ -353,26 +357,29 @@ describe("What Right now opens (#1707)", () => {
       { asset: "pump", location: "hall", assignee: "lee", priority: "2" },
       CHOICES,
     );
-    assert.equal(carriedText(carried), "WD-1 Pump · Plant › Hall · Lee");
+    assert.equal(
+      carriedText(carried),
+      "Asset: WD-1 Pump · Location: Plant › Hall · Assigned to: Lee",
+    );
     const kept = (query: string) => {
       const { records, words } = carriedIn(query, carried);
       return [records.map(({ field }) => field), words];
     };
-    assert.deepEqual(kept("WD-1 Pump · Plant › Hall · Lee"), [
-      ["asset", "location", "assignee"],
-      "",
-    ]);
-    assert.deepEqual(kept("Plant › Hall · Lee"), [
+    assert.deepEqual(
+      kept("Asset: WD-1 Pump · Location: Plant › Hall · Assigned to: Lee"),
+      [["asset", "location", "assignee"], ""],
+    );
+    assert.deepEqual(kept("Location: Plant › Hall · Assigned to: Lee"), [
       ["location", "assignee"],
       "",
     ]);
-    assert.deepEqual(kept("WD-1 Pump · Lee · seal"), [
+    assert.deepEqual(kept("Asset: WD-1 Pump · Assigned to: Lee · seal"), [
       ["asset", "assignee"],
       "seal",
     ]);
-    assert.deepEqual(kept("WD-1 Pump · "), [["asset"], ""]);
+    assert.deepEqual(kept("Asset: WD-1 Pump · "), [["asset"], ""]);
     // Part of a name is only words to search for, and an empty box is nothing.
-    assert.deepEqual(kept("WD-1 Pum"), [[], "WD-1 Pum"]);
+    assert.deepEqual(kept("Asset: WD-1 Pum"), [[], "Asset: WD-1 Pum"]);
     assert.deepEqual(kept(""), [[], ""]);
     const filters = {
       ...initialQueue,
@@ -437,6 +444,151 @@ describe("What Right now opens (#1707)", () => {
     );
     assert.notEqual(carriedText(carried), "");
     assert.equal(carriedIn(carriedText(carried), carried).records.length, 1);
+  });
+
+  /** A report with these names, and one job on each record and none on the rest. */
+  const carriedCase = (names: Partial<Record<CarriedField, string>>) => {
+    const fields = Object.keys(names) as CarriedField[];
+    const choice = (field: CarriedField) =>
+      names[field] === undefined ? [] : [{ id: field, name: names[field] }];
+    const { carried } = workNowQueue(
+      "unfinished",
+      { ...none, ...Object.fromEntries(fields.map((f) => [f, f])) },
+      {
+        asset: choice("asset"),
+        location: choice("location"),
+        assignee: choice("assignee"),
+      },
+    );
+    const on = {
+      asset: { asset_id: "asset" },
+      location: { location_id: "location" },
+      assignee: { lead_id: "assignee" },
+    };
+    const off = { asset_id: "x", location_id: "x", lead_id: "x" };
+    const orders = [
+      ...fields.map((field) =>
+        order(`only-${field}`, { ...off, ...on[field] }),
+      ),
+      ...fields.map((field) =>
+        order(`all-but-${field}`, {
+          ...off,
+          ...Object.assign({}, ...fields.map((f) => f !== field && on[f])),
+        }),
+      ),
+      order("all", {
+        ...off,
+        ...Object.assign({}, ...fields.map((f) => on[f])),
+      }),
+      order("none", off),
+    ];
+    const list = (query: string, records: readonly CarriedRecord[]) =>
+      queueOf(
+        orders,
+        "open",
+        query,
+        [],
+        { ...initialQueue, carried: records },
+        undefined,
+        { personId: "me", crews: [] },
+        { now: NOW, locationsOf: (w) => [w.location_id] },
+      )
+        .rows.map(({ id }) => id)
+        .toSorted();
+    return { carried, orders, on, list };
+  };
+  /** Takes each record out of the box in turn, whichever order they came in. */
+  const takesOutEach = (names: Partial<Record<CarriedField, string>>) => {
+    const { carried, orders, on, list } = carriedCase(names);
+    for (const records of [carried, carried.toReversed()]) {
+      const box = carriedText(records);
+      assert.deepEqual(
+        carriedIn(box, records).records.map(({ field }) => field),
+        records.map(({ field }) => field),
+        box,
+      );
+      for (const out of records) {
+        const left = records.filter((record) => record !== out);
+        const query = left.map((record) => carriedText([record])).join(" · ");
+        const kept = left.map(({ field }) => field);
+        assert.deepEqual(
+          carriedIn(query, records),
+          { records: left, words: "" },
+          `${box} without ${out.field}`,
+        );
+        assert.deepEqual(
+          list(query, records),
+          orders
+            .filter((w) =>
+              kept.every((field) =>
+                Object.entries(on[field]).every(
+                  ([key, id]) => w[key as keyof WorkOrder] === id,
+                ),
+              ),
+            )
+            .map(({ id }) => id)
+            .toSorted(),
+          `${box} without ${out.field}`,
+        );
+      }
+    }
+  };
+
+  it("keeps the right one of an asset and a location with one name", () => {
+    takesOutEach({ asset: "Line 3", location: "Line 3" });
+  });
+
+  it("keeps the right ones when a person has that name too", () => {
+    takesOutEach({ asset: "Line 3", assignee: "Line 3" });
+    takesOutEach({ asset: "Line 3", location: "Line 3", assignee: "Line 3" });
+  });
+
+  it("keeps the right one when a name holds a dot or another record's part", () => {
+    takesOutEach({ asset: "Pump · North", location: "Hall · 2" });
+    takesOutEach({ asset: "Pump · Hall", location: "Hall" });
+    takesOutEach({ asset: "Hall", location: "Pump · Hall · East" });
+    takesOutEach({ asset: "Pump · Location: Hall", location: "Hall" });
+    takesOutEach({ asset: "Pump", location: "Asset: Pump · Asset: Pump" });
+    takesOutEach({
+      asset: "Lee",
+      location: "Bay · Asset: Lee · Assigned to: Lee",
+      assignee: "Lee",
+    });
+  });
+
+  it("keeps the right ones when no name clashes", () => {
+    takesOutEach({ asset: "Pump", location: "Hall", assignee: "Lee" });
+    takesOutEach({ asset: "  Wide   pump ", location: "Hall" });
+  });
+
+  it("only searches for a bare name typed by hand", () => {
+    for (const field of ["asset", "location", "assignee"] as const) {
+      const { carried, list } = carriedCase({ [field]: "Line 3" });
+      assert.deepEqual(carriedIn("Line 3", carried), {
+        records: [],
+        words: "Line 3",
+      });
+      assert.deepEqual(list("Line 3", carried), []);
+    }
+  });
+
+  it("offers Clear filters while a carried record narrows the list", () => {
+    for (const field of ["asset", "location", "assignee"] as const) {
+      const { carried, list } = carriedCase({ [field]: "Line 3" });
+      const filters = withStatuses({ ...initialQueue, carried }, []);
+      const box = carriedText(carried);
+      assert.equal(list(box, carried).length, 2);
+      assert.equal(queueNarrowed(filters, [], box), true, field);
+      // Taken out of the box it narrows nothing, and a plain search never did.
+      assert.equal(queueNarrowed(filters, [], ""), false);
+      assert.equal(queueNarrowed(filters, [], "seal"), false);
+      const cleared = clearedQueue(filters);
+      assert.equal(queueNarrowed(cleared.filters, [], cleared.query), false);
+      assert.equal(
+        list(cleared.query, cleared.filters.carried ?? []).length,
+        4,
+      );
+    }
   });
 
   it("says the list is narrowed, and another tab ends Late", () => {

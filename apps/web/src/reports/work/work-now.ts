@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   type BacklogChoice,
   type BacklogFilters,
@@ -60,9 +61,19 @@ export function workNowQueue(
       const id = filters[field];
       if (id === null) return [];
       // One Hum can't name still shows as something to take out.
-      const name =
-        nameOf(choices[field], id) ?? backlogReportCopy.fields[field];
-      return [{ field, id, name }];
+      const value =
+        nameOf(choices[field], id) ?? t("session.work-report.notKnown");
+      const label = backlogReportCopy.fields[field];
+      return [
+        {
+          field,
+          id,
+          // A box holds one line with single spaces.
+          text: t("session.report.filter.is", { field: label, values: value })
+            .replace(/\s+/g, " ")
+            .trim(),
+        },
+      ];
     }),
   };
 }

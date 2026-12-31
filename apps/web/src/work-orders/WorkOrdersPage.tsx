@@ -213,6 +213,7 @@ import {
   type CarriedRecord,
   carriedIn,
   carriedText,
+  clearedQueue,
   clockTime,
   codeOf,
   costRefreshKey,
@@ -236,6 +237,7 @@ import {
   planBlock,
   priorityChipText,
   type QueueFilters,
+  queueNarrowed,
   queueOf,
   refusalReloads,
   refusalText,
@@ -1004,17 +1006,12 @@ export function WorkOrdersPage({
     revealGroups();
     setChosen(next);
   };
-  const narrowed =
-    filters.mine ||
-    chosen.length > 0 ||
-    filters.statuses.length > 0 ||
-    filters.notReady ||
-    filters.unplanned ||
-    !!filters.late;
+  const narrowed = queueNarrowed(filters, chosen, query);
   const clearQueue = () => {
-    searchQueue("");
-    setChosen([]);
-    setFilters({ ...initialQueue, sort: filters.sort });
+    const cleared = clearedQueue(filters);
+    searchQueue(cleared.query);
+    setChosen(cleared.chosen);
+    setFilters(cleared.filters);
   };
   // A held arrow is rows ahead of the record that follows it: leave the list there.
   const arrowsAhead = arrows.row !== selected;
