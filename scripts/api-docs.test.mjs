@@ -440,6 +440,16 @@ describe("the API reference (#1468)", () => {
     assert.deepEqual(may.properties.ai_on, is(true));
     assert.deepEqual(may.properties.ready, is(true));
     assert.deepEqual(may.properties.summary.type, ["object", "null"]);
+    // What only `sources` asks for is never promised without it.
+    assert.deepEqual(may.properties.summary.required, [
+      "text",
+      "written_at",
+      "fixes",
+    ]);
+    const sources = get.parameters.find(
+      (/** @type {{ name: string }} */ { name }) => name === "sources",
+    );
+    assert.deepEqual([sources.required, sources.schema.enum], [false, ["1"]]);
     for (const state of [none, may])
       assert.deepEqual(state.required, ["ai_on", "ready", "summary"]);
   });

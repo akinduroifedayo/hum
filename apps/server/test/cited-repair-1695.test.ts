@@ -39,6 +39,8 @@ const sent: Record<string, unknown>[] = [];
 let ready = true;
 let answer: () => Promise<{ status: number; body: unknown }>;
 let pagesOf: PagesOf;
+/** Runs once each thing an answer is made from has been read, before Hum goes on. */
+let afterRead: (what: "list" | "ai" | "documents") => Promise<unknown>;
 const shows =
   (...show: string[]) =>
   async () => ({ status: 200, body: { show } });
@@ -161,13 +163,41 @@ async function manual(
   return { document_id: String(document_id), version_id: String(version_id) };
 }
 
-const summaryAt = (id: string) =>
-  `/api/work-orders/${id}/similar-fixes/summary`;
+/** A contractor guest, assigned to every work order there is. */
+async function inviteGuest() {
+  if (!people.has("Guest")) {
+    const invited = (await (
+      await call("POST", `/api/sites/${site}/guests`, {
+        name: "Kai Brandt",
+        email: "kai.brandt@northside.example",
+        ends_on: "2099-12-31",
+      })
+    ).json()) as { guest: { id: string }; link: { token: string } };
+    const { token } = (await (
+      await call("POST", `/api/links/${invited.link.token}`, {
+        password: PASSWORD,
+        client: "phone",
+        device_id: randomUUID(),
+      })
+    ).json()) as { token: string };
+    people.set("Guest", { id: invited.guest.id, token });
+  }
+  await direct("UPDATE work_order SET assignee_ids = $1", [
+    JSON.stringify([people.get("Guest")?.id]),
+  ]);
+}
+
+const plainAt = (id: string) => `/api/work-orders/${id}/similar-fixes/summary`;
+const summaryAt = (id: string) => `${plainAt(id)}?sources=1`;
 async function ask(method: "GET" | "POST", who = "Technician", id = open) {
   const res = await call(method, summaryAt(id), undefined, who);
   const raw = await res.text();
   assert.equal(res.status, 200, raw);
-  return { raw, ...parseSimilarFixSummary(JSON.parse(raw)) };
+  const { summary, ...rest } = parseSimilarFixSummary(JSON.parse(raw));
+  if (!summary) return { raw, ...rest, summary };
+  const { claims, counted } = summary;
+  assert.ok(claims && counted, raw);
+  return { raw, ...rest, summary: { ...summary, claims, counted } };
 }
 const write = (who?: string) => ask("POST", who);
 const read = (who?: string) => ask("GET", who);
@@ -181,7 +211,11 @@ const listed = async (who = "Technician") =>
 function freshApp() {
   const { relay: _, ...all } = services(h.appPool);
   const gateway = {
-    ready: async () => ready,
+    ready: async () => {
+      const was = ready;
+      await afterRead("ai");
+      return was;
+    },
     send: async (_site: string, _feature: string, input: object) => {
       sent.push({ ...input });
       return { sent: true, ...(await answer()) };
@@ -194,8 +228,16 @@ function freshApp() {
       similarFixSummaries: createSimilarFixSummaries({
         pool: h.appPool,
         gateway,
-        similarFixes: all.workOrders.similarFixes,
-        technicalDocuments: all.documents.technicalFor,
+        similarFixes: async (...of) => {
+          const found = await all.workOrders.similarFixes(...of);
+          await afterRead("list");
+          return found;
+        },
+        technicalDocuments: async (...of) => {
+          const found = await all.documents.technicalFor(...of);
+          await afterRead("documents");
+          return found;
+        },
         pagesOf: (version) => pagesOf(version),
         waitMs: 1_000,
       }),
@@ -251,6 +293,7 @@ beforeEach(async () => {
   ready = true;
   answer = shows("same_part", "same_remedy");
   pagesOf = createDocumentPages({ pool: h.appPool });
+  afterRead = async () => {};
   freshApp();
   open = await job(20, { status: "in_progress" });
   newer = await job(9);
@@ -350,24 +393,7 @@ describe("what a sentence rests on", () => {
 
   it("gives a guest who may read the work, and not its documents, no manual", async () => {
     await manual(PAGES);
-    const invited = (await (
-      await call("POST", `/api/sites/${site}/guests`, {
-        name: "Kai Brandt",
-        email: "kai.brandt@northside.example",
-        ends_on: "2099-12-31",
-      })
-    ).json()) as { guest: { id: string }; link: { token: string } };
-    const { token } = (await (
-      await call("POST", `/api/links/${invited.link.token}`, {
-        password: PASSWORD,
-        client: "phone",
-        device_id: randomUUID(),
-      })
-    ).json()) as { token: string };
-    people.set("Guest", { id: invited.guest.id, token });
-    await direct("UPDATE work_order SET assignee_ids = $1", [
-      JSON.stringify([invited.guest.id]),
-    ]);
+    await inviteGuest();
     assert.equal(pageIn(await write())?.page, 3);
     const guest = await write("Guest");
     assert.equal(guest.summary?.claims.length, 2);
@@ -921,5 +947,259 @@ describe("lines over a list where some jobs have the open job's problem", () => 
       [kept, null],
     );
     assert.ok(!raw.includes(gone) && !raw.includes(version_id));
+  });
+});
+
+/**
+ * Nothing Hum read is still in the answer once it is gone, whichever read was
+ * the last to start. What a person may see of labour here is time, never cost:
+ * staff see all of it, and a guest only their own.
+ */
+describe("what is taken away while an answer is being made", () => {
+  const TITLE = "Pump service manual";
+  const NOW = "now()";
+  let doc = { document_id: "", version_id: "" };
+  let codesOf = new Map<string, string>();
+  const time = (id: string, who: string, minutes: number) =>
+    direct(
+      `INSERT INTO work_order_time (site_id, work_order_id, person_id, kind, started_at, ended_at)
+       VALUES ($1, $2, $3, 'manual', '2026-08-01T08:00:00Z',
+               '2026-08-01T08:00:00Z'::timestamptz + make_interval(mins => $4))`,
+      [site, id, people.get(who)?.id, minutes],
+    );
+  const order = (id: () => string, set: string) => () =>
+    direct(`UPDATE work_order SET ${set} WHERE id = $1`, [id()]);
+  const member = (set: string) => () =>
+    direct(
+      `UPDATE site_member SET ${set} WHERE site_id = $1 AND person_id = $2`,
+      [site, people.get("Technician")?.id],
+    );
+  const guestEnds = (at: string) => () =>
+    direct(`UPDATE site_guest SET deleted_at = ${at} WHERE person_id = $1`, [
+      people.get("Guest")?.id,
+    ]);
+  const mine = () => open;
+  const listedJob = () => older;
+  const jobOf = (id: string) => [id, String(codesOf.get(id))];
+  const page = () => [doc.document_id, doc.version_id, TITLE];
+  const work = () => [...jobOf(older), ...jobOf(newer), ...page()];
+  const none = async () => {};
+  const ANSWERS = [
+    { matches: 2, at: summaryAt },
+    { matches: 1, at: summaryAt },
+    { matches: 2, at: plainAt },
+  ] as const;
+
+  interface Loss {
+    take: () => Promise<unknown>;
+    back?: () => Promise<unknown>;
+    who?: string;
+    /** What the whole answer must not hold any more. */
+    gone: () => string[];
+    status?: 404;
+    /** Only an answer with its sources holds it. */
+    cited?: true;
+  }
+  const LOSSES: Record<string, Loss> = {
+    "the open job": {
+      take: order(mine, `undone_at = ${NOW}`),
+      gone: work,
+      status: 404,
+    },
+    "access to the site": {
+      take: member(`deleted_at = ${NOW}`),
+      back: member("deleted_at = NULL"),
+      gone: work,
+      status: 404,
+    },
+    "the role that reads its records": {
+      take: member("roles = '{Requester}'"),
+      back: member("roles = '{Technician}'"),
+      gone: work,
+      status: 404,
+    },
+    "a listed job, deleted": {
+      take: order(listedJob, `deleted_at = ${NOW}`),
+      gone: () => jobOf(older),
+    },
+    "a guest's assignment to the open job": {
+      who: "Guest",
+      take: order(mine, "assignee_ids = '[]'"),
+      gone: work,
+      status: 404,
+    },
+    "a guest's assignment to a listed job": {
+      who: "Guest",
+      take: order(listedJob, "assignee_ids = '[]'"),
+      gone: () => jobOf(older),
+    },
+    "a guest's access": {
+      who: "Guest",
+      take: guestEnds(NOW),
+      back: guestEnds("NULL"),
+      gone: work,
+      status: 404,
+    },
+    "a guest's own time": {
+      who: "Guest",
+      take: () =>
+        direct(
+          "UPDATE work_order_time SET person_id = $1 WHERE person_id = $2",
+          [people.get("Technician")?.id, people.get("Guest")?.id],
+        ),
+      gone: () => ["2460000", "2520000", "about 40 min"],
+    },
+    "time on a listed job": {
+      take: () => direct("DELETE FROM work_order_time"),
+      gone: () => ["3660000", "3720000", "about 1 h"],
+    },
+    "the manual, archived": {
+      take: async () =>
+        assert.ok(
+          (await call("POST", `/api/documents/${doc.document_id}/archive`)).ok,
+        ),
+      gone: page,
+      cited: true,
+    },
+    "the manual's version": {
+      take: () => manual(["Nothing here"], { of: doc.document_id }),
+      gone: () => [doc.version_id],
+      cited: true,
+    },
+    "the AI": {
+      // As an Admin turns it off: the setting's row is what a gateway reads.
+      take: async () => {
+        await direct(
+          "INSERT INTO site_ai_setting (site_id, mode) VALUES ($1, 'off')",
+          [site],
+        );
+        ready = false;
+      },
+      back: () => direct("DELETE FROM site_ai_setting"),
+      gone: work,
+    },
+  };
+
+  const raw = async (method: string, at: string, who: string) => {
+    const res = await call(method, at, undefined, who);
+    return { status: res.status, raw: await res.text() };
+  };
+
+  /** Lines over two jobs, or the one job with the open one's problem. */
+  async function scene(
+    { matches, at }: (typeof ANSWERS)[number],
+    who: string,
+  ): Promise<string> {
+    await direct("DELETE FROM work_order_time");
+    await direct("DELETE FROM work_order_closeout");
+    await direct("DELETE FROM work_order");
+    await direct("UPDATE document SET deleted_at = now()");
+    ready = true;
+    freshApp();
+    // Its first version, as the real reader has it: that one is tested above.
+    const pages = PAGES.map((text, i) => ({ page: i + 1, text }));
+    pagesOf = async (version) => ({
+      pages: version === doc.version_id ? pages : [],
+    });
+    answer = shows("same_part", "usual_minutes");
+    const problem = "leaking";
+    open = await job(20, { status: "in_progress", problem });
+    newer = await job(9, matches === 2 ? { problem } : {});
+    older = await job(2, { problem });
+    codesOf = new Map(
+      [open, newer, older].map((id, i) => [id, `WO-${7000 + codes - 2 + i}`]),
+    );
+    if (who === "Guest") await inviteGuest();
+    // 41 and 42 minutes of the guest's own, 61 and 62 for staff.
+    for (const [n, id] of [older, newer].entries()) {
+      await time(id, "Technician", who === "Guest" ? 20 : 61 + n);
+      if (who === "Guest") await time(id, "Guest", 41 + n);
+    }
+    doc = await manual(PAGES);
+    const { raw: before } = await raw("POST", at(open), who);
+    assert.ok(before.includes(older), before);
+    if (at === summaryAt && who !== "Guest")
+      assert.ok(before.includes(doc.version_id), before);
+    return at(open);
+  }
+
+  for (const [what, loss] of Object.entries(LOSSES))
+    for (const reads of loss.cited
+      ? [["documents"]]
+      : [["documents"], ["list", "ai"]])
+      it(`is not in it: ${what}, lost while Hum reads the ${reads.join(" or the ")}`, async () => {
+        const { take, back = none, who = "Technician", gone, status } = loss;
+        let taken = 0;
+        for (const answers of ANSWERS) {
+          // Manuals are read only for an answer with sources. The list and the
+          // switch are read alike for both, so the plain one stands for them.
+          if ((answers.at === plainAt) === reads.includes("documents"))
+            continue;
+          for (const method of ["GET", "POST"])
+            for (let n = 1, fired = true; fired; n += 1) {
+              const url = await scene(answers, who);
+              let seen = 0;
+              fired = false;
+              afterRead = async (read) => {
+                if (!reads.includes(read) || ++seen !== n) return;
+                fired = true;
+                await take();
+              };
+              const got = await raw(method, url, who);
+              afterRead = none;
+              const next = await raw("GET", url, who);
+              await back();
+              if (!fired) continue;
+              taken += 1;
+              const where = `${method} ${url}, read ${n}: ${got.raw}`;
+              for (const secret of gone())
+                assert.ok(!got.raw.includes(secret), `${secret} in ${where}`);
+              assert.equal(got.status, status ?? 200, where);
+              assert.deepEqual(got, next, where);
+            }
+        }
+        assert.ok(taken >= 2);
+      });
+
+  it("says nothing is written when its records never hold still", async () => {
+    for (const { at } of [{ at: summaryAt }, { at: plainAt }])
+      for (const method of ["GET", "POST"]) {
+        const url = await scene({ matches: 2, at }, "Technician");
+        let reads = 0;
+        afterRead = async (read) => {
+          if (read !== "list") return;
+          reads += 1;
+          await direct("UPDATE work_order_time SET ended_at = ended_at");
+        };
+        const got = await raw(method, url, "Technician");
+        afterRead = none;
+        assert.deepEqual(JSON.parse(got.raw), UNWRITTEN);
+        assert.ok(reads <= 5, String(reads));
+        const { raw: still } = await raw("GET", url, "Technician");
+        assert.ok(still.includes(older));
+      }
+  });
+
+  it("keeps what was written apart: neither answer is made from the other's", async () => {
+    await scene({ matches: 2, at: summaryAt }, "Technician");
+    assert.equal(sent.length > 0, true);
+    sent.length = 0;
+    const plain = async (method: string) =>
+      JSON.parse((await raw(method, plainAt(open), "Technician")).raw);
+    assert.deepEqual(await plain("GET"), UNWRITTEN);
+    answer = shows("same_part");
+    // Side by side, each has its own.
+    freshApp();
+    const [cited, whole] = await Promise.all([write(), plain("POST")]);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[0], sent[1], "the very same numbers here");
+    assert.deepEqual(Object.keys(whole.summary), [
+      "text",
+      "written_at",
+      "fixes",
+    ]);
+    assert.equal(cited.summary?.claims.length, 1);
+    assert.deepEqual(await plain("GET"), whole);
+    assert.equal((await read()).raw, cited.raw);
   });
 });

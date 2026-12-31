@@ -5,14 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  after,
-  before,
-  beforeEach,
-  describe,
-  it,
-  type TestContext,
-} from "node:test";
+import { after, before, beforeEach, it, type TestContext } from "node:test";
 import { createRecord, migrationFiles, withActor } from "@hum/db";
 import {
   can,
@@ -146,8 +139,8 @@ const addTime = (order: string, person: string, minutes: number) =>
 /** Another person corrects a close-out; phones pull it like any change. */
 const correct = (
   { id }: Job,
-  field: "problem" | "cause" | "remedy" | "parts_used",
-  value: string | null,
+  field: "cause" | "remedy" | "parts_used",
+  value: string,
 ) =>
   act(async (tx) => {
     await tx.client.query(
@@ -435,9 +428,9 @@ async function follow(who: Reader, id: string, fixes: SimilarFix[]) {
       summaries: summariesOf(who),
       id,
       list: JSON.stringify(fixes),
-      copy: (counted: string[]) => {
+      copy: () => {
         const { held, orders } = phone(who, id);
-        return summary.holdsSame(held, fixes, counted)
+        return summary.holdsSame(held, fixes)
           ? summary.heldCopy(held, orders)
           : null;
       },
@@ -500,9 +493,11 @@ it("shows Hum's lines, sends only numbers for them once, and keeps them for no s
 
 it("hides kept lines once a source changes, and takes the new ones", async () => {
   await correct(earlier[2] as Job, "cause", picked("Pulley loose"));
-  // The phone hasn't synced the change: Hum's lines aren't about its copy.
-  assert.equal((await online()).text, `${SAME_CAUSE_2} ${TOOK_40_MIN}`);
   assert.equal(offline(), `${SAME_CAUSE_3} ${TOOK_40_MIN}`);
+  // The phone hasn't synced the change: Hum's lines aren't about its copy, and
+  // the ones it kept are no longer what Hum says.
+  assert.equal((await online()).text, `${SAME_CAUSE_2} ${TOOK_40_MIN}`);
+  assert.equal(offline(), null);
   await pull();
   assert.equal(offline(), null);
   await online();
@@ -599,8 +594,9 @@ for (const [what, of, pick, was, change, is] of [
     assert.equal((await online(id)).text, was);
     assert.equal(offline(id), was, "an unchanged, synced list is kept");
     await change(done);
+    assert.equal(offline(id), was, "Hum hasn't said otherwise");
     assert.equal((await online(id)).text, is);
-    assert.equal(offline(id), was, "the lines still match the list");
+    assert.equal(offline(id), null, "Hum no longer says so");
     await pull();
     assert.equal(offline(id), null);
     await online(id);
@@ -1198,7 +1194,10 @@ it("keeps a guest's lines over only their work and time, until it is no longer t
   const { api } = summariesOf(kai);
   const { signal } = new AbortController();
   for (const call of [api.read, api.write])
-    assert.equal((await call(id, signal)).kind, "unreachable");
+    assert.deepEqual(await call(id, signal), {
+      kind: "refused",
+      error: "not_found",
+    });
   assert.deepEqual((await follow(kai, id, two.fixes)).states, [null]);
   assert.equal(received.length, asked);
   await pull(kai);
@@ -1751,63 +1750,37 @@ it("shows and keeps none once AI is off, and asks it nothing", async () => {
   assert.equal(offline(), null);
 });
 
-describe("when some of the list has the open job's problem (#1695)", () => {
-  const LEAKING = JSON.stringify({ key: "leaking", text: "Leaking" });
-  const PART_2 = "The same part was used on 2 of 2 work orders.";
+it("forgets a kept line once Hum counts other work, though its new lines never come (#1695)", async () => {
+  await setAi("local");
+  show = ["same_part"];
+  const { id, done } = await history();
+  await pull();
   const PART_3 = "The same part was used on 3 of 3 work orders.";
-  let mine = "";
-  let list: Job[] = [];
-  /** The two newest match, so a change of problem leaves the list as it is. */
-  beforeEach(async () => {
-    show = ["same_part"];
-    await setAi("local");
-    const made = await history();
-    mine = made.id;
-    list = made.done;
-    await act(async (tx) => {
-      await createRecord(tx, "work_order_closeout", {
-        id: mine,
-        site_id: site,
-        problem: LEAKING,
-      });
-      await stamp(tx, "work_order_closeout", mine);
-    });
-    for (const done of list.slice(0, 2))
-      await correct(done, "problem", LEAKING);
-    await pull();
-  });
-  const here = { id: "", code: "" };
+  assert.equal((await online(id)).text, PART_3);
+  assert.equal(offline(id), PART_3);
+  // Hum has a correction this phone hasn't pulled, and the AI is down.
+  await correct(done[0] as Job, "parts_used", parts("Pulley"));
+  aiStatus = 503;
+  assert.equal((await online(id)).text, null);
+  aiStatus = 200;
+  assert.equal(offline(id), null, "Hum no longer says 3 of 3");
+});
 
-  it("keeps lines counted as Hum counted them, until the problem changes", async () => {
-    assert.equal((await online(mine)).text, PART_2);
-    assert.equal(offline(mine), PART_2);
-    const { held } = phone(tech, mine);
-    await correct({ ...here, id: mine }, "problem", null);
-    await pull();
-    assert.deepEqual(
-      phone(tech, mine).held.map(({ id }: Job) => id),
-      held.map(({ id }: Job) => id),
-    );
-    assert.equal(offline(mine), null, "2 of 2 is no longer what Hum says");
-    assert.equal((await online(mine)).text, PART_3);
-    assert.equal(offline(mine), PART_3);
-  });
-
-  it("forgets the lines once one matching job is left", async () => {
-    assert.equal((await online(mine)).text, PART_2);
-    await correct(list[1] as Job, "problem", null);
-    await pull();
-    assert.equal(offline(mine), null);
-    assert.equal((await online(mine)).text, null);
-    assert.equal(offline(mine), null);
-  });
-
-  it("keeps nothing counted over other jobs than the phone would count", async () => {
-    await correct({ ...here, id: mine }, "problem", null);
-    assert.equal((await online(mine)).text, PART_3, "the phone hasn't pulled");
-    assert.equal(offline(mine), null);
-    await pull();
-    assert.equal((await online(mine)).text, PART_3);
-    assert.equal(offline(mine), PART_3);
-  });
+it("forgets a kept line when Hum says the work order is not theirs (#1695)", async () => {
+  await setAi("local");
+  show = ["same_part"];
+  const kai = await guest("ines.moreau@northside.example");
+  const { id, done } = await history({ assignees: [kai.id] });
+  await pull(kai);
+  const { text, fixes } = await online(id, kai);
+  assert.ok(text);
+  assert.equal(offline(id, kai), text);
+  await act((tx) =>
+    tx.client.query("UPDATE work_order SET assignee_ids = '[]' WHERE id = $1", [
+      id,
+    ]),
+  );
+  assert.equal(done.length, 3);
+  assert.deepEqual((await follow(kai, id, fixes)).states, [null]);
+  assert.equal(offline(id, kai), null);
 });

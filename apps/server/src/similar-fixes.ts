@@ -182,3 +182,48 @@ export async function readRankedFixes(
 export const readSimilarFixes = async (
   ...ask: Parameters<typeof readRankedFixes>
 ): Promise<SimilarFix[]> => (await readRankedFixes(...ask)).fixes;
+
+/**
+ * A mark of every record an answer about these fixes comes from: who the person
+ * is and what they may see, the work with its close-outs, time, holds and
+ * stock, the site's AI setting and the manuals. The same mark twice means none
+ * of it was changed, removed or put out of reach in between, so what was read
+ * between the two still stands. One statement, so it is all as of one moment.
+ */
+export async function markOf(
+  db: Pool | PoolClient,
+  personId: string,
+  workOrderIds: readonly string[],
+  documentIds: readonly string[],
+): Promise<string> {
+  const rows = (from: string, where: string) =>
+    `(SELECT string_agg(r.ctid::text || r.xmin::text, ' ' ORDER BY r.ctid) FROM ${from} r WHERE ${where})`;
+  const { rows: found } = await db.query<{ mark: string }>(
+    `WITH RECURSIVE work AS (SELECT * FROM work_order WHERE id = ANY($2::uuid[])),
+       up AS (
+         SELECT a.id, a.parent_id FROM asset a JOIN work ON work.asset_id = a.id
+         UNION SELECT p.id, p.parent_id FROM up JOIN asset p ON p.id = up.parent_id)
+     SELECT jsonb_build_array(
+       -- A guest's access ends by the clock, with no record changed.
+       (SELECT jsonb_agg(w.id ORDER BY w.id) FROM work w JOIN site s ON s.id = w.site_id
+        WHERE w.deleted_at IS NULL AND ${workOrderVisibleTo("$1")}),
+       ${rows("person", "r.id = $1::uuid")},
+       ${rows("login", "r.person_id = $1::uuid")},
+       ${rows("site_guest", "r.person_id = $1::uuid")},
+       ${rows("site_member", "r.person_id = ($1::uuid)::text")},
+       ${rows("site", "r.id IN (SELECT site_id FROM work)")},
+       ${rows("site_ai_setting", "r.site_id IN (SELECT site_id FROM work)")},
+       ${rows("work_order", "r.id = ANY($2::uuid[])")},
+       ${rows("work_order_closeout", "r.id = ANY($2::uuid[])")},
+       ${rows("work_order_import", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("work_order_time", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("work_order_hold", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("part_movement", "r.work_order_id = ANY($2::uuid[])")},
+       ${rows("asset", "r.id IN (SELECT id FROM up)")},
+       ${rows("document", "r.id = ANY($3::uuid[])")},
+       ${rows("document_version", "r.document_id = ANY($3::uuid[])")}
+     )::text AS mark`,
+    [personId, workOrderIds, documentIds],
+  );
+  return found[0]?.mark ?? "";
+}

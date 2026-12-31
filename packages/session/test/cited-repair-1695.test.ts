@@ -46,11 +46,12 @@ it("reads each sentence with its work orders and its page, or no page", () => {
   );
 });
 
-it("reads an older server's lines, which name no sources", () => {
-  assert.deepEqual(parseSimilarFixSummary(body(undefined)).summary?.claims, []);
+it("adds no sources to an answer that has none", () => {
+  const { summary } = parseSimilarFixSummary(body(undefined));
+  assert.deepEqual(Object.keys(summary ?? {}), ["text", "written_at", "fixes"]);
 });
 
-it("reads which work orders were counted, all of them from an older server", () => {
+it("reads which work orders were counted, each of them listed", () => {
   const countedIn = (counted: unknown) => {
     const answer = body([claim]);
     return parseSimilarFixSummary({
@@ -59,7 +60,6 @@ it("reads which work orders were counted, all of them from an older server", () 
     }).summary?.counted;
   };
   assert.deepEqual(countedIn([id(2)]), [id(2)]);
-  assert.deepEqual(countedIn(undefined), [id(1), id(2)]);
   for (const odd of [[id(3)], "all", [7]]) assert.throws(() => countedIn(odd));
 });
 

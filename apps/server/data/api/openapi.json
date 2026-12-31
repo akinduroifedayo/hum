@@ -6346,7 +6346,7 @@
      "Work orders"
     ],
     "summary": "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `claims` gives each sentence with the work orders it was counted from. `counted` is the work orders Hum looked for a pattern in: those with this work order's own recorded problem on the same asset where there are any, and otherwise the whole list. One such work order is no pattern, so it gets no summary. `manual_page` is the manual page where Hum found the shared part or remedy word for word, or `null` when there is none, Hum hasn't read the manual yet or the key can't open it. A `same_cause` is what people recorded and a `same_remedy` what they tried; neither says the cause was established. `same_problem` is Hum's own record, never the AI's: the one listed work order with the same recorded problem on the same asset, with what was tried there and any manual page that names its part or remedy. It is left out when none or several match, and when AI is off. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written. The counts take in the whole list, so work with another problem can be part of them. `sources` gives an answer of its own, written apart from this one: `claims` gives each sentence with the work orders it was counted from. `counted` is the work orders Hum looked for a pattern in: those with this work order's own recorded problem on the same asset where there are any, and otherwise the whole list. One such work order is no pattern, so it gets no summary. `manual_page` is the manual page where Hum found the shared part or remedy word for word, or `null` when there is none, Hum hasn't read the manual yet or the key can't open it. A `same_cause` is what people recorded and a `same_remedy` what they tried; neither says the cause was established. `same_problem` is Hum's own record, never the AI's: the one listed work order with the same recorded problem on the same asset, with what was tried there and any manual page that names its part or remedy. It is left out when none or several match, and when AI is off.",
     "parameters": [
      {
       "name": "id",
@@ -6356,6 +6356,18 @@
       "schema": {
        "type": "string",
        "format": "uuid"
+      }
+     },
+     {
+      "name": "sources",
+      "in": "query",
+      "required": false,
+      "description": "`1` gives the answer with sources: `claims`, `counted` and `same_problem`, which are left out otherwise.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
       }
      },
      {
@@ -6450,7 +6462,7 @@
                  }
                 },
                 "counted": {
-                 "description": "The listed work orders the sentences count, and so the `all` in \"2 of 3\": see `countedFixes`.",
+                 "description": "The listed work orders the sentences count, and so the `all` in \"2 of 3\": those with the open one's recorded problem, or all if none has it.",
                  "type": "array",
                  "items": {
                   "type": "string"
@@ -6467,8 +6479,6 @@
                "required": [
                 "text",
                 "written_at",
-                "claims",
-                "counted",
                 "fixes"
                ]
               },
@@ -74102,7 +74112,7 @@
   {
    "name": "get_similar_fixes_summary",
    "title": "Get similar fixes summary",
-   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up and, for each line, the work orders and any manual page behind it. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI. With sources 1, a separate answer that names the work orders and any manual page behind each line.",
    "call": "GET /api/work-orders/:id/similar-fixes/summary",
    "input": {
     "type": "object",
@@ -74110,6 +74120,12 @@
      "work_order_id": {
       "type": "string",
       "format": "uuid"
+     },
+     "sources": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
      },
      "limit": {
       "type": "integer",

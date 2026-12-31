@@ -2171,5 +2171,8 @@ it("reads and writes at the list's own address, as this person", async () => {
     assert.equal((await api(odd).read(open.id, signal)).kind, "unreachable");
   const refused = api({ error: "not_found" }, 404);
   for (const ask of [refused.read, refused.write])
-    assert.equal((await ask(open.id, signal)).kind, "unreachable");
+    assert.deepEqual(await ask(open.id, signal), {
+      kind: "refused",
+      error: "not_found",
+    });
 });

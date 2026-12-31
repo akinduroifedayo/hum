@@ -53,8 +53,10 @@ export const MCP_READS: readonly ReadTool[] = [
     name: "get_similar_fixes_summary",
     path: "/api/work-orders/:id/similar-fixes/summary",
     id: "work_order_id",
+    query: ["sources"],
+    values: { sources: ["1"] },
     description:
-      "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up and, for each line, the work orders and any manual page behind it. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+      "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI. With sources 1, a separate answer that names the work orders and any manual page behind each line.",
   },
   {
     name: "get_work_order_labour",

@@ -69,6 +69,10 @@ export interface SameProblemEvidence {
  * The AI lines over the list (#1477). `ai_on` is whether this feature's AI is
  * on at the site, whatever the list holds. `ready` is false while Hum wouldn't
  * write any lines: AI is off, or what it would count has nothing in common.
+ *
+ * `claims`, `counted` and `same_problem` come only where `?sources=1` asked for
+ * them (#1695). That answer counts other work than the one without, so nothing
+ * may keep one in place of the other.
  */
 export type SimilarFixSummary =
   | {
@@ -85,12 +89,12 @@ export type SimilarFixSummary =
         text: string;
         written_at: string;
         /** The sentences of `text`, each with its sources. */
-        claims: SimilarFixClaim[];
+        claims?: SimilarFixClaim[];
         /**
          * The listed work orders the sentences count, and so the `all` in "2 of
-         * 3": see `countedFixes`.
+         * 3": those with the open one's recorded problem, or all if none has it.
          */
-        counted: string[];
+        counted?: string[];
         /** The list it was written from, as this person may see it. */
         fixes: SimilarFix[];
       } | null;
@@ -153,19 +157,6 @@ export const compareFixes = (a: FixRank, b: FixRank): number =>
   Number(b.same_type) - Number(a.same_type) ||
   b.at - a.at ||
   b.id.localeCompare(a.id);
-
-/**
- * What the lines over a list count: the work with the open one's recorded
- * problem where any has it, so nothing unrelated passes for a pattern of that
- * problem, and otherwise the whole list. The server and phones both use this.
- */
-export function countedFixes<T>(
-  fixes: readonly T[],
-  sameProblem: (fix: T) => boolean,
-): readonly T[] {
-  const same = fixes.filter(sameProblem);
-  return same.length > 0 ? same : fixes;
-}
 
 /**
  * Whether a phone with no signal may show a manual page (#1695): only when the
@@ -233,16 +224,12 @@ export function parseSimilarFixes(body: unknown): SimilarFix[] {
 
 function parseCounted(raw: unknown, fixes: SimilarFix[]): string[] {
   const listed = fixes.map(({ id }) => id);
-  // A server from before #1695 counted the whole list.
-  if (raw === undefined) return listed;
   return list(raw, "similar.counted").map(
     (id) => listed.find((one) => one === id) ?? unreadable("similar.counted"),
   );
 }
 
 function parseClaims(raw: unknown, fixes: SimilarFix[]): SimilarFixClaim[] {
-  // A server from before #1695 names no sources for each sentence.
-  if (raw === undefined) return [];
   const listed = new Set(fixes.map(({ id }) => id));
   return list(raw, "similar.claims").map((raw) => {
     const claim = object(raw, "similar.claims");
@@ -331,8 +318,12 @@ export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
     summary: {
       text: str(summary.text, "similar.text"),
       written_at: str(summary.written_at, "similar.written_at"),
-      claims: parseClaims(summary.claims, fixes),
-      counted: parseCounted(summary.counted, fixes),
+      ...(summary.claims !== undefined && {
+        claims: parseClaims(summary.claims, fixes),
+      }),
+      ...(summary.counted !== undefined && {
+        counted: parseCounted(summary.counted, fixes),
+      }),
       fixes,
     },
     ...same,

@@ -3143,7 +3143,9 @@ export function createApp({
           async (c) => {
             const req = await workOrderRequest(c, "id");
             if ("answer" in req) return req.answer;
-            const result = await act(req.personId, req.id);
+            const result = await act(req.personId, req.id, {
+              sources: c.req.query("sources") === "1",
+            });
             return "error" in result
               ? workOrderError(c, result)
               : c.json(result);
