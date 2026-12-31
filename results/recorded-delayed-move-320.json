@@ -1,0 +1,170 @@
+{
+ "name": "delayed-move-320",
+ "burst_at_s": 2.005,
+ "deliberate_at_s": 5.807,
+ "first": {
+  "v": 2,
+  "flow": "move",
+  "size": 320,
+  "reopened": false,
+  "case": "recorded-delayed",
+  "input": "real mouse",
+  "count": 5,
+  "presses": [
+   {
+    "at": 0,
+    "where": "pending",
+    "ms": null,
+    "on": "button:Review move"
+   },
+   {
+    "at": 180,
+    "where": "pending",
+    "ms": null,
+    "on": "button:Review move"
+   },
+   {
+    "at": 361,
+    "where": "pending",
+    "ms": null,
+    "on": "button:Review move"
+   },
+   {
+    "at": 542,
+    "where": "before-reply",
+    "ms": -99,
+    "on": "button:Review move"
+   },
+   {
+    "at": 722,
+    "where": "hold",
+    "ms": 62,
+    "on": "button:Move reservation"
+   }
+  ],
+  "clicks": [
+   {
+    "at": 30,
+    "detail": 1,
+    "on": "button:Review move"
+   },
+   {
+    "at": 211,
+    "detail": 1,
+    "on": "button:Review move"
+   },
+   {
+    "at": 391,
+    "detail": 1,
+    "on": "button:Review move"
+   },
+   {
+    "at": 572,
+    "detail": 1,
+    "on": "button:Review move"
+   },
+   {
+    "at": 755,
+    "detail": 1,
+    "on": "button:Move reservation"
+   }
+  ],
+  "trusted": true,
+  "reviews": [
+   {
+    "reply": 641,
+    "painted": 660,
+    "warning": true,
+    "off_at_paint": true,
+    "hold_ms": 615.5,
+    "moved": false
+   }
+  ],
+  "commits": 0,
+  "commit_status": [],
+  "by": [],
+  "before": {
+   "standby": 1,
+   "pump": 0,
+   "on_hand": 1,
+   "available": 0
+  },
+  "after": {
+   "standby": 1,
+   "pump": 0,
+   "on_hand": 1,
+   "available": 0
+  },
+  "changed": false,
+  "body": false,
+  "ended": "Move reservation",
+  "focus": "strong:The original work order will no longer be ready.",
+  "labels": [
+   "39 Review move (off)",
+   "658 Move reservation (off)",
+   "1276 Move reservation"
+  ],
+  "outcome_asks": 1
+ },
+ "second": {
+  "v": 2,
+  "flow": "move",
+  "size": 320,
+  "reopened": false,
+  "case": "recorded-deliberate",
+  "input": "real mouse",
+  "count": 1,
+  "presses": [
+   {
+    "at": 0,
+    "where": "pending",
+    "ms": null,
+    "on": "button:Move reservation"
+   }
+  ],
+  "clicks": [
+   {
+    "at": 55,
+    "detail": 1,
+    "on": "button:Move reservation"
+   }
+  ],
+  "trusted": true,
+  "reviews": [],
+  "commits": 1,
+  "commit_status": [
+   200
+  ],
+  "by": [
+   {
+    "at": 0,
+    "where": "pending",
+    "ms": null,
+    "on": "button:Move reservation",
+    "n": 1,
+    "sent": 62
+   }
+  ],
+  "before": {
+   "standby": 1,
+   "pump": 0,
+   "on_hand": 1,
+   "available": 0
+  },
+  "after": {
+   "standby": 0,
+   "pump": 1,
+   "on_hand": 1,
+   "available": 0
+  },
+  "changed": true,
+  "body": false,
+  "ended": "(closed)",
+  "focus": "h2:Parts",
+  "labels": [
+   "61 Move reservation (off)",
+   "154 (closed)"
+  ],
+  "outcome_asks": 3
+ }
+}

@@ -1,0 +1,137 @@
+{
+ "name": "double-fill-320",
+ "burst_at_s": 2.004,
+ "deliberate_at_s": 4.774,
+ "first": {
+  "v": 2,
+  "flow": "fill",
+  "size": 320,
+  "reopened": false,
+  "case": "recorded-double",
+  "input": "real mouse",
+  "count": 2,
+  "presses": [
+   {
+    "at": 0,
+    "where": "before-reply",
+    "ms": -63,
+    "on": "button:Review change"
+   },
+   {
+    "at": 201,
+    "where": "hold",
+    "ms": 108,
+    "on": "button:Fill shortage"
+   }
+  ],
+  "clicks": [
+   {
+    "at": 31,
+    "detail": 1,
+    "on": "button:Review change"
+   },
+   {
+    "at": 231,
+    "detail": 1,
+    "on": "button:Fill shortage"
+   }
+  ],
+  "trusted": true,
+  "reviews": [
+   {
+    "reply": 63,
+    "painted": 93,
+    "warning": true,
+    "off_at_paint": true,
+    "hold_ms": 603.1,
+    "moved": false
+   }
+  ],
+  "commits": 0,
+  "commit_status": [],
+  "by": [],
+  "before": {
+   "standby": 1,
+   "pump": 0,
+   "on_hand": 1,
+   "available": 0
+  },
+  "after": {
+   "standby": 1,
+   "pump": 0,
+   "on_hand": 1,
+   "available": 0
+  },
+  "changed": false,
+  "body": false,
+  "ended": "Fill shortage",
+  "focus": "strong:WO-0001 will no longer be ready. It keeps its need and its place in th",
+  "labels": [
+   "40 Review change (off)",
+   "91 Fill shortage (off)",
+   "696 Fill shortage"
+  ],
+  "outcome_asks": 1
+ },
+ "second": {
+  "v": 2,
+  "flow": "fill",
+  "size": 320,
+  "reopened": false,
+  "case": "recorded-deliberate",
+  "input": "real mouse",
+  "count": 1,
+  "presses": [
+   {
+    "at": 0,
+    "where": "pending",
+    "ms": null,
+    "on": "button:Fill shortage"
+   }
+  ],
+  "clicks": [
+   {
+    "at": 51,
+    "detail": 1,
+    "on": "button:Fill shortage"
+   }
+  ],
+  "trusted": true,
+  "reviews": [],
+  "commits": 1,
+  "commit_status": [
+   200
+  ],
+  "by": [
+   {
+    "at": 0,
+    "where": "pending",
+    "ms": null,
+    "on": "button:Fill shortage",
+    "n": 1,
+    "sent": 54
+   }
+  ],
+  "before": {
+   "standby": 1,
+   "pump": 0,
+   "on_hand": 1,
+   "available": 0
+  },
+  "after": {
+   "standby": 0,
+   "pump": 1,
+   "on_hand": 1,
+   "available": 0
+  },
+  "changed": true,
+  "body": false,
+  "ended": "(closed)",
+  "focus": "h2:Parts",
+  "labels": [
+   "58 Fill shortage (off)",
+   "204 (closed)"
+  ],
+  "outcome_asks": 2
+ }
+}
