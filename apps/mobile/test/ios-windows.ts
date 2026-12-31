@@ -10,6 +10,12 @@ import { type Drawn, h, standInHooks } from "./render-bar.ts";
 // - One that turns `visible: false` or unmounts is dismissed. It says
 //   `onDismiss` once it has gone, but only to a `Modal` still mounted.
 // - It says `onShow` once it is up. A refused one never says it.
+//   Nor does it always come at once: UIKit's completion only queues it, and
+//   the queue empties as the main run loop is about to sleep
+//   (`AppleEventBeat`, `BeforeWaiting` alone). One queued after that waits for
+//   the phone's next wake, and on the phone the last window's came seconds
+//   late, or not at all (#1734). `last` says how a window that leaves nothing
+//   over the app does it; the ones above it were prompt.
 // - Within one commit what goes is dismissed, deepest first, before what
 //   comes is presented.
 // From UIKit's own log on the phone (#1734): a window that is presenting or
@@ -28,7 +34,15 @@ interface Win {
   mounted: boolean;
 }
 
-export function iosWindows(nameOf: (path: string) => string) {
+/** When the last window's `onDismiss` reaches JavaScript. */
+export type LastDismiss = "prompt" | "held" | "never";
+
+export function iosWindows(
+  nameOf: (path: string) => string,
+  last: LastDismiss = "prompt",
+) {
+  /** Queued events, first in first out, until the phone wakes. */
+  const queue: (() => void)[] = [];
   const known: Win[] = [];
   /** What the iPhone did, in order. */
   const log: string[] = [];
@@ -136,10 +150,17 @@ export function iosWindows(nameOf: (path: string) => string) {
       }
       win.at = "gone";
       log.push(`${win.name} gone`);
-      if (win.mounted) {
+      const dismissed = () => {
+        if (!win.mounted) return;
         win.rendered = false;
         (win.props.onDismiss as (() => void) | undefined)?.();
-      }
+      };
+      if (last === "prompt" || over(null).length > 0) dismissed();
+      else if (last === "held") queue.push(dismissed);
+    },
+    /** Something wakes the phone, as a finger does: what was queued goes first. */
+    wake() {
+      for (const event of queue.splice(0)) event();
     },
     /** A swipe down, which an iPhone only asks about (`onRequestClose`). */
     swipe: (name: string) => (named(name).props.onRequestClose as () => void)(),

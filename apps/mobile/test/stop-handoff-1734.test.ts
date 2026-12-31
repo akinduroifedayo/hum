@@ -6,7 +6,7 @@ import type { ReportEvidenceAsk, ReportEvidencePage } from "@hum/session";
 import ts from "typescript";
 import { stateTag } from "../src/locations/view.ts";
 import { type Look, platforms } from "./draw-part.ts";
-import { iosWindows } from "./ios-windows.ts";
+import { iosWindows, type LastDismiss } from "./ios-windows.ts";
 import {
   chartId,
   customProps,
@@ -125,6 +125,8 @@ interface Scene {
   orders?: number;
   /** More records than one page holds. */
   many?: boolean;
+  /** How the phone tells that the last window has gone. */
+  last?: LastDismiss;
 }
 /** The shell's root with a report or a machine open in it, on one phone. */
 async function phone(
@@ -135,16 +137,19 @@ async function phone(
     linked = false,
     orders = 1,
     many,
+    last,
   }: Scene = {},
 ) {
-  const windows = iosWindows((path) =>
-    /OptionSheet/.test(path)
-      ? "Link"
-      : /StopsSheet/.test(path)
-        ? "stop"
-        : /RecordsSheet/.test(path)
-          ? "Records"
-          : "job",
+  const windows = iosWindows(
+    (path) =>
+      /OptionSheet/.test(path)
+        ? "Link"
+        : /StopsSheet/.test(path)
+          ? "stop"
+          : /RecordsSheet/.test(path)
+            ? "Records"
+            : "job",
+    last,
   );
   let stop = {
     id: uuid(710),
@@ -326,6 +331,21 @@ async function phone(
     async press(label: string) {
       press(await read(), label);
       return read();
+    },
+    /**
+     * What the person sees once the phone stands still: the job, in a window
+     * or in the app's own, with nothing over it.
+     */
+    async jobShown() {
+      const drawn = await this.all();
+      const job = drawn.parts.find(({ props }) => props.label === "job");
+      if (!job) return false;
+      const up = windows.up();
+      return up.length === 0
+        ? !drawn.parts.some(
+            ({ path, props }) => props.native && job.path.startsWith(path),
+          )
+        : up.length === 1 && up[0] === "job";
     },
     /** To the stop's own sheet. */
     async toStop() {
@@ -527,6 +547,88 @@ describe("iPhone: a job opened from Records’ own rows", () => {
       assert.deepEqual(at.shell.asked, [order(ROW_ORDER).id]);
       sound(at);
     });
+});
+
+// On the phone the last window's `onDismiss` came seconds late, or never, and
+// the bare report stood there. Nobody touches it in these.
+describe("iPhone: the job shows, whenever the last window’s event comes", () => {
+  const ways: [
+    string,
+    Scene,
+    (at: Awaited<ReturnType<typeof phone>>) => Promise<unknown>,
+  ][] = [
+    ...starts.map(
+      ([name, scene]) =>
+        [
+          name,
+          scene,
+          async (at) => {
+            await at.toStop();
+            if (!scene.linked) await at.link();
+            await at.press(ORDER);
+          },
+        ] as (typeof ways)[number],
+    ),
+    ...(
+      [
+        ["alone", "CP-1 Case packer 1,"],
+        ["among several", "Open WO-0711"],
+      ] as const
+    ).map(
+      ([row, label]) =>
+        [
+          `Records’ own row, ${row}`,
+          { row },
+          async (at) => {
+            press(await at.read(), RECORDS);
+            press(await at.all(), label);
+          },
+        ] as (typeof ways)[number],
+    ),
+  ];
+  for (const last of ["held", "never"] as const)
+    for (const [name, scene, open] of ways)
+      it(`${last}: ${name}`, async () => {
+        const at = await phone("ios", { ...scene, last });
+        await open(at);
+        assert.equal(await at.jobShown(), true, `up: ${at.windows.up()}`);
+        assert.deepEqual(at.shell.asked, [order(ROW_ORDER).id]);
+        sound(at);
+        // Its event, when it comes, changes nothing.
+        at.windows.wake();
+        assert.equal(await at.jobShown(), true);
+        assert.deepEqual(at.shell.asked, [order(ROW_ORDER).id]);
+      });
+
+  for (const last of ["held", "never"] as const)
+    for (const [how, meanwhile] of [
+      ["Refresh", (at) => void at.report.store.refresh()],
+      ["a check of the report", (at) => void at.report.store.recheck()],
+      ["Records closed", (at) => at.report.store.closeRecords()],
+    ] as [string, (at: Awaited<ReturnType<typeof phone>>) => void][])
+      it(`${last}: ${how} in between loses nothing`, async () => {
+        const at = await phone("ios", { linked: true, last });
+        await at.toStop();
+        await at.press(ORDER);
+        await at.all();
+        meanwhile(at);
+        await at.all();
+        at.windows.wake();
+        assert.equal(await at.jobShown(), true, `up: ${at.windows.up()}`);
+      });
+
+  // A finger on Refresh wakes the phone before the press lands, so an event
+  // that was only waiting brings the job first (#1734’s v02 didn’t).
+  it("held: a touch brings a waiting event before what it presses", async () => {
+    const at = await phone("ios", { linked: true, last: "held" });
+    await at.toStop();
+    await at.press(ORDER);
+    await at.all();
+    at.windows.wake();
+    await at.all();
+    void at.report.store.refresh();
+    assert.equal(await at.jobShown(), true);
+  });
 });
 
 /** A report’s Records read on to a second page, and down it. */
