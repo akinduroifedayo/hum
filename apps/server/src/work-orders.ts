@@ -318,7 +318,7 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     id: string,
     changes: CloseOutChanges,
     seen?: CloseOutValues,
-    submitted?: CloseOutValues,
+    submitted?: CloseOutValues[],
   ): Promise<{ closeout: CloseOut; detail: WorkOrderDetail } | WorkOrderError>;
   /** Confirming the close-out, by the technician or in their place (Q8). */
   confirmCloseOut(

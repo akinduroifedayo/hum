@@ -325,7 +325,7 @@ export async function applyCloseOutEdit(
   workOrderId: string,
   changes: CloseOutChanges,
   seen?: CloseOutValues,
-  submitted?: CloseOutValues,
+  submitted?: CloseOutValues[],
 ): Promise<{ closeout: CloseOut } | CloseOutError> {
   const checked = await checkCloseOutEdit(tx, personId, workOrderId, changes);
   if ("error" in checked) return checked;
@@ -336,15 +336,16 @@ export async function applyCloseOutEdit(
     // the entire normalized result, without touching the row or its signature.
     if (current && seenMatches({ ...seen, ...checked.values }, current))
       return { closeout: current };
-    // A revised retry may also start at the entire previous submission.
-    // Both starting points must produce the same reviewed result. No
-    // assumption about who wrote the matching values is needed.
+    // Match one entire submission under the order lock. Never combine
+    // fields from different attempts, or sign off on an unseen result.
     if (
-      !submitted ||
-      !seenMatches(submitted, current) ||
-      !seenMatches(
-        { ...submitted, ...checked.values },
-        { ...seen, ...checked.values },
+      !submitted?.some(
+        (candidate) =>
+          seenMatches(candidate, current) &&
+          seenMatches(
+            { ...candidate, ...checked.values },
+            { ...seen, ...checked.values },
+          ),
       )
     )
       return { error: "work_order_closeout_changed" };

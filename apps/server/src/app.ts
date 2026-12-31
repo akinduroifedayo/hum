@@ -77,6 +77,7 @@ import {
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
+  parseCloseOutSubmissions,
   parseCloseOutValues,
   parseConfirmRequest,
   parseCostLinesQuery,
@@ -3352,7 +3353,9 @@ export function createApp({
       const reviewed =
         seen === undefined ? undefined : parseCloseOutValues(seen);
       const previous =
-        submitted === undefined ? undefined : parseCloseOutValues(submitted);
+        submitted === undefined
+          ? undefined
+          : parseCloseOutSubmissions(submitted);
       if (reviewed === null || previous === null || (previous && !reviewed))
         return workOrderError(c, { error: "bad_request" });
       const changes = parseCloseOutChanges(fields);

@@ -108,7 +108,7 @@ interface Act extends Told {
   wanted?: Wanted | null;
   origins?: PartOrigins;
   expected?: CloseOutValues;
-  prior?: PriorSubmission | undefined;
+  prior?: PriorSubmission[] | undefined;
   /** Hum took a step of it. */
   partly?: boolean;
 }
@@ -1267,7 +1267,7 @@ function Work({
         id: string,
         changes: CloseOutChanges,
         seen?: CloseOutValues,
-        submitted?: CloseOutValues,
+        submitted?: CloseOutValues | CloseOutValues[],
       ) =>
         step((act) => {
           const call = works

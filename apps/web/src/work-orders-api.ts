@@ -234,7 +234,7 @@ export interface WorkOrdersApi {
     id: string,
     changes: CloseOutChanges,
     seen?: CloseOutValues,
-    submitted?: CloseOutValues,
+    submitted?: CloseOutValues | CloseOutValues[],
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   /** #162: confirming the close-out, by the technician or in their place (Q8); #165: confirming or dismissing Hum's draft. */
   confirmCloseOut(

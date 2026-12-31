@@ -19,7 +19,7 @@ export interface PriorSubmission {
 }
 
 interface Save {
-  prior: PriorSubmission | undefined;
+  prior: PriorSubmission[] | undefined;
   origins: PartOrigins;
   held: CloseOut | null;
   seen: CloseOutValues;
@@ -64,11 +64,14 @@ export function guestSaves() {
           // A revised attempt may have been dropped while its predecessor
           // committed. Rebase only on the complete earlier submission, using
           // its positions for surviving rows. Other edits still supersede.
-          if (save.prior && seenMatches(save.prior.expected, detail.closeout)) {
+          const prior = save.prior?.find((entry) =>
+            seenMatches(entry.expected, detail.closeout),
+          );
+          if (prior) {
             save.held = detail.closeout;
-            save.seen = save.prior.expected;
-            save.origins = save.prior.origins;
-            save.prior = undefined;
+            save.seen = prior.expected;
+            save.origins = prior.origins;
+            save.prior = save.prior?.slice(0, save.prior.indexOf(prior));
             const remaining = closeOutChanges(save.seen, save.expected);
             for (const key of closeOutValueFields)
               if (!(key in remaining)) save.superseded.add(key);
@@ -100,7 +103,7 @@ export function guestSaves() {
           origins: PartOrigins,
           seen = seenOf(held),
           expected = { ...seen, ...changes },
-          prior?: PriorSubmission,
+          prior?: PriorSubmission[],
         ) {
           if (!open()) return;
           const save: Save = {

@@ -19,6 +19,7 @@ import {
   draftHoldsClose,
   failedComponentLabel,
   isLocked,
+  MAX_CLOSE_OUT_SUBMISSIONS,
   madeFromPm,
   moveFrom,
   normaliseCloseOutChanges,
@@ -212,7 +213,7 @@ export function CloseOutEditor({
     press: "save" | "complete" | "confirm_draft",
     origins: PartOrigins,
     expected: CloseOutValues,
-    prior?: { expected: CloseOutValues; origins: PartOrigins },
+    prior?: { expected: CloseOutValues; origins: PartOrigins }[],
   ) => void;
 }) {
   const {
@@ -257,12 +258,20 @@ export function CloseOutEditor({
       newId,
     ),
   );
-  const [read, setRead] = useState({ saved: detail.closeout, recovery });
-  if (read.saved !== detail.closeout || read.recovery !== recovery) {
-    setRead({ saved: detail.closeout, recovery });
-    setForm((form) =>
-      recoverCloseOut(withSaved(form, detail.closeout, newId), recovery, newId),
-    );
+  const [read, setRead] = useState({ detail, recovery });
+  if (read.detail !== detail || read.recovery !== recovery) {
+    setRead({ detail, recovery });
+    setForm((form) => {
+      const next = withSaved(form, detail.closeout, newId);
+      // A successful read may still show the original row (even null)
+      // when every attempt was dropped. A failed read retains the page.
+      if (
+        read.detail !== detail &&
+        next.uncertain?.length === MAX_CLOSE_OUT_SUBMISSIONS
+      )
+        return { ...next, uncertain: undefined };
+      return recoverCloseOut(next, recovery, newId);
+    });
   }
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setBusy] = useState(false);
@@ -424,39 +433,47 @@ export function CloseOutEditor({
   };
 
   const reviewed = guest ? (form.reviewed ?? seenOf(held)) : undefined;
-  // A new review supersedes the alternative. Never replay fields from a
-  // different review over a later staff edit.
-  const previous =
-    reviewed &&
-    form.uncertain &&
-    seenMatches(form.uncertain.seen, reviewed) &&
-    seenMatches(reviewed, held)
-      ? form.uncertain.expected
-      : undefined;
-  const beginPress = (press: "save" | "complete" | "confirm_draft") =>
-    onPress?.(
-      press,
-      partOrigins(form),
-      expected,
-      previous && form.uncertain
-        ? {
-            expected: previous,
-            origins: partOrigins({ ...form, beforeParts: form.uncertain.rows }),
-          }
-        : undefined,
-    );
-  // Include edits undone since the lost reply. Whichever baseline Hum
-  // holds, this single manual PATCH must describe the same final values.
-  const changes = {
-    ...(previous && closeOutChanges(previous, values)),
-    ...closeOutChanges(held, values),
-  };
+  // A retry has to express even edits undone since an earlier attempt.
+  // Only snapshots from this same review can be alternative starting points.
+  const prior =
+    reviewed && seenMatches(reviewed, held)
+      ? (form.uncertain?.filter((entry) => seenMatches(entry.seen, reviewed)) ??
+        [])
+      : [];
+  const previous = prior.map((entry) => entry.expected);
+  const changes = closeOutChanges(held, values);
+  for (const candidate of previous)
+    Object.assign(changes, closeOutChanges(candidate, values));
   const expected = {
     ...(reviewed ?? seenOf(held)),
     ...normaliseCloseOutChanges(
       changes,
       lists ?? defaultCloseOutSetting.lists[order.work_type],
     ),
+  };
+  const beginPress = (press: "save" | "complete" | "confirm_draft") => {
+    // Bound retained snapshots even when a hidden staff change prevents
+    // sending any of them as alternatives. An exact
+    // retry is still safe. A distinct revision needs a fresh read first.
+    const retained = form.uncertain ?? [];
+    if (
+      retained.length >= MAX_CLOSE_OUT_SUBMISSIONS &&
+      !retained.some((entry) => seenMatches(entry.expected, expected))
+    ) {
+      fail({ error: "work_order_closeout_changed" });
+      return false;
+    }
+    sending.current = true;
+    onPress?.(
+      press,
+      partOrigins(form),
+      expected,
+      prior.map((entry) => ({
+        expected: entry.expected,
+        origins: partOrigins({ ...form, beforeParts: entry.rows }),
+      })),
+    );
+    return true;
   };
   const patch = async () => {
     // Publish the rows before dispatch. A timer or detail read may render
@@ -468,14 +485,14 @@ export function CloseOutEditor({
       order.id,
       changes,
       reviewed,
-      previous,
+      previous.length > 1 ? previous : previous[0],
     );
     if (submission) {
       const unanswered = !result.ok && unansweredSave(result.error);
       setForm((form) => finishSubmission(form, submission, unanswered));
       // Resolve consecutive losses with a read. Editing and manual retry
       // remain available even if the read never returns.
-      if (unanswered && previous) onRefused();
+      if (unanswered && previous.length) onRefused();
     }
     return result;
   };
@@ -508,8 +525,7 @@ export function CloseOutEditor({
     }
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
-    sending.current = true;
-    beginPress("complete");
+    if (!beginPress("complete")) return;
     setBusy(true);
     setProblem(null);
     const saved = await saveBeforeConfirm();
@@ -553,8 +569,7 @@ export function CloseOutEditor({
     const incomplete = quantityWaits(draft);
     if (Object.keys(changes).length === 0)
       return incomplete ? setProblem(words.partBlank) : onCancel();
-    sending.current = true;
-    beginPress("save");
+    if (!beginPress("save")) return;
     setSavingLater(true);
     setProblem(null);
     const edited = await patch();
@@ -575,8 +590,7 @@ export function CloseOutEditor({
     if (!online || blocked() || draftBusy || proposal?.kind !== "ready") return;
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
-    sending.current = true;
-    beginPress("confirm_draft");
+    if (!beginPress("confirm_draft")) return;
     setDraftBusy("confirm");
     setProblem(null);
     const saved = await saveBeforeConfirm();

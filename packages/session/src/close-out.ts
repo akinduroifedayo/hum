@@ -1208,6 +1208,25 @@ export const closeOutCommandAction = {
   Action | readonly [Action, ...Action[]]
 >;
 
+/** Bound the complete alternative reviews carried by one manual retry. */
+export const MAX_CLOSE_OUT_SUBMISSIONS = 4;
+
+export function parseCloseOutSubmissions(
+  value: unknown,
+): CloseOutValues[] | null {
+  // Older guests send just one snapshot.
+  const entries = Array.isArray(value) ? value : [value];
+  if (!entries.length || entries.length > MAX_CLOSE_OUT_SUBMISSIONS)
+    return null;
+  const result: CloseOutValues[] = [];
+  for (const entry of entries) {
+    const parsed = parseCloseOutValues(entry);
+    if (!parsed) return null;
+    result.push(parsed);
+  }
+  return result;
+}
+
 export function parseCloseOutValues(value: unknown): CloseOutValues | null {
   // An older phone sends no component, which reads as having seen none.
   if (

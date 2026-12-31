@@ -307,10 +307,8 @@ export interface CloseOutForm {
   held: CloseOut | null;
   /** The server values actually shown before typing, by field. */
   reviewed?: CloseOutValues;
-  /** Only the first unresolved submission can be sent as an alternative.
-   * The latest revision and the in-flight request can explain a read. */
-  uncertain?: Submission | undefined;
-  revision?: Submission | undefined;
+  /** Distinct possible commits since one review, newest first. */
+  uncertain?: readonly Submission[] | undefined;
   sending?: Submission | undefined;
   draft: CloseOutDraft;
   /** Only this editor owns unsent typing. The shell retains the last submission. */
@@ -336,16 +334,23 @@ export function closeOutSubmission(
  * just because its revision got no answer. */
 export function finishSubmission(
   form: CloseOutForm,
-  sending: Submission,
+  request: Submission,
   unanswered: boolean,
 ): CloseOutForm {
-  if (form.sending !== sending) return form;
+  const sending = form.sending;
+  if (!sending || sending.expected !== request.expected) return form;
   if (!unanswered) return { ...form, sending: undefined };
   return {
     ...form,
     sending: undefined,
-    uncertain: form.uncertain ?? sending,
-    revision: form.uncertain ? sending : undefined,
+    uncertain: [
+      sending,
+      ...(form.uncertain ?? []).filter(
+        (entry) =>
+          seenMatches(entry.seen, sending.seen) &&
+          !seenMatches(entry.expected, sending.expected),
+      ),
+    ],
   };
 }
 
@@ -496,11 +501,13 @@ export function recoverCloseOut(
     reviewed: keepReview(reviewed, recovery.seen, unresolved),
     beforeParts: form.beforeParts ?? (parts ? form.draft.parts : undefined),
     ...(unansweredSave(failure) && {
-      uncertain: {
-        seen: recovery.seen,
-        expected: recovery.expected,
-        rows: parts?.submitted ?? [],
-      },
+      uncertain: [
+        {
+          seen: recovery.seen,
+          expected: recovery.expected,
+          rows: parts?.submitted ?? [],
+        },
+      ],
     }),
     recovered: { parts, unresolved, failure },
   };
@@ -580,7 +587,7 @@ export function withSaved(
   const held = savedSince(form.held, answer) ? form.held : answer;
   // A successful PATCH settles its own raw values, including whitespace.
   // Only a background read needs the earlier uncertain submission.
-  const submissions = [form.sending, form.revision, form.uncertain];
+  const submissions = [form.sending, ...(form.uncertain ?? [])];
   const matched = submissions.find(
     (entry) => entry && seenMatches(entry.expected, held),
   );
@@ -588,7 +595,7 @@ export function withSaved(
   // submission can still identify its complete ordered list of parts.
   const receipt =
     sent === undefined
-      ? (matched ?? form.sending ?? form.revision ?? form.uncertain)
+      ? (matched ?? form.sending ?? form.uncertain?.[0])
       : undefined;
   const reflected = (key: CloseOutValueField) =>
     !!receipt &&
@@ -660,13 +667,24 @@ export function withSaved(
   const changed = valueKeys.some(
     (key) => !sameValue(form.held?.[key], held?.[key]),
   );
-  form = {
-    ...form,
-    reviewed,
-    uncertain: changed ? undefined : form.uncertain,
-    revision: changed ? undefined : form.revision,
-    sending: changed && matched === form.sending ? undefined : form.sending,
-  };
+  if (changed) {
+    // A read of B may have started before C was sent. Retire B and older
+    // candidates, but C can still have committed after this read.
+    const index = matched ? submissions.indexOf(matched) : -1;
+    const rebase = (entry: Submission) => ({ ...entry, seen: seenOf(held) });
+    form = {
+      ...form,
+      uncertain:
+        index > 1 ? form.uncertain?.slice(0, index - 1).map(rebase) : undefined,
+      sending:
+        index === 0
+          ? undefined
+          : index > 0 && form.sending
+            ? rebase(form.sending)
+            : form.sending,
+    };
+  }
+  form = { ...form, reviewed };
   if (!form.recovered) return { ...form, held, draft };
   // A changed server field confirms or supersedes the failed answer.
   // Compare against held, which already excludes stale reads.

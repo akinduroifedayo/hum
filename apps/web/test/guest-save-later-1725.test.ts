@@ -5839,15 +5839,20 @@ describe("guest recovery across visits", () => {
     const server = hum();
     const accepted = server.works.editCloseOut;
     const outcomes: ("commit-and-lose" | "drop")[] = [];
-    const supplied: (CloseOutValues | undefined)[] = [];
+    const supplied: CloseOutValues[][] = [];
     Object.assign(server.works, {
       async editCloseOut(
         id: string,
         changes: Props,
         seen: CloseOutValues,
-        submitted?: CloseOutValues,
+        submitted?: CloseOutValues | CloseOutValues[],
       ) {
-        supplied.push(submitted);
+        const candidates = !submitted
+          ? []
+          : Array.isArray(submitted)
+            ? submitted
+            : [submitted];
+        supplied.push(candidates);
         const outcome = outcomes.shift();
         if (outcome === "drop") return DOWN;
         const normalized = normaliseCloseOutChanges(
@@ -5859,9 +5864,11 @@ describe("guest recovery across visits", () => {
         if (!seenMatches(seen, held)) {
           if (seenMatches(expected, held)) return server.now();
           if (
-            !submitted ||
-            !seenMatches(submitted, held) ||
-            !seenMatches(expected, { ...submitted, ...normalized })
+            !candidates.some(
+              (candidate) =>
+                seenMatches(candidate, held) &&
+                seenMatches(expected, { ...candidate, ...normalized }),
+            )
           )
             return {
               ok: false,
@@ -5884,7 +5891,7 @@ describe("guest recovery across visits", () => {
       await guest.press(words.saveForLater);
       guest.note(`${NOTE} twice`);
       await guest.press(words.saveForLater);
-      assert.equal(supplied[1]?.note, NOTE);
+      assert.equal(supplied[1]?.[0]?.note, NOTE);
       if (read) {
         guest.ask();
         await guest.settled();
@@ -5895,6 +5902,141 @@ describe("guest recovery across visits", () => {
       assert.equal(server.stored?.note, `${NOTE} twice`);
       assert.equal(server.patches.length, 2);
     });
+
+  // Premise: one alternate suffices. These histories look identical to
+  // the guest until a read succeeds, but leave different rows under lock.
+  for (const second of ["commit-and-lose", "drop"] as const)
+    it(`saves C in three manual requests with held reads after B: ${second}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      server.hold = true;
+      outcomes.push("commit-and-lose", second);
+      for (const note of ["Note A", "Note B", "Note C"]) {
+        guest.note(note);
+        await guest.press(words.saveForLater);
+      }
+      assert.equal(server.stored?.note, "Note C");
+      assert.equal(server.patches.length, second === "drop" ? 2 : 3);
+      assert.equal(supplied.length, 3);
+      guest.note("Unsent inspection");
+      server.hold = false;
+      for (const finish of server.waiting.splice(0)) finish();
+      await guest.settled();
+      assert.equal(guest.shows.note, "Unsent inspection");
+      assert.equal(supplied.length, 3);
+    });
+  for (const reopen of [true, false])
+    it(`recovers over a middle commit after failed reads, reopen=${reopen}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      outcomes.push("commit-and-lose", "commit-and-lose", "drop");
+      for (const note of ["Note A", "Note B", "Note C"]) {
+        server.fail.detail = DOWN;
+        guest.note(note);
+        await guest.press(words.saveForLater);
+      }
+      assert.equal(server.stored?.note, "Note B");
+      if (reopen) {
+        guest.leave();
+        await guest.reopen();
+      }
+      assert.equal(guest.shows.note, "Note C");
+      guest.note("Note D");
+      await guest.press(words.saveForLater);
+      assert.equal(server.stored?.note, "Note D");
+      assert.equal(supplied.length, 4);
+    });
+
+  it("bounds unresolved submissions and preserves the next edit until a fresh read", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    server.hold = true;
+    outcomes.push("commit-and-lose", "commit-and-lose", "drop", "drop");
+    for (const note of ["A", "B", "C", "D", "E"]) {
+      guest.note(note);
+      await guest.press(words.saveForLater);
+    }
+    assert.equal(supplied.length, 4);
+    assert.equal(server.stored?.note, "B");
+    assert.ok(guest.alert());
+    server.hold = false;
+    for (const finish of server.waiting.splice(0)) finish();
+    await guest.settled();
+    assert.equal(guest.shows.note, "E");
+    assert.equal(supplied.length, 4);
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, "E");
+  });
+
+  it("retains newer possible commits when an older read arrives", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    server.hold = true;
+    outcomes.push("commit-and-lose", "commit-and-lose", "commit-and-lose");
+    for (const note of ["A", "B", "C"]) {
+      guest.note(note);
+      await guest.press(words.saveForLater);
+    }
+    server.waiting.shift()?.();
+    await guest.settled();
+    guest.note("D");
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, "D");
+    assert.equal(supplied.length, 4);
+  });
+  it("keeps duplicate parts once each after reopening over a middle commit", async () => {
+    const { server, outcomes } = guardedHum();
+    const guest = await open(server);
+    outcomes.push("commit-and-lose", "commit-and-lose", "drop");
+    for (const row of [1, 2, 3]) {
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(row), "Seal kit");
+      guest.part(words.quantityLabel(row), "2");
+      server.fail.detail = DOWN;
+      await guest.press(words.saveForLater);
+    }
+    guest.leave();
+    await guest.reopen();
+    assert.deepEqual(guest.partNames(), ["Seal kit", "Seal kit", "Seal kit"]);
+    await guest.press(words.saveForLater);
+    const kit = { name: "Seal kit", quantity: 2 };
+    assert.deepEqual(server.stored?.parts_used, [kit, kit, kit]);
+  });
+  it("releases the limit when a fresh read shows no row after four drops", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    outcomes.push("drop", "drop", "drop", "drop");
+    server.hold = true;
+    for (const note of ["A", "B", "C", "D", "E"]) {
+      guest.note(note);
+      await guest.press(words.saveForLater);
+    }
+    assert.equal(supplied.length, 4);
+    server.hold = false;
+    for (const finish of server.waiting.splice(0)) finish();
+    await guest.settled();
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, "E");
+  });
+
+  it("bounds dropped submissions even when a hidden staff edit rules out all alternatives", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    guest.note("Guest typing");
+    server.write({ note: "Staff inspection" });
+    guest.ask();
+    await guest.settled();
+    server.hold = true;
+    for (const note of ["A", "B", "C", "D", "E"]) {
+      outcomes.push("drop");
+      guest.note(note);
+      await guest.press(words.saveForLater);
+    }
+    assert.equal(supplied.length, 4);
+    assert.ok(supplied.every((entries) => entries.length === 0));
+    assert.equal(guest.shows.note, "E");
+    assert.equal(server.stored?.note, "Staff inspection");
+  });
 
   it("keeps the revised draft on reopening over the first committed note", async () => {
     const { server, outcomes } = guardedHum();

@@ -350,6 +350,51 @@ describe("what Hum answers a guest's late press (#1725)", () => {
     }
   });
 
+  it("checks every alternate as a whole and bounds guest retry requests", async () => {
+    const job = await f.inProgress();
+    await assign(job, true);
+    const path = `/api/work-orders/${job}/close-out`;
+    const snapshots = ["A", "B", "C", "D"].map((note) => ({
+      ...NOTHING_TYPED,
+      note,
+    }));
+    const retry = (submitted: unknown) =>
+      noor("PATCH", path, { seen: NOTHING_TYPED, submitted, note: "Revised" });
+    const staff = await ok(
+      f.call("Dana", "PATCH", path, {
+        note: "B",
+        parts_used: [{ name: "Oil", quantity: 1 }],
+      }),
+    );
+    for (const invalid of [
+      [],
+      [...snapshots, NOTHING_TYPED],
+      [null],
+      [{ note: "B" }],
+    ])
+      assert.equal((await retry(invalid)).status, 400);
+    for (const candidates of [
+      snapshots,
+      [
+        ...snapshots.slice(0, 3),
+        { ...snapshots[3], note: "B", parts_used: staff.closeout.parts_used },
+      ],
+    ]) {
+      assert.deepEqual(await refusal(retry(candidates)), [
+        409,
+        "work_order_closeout_changed",
+      ]);
+    }
+    assert.deepEqual(
+      (await ok(noor("GET", `/api/work-orders/${job}`))).closeout,
+      staff.closeout,
+    );
+    await ok(f.call("Dana", "PATCH", path, { parts_used: null }));
+    const saved = await ok(retry(snapshots));
+    assert.equal(saved.closeout.note, "Revised");
+    assert.deepEqual((await ok(retry(snapshots))).closeout, saved.closeout);
+  });
+
   it("guards a guest PATCH against the whole review, including an absent row", async () => {
     const job = await f.inProgress();
     await assign(job, true);
