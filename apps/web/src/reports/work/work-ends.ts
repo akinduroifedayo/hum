@@ -13,6 +13,10 @@ export interface WorkEndsChart {
   after: WorkPoint[];
   /** The room whose bars are in colour; the rest are quiet. */
   bars: { from: number; to: number };
+  /** What came in, for the room its bars take. */
+  cameIn: { from: number; to: number; came: number }[];
+  /** Where the chart's last day ends. */
+  last: number;
   /** Unfinished work at each end. Null when Hum hasn't sent that day's figure. */
   opening: number | null;
   closing: number | null;
@@ -81,12 +85,16 @@ export function chartAtEnds(
       // Today's bar keeps its colour across the part still to come.
       to: dates.to >= today ? chart.length : axis.startOf(addDays(dates.to, 1)),
     },
+    cameIn: chart.bars.flatMap(({ from, to, came }) =>
+      came ? [{ from, to, came }] : [],
+    ),
+    last: chart.length,
     opening: known.get(addDays(dates.from, -1)) ?? null,
     closing: known.get(dates.to) ?? null,
   };
 }
 
-interface Box {
+export interface Box {
   left: number;
   top: number;
   right: number;
@@ -118,8 +126,7 @@ function crosses(
   return first < last;
 }
 
-/** A digit at 14px and 600, and the space either side of a line. */
-const DIGIT = 9;
+/** The space either side of an end's line. */
 const GAP = 6;
 /** Half the data line's stroke. A figure's box has air of its own round it. */
 const STROKE = 1;
@@ -127,6 +134,9 @@ const STROKE = 1;
 const DOT = 4;
 
 type Drawn = Pick<WorkPlot, "x" | "y">;
+
+/** How wide a figure is as drawn. */
+type Wide = (text: string) => number;
 
 /** Whether a box is clear of the data line, quiet parts and dot included. */
 function clearOfLine(
@@ -167,88 +177,141 @@ interface EndFigure {
   left: number;
   top: number;
 }
+type EndFigures = Record<"start" | "end", EndFigure | null>;
+
+const FIGURE = 20;
+const figureBox = ({ text, left, top }: EndFigure, wide: Wide): Box => ({
+  left,
+  top,
+  right: left + wide(text),
+  bottom: top + FIGURE,
+});
+
+/** The room the figures take. */
+export const figureBoxes = (figures: EndFigures, wide: Wide): Box[] =>
+  Object.values(figures).flatMap((figure) =>
+    figure ? [figureBox(figure, wide)] : [],
+  );
+
+/**
+ * The figures while an end is on its way: one that the date beside its grip
+ * lies on waits until it is clear again.
+ */
+export function besideTip(
+  figures: EndFigures,
+  tip: Box | null,
+  wide: Wide,
+): EndFigures {
+  const seen = (figure: EndFigure | null) =>
+    figure && tip && meet(tip, figureBox(figure, wide)) ? null : figure;
+  return { start: seen(figures.start), end: seen(figures.end) };
+}
 
 /**
  * Where the two figures at the ends go, or null where one has no clear room.
  * Each lies wholly between the two ends' lines, so neither can be read as the
- * other's or sit under a grip, and off the data line.
+ * other's or sit under a grip, and off the data line and the bars: just above
+ * the line, else just below it.
  */
 export function endFigures(
-  plot: Drawn,
+  plot: Drawn & Pick<WorkPlot, "mid" | "unit">,
   at: WorkEndsChart,
   text: (value: number) => string,
-): Record<"start" | "end", EndFigure | null> {
-  const from = plot.x(at.start) + GAP;
-  const to = plot.x(at.end) - GAP;
-  const placed = (value: number | null, side: "start" | "end") => {
+  wide: Wide,
+): EndFigures {
+  const { x, y, mid, unit } = plot;
+  const from = x(at.start) + GAP;
+  const to = x(at.end) - GAP;
+  const onBars = (box: Box) =>
+    at.cameIn.some(({ from, to, came }) =>
+      meet(box, {
+        left: x(from),
+        right: x(to),
+        top: mid - came * unit,
+        bottom: mid,
+      }),
+    );
+  const placed = (
+    value: number | null,
+    side: "start" | "end",
+    other?: EndFigure | null,
+  ): EndFigure | null => {
     if (value === null) return null;
     const words = text(value);
-    const wide = words.length * DIGIT;
-    const left = side === "start" ? from : to - wide;
-    const top = plot.y(value) - (side === "start" ? 25 : 27);
-    const box = { left, top, right: left + wide, bottom: top + 20 };
-    return left >= from && box.right <= to && clearOfLine(box, plot, at)
-      ? { text: words, box }
-      : null;
+    const left = side === "start" ? from : to - wide(words);
+    // The end's dot needs a little more.
+    const off = side === "start" ? 5 : 7;
+    for (const top of [y(value) - off - FIGURE, y(value) + off]) {
+      const figure = { text: words, left, top };
+      const box = figureBox(figure, wide);
+      if (
+        left >= from &&
+        box.right <= to &&
+        clearOfLine(box, plot, at) &&
+        !onBars(box) &&
+        !(other && meet(box, figureBox(other, wide)))
+      )
+        return figure;
+    }
+    return null;
   };
+  // The end's figure is the newer one, so it is the one that stays.
   const end = placed(at.closing, "end");
-  const start = placed(at.opening, "start");
-  const figure = (each: typeof start) =>
-    each && { text: each.text, left: each.box.left, top: each.box.top };
-  return {
-    // The end's figure is the newer one, so it is the one that stays.
-    start: start && end && meet(start.box, end.box) ? null : figure(start),
-    end: figure(end),
-  };
+  return { start: placed(at.opening, "start", end), end };
 }
 
-/** A letter at 12px. */
-const LETTER = 6.5;
+/** The least room `No record` needs beside a line. */
+const CLOSE = 4;
 
 /**
- * Where `No record` goes: from the days without one, clear of the data line,
- * both ends' lines and the figures. Null when it has no such room.
+ * Where `No record` goes: in the days without one, clear of the data line,
+ * both ends' lines and the figures. With no room for all of it there, it
+ * starts there and runs on under the line. Null when that isn't clear either.
  */
 export function gapWords(
-  plot: Drawn & Pick<WorkPlot, "narrow">,
+  plot: Drawn,
   at: WorkEndsChart,
   gap: WorkChart["gap"],
-  words: string,
-  figures: ReturnType<typeof endFigures>,
+  wide: number,
+  figures: EndFigures,
+  figureWide: Wide,
 ): { left: number; top: number } | null {
-  if (!gap) return null;
-  const wide = words.length * LETTER;
+  if (!gap || wide === 0) return null;
   const top = plot.y(0) - 24;
-  // A narrow chart keeps it from running under the line too.
-  const line = [...at.before, ...at.line, ...at.after].find(
-    ({ at: place, value }) => place >= gap.from && value !== null,
-  );
-  const far = plot.narrow ? (line?.at ?? gap.to) : Number.POSITIVE_INFINITY;
-  const edges = [gap.from, at.start, at.end, far]
-    .map((place) => Math.min(Math.max(place, gap.from), far))
-    .map(plot.x);
-  const taken = Object.values(figures).flatMap((figure) =>
-    figure
-      ? [
-          {
-            ...figure,
-            right: figure.left + figure.text.length * DIGIT,
-            bottom: figure.top + 20,
-          },
-        ]
-      : [],
-  );
-  // Between the ends first: those are the dates being read.
-  for (const n of [1, 0, 2]) {
-    const left = (edges[n] ?? 0) + 8;
+  const taken = figureBoxes(figures, figureWide);
+  const clear = (left: number) => {
     const box = { left, top, right: left + wide, bottom: top + 16 };
-    if (
-      left < plot.x(gap.to) &&
-      box.right + GAP <= (edges[n + 1] ?? 0) &&
-      clearOfLine(box, plot, at) &&
-      !taken.some((figure) => meet(figure, box))
-    )
-      return { left, top };
+    return clearOfLine(box, plot, at) && !taken.some((each) => meet(each, box));
+  };
+  const cut = (last: number) =>
+    [gap.from, at.start, at.end, last].map((place) =>
+      plot.x(Math.min(Math.max(place, gap.from), last)),
+    );
+  const all = cut(at.last);
+  const inside = cut(gap.to);
+  // Between the ends first: those are the dates being read.
+  const parts = [1, 0, 2];
+  for (const n of parts) {
+    const left = (all[n] ?? 0) + 8;
+    const room = Math.min(all[n + 1] ?? 0, plot.x(gap.to)) - GAP;
+    if (left + wide <= room && clear(left)) return { left, top };
   }
+  for (const n of parts)
+    for (
+      let left = (inside[n] ?? 0) + CLOSE;
+      left + wide + CLOSE <= (inside[n + 1] ?? 0);
+      left += 1
+    )
+      if (clear(left)) return { left, top };
+  for (const n of parts)
+    for (const by of [8, CLOSE]) {
+      const left = (all[n] ?? 0) + by;
+      if (
+        left < plot.x(gap.to) &&
+        left + wide + CLOSE <= (all[n + 1] ?? 0) &&
+        clear(left)
+      )
+        return { left, top };
+    }
   return null;
 }

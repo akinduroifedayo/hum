@@ -29,6 +29,15 @@ export interface WorkPlot {
   y: (unfinished: number) => number;
 }
 
+/** The scale in a narrow chart is this far right of the last day. */
+export const SCALE = 6;
+
+/** Where a date dropped under the grips must end: before a scale that is there. */
+export const tipRoom = (
+  { narrow, x, width }: Pick<WorkPlot, "narrow" | "x" | "width">,
+  length: number,
+) => (narrow ? x(length) + SCALE - 2 : width);
+
 export function workPlot(
   chart: Pick<WorkChart, "length" | "lineTicks" | "barTop">,
   width: number,
