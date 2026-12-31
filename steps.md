@@ -1,5 +1,49 @@
 # Steps and results, PR #1771 (issue #1701), web
 
+## Part 3: head ac96ecbb87125ff34ec79a2166c1e3bf2a32fb57
+
+- Fresh checkout and database, launched with verify-hum; its doctor check exited 0. Headless Chromium, 1440x900 light.
+- Setup: close-out requirements were switched off at the sample site through the settings API. Four corrective jobs on the same motor were finished: one with the problem Leaking, then three newer ones with Noise or vibration. The card therefore starts with three rows, without the Leaking job.
+- Rows, API and database were compared after items 1 to 5 and agreed every time.
+- A first run had no rows in the card, because my setup call was refused. All of it was run again with rows; only that rerun is reported.
+
+| Case | Person | Result | Rows |
+|---|---|---|---|
+| 1 link, reply lost, reconnect | Dana | closes as saved, focus on the step | 1 link |
+| 1 reason, reply lost, reconnect | Dana | closes as saved, focus on the step | 1 reason |
+| 2 stale link after Priya's reason | Dana | refused, choice kept, focus on Cancel; reason stands after Cancel and a reload | 1 reason |
+| 3 job closed, pressed first | Dana | refused at the field, 1 request; pressing again sends none; another job links | 0, then 1 link |
+| 3 job closed, page refreshed first | Priya | error shown, 0 requests from two presses; another job links | 0, then 1 link |
+| 4 link, cancelled, reason, reload | Priya | needs action, then the reason stands | link, reason |
+| 5 problem changed, link dialog open | Priya | card replaced, Leaking first; choice and focus kept; saves, focus on the step in view | 1 link |
+| 5 problem changed, reason dialog open | Priya | the same, text kept | 1 reason |
+| 5 problem changed, page not told, link and reason | Dana | list stays as it was; dialog, input and focus kept; saves, focus on the step in view | 1 each |
+| 5 link and reason right after the change, on step 3 of 3 | Priya | card replaced first; focus on the step, which held one position for 3.2 s | 1 each |
+| 5 the same, page not told | Dana | list stays as it was; the same focus and position | 1 each |
+| 6 Reports overview, after an answer in the same session | Priya | loads; no console error, no failed request | 1 reason |
+
+### How the problem was changed
+
+- Sam Kim (Supervisor) recorded Leaking as the inspection's close-out problem through the API. Hum allows it. The web's close-out form for this inspection has no problem field.
+- That change alone didn't reach a page that was already open. Editing the inspection's description made Priya's page read the order again, and the card then changed. That edit also adds a Problem box at the top of the page, which moves everything below it down.
+- Dana's page didn't take up the change, not even after going offline and back. So the card was replaced only in Priya's runs.
+- To tell a replaced card from an updated one, the card's element was marked beforehand; the mark was gone afterwards.
+
+### Console
+
+Other than the network errors and 409 answers these cases cause on purpose, there was one: GET /api/first-week answers 404 on Home. The server means it for people without a first-week list, and those files didn't change since 9aa1b924.
+
+### Recording: recordings/ac96ecbb/recording.mp4
+
+Priya Nair throughout. The sign-in screen was cut from the start. The black caption bar is the reviewer's, not Hum's, and its focus text is redrawn only at each caption.
+
+- 00:00 Item 1: link, reply lost, reconnect
+- 00:12 Item 1: reason, reply lost, reconnect
+- 00:24 Item 2: stale link after someone else's reason
+- 00:33 Item 3: chosen job closed meanwhile, then another chosen
+- 00:47 Item 5: recorded problem changes while the dialog is open
+- 01:01 end
+
 ## Part 1: head 9aa1b924508d4526871729ef5bae5e3911d91807
 
 - Fresh checkout and database, launched with verify-hum; its doctor check exited 0. Before is 7fae63220a6949b814fc5ad11e170cb21a54fd4e, also on a fresh database.
