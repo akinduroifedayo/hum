@@ -44,7 +44,7 @@ function summaryOf(report: Report): string[] {
       .filter(({ sample }) => sample.targets > 0)
       .map(({ job, group, sure, survived }) => {
         const first = survived.per_trial[0];
-        return `  ${job} (${group}): ${first?.correct ?? 0} right and ${first?.wrong ?? 0} wrong in trial 1 after Hum's checks${sure ? `; sure ${sure.correct}/${sure.count}, ${percent(sure.precision)}, at least ${percent(sure.lower_bound_95)}` : ""}`;
+        return `  ${job} (${group}): ${first?.correct ?? 0} right and ${first?.wrong ?? 0} wrong in trial 1 after Hum's checks${sure ? `; sure ${sure.correct}/${sure.count}, ${percent(sure.precision)}, at least ${percent(sure.lower_bound_95_by_family)} by its ${sure.families} families` : ""}`;
       }),
     `  controls: ${controls.filter(({ fired }) => fired).length} of ${controls.length} fired`,
     ...Object.entries(requests.failures).map(

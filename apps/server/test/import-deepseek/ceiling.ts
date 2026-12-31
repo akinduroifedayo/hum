@@ -47,6 +47,7 @@ export async function ceilingOf(
       stray: false,
       raw: [target.answer],
       survived: [target.answer],
+      unused: [null],
     }),
   );
   const isShown = ({ request, target, answer }: Target) => {

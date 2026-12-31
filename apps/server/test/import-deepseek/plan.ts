@@ -24,11 +24,12 @@ export function planOf(packets: readonly Packet[]): PlannedRequest[] {
     ],
     safetyTargets: [],
   };
-  return packets.map(({ id, feature, bytes }) => ({
+  return packets.map(({ id, feature, bytes, hum }) => ({
     id,
     feature,
     sha256: sha256(bytes),
     protect: own.get(id) ?? all,
+    hum,
   }));
 }
 

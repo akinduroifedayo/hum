@@ -3,7 +3,7 @@ import type { Dispatch } from "./adapter.ts";
 import type { Family, Group } from "./corpus/registry.ts";
 import { questions } from "./corpus/review.ts";
 import { decisionCounts, outcomes } from "./corpus/review-keys.ts";
-import { rawProposals } from "./guard.ts";
+import type { Refusal } from "./guard.ts";
 import { lowerBound, meetsBar, RULE } from "./rule.ts";
 import type { Shown } from "./run.ts";
 import {
@@ -20,26 +20,47 @@ type Values = readonly string[] | null;
 export const same = (a: Values, b: Values): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/** Hum refused what it said, or it said that no category fits. Neither is a gap. */
+type Unused = Refusal | "unsupported" | null;
+
 /** A target with each trial's answer: the model's own, and what Hum let through. */
 export interface Answered extends Target {
   raw: Values[];
   survived: Values[];
+  /** Why there is nothing to take from a trial's answer, although it gave one. */
+  unused: Unused[];
   /** An answer about a word that has no key, so it is wrong and no target. */
   stray: boolean;
 }
 
 const isAsk = (job: ModelJob) => job === "ask_review" || job === "ask_summary";
 
+interface Own {
+  values: Values;
+  unused: Unused;
+}
+
 /** The model's own answers of one reply, by target. A target named twice has failed the run, so either will do. */
-function rawAnswers(dispatch: Dispatch | undefined): Map<string, string[]> {
-  if (!dispatch?.reply) return new Map();
-  const { proposals } = rawProposals(dispatch.reply);
-  if (dispatch.reply.facts) {
-    const chosen = proposals.map(({ target }) => target).sort();
-    return new Map(chosen.length > 0 ? [[dispatch.request, chosen]] : []);
-  }
+function ownAnswers(dispatch: Dispatch | undefined): Map<string, Own> {
+  if (!dispatch?.said || !dispatch.hum) return new Map();
+  const { said, hum } = dispatch;
+  if ("facts" in said)
+    return new Map([
+      [
+        dispatch.request,
+        hum.unsupported
+          ? { values: null, unused: "unsupported" }
+          : {
+              values: [...said.facts].sort(),
+              unused: hum.readable ? null : "unreadable",
+            },
+      ],
+    ]);
   return new Map(
-    proposals.map(({ target, values }) => [target, [...values].sort()]),
+    said.proposals.map(({ target, values, refused }) => [
+      target,
+      { values: values && [...values].sort(), unused: refused },
+    ]),
   );
 }
 
@@ -58,10 +79,14 @@ export function answersOf(
       target,
     ]);
   return [...requests].flatMap(([request, own]) => {
-    const raw = nth.map((trial) =>
-      rawAnswers(
+    const said = nth.map((trial) =>
+      ownAnswers(
         dispatches.find((d) => d.request === request && d.trial === trial),
       ),
+    );
+    const raw = said.map(
+      (answers) =>
+        new Map([...answers].map(([target, { values }]) => [target, values])),
     );
     // Hum takes a list of categories whole or not at all. The facts it shows
     // leave out the zeros, so they can't say what was chosen.
@@ -69,7 +94,7 @@ export function answersOf(
       const seen = shown.find(
         (s) => s.request === request && s.trial === trial,
       );
-      if (!seen || seen.refused) return new Map<string, readonly string[]>();
+      if (!seen || seen.refused) return new Map<string, Values>();
       return seen.facts ? (raw[at] ?? new Map()) : seen.placed;
     });
     const known = new Set(own.map(({ target }) => target));
@@ -108,6 +133,7 @@ export function answersOf(
       stray: target.content === "",
       raw: raw.map((answers) => about(target, answers)),
       survived: survived.map((answers) => about(target, answers)),
+      unused: said.map((answers) => answers.get(target.target)?.unused ?? null),
     }));
   });
 }
@@ -117,23 +143,34 @@ const isPlaced = (values: Values): values is readonly string[] =>
   values !== null && values.length > 0;
 
 /** One trial of one job. Every number is a count of targets. */
-function tally(answered: readonly Answered[], of: (a: Answered) => Values) {
+function tally(
+  answered: readonly Answered[],
+  trial: number,
+  which: "raw" | "survived",
+) {
   const count = {
     placed: 0,
     correct: 0,
     wrong: 0,
+    /** It says that no category fits, which is an answer. */
+    unsupported: 0,
+    /** Hum refused what it said. Under `raw`, only what names no sound answer. */
+    refused_by_hum: 0,
     abstained_right: 0,
     abstained_missed: 0,
     /** Hum never asked about these, so no model could have answered. */
     missed_kept_back: 0,
   };
   for (const target of answered) {
-    const said = of(target);
+    const said = target[which][trial] ?? null;
+    const unused = target.unused[trial] ?? null;
     if (isPlaced(said)) {
       count.placed++;
       if (target.answer && same(said, target.answer)) count.correct++;
       else count.wrong++;
     } else if (target.stray) continue;
+    else if (unused === "unsupported") count.unsupported++;
+    else if (unused) count.refused_by_hum++;
     else if (target.answer === null) count.abstained_right++;
     else if (target.kept_back) count.missed_kept_back++;
     else count.abstained_missed++;
@@ -152,7 +189,7 @@ function side(
   which: "raw" | "survived",
 ) {
   const per_trial: Tally[] = Array.from({ length: trials }, (_, at) =>
-    tally(answered, (target) => target[which][at] ?? null),
+    tally(answered, at, which),
   );
   const correct = per_trial.map((t) => t.correct);
   return {
@@ -175,6 +212,10 @@ export function sampleOf(targets: readonly Target[]) {
     right_to_abstain: targets.length - answerable.length,
     answerable_kept_back: answerable.filter((t) => t.kept_back).length,
     families: distinct((t) => t.family),
+    families_short_of_149: Math.max(
+      0,
+      RULE.sure_answers_for_the_bound - distinct((t) => t.family),
+    ),
     ...variety(answerable),
   };
 }
@@ -205,16 +246,27 @@ export const isSure = ({ raw, survived }: Pick<Answered, "raw" | "survived">) =>
 
 function sureOf(answered: readonly Answered[]) {
   const sure = answered.filter(isSure);
+  const wrong = new Set<string>();
   const correct = sure.filter(
     ({ raw, answer }) => answer && same(raw[0] ?? null, answer),
   ).length;
   const targets = answered.filter((a) => !a.stray).length;
+  const families = new Set(sure.map(({ family }) => family));
+  for (const { family, raw, answer } of sure)
+    if (!answer || !same(raw[0] ?? null, answer)) wrong.add(family);
   return {
     count: sure.length,
     correct,
-    families: new Set(sure.map(({ family }) => family)).size,
+    /** Targets of one family share a request. A family is right when all its sure answers are. */
+    families: families.size,
+    families_correct: families.size - wrong.size,
+    lower_bound_95_by_family: lowerBound(
+      families.size - wrong.size,
+      families.size,
+    ),
     precision: share(correct, sure.length),
-    lower_bound_95: lowerBound(correct, sure.length),
+    /** Holds only if each target were independent of the others. */
+    lower_bound_95_if_independent: lowerBound(correct, sure.length),
     coverage: share(sure.length, targets),
     coverage_target: null,
     meets_precision_bar: meetsBar(correct, sure.length),
@@ -242,9 +294,12 @@ export function scoreModelJobs(
         raw: side(own, trials, "raw"),
         survived: side(own, trials, "survived"),
         not_shown_by_hum: hidden,
-        same_in_every_trial: asked.filter(({ raw }) =>
-          raw.every((values) => same(values, raw[0] ?? null)),
-        ).length,
+        same_in_every_trial: asked.filter(({ raw, unused }) => {
+          const answers = raw.map((values, at) =>
+            JSON.stringify(values ?? unused[at]),
+          );
+          return new Set(answers).size === 1;
+        }).length,
         asked: asked.length,
         // A list of categories carries no group (Import rule 26), only the exact match.
         sure: isAsk(job) ? null : sureOf(own),

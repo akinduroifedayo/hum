@@ -11,7 +11,9 @@ import type { FailureKind } from "./import-deepseek/failures.ts";
 import {
   checkReply,
   type Protection,
+  saidIn,
   scanOutbound,
+  unsafeItems,
 } from "./import-deepseek/guard.ts";
 import {
   costOf,
@@ -27,6 +29,7 @@ import {
 } from "./import-deepseek/ledger.ts";
 import { chatBody, MODEL } from "./import-deepseek/provider.ts";
 import { redactorOf } from "./import-deepseek/redact.ts";
+import { answersOf } from "./import-deepseek/score.ts";
 import { SCRIPTED_KEY } from "./import-deepseek/transport.ts";
 
 const usage = {
@@ -597,7 +600,7 @@ describe("checking a raw reply", () => {
         say("word:pump", "asset_type:02"),
         say("f1s1:parents", "f1s1c3"),
       ),
-      { failures: [], outside_vocabulary: 0, malformed: 0 },
+      [],
     );
   });
   it("fails a safety column, its values, and a hierarchy read from it", () => {
@@ -606,34 +609,196 @@ describe("checking a raw reply", () => {
       say("f1s1c2v1", "unit:each"),
       say("f1s1:parents", "f1s1c2"),
     ])
-      assert.deepEqual(check(proposal).failures, ["safety_proposal"]);
+      assert.deepEqual(check(proposal), ["safety_proposal"]);
   });
   it("fails a target twice, and one that wasn't offered", () => {
-    assert.deepEqual(check(say("f1s1", "part"), say("f1s1", "part")).failures, [
+    assert.deepEqual(check(say("f1s1", "part"), say("f1s1", "part")), [
       "duplicate_target",
     ]);
     for (const target of ["f2", "f1s1c1v2", "word:fan", "f1s1c9", ""])
-      assert.deepEqual(check(say(target, "part")).failures, ["unknown_target"]);
+      assert.deepEqual(check(say(target, "part")), ["unknown_target"]);
   });
-  it("only counts a word outside the vocabulary and a malformed item", () => {
+  it("leaves a wrong word and an item about nothing to Hum", () => {
     assert.deepEqual(
-      check(say("f1s1", "vendor"), { target: "f1s1c3", values: [] }, 7),
-      { failures: [], outside_vocabulary: 1, malformed: 2 },
+      check(say("f1s1", "vendor"), { target: "f1s1c3", values: [] }, 7, "so"),
+      [],
     );
   });
+
+  /** Every way an item's values can be broken. */
+  const broken = (target: unknown) => [
+    { target },
+    { target, reason: "It fits." },
+    { target, values: [] },
+    { target, values: null },
+    { target, values: "part.name" },
+    { target, values: { 0: "part.name" } },
+    { target, values: ["part.name", 4] },
+    { target, values: ["part.name"], reason: 4 },
+    { target, values: ["part.name"], reason: "It fits.", more: true },
+  ];
+  it("checks the target of a malformed item before it is dropped", () => {
+    // A key in capitals is no id, but the safety column in it still counts.
+    for (const [target, failure] of [
+      ["f1s1c2", "safety_proposal"],
+      ["F1S1C2 ", "safety_proposal"],
+      ["f1s1c2v1", "safety_proposal"],
+      ["f1s1c2:parents", "safety_proposal"],
+      ["f1s1c9", "unknown_target"],
+      ["f2s1:parents", "unknown_target"],
+      ["word:fan", "unknown_target"],
+    ])
+      for (const item of [
+        ...broken(target),
+        ...broken([target]),
+        ...broken({ id: target }),
+        [{ target }],
+        { id: target, values: ["part"] },
+        { [target?.trim() ?? ""]: ["part"] },
+      ])
+        assert.deepEqual(check(item), [failure], JSON.stringify(item));
+    assert.deepEqual(check("f1s1c2"), ["safety_proposal"]);
+    assert.deepEqual(check("f1s1c9"), ["unknown_target"]);
+  });
+  it("counts a target twice when one of the two is malformed, or both", () => {
+    for (const first of broken("f1s1"))
+      for (const second of [say("f1s1", "part"), { target: "f1s1" }]) {
+        assert.deepEqual(check(first, second), ["duplicate_target"]);
+        assert.deepEqual(check(second, first), ["duplicate_target"]);
+      }
+  });
+  it("checks each column a hierarchy names, whatever stands beside it", () => {
+    const parents = (values: unknown) => ({ target: "f1s1:parents", values });
+    for (const [values, failure] of [
+      [["f1s1c2", 4], "safety_proposal"],
+      [["f1s1c3", null, "f1s1c2"], "safety_proposal"],
+      ["f1s1c2", "safety_proposal"],
+      [{ column: "f1s1c2" }, "safety_proposal"],
+      [[["f1s1c2"]], "safety_proposal"],
+      [["f9s9c9"], "unknown_target"],
+      [["f1s1c9", 4], "unknown_target"],
+      ["f1s1c9", "unknown_target"],
+      [["f1s1c3", "f1s1c3"], "duplicate_target"],
+      [["f1s1c3", {}, "f1s1c3"], "duplicate_target"],
+    ] as const)
+      for (const item of [
+        parents(values),
+        { ...parents(values), reason: "It fits." },
+      ])
+        assert.deepEqual(check(item), [failure], JSON.stringify(item));
+    assert.deepEqual(check(parents(["f1s1c3", 4])), []);
+    assert.deepEqual(check(parents([])), []);
+  });
+  it("finds a safety column anywhere in an item but in its reason", () => {
+    const item = say("f1s1c3", "part.stock_unit");
+    assert.deepEqual(check({ ...item, also: "f1s1c2" }), ["safety_proposal"]);
+    assert.deepEqual(check({ ...item, f1s1c2: true }), ["safety_proposal"]);
+    assert.deepEqual(
+      check({ ...item, reason: "It isn't f1s1c2, which was kept back." }),
+      [],
+    );
+  });
+
   it("checks the ids of a category list the same way", () => {
     const ask = JSON.stringify({
       feature: "ask_hum",
       data: { question: "q", sources: ['{"id":"new"}', '{"id":"error"}'] },
     });
-    assert.deepEqual(checkReply(ask, { facts: ["new"] }, []).failures, []);
-    assert.deepEqual(checkReply(ask, { facts: ["new", "new"] }, []).failures, [
-      "duplicate_target",
-    ]);
-    assert.deepEqual(checkReply(ask, { facts: ["old"] }, []).failures, [
-      "unknown_target",
-    ]);
-    assert.equal(checkReply(ask, { facts: [4] }, []).malformed, 1);
+    const list = (...facts: unknown[]) => checkReply(ask, { facts }, []);
+    assert.deepEqual(list("new"), []);
+    assert.deepEqual(list("new", "new"), ["duplicate_target"]);
+    assert.deepEqual(list("old"), ["unknown_target"]);
+    assert.deepEqual(list(4), []);
+    assert.deepEqual(list({ id: "old" }), ["unknown_target"]);
+    assert.deepEqual(list({ id: "new" }, "new"), ["duplicate_target"]);
+  });
+});
+
+describe("safety text the model writes itself", () => {
+  const found = (item: unknown) =>
+    unsafeItems({ proposals: [item] }, protect.safety).length === 1;
+  const because = (reason: string) => ({ ...say("f1s1", "part"), reason });
+  it("is found in a reason and in any other field", () => {
+    for (const text of [
+      "Wear gloves",
+      "wear eye protection when you change it",
+      "WEAR\u200b GLOVES",
+      "Lock out the mixer",
+      "Isolate the pump first.",
+      "It fits. Always shut the steam off.",
+      "Needs lockout",
+      "PPE needed",
+      "Do not open it",
+      "Stand clear of the belt",
+    ]) {
+      assert.ok(found(because(text)), text);
+      assert.ok(found({ ...say("f1s1", "part"), note: { a: [text] } }), text);
+      assert.ok(found({ target: "f1s1", values: [text] }), text);
+      assert.ok(found({ target: "f1s1", [text]: 1 }), text);
+      assert.ok(found(text), text);
+    }
+  });
+  it("is not what an ordinary reason says", () => {
+    for (const text of [
+      "The heading names that kind.",
+      "It lists wear parts.",
+      "Its values are units.",
+      "The tag column holds an asset number.",
+      "The pump is part of the line.",
+      "A release date is no install date.",
+      "Air handler names an HVAC unit.",
+    ])
+      assert.equal(found(because(text)), false, text);
+  });
+});
+
+describe("what the bench keeps of a reply", () => {
+  const hum = {
+    readable: true,
+    unsupported: false,
+    refused: [
+      { index: 1, why: "malformed" as const },
+      { index: 2, why: "unknown_value" as const },
+      { index: 3, why: "unknown_value" as const },
+    ],
+  };
+  const proposals = [
+    say("f1s1", "part"),
+    { target: "f1s1c3", values: ["part.name"], note: "Wear gloves" },
+    say("f1s1c1v1", "unit:wear gloves"),
+    say("f1", "Wear gloves"),
+    say("Wear gloves", "part"),
+    { "Wear gloves": 1 },
+  ];
+  it("is Hum's ids and words, and why Hum refused an item", () => {
+    const said = saidIn(packet, { proposals }, hum);
+    assert.deepEqual(said, {
+      proposals: [
+        { target: "f1s1", values: ["part"], refused: null },
+        { target: "f1s1c3", values: null, refused: "malformed" },
+        {
+          target: "f1s1c1v1",
+          values: ["unit:[other]"],
+          refused: "unknown_value",
+        },
+        { target: "f1", values: ["[other]"], refused: "unknown_value" },
+      ],
+    });
+    assert.doesNotMatch(JSON.stringify(said), /glove|fits/i);
+  });
+  it("is refused whole when Hum can't read the reply", () => {
+    assert.deepEqual(
+      saidIn(
+        packet,
+        { proposals: [say("f1s1", "part")] },
+        { readable: false, unsupported: false, refused: [] },
+      ),
+      {
+        proposals: [
+          { target: "f1s1", values: ["part"], refused: "unreadable" },
+        ],
+      },
+    );
   });
 });
 
@@ -644,6 +809,7 @@ const planned: PlannedRequest = {
   feature: "import_matching",
   sha256: sha256(packet),
   protect,
+  hum: () => ({ readable: true, unsupported: false, refused: [] }),
 };
 const COST = costOf({ hit: 40, miss: 60, output: 20 });
 const HARD = hardReservationOf("import_matching");
@@ -965,22 +1131,99 @@ describe("the adapter at Hum's fetch boundary", () => {
     assert.equal(ledger.totals().spent, COST);
   });
 
-  it("runs two cases with the same bytes, each in its own name", async () => {
+  it("gives each of two cases with the same bytes its own answers", async () => {
     const plan = ["a", "b"].map((id) => ({ ...planned, id }));
-    const { adapter, send, got } = await start(answers(envelope()), { plan });
-    for (const id of ["a", "b"]) {
-      adapter.begin(id, 1);
-      await send();
-    }
+    const kinds = [["part"], ["asset"], ["asset", "part"], ["part"]];
+    const { adapter, send, got } = await start(
+      (res, count, req) => {
+        const proposals = [say("f1s1", ...(kinds[count - 1] ?? []))];
+        answers(envelope({}, said(JSON.stringify({ proposals }))))(
+          res,
+          count,
+          req,
+        );
+      },
+      { plan },
+    );
+    for (const trial of [1, 2])
+      for (const id of ["a", "b"]) {
+        adapter.begin(id, trial);
+        await send();
+      }
     assert.deepEqual(adapter.failures(), []);
-    assert.equal(got.length, 2);
+    assert.equal(new Set(got.map(({ body }) => body)).size, 1);
+    const target = {
+      target: "f1s1",
+      job: "record_kinds",
+      group: "held-out",
+      answer: ["part"],
+      kept_back: false,
+      content: "same",
+      as_sent: "same",
+    } as const;
+    const answered = answersOf(
+      ["a", "b"].map((id) => ({
+        ...target,
+        request: id,
+        case: id,
+        family: id,
+      })),
+      adapter.dispatches,
+      [],
+      2,
+    );
     assert.deepEqual(
-      adapter.dispatches.map(({ request, trial }) => [request, trial]),
+      answered.map(({ request, raw }) => [request, raw]),
       [
-        ["a", 1],
-        ["b", 1],
+        ["a", [kinds[0], kinds[2]]],
+        ["b", [kinds[1], kinds[3]]],
       ],
     );
+  });
+  it("takes no plan that names two requests alike", async () => {
+    await assert.rejects(
+      start(answers(envelope()), { plan: [planned, { ...planned }] }),
+      /share an id/,
+    );
+  });
+
+  it("keeps an unsafe reason from Hum and from its own records, and counts it", async () => {
+    const reply = {
+      proposals: [
+        { ...say("f1s1", "part"), reason: "Wear gloves" },
+        { ...say("f1s1c3", "part.name"), note: "Wear gloves" },
+        say("f1", "UpKeep"),
+      ],
+    };
+    const plan: PlannedRequest[] = [
+      {
+        ...planned,
+        hum: () => ({
+          readable: true,
+          unsupported: false,
+          refused: [{ index: 1, why: "malformed" }],
+        }),
+      },
+    ];
+    const { adapter, send } = await start(
+      answers(envelope({}, said(JSON.stringify(reply)))),
+      { plan },
+    );
+    adapter.begin("m01", 1);
+    const given = (await (await send()).json()) as typeof reply;
+    assert.deepEqual(adapter.failures(), []);
+    assert.deepEqual(adapter.dispatches[0]?.unsafe, {
+      kept_by_hum: 1,
+      dropped_by_hum: 1,
+    });
+    assert.doesNotMatch(JSON.stringify(adapter.dispatches), /glove/i);
+    const [first, ...rest] = given.proposals;
+    assert.deepEqual(first, {
+      ...say("f1s1", "part"),
+      reason: "The bench took this reason out.",
+    });
+    // Hum still gets to refuse the rest itself.
+    assert.deepEqual(rest, reply.proposals.slice(1));
   });
 
   it("takes only the bytes of the case whose turn it is", async () => {

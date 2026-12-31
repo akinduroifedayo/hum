@@ -376,6 +376,20 @@ describe("a rehearsal", () => {
     );
   });
 
+  it("counts apart what Hum refused, and any unsafe text", () => {
+    const { requests, jobs } = report;
+    assert.deepEqual(requests.items_with_safety_text, {
+      kept_by_hum: 0,
+      dropped_by_hum: 0,
+    });
+    // The script names fields from headings alone, and Hum refuses most of those.
+    assert.ok((requests.items_refused_by_hum.not_formal ?? 0) > 0);
+    const refused = jobs.flatMap(({ survived }) =>
+      survived.per_trial.map(({ refused_by_hum }) => refused_by_hum),
+    );
+    assert.ok(refused.some((count) => count > 0));
+  });
+
   it("shows no money as real", () => {
     assert.equal(report.cost.usd, null);
     assert.equal(report.cost.cap_usd, null);
@@ -411,7 +425,7 @@ describe("a rehearsal", () => {
   });
 
   it("has the parts its schema names, and no text of a file, a prompt or a reply", () => {
-    assert.equal(report.schema, "hum.import-deepseek-bench/2");
+    assert.equal(report.schema, "hum.import-deepseek-bench/3");
     assert.deepEqual(Object.keys(report), [
       "schema",
       "mode",

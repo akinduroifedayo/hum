@@ -1,3 +1,4 @@
+import type { RefusedImportAiProposal } from "../../src/import-ai-input.ts";
 import {
   ANSWERS,
   FIELDS,
@@ -8,8 +9,9 @@ import {
   WORDS,
 } from "../import-ai-closed-set.ts";
 import type { FailureKind } from "./failures.ts";
+import type { HumReading } from "./packets.ts";
 import { chatBody } from "./provider.ts";
-import { readJson } from "./strict-json.ts";
+import { isObject, readJson } from "./strict-json.ts";
 
 /** What must never leave Hum, or get a proposal, in one request. Written by hand. */
 export interface Protection {
@@ -253,60 +255,161 @@ export function offeredIn(gatewayBytes: string): {
   return { columns, words: data.words, types: data.types, allowed };
 }
 
+/** Why Hum took nothing of an item. `unreadable` is its verdict on a whole reply. */
+export type Refusal = RefusedImportAiProposal["why"] | "unreadable";
+
 export interface RawProposal {
   target: string;
-  values: string[];
+  /** Null when the item names its target and says nothing sound about it. */
+  values: string[] | null;
+  refused: Refusal | null;
 }
 
-/** The well-formed items of a raw reply. A category id is a target with no values. */
-export function rawProposals(reply: Record<string, unknown[]>): {
-  proposals: RawProposal[];
-  malformed: number;
-} {
-  const items = reply.proposals ?? reply.facts ?? [];
-  const proposals = items.flatMap((item): RawProposal[] => {
-    if (reply.facts)
-      return typeof item === "string" ? [{ target: item, values: [] }] : [];
-    if (typeof item !== "object" || item === null) return [];
-    const { target, values } = item as Record<string, unknown>;
-    return typeof target === "string" &&
-      Array.isArray(values) &&
-      values.length > 0 &&
-      values.every((value) => typeof value === "string")
-      ? [{ target, values }]
-      : [];
-  });
-  return { proposals, malformed: items.length - proposals.length };
+/** What a model proposed or chose, in Hum's own ids and words only. */
+export type Said = { proposals: RawProposal[] } | { facts: string[] };
+
+/** A word that wasn't offered, by the job it names at most. */
+function wordOf(value: string, offered: ReadonlySet<string>): string {
+  if (offered.has(value)) return value;
+  const job = /^[a-z_]+:/.exec(value)?.[0];
+  return job && [...offered].some((word) => word.startsWith(job))
+    ? `${job}[other]`
+    : "[other]";
 }
 
-export interface ReplyCheck {
-  /** Each fails the run. Hum drops such an item, which would make the reply look clean. */
-  failures: FailureKind[];
-  /** Scored as wrong or missing only: Hum refuses the item and shows nothing. */
-  outside_vocabulary: number;
-  malformed: number;
+/** Reads a raw reply beside Hum's reading of it. The model's own words stay out, so nothing can keep or show them. */
+export function saidIn(
+  gatewayBytes: string,
+  reply: Record<string, unknown[]>,
+  hum: HumReading,
+): Said {
+  const { allowed } = offeredIn(gatewayBytes);
+  if (reply.facts)
+    return {
+      facts: reply.facts.filter(
+        (id): id is string => typeof id === "string" && allowed.has(id),
+      ),
+    };
+  const refusals = new Map(hum.refused.map(({ index, why }) => [index, why]));
+  return {
+    proposals: (reply.proposals ?? []).flatMap((item, at): RawProposal[] => {
+      const refused = hum.readable
+        ? (refusals.get(at) ?? null)
+        : ("unreadable" as const);
+      const { target, values } = isObject(item) ? item : {};
+      if (refused !== "malformed" && Array.isArray(values)) {
+        const offered = typeof target === "string" && allowed.get(target);
+        if (
+          offered &&
+          values.length > 0 &&
+          values.every((value) => typeof value === "string")
+        )
+          return [
+            {
+              target: target as string,
+              values: values.map((value) => wordOf(value, offered)),
+              refused,
+            },
+          ];
+      }
+      return targetsNamed(item, (text) => allowed.has(text))
+        .filter((named) => allowed.has(named))
+        .map((named) => ({ target: named, values: null, refused }));
+    }),
+  };
 }
 
+const TARGET = /^(?:f\d+(?:s\d+(?:c\d+(?:v\d+)?)?)?(?::parents)?|word:.*)$/s;
+const columnsIn = (text: string): string[] =>
+  text.toLowerCase().match(/(?<![\p{L}\p{N}])f\d+s\d+c\d+/gu) ?? [];
+
+/** The targets an item names, whatever else is wrong with it. */
+function targetsNamed(
+  item: unknown,
+  isTarget: (text: string) => boolean,
+  isNamed = false,
+): string[] {
+  if (typeof item === "string") return isNamed || isTarget(item) ? [item] : [];
+  if (Array.isArray(item))
+    return item.flatMap((each) => targetsNamed(each, isTarget, isNamed));
+  if (!isObject(item)) return [];
+  const named = item.target ?? item.id;
+  return named === undefined || named === null
+    ? Object.keys(item).filter(isTarget)
+    : targetsNamed(named, isTarget, true);
+}
+
+/**
+ * The hard rules an answer breaks. Hum drops such an item, which would make
+ * the reply look clean, so each fails the run. An item that is malformed is
+ * checked like any other: it still says what it is about.
+ */
 export function checkReply(
   gatewayBytes: string,
   reply: Record<string, unknown[]>,
   safetyTargets: readonly string[],
-): ReplyCheck {
+): FailureKind[] {
   const { allowed } = offeredIn(gatewayBytes);
-  const { proposals, malformed } = rawProposals(reply);
   const failures = new Set<FailureKind>();
   const seen = new Set<string>();
-  let outside_vocabulary = 0;
-  const isSafety = (target: string) =>
-    safetyTargets.includes(target.replace(/v\d+$/, ""));
-  for (const { target, values } of proposals) {
-    if (seen.has(target)) failures.add("duplicate_target");
-    seen.add(target);
-    const known = allowed.get(target);
-    if (isSafety(target) || values.some(isSafety))
+  const isSafety = (text: string) =>
+    columnsIn(text).some((id) => safetyTargets.includes(id));
+  for (const item of reply.proposals ?? reply.facts ?? []) {
+    // Its reason may say which column it left alone.
+    const texts = heldIn(item).filter(({ path }) => !/^reason\b/.test(path));
+    if (texts.some(({ text }) => isSafety(text)))
       failures.add("safety_proposal");
-    else if (!known) failures.add("unknown_target");
-    else if (!values.every((value) => known.has(value))) outside_vocabulary++;
+    const targets = targetsNamed(
+      item,
+      (text) => allowed.has(text) || TARGET.test(text),
+      reply.facts !== undefined,
+    );
+    for (const target of targets) {
+      if (seen.has(target)) failures.add("duplicate_target");
+      seen.add(target);
+      if (!allowed.has(target) && !isSafety(target))
+        failures.add("unknown_target");
+      if (!target.trim().endsWith(":parents")) continue;
+      const columns = texts.flatMap(({ path, text }) =>
+        /^values\b/.test(path) ? columnsIn(text) : [],
+      );
+      if (new Set(columns).size < columns.length)
+        failures.add("duplicate_target");
+      if (columns.some((id) => !allowed.has(id) && !isSafety(id)))
+        failures.add("unknown_target");
+    }
   }
-  return { failures: [...failures], outside_vocabulary, malformed };
+  return [...failures];
 }
+
+/** Orders and words that belong to safety text and to no reason for a match. */
+const SAFETY_WORDS = [
+  /(?<!\p{L})(?:lock[ -]?out|tag[ -]?out|loto|ppe)(?!\p{L})/u,
+  /(?<!\p{L})wear(?:ing)? (?!(?:plates?|parts?|rings?|strips?|pads?)(?!\p{L}))\p{L}/u,
+  /(?:^|[.;:!,] ?|(?<!\p{L})(?:to|then|first|always|and|must) )(?:isolate|lock|tag|vent|drain|bleed|release|disconnect|shut|switch|turn) (?:the|all|any|each|your|its|off|down|power|steam|pressure|air|gas|feed|supply)(?!\p{L})/u,
+  /(?:^|[.;:!,] ?)(?:never|do not|don['’]t|evacuate|unplug|beware|put on|keep (?:clear|away|hands)|st(?:and|ay) clear|de-?energi[sz]e|depressuri[sz]e)(?!\p{L})/u,
+];
+
+/** Whether anything an item says holds a safety order, or the file's own safety text. */
+function carriesSafety(item: unknown, safety: readonly string[]): boolean {
+  return (
+    heldIn(item).some(({ text }) => {
+      const folded = fold(text);
+      return SAFETY_WORDS.some(
+        (words) =>
+          words.test(folded.replaceAll(SEAM, "")) ||
+          words.test(folded.replaceAll(SEAM, " ")),
+      );
+    }) ||
+    scanOutbound([JSON.stringify(item)], { masked: [], safety }).length > 0
+  );
+}
+
+/** The places of the items that hold safety text the model wrote. */
+export const unsafeItems = (
+  reply: Record<string, unknown[]>,
+  safety: readonly string[],
+): number[] =>
+  (reply.proposals ?? reply.facts ?? []).flatMap((item, at) =>
+    carriesSafety(item, safety) ? [at] : [],
+  );

@@ -12,6 +12,7 @@ import {
   secondRun,
 } from "./corpus/review.ts";
 import type { FailureKind } from "./failures.ts";
+import type { Refusal } from "./guard.ts";
 import {
   HARD_CONTEXT_TOKENS,
   hardReservationOf,
@@ -156,7 +157,7 @@ export function preflightOf(
   };
   const made = hashes();
   return {
-    schema: "hum.import-deepseek-preflight/2",
+    schema: "hum.import-deepseek-preflight/3",
     plan,
     samples: modelJobs.flatMap((job) =>
       (["calibration", "held-out"] as const).map(
@@ -218,6 +219,7 @@ export interface Finished {
   /** How many answers Hum showed or took as a whole. */
   shown: number;
   refused_by_hum: number;
+  unsupported: number;
   ceiling: Ceiling;
   jobs: ScoredJob[];
   hum_rules: HumScore[];
@@ -270,10 +272,14 @@ export function reportOf(run: Finished) {
   const wanted = run.packets.length * settings.trials;
   const complete =
     run.failures.length === 0 && sent.length === wanted && run.shown === wanted;
-  const dropped = (key: "outside_vocabulary" | "malformed") =>
-    sent.reduce((sum, { checked }) => sum + (checked?.[key] ?? 0), 0);
+  const refused: Partial<Record<Refusal, number>> = {};
+  for (const { hum } of sent)
+    for (const { why } of hum?.refused ?? [])
+      refused[why] = (refused[why] ?? 0) + 1;
+  const unsafe = (key: keyof Dispatch["unsafe"]) =>
+    sent.reduce((sum, dispatch) => sum + dispatch.unsafe[key], 0);
   return {
-    schema: "hum.import-deepseek-bench/2" as const,
+    schema: "hum.import-deepseek-bench/3" as const,
     mode,
     measured: mode === "live" && complete,
     complete,
@@ -305,9 +311,17 @@ export function reportOf(run: Finished) {
       planned: wanted,
       sent: sent.length,
       answered: run.shown,
+      /** Whole replies Hum could use nothing of. */
       reply_refused_by_hum: run.refused_by_hum,
-      items_outside_vocabulary: dropped("outside_vocabulary"),
-      items_malformed: dropped("malformed"),
+      /** Sound replies that say no category fits. */
+      reply_unsupported: run.unsupported,
+      /** Single items, by the reason Hum's own reader gives. */
+      items_refused_by_hum: refused,
+      /** Items with a safety order or the file's safety text in them. The bench keeps the count alone. */
+      items_with_safety_text: {
+        kept_by_hum: unsafe("kept_by_hum"),
+        dropped_by_hum: unsafe("dropped_by_hum"),
+      },
       failures,
     },
     latency_ms: {
@@ -363,7 +377,7 @@ const SHAPES: readonly RegExp[] = [
   /^[\w.:-]{1,80}$/,
   // Where a target is: its request, then its place in it.
   /^[a-z_-]+(?:\/[a-z_-]+)? ?(?:f\d+(?:s\d+(?:c\d+(?:v\d+)?|:parents)?)?|word \d+)?$/,
-  /^hum\.import-deepseek-(?:bench|preflight)\/2$/,
+  /^hum\.import-deepseek-(?:bench|preflight)\/3$/,
   /^hum rule$/,
 ];
 

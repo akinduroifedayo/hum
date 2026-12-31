@@ -156,6 +156,7 @@ export function runBench({
       },
       shown: shown.length,
       refused_by_hum: shown.filter(({ refused }) => refused).length,
+      unsupported: shown.filter(({ unsupported }) => unsupported).length,
       ceiling,
       jobs: scoreModelJobs(answered, settings.trials),
       hum_rules: scoreHumRules(families, answered, shown),

@@ -51,6 +51,8 @@ export interface Shown {
   every_fact_of: string[] | null;
   /** Hum couldn't use the reply at all, so it showed nothing of it. */
   refused: boolean;
+  /** Hum said that nothing it counts fits the question. */
+  unsupported: boolean;
 }
 
 const SAYS: Record<string, string> = {
@@ -169,6 +171,7 @@ const NOTHING = {
   facts: null,
   every_fact_of: null,
   refused: true,
+  unsupported: false,
 };
 
 export async function matchingRoute(
@@ -198,6 +201,7 @@ export async function matchingRoute(
           facts: null,
           every_fact_of: null,
           refused: false,
+          unsupported: false,
         };
       return body.why === "unreadable_reply" ? NOTHING : null;
     },
@@ -330,6 +334,7 @@ function readAsk(
         (text: string) => JSON.parse(text).id,
       ),
       refused: false,
+      unsupported: false,
     };
   if (answer.outcome === "unsupported")
     return {
@@ -338,6 +343,7 @@ function readAsk(
       facts: answer.show,
       every_fact_of: null,
       refused: false,
+      unsupported: true,
     };
   return answer.outcome === "try_again" && answer.why === "unreadable_reply"
     ? NOTHING
@@ -377,8 +383,14 @@ export async function runTrials({
     const last = adapter.dispatches.at(-1);
     if (last?.request !== request || last.trial !== trial)
       failures.add("not_dispatched");
-    else if (answer) shown.push({ request, trial, ...answer });
-    else failures.add("hum_gave_no_answer");
+    else if (!answer) failures.add("hum_gave_no_answer");
+    // The scorer counts by Hum's reader, so its routes must agree with it.
+    else if (
+      answer.refused === last.hum?.readable ||
+      answer.unsupported !== last.hum?.unsupported
+    )
+      failures.add("hum_read_it_otherwise");
+    else shown.push({ request, trial, ...answer });
     if (failures.size > 0) break;
   }
   return { shown, failures: [...failures] };

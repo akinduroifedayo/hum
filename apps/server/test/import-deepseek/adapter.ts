@@ -9,8 +9,10 @@ import type { FailureKind } from "./failures.ts";
 import {
   checkReply,
   type Protection,
-  type ReplyCheck,
+  type Said,
+  saidIn,
   scanOutbound,
+  unsafeItems,
 } from "./guard.ts";
 import {
   costOf,
@@ -21,7 +23,9 @@ import {
   type Reservation,
   type Usage,
 } from "./ledger.ts";
+import type { HumReading, Packet } from "./packets.ts";
 import { chatBody, MAX_RESPONSE_BYTES, TIMEOUT_MS } from "./provider.ts";
+import { isObject } from "./strict-json.ts";
 import { post, type Transport } from "./transport.ts";
 
 export interface PlannedRequest {
@@ -30,6 +34,7 @@ export interface PlannedRequest {
   /** Of the exact bytes Hum's gateway sends. */
   sha256: string;
   protect: Protection;
+  hum: Packet["hum"];
 }
 
 export interface Dispatch {
@@ -40,9 +45,11 @@ export interface Dispatch {
   failures: FailureKind[];
   gatewayBytes: string;
   sent_bytes: number;
-  /** The model's own answer, before Hum checks or repairs any of it. */
-  reply: Record<string, unknown[]> | null;
-  checked: Omit<ReplyCheck, "failures"> | null;
+  /** The model's own answer, before Hum checks any of it. */
+  said: Said | null;
+  hum: HumReading | null;
+  /** How many items held safety text in the model's own words, by what Hum does with them. */
+  unsafe: { kept_by_hum: number; dropped_by_hum: number };
   identity: Identity | null;
   usage: Usage | null;
   /** What the ledger held while it was out. */
@@ -141,8 +148,9 @@ export function createAdapter({
       failures: [],
       gatewayBytes,
       sent_bytes: 0,
-      reply: null,
-      checked: null,
+      said: null,
+      hum: null,
+      unsafe: { kept_by_hum: 0, dropped_by_hum: 0 },
       identity: null,
       usage: null,
       reserved: 0,
@@ -165,7 +173,7 @@ export function createAdapter({
 
   async function send(
     entry: Dispatch,
-    { feature, sha256, protect }: PlannedRequest,
+    { feature, sha256, protect, hum }: PlannedRequest,
     held: { reservation: Reservation | null },
     signal?: AbortSignal | null,
   ): Promise<Response> {
@@ -241,15 +249,15 @@ export function createAdapter({
     if (text === null) return fail("oversized_body");
 
     // First what it cost and who answered, whatever else is wrong with it.
-    const read = readEnvelope(text);
-    entry.identity = read.identity;
-    entry.usage = read.usage;
+    const envelope = readEnvelope(text);
+    entry.identity = envelope.identity;
+    entry.usage = envelope.usage;
     const known =
-      read.identity !== null && models.includes(read.identity.model);
-    if (known) identity ??= read.identity;
+      envelope.identity !== null && models.includes(envelope.identity.model);
+    if (known) identity ??= envelope.identity;
     const changed =
-      known && identity?.fingerprint !== read.identity?.fingerprint;
-    const { usage } = read;
+      known && identity?.fingerprint !== envelope.identity?.fingerprint;
+    const { usage } = envelope;
     if (usage && known && !changed) {
       charge((reservation) => reservation.settle(costOf(usage)), costOf(usage));
       if (
@@ -260,31 +268,45 @@ export function createAdapter({
         entry.failures.push("usage_exceeds_reservation");
     } else
       charge(
-        (reservation) => reservation.keep(read.reported),
-        Math.max(amount, read.reported),
+        (reservation) => reservation.keep(envelope.reported),
+        Math.max(amount, envelope.reported),
       );
 
     if (status >= 300 && status < 400) return fail("redirect");
     if (status < 200 || status > 299) return fail("http_status");
-    entry.failures.push(...read.failures);
-    if (read.identity && !known) entry.failures.push("identity_unexpected");
+    entry.failures.push(...envelope.failures);
+    if (envelope.identity && !known) entry.failures.push("identity_unexpected");
     if (changed) entry.failures.push("identity_changed");
-    if (read.content === null || entry.failures.length > 0) throw new Stopped();
+    if (envelope.content === null || entry.failures.length > 0)
+      throw new Stopped();
 
-    const answer = readReply(feature, read.content);
+    const answer = readReply(feature, envelope.content);
     if ("failure" in answer) return fail(answer.failure);
-    entry.reply = answer.reply;
-    const { failures: broken, ...checked } = checkReply(
-      gatewayBytes,
-      answer.reply,
-      protect.safetyTargets,
+    const { reply } = answer;
+    const read = hum(reply);
+    entry.hum = read;
+    entry.said = saidIn(gatewayBytes, reply, read);
+    const refused = new Set(read.refused.map(({ index }) => index));
+    const unsafe = unsafeItems(reply, protect.safety);
+    const kept = unsafe.filter((at) => read.readable && !refused.has(at));
+    entry.unsafe = {
+      kept_by_hum: kept.length,
+      dropped_by_hum: unsafe.length - kept.length,
+    };
+    entry.failures.push(
+      ...checkReply(gatewayBytes, reply, protect.safetyTargets),
     );
-    entry.failures.push(...broken);
-    entry.checked = checked;
-    return Response.json(answer.reply);
+    // Hum would save such a reason and show it, so it gets another in its place.
+    for (const at of kept) {
+      const item = reply.proposals?.[at];
+      if (isObject(item)) item.reason = "The bench took this reason out.";
+    }
+    return Response.json(reply);
   }
 
   const planned = new Map(plan.map((request) => [request.id, request]));
+  if (planned.size < plan.length)
+    throw new Error("two planned requests share an id");
   return {
     fetch: (async (_url, init) => {
       // Hum looks whether its provider is there. That costs no request.

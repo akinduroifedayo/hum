@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Dispatch } from "./import-deepseek/adapter.ts";
+import type { Refusal } from "./import-deepseek/guard.ts";
+import type { HumReading } from "./import-deepseek/packets.ts";
 import { assertSanitized } from "./import-deepseek/report.ts";
 import { lowerBound, meetsBar } from "./import-deepseek/rule.ts";
 import type { Shown } from "./import-deepseek/run.ts";
@@ -25,9 +27,11 @@ const target = (over: Partial<Target>): Target => ({
   as_sent: "a",
   ...over,
 });
+const READ: HumReading = { readable: true, unsupported: false, refused: [] };
 const dispatch = (
   trial: number,
   answers: Record<string, string[]>,
+  over: Partial<Dispatch> = {},
 ): Dispatch => ({
   request: "one",
   trial,
@@ -35,21 +39,27 @@ const dispatch = (
   failures: [],
   gatewayBytes: "",
   sent_bytes: 1,
-  reply: {
+  said: {
     proposals: Object.entries(answers).map(([target, values]) => ({
       target,
       values,
-      reason: "x",
+      refused: null,
     })),
   },
-  checked: null,
+  hum: READ,
+  unsafe: { kept_by_hum: 0, dropped_by_hum: 0 },
   identity: null,
   usage: null,
   reserved: 0,
   cost: 0,
   latency_ms: 1,
+  ...over,
 });
-const shows = (trial: number, answers: Record<string, string[]>): Shown => ({
+const shows = (
+  trial: number,
+  answers: Record<string, string[]>,
+  over: Partial<Shown> = {},
+): Shown => ({
   request: "one",
   trial,
   placed: new Map(Object.entries(answers)),
@@ -57,6 +67,8 @@ const shows = (trial: number, answers: Record<string, string[]>): Shown => ({
   facts: null,
   every_fact_of: null,
   refused: false,
+  unsupported: false,
+  ...over,
 });
 const score = (
   targets: Target[],
@@ -151,6 +163,8 @@ describe("a score", () => {
         placed: 3,
         correct: 1,
         wrong: 2,
+        unsupported: 0,
+        refused_by_hum: 0,
         abstained_right: 1,
         abstained_missed: 1,
         missed_kept_back: 1,
@@ -182,6 +196,124 @@ describe("a score", () => {
     );
     assert.deepEqual(job.not_shown_by_hum, { right: 1, wrong: 0 });
     assert.equal(job.sure?.count, 0);
+  });
+
+  /** One trial of one target, scored both ways. */
+  const once = (over: Partial<Target>, said: Dispatch, shown: Shown) => {
+    const scores = scoreModelJobs(
+      answersOf([target(over)], [said], [shown], 1),
+      1,
+    );
+    const { raw, survived } = jobOf(scores, over.job);
+    const counts = (side: typeof raw) => {
+      const { precision, coverage, ...count } = side.per_trial[0] ?? {};
+      return Object.fromEntries(
+        Object.entries(count).filter(([, value]) => value > 0),
+      );
+    };
+    return { raw: counts(raw), survived: counts(survived) };
+  };
+  it("counts what Hum refused as neither an answer nor a gap", () => {
+    for (const answer of [["asset"], null]) {
+      const refused = (values: string[] | null, why: Refusal) =>
+        once(
+          { answer },
+          dispatch(
+            1,
+            {},
+            { said: { proposals: [{ target: "f1s1", values, refused: why }] } },
+          ),
+          shows(1, {}),
+        );
+      assert.deepEqual(refused(null, "malformed"), {
+        raw: { refused_by_hum: 1 },
+        survived: { refused_by_hum: 1 },
+      });
+      // It is still what the model said, right or wrong.
+      assert.deepEqual(refused(["asset"], "out_of_kind"), {
+        raw: { placed: 1, [answer ? "correct" : "wrong"]: 1 },
+        survived: { refused_by_hum: 1 },
+      });
+    }
+  });
+  it("tells an unsupported question from a list Hum can't read, a wrong one and no answer", () => {
+    const list = (facts: string[], hum: Partial<HumReading>, over = {}) =>
+      once(
+        { job: "ask_review", target: "one", answer: ["error", "new"] },
+        dispatch(1, {}, { said: { facts }, hum: { ...READ, ...hum } }),
+        shows(1, {}, { facts: [], ...over }),
+      );
+    assert.deepEqual(list([], { unsupported: true }, { unsupported: true }), {
+      raw: { unsupported: 1 },
+      survived: { unsupported: 1 },
+    });
+    assert.deepEqual(
+      list(["error"], { readable: false }, { facts: null, refused: true }),
+      { raw: { placed: 1, wrong: 1 }, survived: { refused_by_hum: 1 } },
+    );
+    assert.deepEqual(list(["error"], {}), {
+      raw: { placed: 1, wrong: 1 },
+      survived: { placed: 1, wrong: 1 },
+    });
+    assert.deepEqual(list(["new", "error"], {}), {
+      raw: { placed: 1, correct: 1 },
+      survived: { placed: 1, correct: 1 },
+    });
+    assert.deepEqual(
+      once(
+        { job: "ask_review", target: "one", answer: ["error", "new"] },
+        dispatch(1, {}, { said: null, hum: null }),
+        shows(1, {}),
+      ),
+      { raw: { abstained_missed: 1 }, survived: { abstained_missed: 1 } },
+    );
+  });
+
+  it("counts sure answers by family too, as those of one share a request", () => {
+    const targets = ["a", "b"].flatMap((family) =>
+      ["f1s1", "f2s1"].map((name) =>
+        target({
+          family,
+          request: family,
+          target: name,
+          content: family + name,
+        }),
+      ),
+    );
+    const trials = [1, 2, 3];
+    const say = (request: string, f2s1: string) =>
+      trials.map((trial) => ({
+        trial,
+        request,
+        f1s1: ["asset"],
+        f2s1: [f2s1],
+      }));
+    const all = [...say("a", "asset"), ...say("b", "part")];
+    const { sure, sample } = jobOf(
+      scoreModelJobs(
+        answersOf(
+          targets,
+          all.map(({ trial, request, ...own }) =>
+            dispatch(trial, own, { request }),
+          ),
+          all.map(({ trial, request, ...own }) =>
+            shows(trial, own, { request }),
+          ),
+          trials.length,
+        ),
+        trials.length,
+      ),
+    );
+    assert.deepEqual(
+      [sure?.count, sure?.correct, sure?.families, sure?.families_correct],
+      [4, 3, 2, 1],
+    );
+    assert.equal(sure?.lower_bound_95_by_family, lowerBound(1, 2));
+    assert.equal(sure?.lower_bound_95_if_independent, lowerBound(3, 4));
+    assert.deepEqual(
+      [sample.targets, sample.families, sample.families_short_of_149],
+      [4, 2, 147],
+    );
   });
 
   it("counts an answer on a word with no key against the job it names", () => {
