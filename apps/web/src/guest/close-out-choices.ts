@@ -1,5 +1,6 @@
 import {
   type CloseOut,
+  type CloseOutValues,
   closeOutValueFields,
   type DraftEdits,
   type CloseOutValueField as Field,
@@ -13,6 +14,7 @@ import {
   closeOutChanges,
   draftOfCloseOut,
   editCloseOutForm,
+  reenteredParts,
   savedSince,
   seenOf,
   valuesOfDraft,
@@ -29,6 +31,7 @@ export interface Review {
   moved: (keyof DraftEdits)[];
   proposedRows: string[];
   check: boolean;
+  unanswered?: CloseOutValues;
   revision: number;
 }
 
@@ -103,10 +106,27 @@ export function refreshGuest(
   id: () => string,
   edits: DraftEdits,
   action: Attempt | null,
+  readAfterPatch?: CloseOutValues,
 ): CloseOutForm {
   if (savedSince(form.held, answer)) return form;
   const latest = seenOf(answer);
   const changed = closeOutChanges(form.held, latest);
+  // A reopened pending save unlocks against the page immediately. Its
+  // first reconciliation read may still be in flight. Compare the
+  // submitted fields it changes just as if it landed before the failure.
+  if (form.recovered?.compareUntil) {
+    const edited = new Set(form.edited);
+    for (const key of form.recovered.unresolved)
+      if (key in changed) edited.add(key);
+    form = {
+      ...form,
+      edited,
+      recovered:
+        readAfterPatch === form.recovered.compareUntil
+          ? { ...form.recovered, compareUntil: undefined }
+          : form.recovered,
+    };
+  }
   if (!Object.keys(changed).length) return { ...form, held: answer };
   const receipts = [form.sending, ...(form.uncertain ?? [])];
   const own = receipts.find((r) => r && seenMatches(r.expected, answer));
@@ -137,7 +157,7 @@ export function refreshGuest(
     const fromProposal =
       key in edits && !moved.includes(key as keyof DraftEdits);
     const mine =
-      key in local &&
+      (key in local || (key === "parts_used" && reenteredParts(form))) &&
       key in different &&
       (!form.recovered?.unresolved.includes(key) || form.edited?.has(key));
     if (!fields[key] && !mine && !fromProposal && !action?.partial) continue;
@@ -186,6 +206,33 @@ export function refreshGuest(
       consent: "parts_used" in changed ? [] : (old?.consent ?? []),
       revision: (old?.revision ?? 0) + Number(reopened),
       check: old?.check ?? false,
+      ...(!action && old?.unanswered ? { unanswered: old.unanswered } : {}),
     },
+  };
+}
+
+/** A read proves current contents, never the author of a write. Retire
+ * only the selected answers it actually shows. Keep divergent choices
+ * and any newer typing independent of the read. */
+export function checkedChoices(form: CloseOutForm): CloseOutForm {
+  const review = form.review;
+  if (!review) return form;
+  const fields = { ...review.fields };
+  const draft = { ...form.draft };
+  if (review.unanswered) {
+    const different = closeOutChanges(review.unanswered, seenOf(form.held));
+    const selected = selectedDraft(form);
+    for (const key of reviewFields(review)) {
+      if (key in different) continue;
+      copyField(draft, selected, key);
+      delete fields[key];
+    }
+  }
+  return {
+    ...form,
+    draft,
+    review: Object.keys(fields).length
+      ? { ...review, fields, check: false, revision: review.revision + 1 }
+      : undefined,
   };
 }

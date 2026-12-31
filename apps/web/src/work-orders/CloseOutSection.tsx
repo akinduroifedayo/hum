@@ -92,6 +92,7 @@ import {
   recordedLine,
   recoverCloseOut,
   recoveryFailure,
+  reenteredParts,
   removePartRow,
   seenOf,
   toggleNoParts,
@@ -103,12 +104,14 @@ import {
   workedMsOf,
 } from "../close-out-model.ts";
 import {
+  checkedMessage,
   choiceControls,
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
 import {
   type Attempt,
+  checkedChoices,
   refreshGuest,
   selectedDraft,
 } from "../guest/close-out-choices.ts";
@@ -230,12 +233,13 @@ export function CloseOutEditor({
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
   readAfterPatch?: CloseOutValues | undefined;
-  onCheck?: () => Promise<boolean>;
+  onCheck?: () => Promise<WorkOrderDetail | null>;
   /** A press is about to send its first step: all three can save first. */
   onPress?: (
     press: "save" | "complete" | "confirm_draft",
     origins: PartOrigins,
     expected: CloseOutValues,
+    form: CloseOutForm,
     prior?: { expected: CloseOutValues; origins: PartOrigins }[],
   ) => void;
 }) {
@@ -295,6 +299,7 @@ export function CloseOutEditor({
         newId,
         edits,
         null,
+        resume.form.recovered?.compareUntil,
       );
       return next.uncertain?.length === MAX_CLOSE_OUT_SUBMISSIONS
         ? { ...next, uncertain: undefined }
@@ -316,13 +321,20 @@ export function CloseOutEditor({
   });
   const attempt = useRef<Attempt | null>(null);
   const refused = useRef<Attempt | null>(null);
-  const [read, setRead] = useState({ detail, recovery });
+  const [read, setRead] = useState({ detail, recovery, pendingSave });
   if (read.detail !== detail || read.recovery !== recovery) {
-    setRead({ detail, recovery });
+    setRead({ detail, recovery, pendingSave });
     setForm((form) => {
       const next =
         guest && !pendingSave
-          ? refreshGuest(form, detail.closeout, newId, edits, refused.current)
+          ? refreshGuest(
+              form,
+              detail.closeout,
+              newId,
+              edits,
+              refused.current,
+              readAfterPatch,
+            )
           : withSaved(form, detail.closeout, newId);
       // A GET sent before a loss can still show the original row, even
       // after four commits. Only a read started after the latest loss can
@@ -341,7 +353,13 @@ export function CloseOutEditor({
           edits,
           null,
         );
-      return recoverCloseOut(next, recovery, newId);
+      const restored = recoverCloseOut(next, recovery, newId);
+      if (read.pendingSave && recovery && restored.recovered)
+        return {
+          ...restored,
+          recovered: { ...restored.recovered, compareUntil: recovery.expected },
+        };
+      return restored;
     });
   }
   const [showErrors, setShowErrors] = useState(false);
@@ -368,7 +386,7 @@ export function CloseOutEditor({
   const review = guest && !submitted ? form.review : undefined;
   const selected = review ? selectedDraft(form) : draft;
   const failed = recoveryFailure(form);
-  const dirty = isCloseOutDirty(held, form.draft);
+  const dirty = isCloseOutDirty(held, form.draft) || reenteredParts(form);
   useUnsavedDraft("close-out", dirty || Object.keys(edits).length > 0);
   useLayoutEffect(() => {
     if (!memory || pendingSave || saving) return;
@@ -409,23 +427,29 @@ export function CloseOutEditor({
       async () => {
         if (!onCheck || checking) return;
         setChecking(true);
-        const ok = await onCheck();
+        const latest = await onCheck();
         setChecking(false);
-        if (ok) {
-          setProblem(null);
-          setForm((f) =>
-            f.review
-              ? {
-                  ...f,
-                  review: {
-                    ...f.review,
-                    check: false,
-                    revision: f.review.revision + 1,
-                  },
-                }
-              : f,
-          );
-        }
+        if (!latest) return;
+        setProblem(null);
+        setForm((f) =>
+          checkedChoices(refreshGuest(f, latest.closeout, newId, edits, null)),
+        );
+        const action = review.action;
+        const decided = latest.closeout_draft;
+        if (
+          action?.press === "confirm_draft" &&
+          decided?.state === "confirmed" &&
+          decided.source_media_id === detail.closeout_draft?.source_media_id
+        )
+          notify(words.draft.confirmedToast, true);
+        else if (
+          action &&
+          review.unanswered &&
+          seenMatches(review.unanswered, latest.closeout) &&
+          latest.work_order.status === "in_progress" &&
+          (action.press !== "confirm_draft" || decided?.state === "ready")
+        )
+          notify(checkedMessage(action.press, action.noteOnly), true);
       },
       online && !checking,
       detail.closeout_draft?.state === "ready",
@@ -437,7 +461,7 @@ export function CloseOutEditor({
     choices
       ? choices.field(key, content)
       : guest
-        ? plainChoice(content)
+        ? plainChoice(key, content)
         : content;
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
@@ -528,12 +552,18 @@ export function CloseOutEditor({
   }, []);
 
   useEffect(() => {
-    if (!review || typeof document === "undefined") return;
+    if (!review) return;
+    // The comparison now explains the refusal, including after the last
+    // choice unlocks the actions. Do not repeat the old inline warning.
+    if (refused.current) setProblem(null);
     refused.current = null;
+    if (typeof document === "undefined") return;
     if (
       (review.action || review.check) &&
       // i18n-ignore: CSS selector for controls that retain focus.
-      !document.activeElement?.matches?.("input, textarea, select")
+      !document.activeElement?.matches?.(
+        'input, textarea, select, [role="option"], [role="listbox"], [aria-haspopup="listbox"]',
+      )
     )
       document.getElementById?.(`${base}-review`)?.focus();
   }, [base, review?.revision, review?.check]);
@@ -627,6 +657,7 @@ export function CloseOutEditor({
           review: {
             ...(f.review ?? review),
             check: true,
+            unanswered: expected,
             action: attempt.current,
           },
         }));
@@ -657,6 +688,7 @@ export function CloseOutEditor({
       : [];
   const previous = prior.map((entry) => entry.expected);
   const changes = closeOutChanges(held, values);
+  if (guest && reenteredParts(form)) changes.parts_used = values.parts_used;
   for (const candidate of previous)
     Object.assign(changes, closeOutChanges(candidate, values));
   const expected = {
@@ -675,7 +707,9 @@ export function CloseOutEditor({
       retained.length >= MAX_CLOSE_OUT_SUBMISSIONS &&
       !retained.some((entry) => seenMatches(entry.expected, expected))
     ) {
-      fail({ error: "work_order_closeout_changed" });
+      // The limit is evidence of unanswered requests, not a staff edit.
+      setProblem(t("web.guestChoice.unanswered"));
+      onRefused();
       return false;
     }
     if (
@@ -696,6 +730,7 @@ export function CloseOutEditor({
       press,
       partOrigins(form),
       expected,
+      form,
       prior.map((entry) => ({
         expected: entry.expected,
         origins: partOrigins({ ...form, beforeParts: entry.rows }),

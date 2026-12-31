@@ -6254,6 +6254,243 @@ describe("guest recovery across visits", () => {
     assert.equal(guest.shows.note, "A");
   });
 
+  // Can a read during a pending request retire a submitted answer?
+  for (const timing of ["before", "after", "stay", "delayed"])
+    for (const ai of [false, true])
+      for (const failure of [
+        DOWN,
+        { ok: false, error: { error: "server_error", status: 500 } },
+        { ok: false, error: { error: "work_order_closeout_changed" } },
+      ]) {
+        it(`pending staff comparison ${timing}, proposal=${ai}, ${failure.error?.error}`, async () => {
+          const server = hum();
+          if (ai) server.extra = independentProposal();
+          const seal = { name: "Seal", quantity: 2 };
+          server.write({ parts_used: [seal] });
+          const guest = await open(server);
+          guest.note(NOTE);
+          guest.cause("wear");
+          guest.part(words.quantityLabel(1), "7");
+          server.queue = true;
+          await guest.press(words.saveForLater);
+          const patch = server.requests.shift();
+          assert.equal(patch?.call, "editCloseOut");
+          server.queue = false;
+          if (timing !== "stay") guest.leave();
+          if (timing === "after" || timing === "delayed") await guest.reopen();
+          server.hold = timing === "delayed";
+          server.write({
+            note: "Staff",
+            cause: { key: "other", text: "Loose fitting" },
+            parts_used: [{ ...seal, quantity: 5 }],
+          });
+          if (timing === "before") await guest.reopen();
+          else {
+            guest.ask();
+            await guest.settled();
+          }
+          assert.equal(guest.shows.note, NOTE);
+          server.fail.edit = failure;
+          await patch?.process();
+          await guest.settled();
+          server.hold = false;
+          for (const release of server.waiting.splice(0)) release();
+          await guest.settled();
+          for (const again of [false, true]) {
+            if (again) {
+              guest.leave();
+              await guest.reopen();
+            }
+            assert.equal(guest.shows.note, NOTE);
+            assert.equal(guest.shows.cause, "wear");
+            assert.deepEqual(
+              guest
+                .partNames()
+                .map((_, i) => guest.partValue(words.quantityLabel(i + 1))),
+              ["5", "7"],
+            );
+            for (const field of ["note", "cause", "parts_used"])
+              assert.equal(guest.choice(field).checked, false);
+            assert.equal(guest.control(words.saveForLater).disabled, true);
+          }
+          assert.equal(server.attempts.length, 1);
+          assert.equal(server.stored?.note, "Staff");
+        });
+      }
+  it("checks only the changed note after a lost three-field comparison", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    guest.cause("wear");
+    await guest.press(words.addPart);
+    guest.part(words.partNameLabel(1), "Seal");
+    guest.part(words.quantityLabel(1), "2");
+    server.write({
+      note: "Staff",
+      cause: { key: "other", text: "Loose fitting" },
+      parts_used: [{ name: "Gasket", quantity: 1 }],
+    });
+    guest.ask();
+    await guest.settled();
+    for (const key of ["note", "cause", "parts_used"])
+      guest.choice(key).onChange();
+    outcomes.push("commit-and-lose");
+    await guest.press(words.saveForLater);
+    server.write({ note: "Later" });
+    await guest.press("Check again");
+    assert.equal(supplied.length, 1);
+    assert.equal(guest.shows.note, NOTE);
+    assert.deepEqual(
+      guest
+        .rows()
+        .filter((e) => e.props.value === "mine")
+        .map((e) => e.props["data-field"]),
+      ["note"],
+    );
+    assert.equal(guest.choice("note").checked, false);
+    assert.ok(
+      !guest
+        .rows()
+        .some((e) => [e.props.children].flat().includes("Nothing was saved")),
+    );
+  });
+
+  it("checks a lost proposal confirmation against the decision", async () => {
+    const server = hum();
+    server.extra = independentProposal();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    guest.ask();
+    await guest.settled();
+    guest.choice("note").onChange();
+    let calls = 0;
+    Object.assign(server.works, {
+      confirmCloseOut: async () => {
+        calls++;
+        server.extra.closeout_draft.state = "confirmed";
+        server.write({ cause: wear, confirmed_at: "2026-12-30T09:05:00.000Z" });
+        return DOWN;
+      },
+    });
+    guest.draft("ConfirmAll");
+    await guest.settled();
+    await guest.press("Check again");
+    assert.equal(calls, 1);
+    assert.ok(
+      !guest.rows().some((e) => e.props.className === "co-choice-summary"),
+    );
+    assert.equal(guest.notice?.text, words.draft.confirmedToast);
+  });
+
+  it("keeps an explicitly retyped ring against a staff quantity", async () => {
+    const { server, supplied } = guardedHum();
+    server.write({ parts_used: [{ name: "Ring", quantity: 4 }] });
+    const guest = await open(server);
+    guest.removePart("Ring", 1);
+    await guest.press(words.addPart);
+    guest.part(words.partNameLabel(1), "Ring");
+    guest.part(words.quantityLabel(1), "4");
+    server.write({ parts_used: [{ name: "Ring", quantity: 9 }] });
+    await guest.press(words.saveForLater);
+    assert.equal(guest.partValue(words.quantityLabel(1)), "4");
+    assert.equal(guest.choice("parts_used").checked, false);
+    assert.equal(server.stored?.parts_used[0].quantity, 9);
+    assert.equal(supplied.length, 1);
+  });
+  for (const read of ["before", "during", "after", "after stale"])
+    it(`protects a submitted note when staff read lands ${read} failure`, async () => {
+      const server = hum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      const { answer } = await submitAndLeave(server, guest);
+      await guest.reopen();
+      if (read === "after stale") {
+        server.hold = true;
+        guest.ask();
+        await guest.settled();
+      }
+      server.write({ note: "Staff" });
+      server.hold = read !== "before";
+      guest.ask();
+      await guest.settled();
+      if (read === "during") {
+        const done = answer(DOWN);
+        server.waiting.shift()?.();
+        await done;
+      } else await answer(DOWN);
+      if (read === "after stale") {
+        server.waiting.shift()?.();
+        await guest.settled();
+      }
+      server.hold = false;
+      for (const release of server.waiting.splice(0)) release();
+      await guest.settled();
+      assert.equal(guest.shows.note, NOTE);
+      assert.equal(guest.choice("note").checked, false);
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.shows.note, NOTE);
+      assert.equal(server.attempts.length, 1);
+    });
+  for (const action of ["complete", "confirm"])
+    it(`checks a matched preliminary save before ${action}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      if (action === "confirm") server.extra = independentProposal();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      if (action === "complete") await complete(guest);
+      else {
+        guest.draft("ConfirmAll");
+        await guest.settled();
+      }
+      await guest.press("Check again");
+      assert.equal(supplied.length, 1);
+      assert.equal(server.stored?.note, NOTE);
+      assert.equal(server.stored?.confirmed_at, null);
+      assert.equal(
+        guest.notice?.text,
+        action === "complete"
+          ? "Your close-out was saved. The work order isn’t complete."
+          : "Your note was saved. The proposal wasn’t confirmed.",
+      );
+      assert.ok(
+        !guest.rows().some((e) => e.props.className === "co-choice-summary"),
+      );
+    });
+  it("does not repeat the stale refusal once the guest makes the requested choice", async () => {
+    const { server } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff inspection" });
+    await guest.press(words.saveForLater);
+    guest.choice("note").onChange();
+    assert.equal(guest.alert(), undefined);
+  });
+  it("names each ordinary group and its comparison for assistive technology", async () => {
+    const { server } = guardedHum();
+    const guest = await open(server);
+    const groupNames = () =>
+      guest
+        .rows()
+        .filter(
+          (e) =>
+            e.type === "fieldset" && e.props.className?.startsWith("co-choice"),
+        )
+        .map((e) => e.props["aria-label"]);
+    const before = groupNames();
+    assert.ok(before.length >= 5);
+    assert.ok(before.every(Boolean));
+    guest.note(NOTE);
+    server.write({ note: "Other" });
+    await guest.press(words.saveForLater);
+    assert.deepEqual(groupNames(), before);
+  });
   function independentProposal() {
     return {
       media: [
@@ -6459,6 +6696,7 @@ describe("guest recovery across visits", () => {
     assert.equal(supplied.length, 1);
     assert.equal(server.patches.length, 1);
     assert.equal(server.stored?.note, NOTE);
+    assert.equal(guest.notice?.text, words.savedForLater);
     assert.equal(guest.shows.note, NOTE);
     assert.ok(
       !guest.rows().some((e) => e.props.className === "co-choice-summary"),
@@ -6681,6 +6919,10 @@ describe("guest recovery across visits", () => {
     assert.equal(supplied.length, 4);
     assert.equal(server.stored?.note, "B");
     assert.ok(guest.alert());
+    assert.equal(
+      guest.alert(),
+      "Hum didn’t answer. Some or all of it may be saved.",
+    );
     server.hold = false;
     for (const finish of server.waiting.splice(0)) finish();
     await guest.settled();

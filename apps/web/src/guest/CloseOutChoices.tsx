@@ -15,6 +15,7 @@ import {
   duplicates,
   omissions,
   outstanding,
+  type Press,
   type Review,
   reviewFields,
 } from "./close-out-choices.ts";
@@ -49,9 +50,9 @@ function focus(id: string) {
 
 // Keep the input at the same keyed React path when comparison appears.
 // The inactive wrappers generate no boxes.
-export function plainChoice(children: ReactNode) {
+export function plainChoice(key: Field, children: ReactNode) {
   return (
-    <fieldset className="co-choice-plain">
+    <fieldset className="co-choice-plain" aria-label={label(key)}>
       <div key="columns">
         <div key="mine">
           <div key="control">
@@ -63,22 +64,38 @@ export function plainChoice(children: ReactNode) {
   );
 }
 
+export function checkedMessage(press: Press, noteOnly?: boolean) {
+  if (press === "complete") return t("web.guestChoice.partial");
+  if (press === "confirm_draft")
+    return noteOnly
+      ? t("web.guestChoice.confirmPartial")
+      : t("web.guestChoice.somePartial");
+  return words.savedForLater;
+}
+
 function message(review: Review) {
   const a = review.action;
   if (review.check)
     return [t("web.guestChoice.unanswered"), t("web.guestChoice.checkBody")];
+  if (review.unanswered)
+    return [
+      t("web.guestChoice.passive"),
+      a?.press === "complete"
+        ? t("web.guestChoice.completeBody")
+        : a?.press === "confirm_draft"
+          ? t("web.guestChoice.confirmBody")
+          : t("web.guestChoice.saveBody"),
+    ];
   if (!a)
     return [t("web.guestChoice.passive"), t("web.guestChoice.passiveBody")];
   if (a.press === "complete")
     return a.partial
-      ? [t("web.guestChoice.partial"), t("web.guestChoice.partialBody")]
+      ? [checkedMessage(a.press), t("web.guestChoice.partialBody")]
       : [t("web.guestChoice.complete"), t("web.guestChoice.completeBody")];
   if (a.press === "confirm_draft")
     return a.partial
       ? [
-          a.noteOnly
-            ? t("web.guestChoice.confirmPartial")
-            : t("web.guestChoice.somePartial"),
+          checkedMessage(a.press, a.noteOnly),
           t("web.guestChoice.confirmPartialBody"),
         ]
       : [t("web.guestChoice.confirm"), t("web.guestChoice.confirmBody")];
@@ -188,7 +205,7 @@ export function choiceControls(
   );
   const field = (key: Field, children: ReactNode) => {
     const item = review.fields[key];
-    if (!item) return plainChoice(children);
+    if (!item) return plainChoice(key, children);
     const parts = key === "parts_used";
     const unresolved = missing.includes(key);
     const radio = (side: "saved" | "mine", text: string) => (

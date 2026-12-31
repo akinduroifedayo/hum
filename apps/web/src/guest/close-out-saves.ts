@@ -79,9 +79,9 @@ export function guestSaves() {
       };
       return {
         canSubmit,
-        begin() {
+        begin(form: CloseOutForm) {
           if (!canSubmit()) return;
-          original = editors.get(id)?.form;
+          original = form;
           editors.delete(id);
           saves.delete(id);
         },
@@ -116,6 +116,10 @@ export function guestSaves() {
             return;
           }
           if (!save || editors.has(id)) return;
+          // Pending reads can update the page, but cannot retire any part
+          // of the submission. Compare against the baseline on settlement.
+          if (save.pending && save.from !== visit)
+            return { pending: save.pending };
           // A read can reflect an earlier submission in one field while
           // staff edited another. Restore later typing over that field only.
           // Never turn a partial match into a new alternative for the PATCH.
@@ -140,8 +144,6 @@ export function guestSaves() {
             if (key === "parts_used") save.origins = prior.origins;
           }
           save.held = detail.closeout;
-          if (save.pending && save.from !== visit)
-            return { pending: save.pending };
           if (save.failure && save.from !== visit) {
             const changes = { ...save.changes };
             for (const key of save.superseded) delete changes[key];

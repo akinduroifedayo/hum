@@ -316,6 +316,8 @@ export interface CloseOutForm {
   edited?: ReadonlySet<CloseOutValueField>;
   beforeParts?: readonly PartRow[];
   recovered?: {
+    /** Only a read started after this failure can end pending recovery. */
+    compareUntil?: CloseOutValues | undefined;
     parts?: PartRecovery;
     unresolved: readonly CloseOutValueField[];
     failure: WorkOrdersFailure;
@@ -353,6 +355,19 @@ export function finishSubmission(
       ),
     ],
   };
+}
+
+/** Replacing a removed line with an equal new line still expresses a
+ * choice about this list. Editing a quantity and undoing it keeps its ID. */
+export function reenteredParts(form: CloseOutForm) {
+  const before = form.beforeParts;
+  if (!before || form.review || !form.edited?.has("parts_used")) return false;
+  const rows = namedParts(form.draft.parts);
+  return (
+    before.some((old) => !rows.some((row) => row.id === old.id)) &&
+    rows.some((row) => !before.some((old) => old.id === row.id)) &&
+    !("parts_used" in closeOutChanges(form.held, valuesOfDraft(form.draft)))
+  );
 }
 
 /** One entry per serialized row. A new row has no position in the held list. */
@@ -678,7 +693,11 @@ export function withSaved(
     if (takes(key)) draft[key] = saved[key];
   if (takes("note")) draft.note = saved.note;
   if (takes("component")) draft.component = saved.component;
-  if (takes("parts_used") && !quantityWaits(form.draft)) {
+  if (
+    takes("parts_used") &&
+    !quantityWaits(form.draft) &&
+    !reenteredParts(form)
+  ) {
     draft.parts = saved.parts;
     draft.noParts = saved.noParts;
   }

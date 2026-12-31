@@ -123,7 +123,7 @@ interface WorkPage {
   access: "checking" | "open" | "failed";
   held: boolean;
   value: WorkOrderDetail | null;
-  /** Identity of the last unanswered PATCH when this detail GET started. */
+  /** Identity of the last failed PATCH when this detail GET started. */
   readAfterPatch?: CloseOutValues | undefined;
   /** Parts two overlapping answers differ on, until a fresh read settles them. */
   doubt: readonly string[];
@@ -754,7 +754,7 @@ function Work({
    */
   const now = useRef({
     page: OPENING,
-    lastUnanswered: undefined as CloseOutValues | undefined,
+    lastFailedPatch: undefined as CloseOutValues | undefined,
     saved: null as WorkOrderDetail["closeout"],
     refusals: 0,
     flights: new Set<Flight>(),
@@ -887,7 +887,7 @@ function Work({
       // A first look may catch the saved parts before staff change them.
       // An unchanged list can also precede the commit. Keep its row origins.
       const readAfterPatch =
-        mode === "observeParts" ? undefined : now.current.lastUnanswered;
+        mode === "observeParts" ? undefined : now.current.lastFailedPatch;
       const got = await works.detail(id).catch(unanswered);
       if (settles) now.current.settling = null;
       const stale = land(flight, got);
@@ -1006,7 +1006,9 @@ function Work({
         } else if (saved && access === "open" && value) {
           // The PATCH settled. Recover against the verified page now, then
           // let the normal read merge newer values or withdraw access.
-          setRecovery(saves.recover(value));
+          const failed = saves.recover(value);
+          if (failed?.failure) now.current.lastFailedPatch = failed.expected;
+          setRecovery(failed);
         }
         return load();
       },
@@ -1288,7 +1290,7 @@ function Work({
             .editCloseOut(id, changes, seen, submitted)
             .catch(unanswered)
             .then((answer) => {
-              now.current.lastUnanswered =
+              now.current.lastFailedPatch =
                 !answer.ok && isUnanswered(answer.error)
                   ? act.expected
                   : undefined;
@@ -1343,7 +1345,11 @@ function Work({
       {...shared}
       memory={order.status === "in_progress" ? saves : undefined}
       readAfterPatch={page.readAfterPatch}
-      onCheck={async () => !!(await load())?.ok}
+      onCheck={async () => {
+        const got = await load();
+        const current = now.current.page;
+        return got?.ok && current.access === "open" ? current.value : null;
+      }}
       recovery={recovery?.failure ? recovery : undefined}
       pendingSave={recovery?.pending}
       canSubmit={() => saves.canSubmit() && now.current.page.access === "open"}
@@ -1358,8 +1364,8 @@ function Work({
         setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}
-      onPress={(press, origins, expected, prior) => {
-        saves.begin();
+      onPress={(press, origins, expected, form, prior) => {
+        saves.begin(form);
         setRecovery(undefined);
         closing.current = {
           origins,
