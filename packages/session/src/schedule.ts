@@ -149,11 +149,17 @@ const MONTH_SHORT = perLanguage(() => [
   t("session.schedule.MONTH_SHORT.12"),
 ]);
 
+/** `Dec`. */
+export const monthShort = (day: string): string =>
+  MONTH_SHORT[Number(day.slice(5, 7)) - 1] ?? "";
+
+/** `3 Dec`. */
+export const dayMonth = (day: string): string =>
+  `${Number(day.slice(8, 10))} ${monthShort(day)}`;
+
 /** `Thu 3 Dec`. */
-export function dayLabel(day: string): string {
-  const [, , m, d] = DAY.exec(day) ?? [];
-  return `${WEEKDAY_SHORT[isoWeekday(day) - 1]} ${Number(d)} ${MONTH_SHORT[Number(m) - 1]}`;
-}
+export const dayLabel = (day: string): string =>
+  `${WEEKDAY_SHORT[isoWeekday(day) - 1]} ${dayMonth(day)}`;
 
 /** `Thu 3 Dec 2026`, for the audit trail and setup, where the year matters. */
 export function dayWithYear(day: string): string {
