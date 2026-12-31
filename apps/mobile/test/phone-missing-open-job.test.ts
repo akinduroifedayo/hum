@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { jobOn } from "./close-out-race-1725.ts";
 import { platforms } from "./draw-part.ts";
-import { h } from "./render-bar.ts";
+import { type Drawn, everyFrame, h } from "./render-bar.ts";
 import {
   me,
   ORDER,
@@ -10,8 +10,15 @@ import {
   orderRow,
   pull,
   SITE,
+  uuid,
 } from "./route-phone-522-samples.ts";
 import { hiddenBecause, messageCards } from "./shell-over-job-1725.ts";
+
+const other = uuid(2532);
+const drawsJob = (frame: Drawn) =>
+  frame.parts.some(
+    ({ type }) => typeof type === "function" && type.name === "WorkOrderPage",
+  );
 
 type Origin = "Work" | "Viewer" | "Assets";
 
@@ -51,6 +58,18 @@ for (const platform of platforms) {
           },
         },
         names: {
+          ...(origin === "Viewer" && {
+            WorkOrderList: ({ onOpen }: { onOpen: (id: string) => void }) => [
+              h("Press", {
+                label: "Open the job",
+                onPress: () => onOpen(ORDER),
+              }),
+              h("Press", {
+                label: "Open another job",
+                onPress: () => onOpen(other),
+              }),
+            ],
+          }),
           defaultTab: origin === "Assets" ? "assets" : "work",
           ...(origin === "Assets" && {
             AssetsTab: ({
@@ -109,6 +128,7 @@ for (const platform of platforms) {
       job.says().some((line) => line.includes("Line 3 weekly checks"));
     await job.press("Open the job");
     assert.ok(open());
+    assert.ok(drawsJob(job.drawn()));
     return {
       store,
       job,
@@ -193,6 +213,54 @@ for (const platform of platforms) {
     await arrive();
     assert.ok(!open(), "the parent opened a new destination");
     checkWork();
+  });
+
+  it(`${platform} respects a parent overlay committed with the arriving job`, async () => {
+    const { job, open, store, checkWork } = await pendingRestore("Viewer");
+    pull(store, [orderRow()]);
+    assert.equal(store.restorePending(), false);
+    const frames: boolean[] = [];
+    // The parent hides the shell from accessibility. Inspect the actual page
+    // before effects too, since even a single frame can present its window.
+    everyFrame.see = (frame) => frames.push(drawsJob(frame));
+    try {
+      await job.refresh({ accessibilityHidden: true });
+    } finally {
+      everyFrame.see = null;
+    }
+    await job.idle({ accessibilityHidden: false });
+    assert.ok(frames.length > 0);
+    assert.ok(!frames.some(Boolean), "the old job reached the render tree");
+    assert.ok(!open(), "the parent took over when the job arrived");
+    checkWork();
+  });
+
+  it(`${platform} keeps a newer explicit selection committed with the arriving job`, async () => {
+    const { job, open, store } = await pendingRestore("Viewer");
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "second",
+          more: true,
+          rows: [
+            orderRow({ id: other, code: "WO-2532", title: "Check the pump" }),
+          ],
+        },
+      ],
+    });
+    await job.refresh();
+    const next = job
+      .drawn()
+      .parts.find((p) => p.props.label === "Open another job");
+    assert.ok(next);
+    // Batch the press and the store update into one render.
+    (next.props.onPress as () => void)();
+    pull(store, [orderRow()]);
+    await job.refresh();
+    assert.ok(!open());
+    assert.ok(job.says().some((line) => line.includes("Check the pump")));
   });
 
   for (const destination of [

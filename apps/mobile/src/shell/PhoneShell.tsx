@@ -1685,11 +1685,16 @@ function Frame({
   }, [orderRemoved, layeredJob]);
   /** Until then the report stays covered, or its records would come up first. */
   const jobClosing = layeredJob && orderRemoved;
+  // Keep the deferred selection out of the tree for its arrival render.
+  // Otherwise its own window would count as a new foreground destination.
+  const [waitingInFront, setWaitingInFront] =
+    useState<typeof workOrderOpenIn>(null);
   const workOrderOpen =
     workOrderOpenIn !== null &&
     workOrderOpenIn.siteId === site.id &&
     !reviewLost &&
     !awaitingJob &&
+    workOrderOpenIn !== waitingInFront &&
     !orderRemoved
       ? workOrderOpenIn.open
       : null;
@@ -3353,11 +3358,14 @@ function Frame({
   // A report or sheet already beneath the job is still its way back.
   const tabInFront =
     !rootCovered && !screen && !accessibilityHidden && ask?.place !== "sheet";
-  const waitingInFront = useRef(false);
   useLayoutEffect(() => {
-    if (waitingInFront.current && !tabInFront) leavePendingJob();
-    waitingInFront.current = !!awaitingJob && tabInFront;
-  });
+    // Navigation and arrival can commit together. Retire only the selection
+    // that was waiting, even if the person explicitly opened the same ID.
+    if (waitingInFront && !tabInFront)
+      setWorkOrderOpenIn((was) => (was === waitingInFront ? null : was));
+    const next = awaitingJob && tabInFront ? workOrderOpenIn : null;
+    if (next !== waitingInFront) setWaitingInFront(next);
+  }, [awaitingJob, tabInFront, workOrderOpenIn, waitingInFront]);
   // No window goes to move VoiceOver back, so the page under the job does.
   useEffect(() => {
     if (rootCovered) return;

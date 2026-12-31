@@ -203,8 +203,10 @@ export async function jobOn(
     /** Presses what is on screen, before the page hears of any sync. */
     press: (words: string) => screen.tap(find(words)),
     /** The page draws what the phone holds now. */
-    refresh: () =>
-      screen.with(who.shell ? { workOrders: props().data } : props()),
+    refresh: (changes: Record<string, unknown> = {}) =>
+      screen.with(
+        who.shell ? { workOrders: props().data, ...changes } : props(),
+      ),
     type: (label: string, text: string) => screen.type(label, text),
     /** Presses the last one drawn, as when Close out covers the page. */
     pressOnTop: (words: string) => screen.last(find(words)),
