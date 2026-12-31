@@ -154,7 +154,7 @@ export const MCP_READS: readonly ReadTool[] = [
     query: [...workDates, ...workFilters],
     values: { unit: reportCalendarUnits },
     description:
-      "The work orders behind get_work_movement's figures for the same dates and filters, each once, with every move that counted.",
+      "The work orders behind get_work_movement's figures for the same dates and filters, each once, with every move that counted. Every page has the whole list's figures and total. If the list changes between pages, the next one is refused with records_changed: start again without a cursor.",
   },
   { name: "get_backlog_limits", path: `${site}/backlog-limits` },
   { name: "get_metric_targets", path: `${site}/metric-targets` },

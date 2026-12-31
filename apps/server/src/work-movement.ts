@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { t } from "@hum/i18n/server";
 import {
   isBacklogOrder,
@@ -30,6 +31,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { withTitleBy } from "./agent-fields.ts";
 import { readSnapshot } from "./backlog.ts";
+import { API_PAGE_MAX, API_PAGE_SIZE } from "./key-pages.ts";
 import { pmShared } from "./pms.ts";
 import { type LockedPlan, lockedPlanOf } from "./week-lock.ts";
 
@@ -43,12 +45,67 @@ type Query = Record<string, string | undefined>;
 type Refused =
   | { error: "not_found" }
   | { error: "bad_request"; field: string; problem: "not_allowed" };
+type PageRefused =
+  | { error: "page_limit_invalid"; max: number; message: string }
+  | { error: "cursor_invalid"; message: string }
+  /** The list isn't the one the first page came from: start again. */
+  | { error: "records_changed"; message: string };
 
 interface Scope {
   asset: string | null;
   location: string | null;
   priority: Priority | null;
   assignee: string | null;
+}
+
+/** What a list of work orders is asked for, however it was spelled. */
+interface Asked {
+  site: string;
+  period: ReportPeriod;
+  scope: Scope;
+}
+
+/**
+ * Where a page starts, as its cursor says: a place in the list as it was at
+ * `moment`. `asked` and `list` are digests of the question and the whole list,
+ * so a cursor names no record and opens nothing.
+ */
+interface Place {
+  moment: number;
+  start: number;
+  asked: string;
+  list: string;
+}
+
+const CURSOR =
+  /^([1-9][0-9]{0,14})\.([1-9][0-9]{0,8})\.([\w-]{22})\.([\w-]{22})$/;
+
+const digest = (value: unknown) =>
+  createHash("sha256")
+    .update(JSON.stringify(value))
+    .digest()
+    .subarray(0, 16)
+    .toString("base64url");
+
+const cursorFor = (asked: Asked, list: string, moment: number, start: number) =>
+  [moment, start, digest([asked, moment, start]), list].join(".");
+
+function placeOf(cursor: string): Place | null {
+  const [, moment, start, asked, list] = CURSOR.exec(cursor) ?? [];
+  return asked === undefined || list === undefined
+    ? null
+    : { moment: Number(moment), start: Number(start), asked, list };
+}
+
+const cursorInvalid = () => ({
+  error: "cursor_invalid" as const,
+  message: t("server.key-errors.cursorInvalid"),
+});
+
+function sizeOf(limit: string | undefined): number | null {
+  if (limit === undefined) return API_PAGE_SIZE;
+  const size = /^[1-9][0-9]{0,8}$/.test(limit) ? Number(limit) : 0;
+  return size > 0 && size <= API_PAGE_MAX ? size : null;
 }
 
 /** What is true now, whatever dates are chosen. */
@@ -95,8 +152,14 @@ export interface WorkMovementJob
 }
 
 export interface WorkMovementJobs extends WorkScope {
-  /** Every work order behind the period's figures, each once. */
+  /** The same figures as the summary's, for the whole list. Null when the period hasn't started. */
+  current: WorkMovement | null;
+  /** How many work orders the whole list holds. */
+  total: number;
+  /** This page of the work orders behind the figures, each once. */
   jobs: WorkMovementJob[];
+  /** Null on the last page. */
+  next_cursor: string | null;
 }
 
 const bad = (field: string) =>
@@ -323,16 +386,24 @@ export function createWorkMovementService({
     compare: boolean,
     run: (
       client: PoolClient,
-      read: { scope: Scope; answer: WorkScope; recorded: string | null },
+      read: {
+        asked: Asked;
+        answer: WorkScope;
+        recorded: string | null;
+      },
     ) => Promise<T>,
-  ): Promise<T | Refused> {
-    return readSnapshot<T | Refused>(pool, async (client) => {
+    momentOf?: (asked: Asked) => number | PageRefused,
+  ): Promise<T | Refused | PageRefused> {
+    return readSnapshot<T | Refused | PageRefused>(pool, async (client) => {
       if (!(await readablePmSite(client, person, site)))
         return { error: "not_found" };
       const period = periodOf(query);
       if ("error" in period) return period;
       const scope = scopeOf(query);
       if ("error" in scope) return scope;
+      const asked = { site, period, scope };
+      const moment = momentOf?.(asked) ?? now();
+      if (typeof moment !== "number") return moment;
       const { rows } = await client.query<{
         time_zone: string;
         recorded_from: Date | null;
@@ -349,10 +420,10 @@ export function createWorkMovementService({
           period,
           comparison: compare ? DEFAULT_REPORT_COMPARISON : { kind: "none" },
         },
-        { time_zone: found.time_zone, now: new Date(now()) },
+        { time_zone: found.time_zone, now: new Date(moment) },
       );
       return run(client, {
-        scope,
+        asked,
         recorded: found.recorded_from?.toISOString() ?? null,
         answer: {
           site_id: site,
@@ -371,7 +442,7 @@ export function createWorkMovementService({
       person: string,
       site: string,
       query: Query,
-    ): Promise<WorkMovementAnswer | Refused> {
+    ): Promise<WorkMovementAnswer | Refused | PageRefused> {
       const { compare } = query;
       if (compare !== undefined && compare !== "previous" && compare !== "none")
         return (await readablePmSite(pool, person, site))
@@ -382,7 +453,7 @@ export function createWorkMovementService({
         site,
         query,
         compare !== "none",
-        async (client, { scope, answer, recorded }) => {
+        async (client, { asked: { scope }, answer, recorded }) => {
           const { dates } = answer;
           const periods =
             dates.state === "dated" ? [dates.current, dates.previous] : [];
@@ -409,37 +480,48 @@ export function createWorkMovementService({
       );
     },
 
-    /** The work orders behind those figures: there at the start, moved, or there at the end. */
+    /**
+     * The work orders behind those figures, a page at a time: there at the
+     * start, moved, or there at the end. Each page reads the whole list again
+     * at the first page's moment, and refuses when it isn't the same list.
+     */
     async jobs(
       person: string,
       site: string,
-      query: Query,
-    ): Promise<WorkMovementJobs | Refused> {
-      return reading(
+      { cursor, limit, ...query }: Query,
+      keyLimit?: number,
+    ): Promise<WorkMovementJobs | Refused | PageRefused> {
+      const place = cursor === undefined ? null : placeOf(cursor);
+      const size = keyLimit ?? sizeOf(limit);
+      return reading<WorkMovementJobs | PageRefused>(
         person,
         site,
         query,
         false,
-        async (client, { scope, answer }) => {
+        async (client, { asked, answer, recorded }) => {
           const { dates } = answer;
-          if (dates.state !== "dated") return { ...answer, jobs: [] };
-          const window = windowOf(dates.current);
+          const work =
+            dates.state === "dated"
+              ? await jobsSince(
+                  client,
+                  site,
+                  asked.scope,
+                  dates.current.start,
+                  dates.time_zone,
+                )
+              : [];
+          const window =
+            dates.state === "dated" ? windowOf(dates.current) : null;
+          const current = window && workMovement(work, window, recorded);
           const placed = new Map(
-            (
-              await jobsSince(
-                client,
-                site,
-                scope,
-                window.start,
-                dates.time_zone,
-              )
-            ).flatMap((job) => {
-              const { unplaced: _, ...place } = placeWorkJob(job, window);
-              return place.unfinished_at_start === false &&
-                place.unfinished_at_end === false &&
-                place.moves.length === 0
+            work.flatMap((job) => {
+              if (!window) return [];
+              const { unplaced: _, ...at } = placeWorkJob(job, window);
+              return at.unfinished_at_start === false &&
+                at.unfinished_at_end === false &&
+                at.moves.length === 0
                 ? []
-                : [[job.id, place] as const];
+                : [[job.id, at] as const];
             }),
           );
           const { rows } = await client.query<
@@ -450,17 +532,51 @@ export function createWorkMovementService({
                  'id', a.id, 'code', a.code, 'name', a.name) END AS asset
              FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id
              WHERE w.site_id = $1 AND w.id = ANY ($2::uuid[])
-             ORDER BY w.priority, w.code, w.id`,
+             ORDER BY w.priority, w.code NULLS LAST, w.id`,
             [site, [...placed.keys()]],
           );
-          const named = await withTitleBy(client, rows, ({ id }) => id);
+          const jobs = rows.flatMap((row) => {
+            const at = placed.get(row.id);
+            return at ? [{ ...row, ...at }] : [];
+          });
+          const list = digest([dates, current, jobs]);
+          if (place && place.list !== list)
+            return {
+              error: "records_changed",
+              message: t("server.key-errors.recordsChanged"),
+            };
+          const start = place?.start ?? 0;
+          const end = start + (size ?? 0);
           return {
             ...answer,
-            jobs: named.flatMap((row) => {
-              const place = placed.get(row.id);
-              return place ? [{ ...row, ...place }] : [];
-            }),
+            current,
+            total: jobs.length,
+            jobs: await withTitleBy(
+              client,
+              jobs.slice(start, end),
+              ({ id }) => id,
+            ),
+            next_cursor:
+              end < jobs.length
+                ? cursorFor(asked, list, Date.parse(dates.as_of), end)
+                : null,
           };
+        },
+        (asked) => {
+          if (size === null)
+            return {
+              error: "page_limit_invalid",
+              max: API_PAGE_MAX,
+              message: t("server.key-errors.pageLimitInvalid", {
+                max: String(API_PAGE_MAX),
+              }),
+            };
+          if (cursor === undefined) return now();
+          return place &&
+            place.moment <= now() &&
+            place.asked === digest([asked, place.moment, place.start])
+            ? place.moment
+            : cursorInvalid();
         },
       );
     },

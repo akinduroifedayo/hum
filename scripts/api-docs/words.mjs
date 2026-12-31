@@ -756,6 +756,7 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/work-movement/jobs": {
       is: "The work orders behind a period's work figures, each once, with every move that counted.",
+      more: "They come in pages, by priority, then code, then id. Every page has the whole list's figures in `current` and its length in `total`, whatever the page size, and `current` is the same as in the period's figures read at that moment. The pages together are exactly the list as it was at the first page's `as_of`: dates such as the last 30 days don't move on, and nothing is missing or repeated. If anything in the list changes before you have it all, the next page is refused with `records_changed`: start again from the first page. A cursor works only for the same site, dates and filters, though `limit` may change. It opens nothing by itself: every page checks what you may read.",
       query: { ...workDates, ...workFilters },
     },
     "GET /api/sites/:siteId/backlog": {

@@ -147,6 +147,19 @@ export function placeWorkJob(
   job: WorkJob,
   { start, end }: WorkPeriod,
 ): PlacedWorkJob {
+  // Done before the period and untouched since: its own past changes nothing here.
+  if (
+    !isUnfinished(job.status) &&
+    job.events.every(
+      ({ recorded_at }) => Date.parse(recorded_at) < Date.parse(start),
+    )
+  )
+    return {
+      unfinished_at_start: false,
+      unfinished_at_end: false,
+      moves: [],
+      unplaced: false,
+    };
   const crossings = crossingsOf(job);
   if (!crossings)
     return {

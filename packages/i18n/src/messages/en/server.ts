@@ -1791,6 +1791,8 @@ export const server = {
     "This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.",
   "server.key-errors.cursorExpired":
     "This cursor has expired. Start again from the first page.",
+  "server.key-errors.recordsChanged":
+    "This list changed while it was being read. Start again from the first page.",
   "server.key-errors.invalid": "The value of {field} isn’t allowed.",
   "server.key-errors.notAllowed": "This agent’s role doesn’t allow this.",
   "server.key-errors.idTaken": "That id already belongs to another record.",

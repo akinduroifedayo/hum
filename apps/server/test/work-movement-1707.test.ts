@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {
   createRecord,
+  removeRecord,
   setAuditContext,
   updateRecord,
   withActor,
@@ -57,9 +58,10 @@ let filler: string;
 let tokens: Map<string, string>;
 let members: Map<string, string>;
 let files = 0;
+let clock = Date.parse(NOW);
 
 before(async () => {
-  h = await startSyncHarness({ now: () => Date.parse(NOW) });
+  h = await startSyncHarness({ now: () => clock });
   planner = await h.person("Priya Planner");
   technician = await h.person("Dana Technician");
   outsider = await h.person("Olive Outsider");
@@ -102,6 +104,7 @@ async function on<T>(at: string, step: () => Promise<T>): Promise<T> {
 }
 
 beforeEach(async () => {
+  clock = Date.parse(NOW);
   await on(HISTORY, async () => {
     site = (await h.createSite("Example Bottling 1", [], [], "America/Chicago"))
       .id;
@@ -162,12 +165,38 @@ async function call(
   path: string,
   body?: unknown,
 ) {
-  const res = await h.app.request(`http://hum.test/api${path}`, {
-    method,
-    headers: callHeaders(h.bearer(tokens.get(person) ?? person)),
-    ...(body !== undefined && { body: JSON.stringify(body) }),
+  const res = await h.app.request(
+    `http://hum.test/api${path}`,
+    {
+      method,
+      headers: {
+        accept: "application/json, text/event-stream",
+        ...callHeaders(h.bearer(tokens.get(person) ?? person)),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    },
+    { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+  );
+  const text = await res.text();
+  const json = /^[{[]/.test(text) ? text : text.match(/^data: (.+)$/m)?.[1];
+  return { status: res.status, body: JSON.parse(json ?? "null") as unknown };
+}
+
+/** One read by its MCP tool, as the key's agent. */
+async function tool<T>(key: string, name: string, input: object) {
+  const { body } = await call(key, "POST", "/mcp", {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name, arguments: input },
   });
-  return { status: res.status, body: (await res.json()) as unknown };
+  const { result } = body as {
+    result: { isError?: boolean; content: { text: string }[] };
+  };
+  return {
+    refused: result.isError === true,
+    body: JSON.parse(result.content[0]?.text ?? "null") as T,
+  };
 }
 
 async function ok<T>(...asked: Parameters<typeof call>): Promise<T> {
@@ -211,6 +240,68 @@ const jobsOf = (query: string, person = planner) =>
     "GET",
     `/sites/${site}/work-movement/jobs?${query}`,
   );
+
+const addAgent = () =>
+  ok<{ agent: { id: string }; key: { key: string } }>(
+    h.admin,
+    "POST",
+    "/agents",
+    {
+      kind: "agent",
+      name: `Reader ${randomUUID()}`,
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Viewer"] }],
+      company_role: null,
+    },
+  );
+
+const pageAt = (query: string, cursor: string | null) =>
+  `/sites/${site}/work-movement/jobs?${query}${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`;
+
+/** Every page of the list, following each one's cursor. */
+async function pagesOf(
+  query: string,
+  person = planner,
+  from: string | null = null,
+) {
+  const pages: WorkMovementJobs[] = [];
+  let cursor = from;
+  do {
+    const page: WorkMovementJobs = await ok(
+      person,
+      "GET",
+      pageAt(query, cursor),
+    );
+    pages.push(page);
+    cursor = page.next_cursor ?? null;
+  } while (cursor !== null && pages.length < 50);
+  return pages;
+}
+
+const cursorOf = ({ next_cursor }: WorkMovementJobs): string => {
+  assert.ok(next_cursor);
+  return next_cursor;
+};
+const idsOf = (pages: WorkMovementJobs[]) =>
+  pages.flatMap(({ jobs }) => jobs.map(({ id }) => id));
+
+async function refusal(person: string, path: string) {
+  const { status, body } = await call(person, "GET", path);
+  const { error, message } = body as { error: string; message?: string };
+  return { status, error, message };
+}
+const CHANGED = {
+  status: 409,
+  error: "records_changed",
+  message:
+    "This list changed while it was being read. Start again from the first page.",
+};
+const INVALID = {
+  status: 400,
+  error: "cursor_invalid",
+  message:
+    "This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.",
+};
 
 type Sum = [
   opening: number,
@@ -707,18 +798,7 @@ describe("work for selected dates (#1707)", () => {
 
   it("an agent's key reads the same figures, with statuses under their API names", async () => {
     await on(THURSDAY, () => make("Fit guard"));
-    const { key } = await ok<{ key: { key: string } }>(
-      h.admin,
-      "POST",
-      "/agents",
-      {
-        kind: "agent",
-        name: `Reader ${randomUUID()}`,
-        acts_for_id: null,
-        sites: [{ site_id: site, roles: ["Viewer"] }],
-        company_role: null,
-      },
-    );
+    const { key } = await addAgent();
     const [asked, person] = [
       await read(DAYS, key.key),
       await read(DAYS, planner),
@@ -728,5 +808,391 @@ describe("work for selected dates (#1707)", () => {
       (await jobsOf(DAYS, who)).jobs.map(({ status }) => status as string);
     assert.deepEqual(await statuses(key.key), ["to_plan"]);
     assert.deepEqual(await statuses(planner), ["approved"]);
+  });
+});
+
+describe("pages of the work behind the figures (#1707)", () => {
+  /** Seven work orders that share two priorities, one of them finished in the period. */
+  async function seven() {
+    const ids: string[] = [];
+    await on(THURSDAY, async () => {
+      for (let n = 0; n < 7; n++)
+        ids.push(await make(`Job ${n}`, { priority: n % 2 ? 2 : 3 }));
+    });
+    await on(FRIDAY, () => finish(ids[0] ?? ""));
+    return ids;
+  }
+
+  it("join up to the whole list in order, each with the same totals as the summary", async () => {
+    await seven();
+    const whole = await jobsOf(DAYS);
+    const { current } = await read(DAYS);
+    assert.equal(whole.next_cursor, null);
+    const order = whole.jobs.map(({ priority, code, id }) => [
+      priority,
+      code,
+      id,
+    ]);
+    assert.deepEqual(
+      order,
+      [...order].sort((a, b) =>
+        JSON.stringify(a) < JSON.stringify(b) ? -1 : 1,
+      ),
+    );
+    for (const [limit, sizes] of [
+      [1, [1, 1, 1, 1, 1, 1, 1]],
+      [3, [3, 3, 1]],
+      // A last page that is exactly full is still the last.
+      [7, [7]],
+      [100, [7]],
+    ] as const) {
+      const pages = await pagesOf(`${DAYS}&limit=${limit}`);
+      assert.deepEqual(
+        pages.map(({ jobs }) => jobs.length),
+        sizes,
+      );
+      assert.deepEqual(
+        pages.flatMap(({ jobs }) => jobs),
+        whole.jobs,
+      );
+      for (const page of pages)
+        assert.deepEqual(
+          [page.total, page.current, page.as_of, page.dates],
+          [7, current, whole.as_of, whole.dates],
+        );
+    }
+    const two = await pagesOf(`${DAYS}&priority=2&limit=1`);
+    const summary = await read(`${DAYS}&priority=2`);
+    assert.equal(two.length, 3);
+    for (const page of two)
+      assert.deepEqual([page.total, page.current], [3, summary.current]);
+  });
+
+  it("two pages that each fill up leave no empty third", async () => {
+    await seven();
+    const pages = await pagesOf(`${DAYS}&priority=3&limit=2`);
+    assert.deepEqual(
+      pages.map(({ jobs }) => jobs.length),
+      [2, 2],
+    );
+  });
+
+  it("no matching work is one empty page, and so are dates still to come", async () => {
+    await seven();
+    const none = await jobsOf(`${DAYS}&asset=${filler}&limit=2`);
+    assert.deepEqual([none.jobs, none.total, none.next_cursor], [[], 0, null]);
+    assert.deepEqual(
+      none.current,
+      (await read(`${DAYS}&asset=${filler}`)).current,
+    );
+    const ahead = await jobsOf("from=2027-01-01&to=2027-01-31&limit=2");
+    assert.deepEqual(
+      [ahead.jobs, ahead.total, ahead.current, ahead.next_cursor],
+      [[], 0, null, null],
+    );
+  });
+
+  it("work orders with no code come last in their priority, by id", async () => {
+    const ids = await seven();
+    const bare = [1, 3, 5].map((n) => ids[n] ?? "");
+    // Every work order has a code today, so this database drops that rule.
+    const rewrite = async (sql: string, values: unknown[] = []) => {
+      const client = await h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL session_replication_role = replica");
+        await client.query(sql, values);
+        await client.query("COMMIT");
+      } finally {
+        client.release();
+      }
+    };
+    const rule = (what: "DROP" | "SET") =>
+      h.pool.query(`ALTER TABLE work_order ALTER COLUMN code ${what} NOT NULL`);
+    await rule("DROP");
+    try {
+      await rewrite(
+        "UPDATE work_order SET code = NULL WHERE id = ANY ($1::uuid[])",
+        [bare],
+      );
+      const whole = await jobsOf(DAYS);
+      assert.deepEqual(
+        idsOf([whole]).slice(0, 3),
+        [...bare].sort(),
+        "priority 2 comes first, by id",
+      );
+      for (const limit of [1, 2, 3])
+        assert.deepEqual(
+          idsOf(await pagesOf(`${DAYS}&limit=${limit}`)),
+          idsOf([whole]),
+        );
+    } finally {
+      await rewrite(
+        "UPDATE work_order SET code = 'X-' || id WHERE code IS NULL",
+      );
+      await rule("SET");
+    }
+  });
+
+  it("holds 100 when no size is asked, 500 at most, and refuses other sizes", async () => {
+    await on(THURSDAY, async () => {
+      for (let n = 0; n < 101; n++) await make(`Job ${n}`);
+    });
+    const [first, second, ...rest] = await pagesOf(DAYS);
+    assert.deepEqual(
+      [first?.jobs.length, second?.jobs.length, rest.length],
+      [100, 1, 0],
+    );
+    assert.equal((await jobsOf(`${DAYS}&limit=500`)).jobs.length, 101);
+    for (const limit of ["0", "-1", "501", "2.5", "many", ""])
+      assert.deepEqual(
+        await refusal(planner, pageAt(`${DAYS}&limit=${limit}`, null)),
+        {
+          status: 400,
+          error: "page_limit_invalid",
+          message: "limit is a whole number from 1 to 500.",
+        },
+        limit,
+      );
+  });
+
+  it("refuses a cursor that is broken, changed, or from another site, other dates or other filters", async () => {
+    await seven();
+    const cursor = cursorOf(await jobsOf(`${DAYS}&limit=2`));
+    assert.doesNotMatch(
+      Buffer.from(cursor, "base64url").toString("latin1") + cursor,
+      /Job|WO-|Press/,
+    );
+    const parts = cursor.split(".");
+    const broken = [
+      "",
+      "x",
+      "null",
+      "../../etc/passwd",
+      "'; DROP TABLE work_order; --",
+      "9".repeat(5000),
+      `${cursor}.1`,
+      parts.slice(1).join("."),
+      ...parts.flatMap((_, n) =>
+        ["0", "-1", "9999999999999999", "NaN", "\u0000"].map((bad) =>
+          parts.with(n, bad).join("."),
+        ),
+      ),
+      // Another place in the same list, and a moment still to come.
+      parts.with(1, "3").join("."),
+      parts.with(0, String(clock + 1000)).join("."),
+    ];
+    for (const bad of broken)
+      assert.deepEqual(
+        await refusal(planner, pageAt(`${DAYS}&limit=2`, bad)),
+        INVALID,
+        bad.slice(0, 80),
+      );
+    for (const query of [
+      "from=2026-12-09&to=2026-12-14",
+      "days=7",
+      "",
+      `${DAYS}&priority=2`,
+      `${DAYS}&asset=${press}`,
+    ])
+      assert.deepEqual(
+        await refusal(planner, pageAt(`${query}&limit=2`, cursor)),
+        INVALID,
+        query,
+      );
+    const here = site;
+    const other = await h.createSite(
+      "Example Bottling 2",
+      [planner],
+      ["Planner"],
+      "America/Chicago",
+    );
+    site = other.id;
+    assert.deepEqual(
+      await refusal(planner, pageAt(`${DAYS}&limit=2`, cursor)),
+      INVALID,
+    );
+    site = here;
+    // The size isn't part of the list, so a reader may change it.
+    const rest = await ok<WorkMovementJobs>(
+      planner,
+      "GET",
+      pageAt(`${DAYS}&limit=500`, cursor),
+    );
+    assert.deepEqual([rest.jobs.length, rest.next_cursor], [5, null]);
+  });
+
+  it("checks who is asking on every page", async () => {
+    await seven();
+    const cursor = cursorOf(await jobsOf(`${DAYS}&limit=2`, technician));
+    const next = pageAt(`${DAYS}&limit=2`, cursor);
+    const role = (roles: Role[]) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", members.get(technician) ?? "", {
+          roles,
+        }),
+      );
+    assert.equal((await call("not-a-token", "GET", next)).status, 401);
+    for (const person of [outsider, requester])
+      for (const path of [next, pageAt(`${DAYS}&limit=2`, "x")])
+        assert.deepEqual(await call(person, "GET", path), {
+          status: 404,
+          body: { error: "not_found" },
+        });
+    // Another role that reads the site's records reads on.
+    await role(["Viewer"]);
+    assert.equal((await call(technician, "GET", next)).status, 200);
+    await role(["Requester"]);
+    assert.equal((await call(technician, "GET", next)).status, 404);
+    await role(["Technician"]);
+    assert.equal((await call(technician, "GET", next)).status, 200);
+    await withActor(h.pool, h.admin, (tx) =>
+      removeRecord(tx, "site_member", members.get(technician) ?? ""),
+    );
+    assert.deepEqual(await call(technician, "GET", next), {
+      status: 404,
+      body: { error: "not_found" },
+    });
+  });
+
+  it("says to start again when the list changed between two pages", async () => {
+    const ids = await seven();
+    const query = `${DAYS}&limit=2`;
+    const changes: [string, () => Promise<unknown>][] = [
+      ["finished", () => finish(ids[1] ?? "")],
+      ["cancelled", () => cancel(ids[2] ?? "", "approved")],
+      ["added", () => make("Late job")],
+      [
+        "moved by priority",
+        () =>
+          ok(planner, "POST", `/work-orders/${ids[3]}/priority`, {
+            from: 2,
+            to: 1,
+            ...REASON,
+          }),
+      ],
+      [
+        "renamed",
+        () =>
+          ok(planner, "PATCH", `/work-orders/${ids[4]}`, { title: "Fit seal" }),
+      ],
+    ];
+    for (const [what, change] of changes) {
+      const cursor = cursorOf(await jobsOf(query));
+      await on(MONDAY, change);
+      assert.deepEqual(
+        await refusal(planner, pageAt(query, cursor)),
+        CHANGED,
+        what,
+      );
+      const again = await pagesOf(query);
+      assert.equal(new Set(idsOf(again)).size, again[0]?.total, what);
+    }
+    // Work the filters leave out changes nothing here.
+    const pressOnly = `${query}&asset=${press}`;
+    const cursor = cursorOf(await jobsOf(pressOnly));
+    await on(MONDAY, () => make("Fit nozzle", { asset_id: filler }));
+    assert.equal(
+      (await call(planner, "GET", pageAt(pressOnly, cursor))).status,
+      200,
+    );
+  });
+
+  it("keeps the first page's dates when the clock passes the site's midnight", async () => {
+    await seven();
+    for (const query of ["days=7&limit=3", "unit=week&limit=3", "limit=3"]) {
+      clock = Date.parse(NOW);
+      const whole = await jobsOf(query.replace("limit=3", "limit=100"));
+      const first = await jobsOf(query);
+      // 1 a.m. on 16 December in Chicago.
+      clock = Date.parse("2026-12-16T07:00:00Z");
+      const later = await pagesOf(query, planner, cursorOf(first));
+      assert.deepEqual(
+        [first, ...later].flatMap(({ jobs }) => jobs),
+        whole.jobs,
+      );
+      for (const page of later)
+        assert.deepEqual(
+          [page.as_of, page.dates, page.total, page.current],
+          [NOW, first.dates, whole.total, whole.current],
+        );
+      assert.notDeepEqual((await jobsOf(query)).dates, first.dates);
+    }
+  });
+
+  it("an agent pages the same way over the API and MCP, until its site is taken away", async () => {
+    await seven();
+    const { agent, key } = await addAgent();
+    const whole = (await pagesOf(DAYS, key.key))[0];
+    assert.ok(whole);
+    const api = await pagesOf(`${DAYS}&limit=3`, key.key);
+    const input = {
+      site_id: site,
+      from: "2026-12-10",
+      to: "2026-12-14",
+      limit: 3,
+    };
+    const mcp: WorkMovementJobs[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { refused: boolean; body: WorkMovementJobs } = await tool(
+        key.key,
+        "list_work_movement_jobs",
+        { ...input, ...(cursor !== null && { cursor }) },
+      );
+      assert.equal(page.refused, false, JSON.stringify(page.body));
+      mcp.push(page.body);
+      cursor = page.body.next_cursor ?? null;
+    } while (cursor !== null);
+    assert.deepEqual(mcp, api);
+    assert.deepEqual(
+      mcp.map(({ jobs }) => jobs.length),
+      [3, 3, 1],
+    );
+    assert.deepEqual(
+      mcp.flatMap(({ jobs }) => jobs),
+      whole.jobs,
+    );
+    const summary = await read(DAYS);
+    for (const page of mcp)
+      assert.deepEqual([page.total, page.current], [7, summary.current]);
+
+    const held = cursorOf(mcp[0] as WorkMovementJobs);
+    const next = () =>
+      tool<{ error: string; message: string }>(
+        key.key,
+        "list_work_movement_jobs",
+        { ...input, cursor: held },
+      );
+    const wrong = await tool<{ error: string }>(
+      key.key,
+      "list_work_movement_jobs",
+      { ...input, to: "2026-12-13", cursor: held },
+    );
+    assert.deepEqual([wrong.refused, wrong.body.error], [true, INVALID.error]);
+    await on(MONDAY, () => make("Late job"));
+    const changed = await next();
+    assert.deepEqual(
+      [changed.refused, changed.body.error, changed.body.message],
+      [true, CHANGED.error, CHANGED.message],
+    );
+    const fresh = await jobsOf(`${DAYS}&limit=3`, key.key);
+    const path = pageAt(`${DAYS}&limit=3`, cursorOf(fresh));
+    assert.equal((await call(key.key, "GET", path)).status, 200);
+    await withActor(h.pool, h.admin, async (tx) => {
+      const { rows } = await tx.client.query<{ id: string }>(
+        "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+        [site, agent.id],
+      );
+      assert.ok(rows[0]);
+      await removeRecord(tx, "site_member", rows[0].id);
+    });
+    assert.deepEqual((await refusal(key.key, path)).status, 404);
+    const gone = await tool<WorkMovementJobs>(
+      key.key,
+      "list_work_movement_jobs",
+      { ...input, cursor: cursorOf(fresh) },
+    );
+    assert.deepEqual([gone.refused, gone.body.jobs], [true, undefined]);
   });
 });

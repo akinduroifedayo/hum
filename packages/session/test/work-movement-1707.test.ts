@@ -313,6 +313,19 @@ describe("what Hum can't know", () => {
     );
   });
 
+  it("leaves out finished work untouched since before the period, even when an old move is missing", () => {
+    // Its return was never recorded, so its two finishes don't follow on.
+    const gap = job(
+      BEFORE,
+      ["complete", "2026-12-02T15:00:00.000Z"],
+      ["in_progress", "2026-12-03T15:00:00.000Z"],
+      ["complete", "2026-12-04T15:00:00.000Z"],
+    );
+    const broken = { ...gap, events: gap.events.filter((_, n) => n !== 2) };
+    assert.deepEqual(figures(moved([broken])), [0, 0, 0, 0, 0, 0]);
+    assert.equal(moved([broken]).jobs.unplaced, 0);
+  });
+
   it("does not fill a gap where a move is missing", () => {
     const gap = job(BEFORE, ["complete", on(8)]);
     assert.partialDeepStrictEqual(moved([{ ...gap, status: "in_progress" }]), {

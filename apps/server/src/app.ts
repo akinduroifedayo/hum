@@ -4378,9 +4378,10 @@ export function createApp({
     );
     app.get(
       "/api/sites/:siteId/work-movement/jobs",
-      reportRoute((person, site, c) =>
-        workMovement.jobs(person, site, c.req.query()),
-      ),
+      reportRoute((person, site, c) => {
+        const { query, limit } = ownPage(c, "cursor");
+        return workMovement.jobs(person, site, query, limit);
+      }),
     );
   }
 

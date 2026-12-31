@@ -28784,6 +28784,7 @@
      "Planning and performance"
     ],
     "summary": "The work orders behind a period's work figures, each once, with every move that counted.",
+    "description": "They come in pages, by priority, then code, then id. Every page has the whole list's figures in `current` and its length in `total`, whatever the page size, and `current` is the same as in the period's figures read at that moment. The pages together are exactly the list as it was at the first page's `as_of`: dates such as the last 30 days don't move on, and nothing is missing or repeated. If anything in the list changes before you have it all, the next page is refused with `records_changed`: start again from the first page. A cursor works only for the same site, dates and filters, though `limit` may change. It opens nothing by itself: every page checks what you may read.",
     "parameters": [
      {
       "name": "siteId",
@@ -28992,6 +28993,26 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`records_changed`: This list changed while it was being read. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "records_changed"
        }
       ]
      },
@@ -46723,6 +46744,7 @@
        "page_limit_invalid",
        "cursor_invalid",
        "cursor_expired",
+       "records_changed",
        "invalid",
        "not_allowed",
        "id_taken",
@@ -72888,12 +72910,171 @@
    "WorkMovementJobs": {
     "type": "object",
     "properties": {
+     "current": {
+      "description": "The same figures as the summary's, for the whole list. Null when the period hasn't started.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "known"
+          ]
+         },
+         "opening": {
+          "type": "number"
+         },
+         "closing": {
+          "type": "number"
+         },
+         "new": {
+          "type": "number"
+         },
+         "returned": {
+          "type": "number"
+         },
+         "finished": {
+          "type": "number"
+         },
+         "cancelled": {
+          "type": "number"
+         },
+         "jobs": {
+          "description": "Work orders, each once, however often it moved.",
+          "type": "object",
+          "properties": {
+           "moved": {
+            "type": "number"
+           },
+           "finished": {
+            "type": "number"
+           },
+           "unplaced": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "moved",
+           "finished",
+           "unplaced"
+          ]
+         }
+        },
+        "required": [
+         "state",
+         "opening",
+         "closing",
+         "new",
+         "returned",
+         "finished",
+         "cancelled",
+         "jobs"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "incomplete"
+          ]
+         },
+         "why": {
+          "description": "`before_history`: the period starts before Hum's records do. `unknown_dates`: a work order has no date to place it by.",
+          "type": "string",
+          "enum": [
+           "before_history",
+           "unknown_dates"
+          ]
+         },
+         "recorded_from": {
+          "type": [
+           "null",
+           "string"
+          ]
+         },
+         "opening": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "closing": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "new": {
+          "type": "number"
+         },
+         "returned": {
+          "type": "number"
+         },
+         "finished": {
+          "type": "number"
+         },
+         "cancelled": {
+          "type": "number"
+         },
+         "jobs": {
+          "description": "Work orders, each once, however often it moved.",
+          "type": "object",
+          "properties": {
+           "moved": {
+            "type": "number"
+           },
+           "finished": {
+            "type": "number"
+           },
+           "unplaced": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "moved",
+           "finished",
+           "unplaced"
+          ]
+         }
+        },
+        "required": [
+         "state",
+         "why",
+         "recorded_from",
+         "opening",
+         "closing",
+         "new",
+         "returned",
+         "finished",
+         "cancelled",
+         "jobs"
+        ]
+       }
+      ]
+     },
+     "total": {
+      "description": "How many work orders the whole list holds.",
+      "type": "number"
+     },
      "jobs": {
-      "description": "Every work order behind the period's figures, each once.",
+      "description": "This page of the work orders behind the figures, each once.",
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/WorkMovementJob"
       }
+     },
+     "next_cursor": {
+      "description": "Null on the last page.",
+      "type": [
+       "null",
+       "string"
+      ]
      },
      "site_id": {
       "type": "string"
@@ -72917,7 +73098,10 @@
      }
     },
     "required": [
+     "current",
+     "total",
      "jobs",
+     "next_cursor",
      "site_id",
      "as_of",
      "scope",
@@ -74682,6 +74866,10 @@
    "message": "This cursor has expired. Start again from the first page."
   },
   {
+   "code": "records_changed",
+   "message": "This list changed while it was being read. Start again from the first page."
+  },
+  {
    "code": "invalid",
    "message": "The value of undefined isn’t allowed."
   },
@@ -75907,7 +76095,7 @@
   {
    "name": "list_work_movement_jobs",
    "title": "List work movement jobs",
-   "description": "The work orders behind get_work_movement's figures for the same dates and filters, each once, with every move that counted.",
+   "description": "The work orders behind get_work_movement's figures for the same dates and filters, each once, with every move that counted. Every page has the whole list's figures and total. If the list changes between pages, the next one is refused with records_changed: start again without a cursor.",
    "call": "GET /api/sites/:siteId/work-movement/jobs",
    "input": {
     "type": "object",
@@ -81598,7 +81786,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }
