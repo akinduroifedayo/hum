@@ -394,7 +394,7 @@ Corvin Lathrop | 202-555-0132 | 36.25
         sheets: [
           `
 Item name | Item type | Item number | Supplier | Unit | Unit price
-Fold gluer | Asset | 9001 | Hallow Chem | | 
+Fold gluer | Asset | 9001 | Hallow Chem | |\x20
 Folder tape | Part | 9002 | Hallow Chem | each | 9.95
 Blanket wash | Part | 9003 | Hallow Chem | liter | 5.60
 `,
