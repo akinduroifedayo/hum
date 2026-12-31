@@ -292,9 +292,10 @@ export const quantityWaits = (draft: CloseOutDraft): boolean =>
 export interface CloseOutForm {
   held: CloseOut | null;
   draft: CloseOutDraft;
-  /** Applied once. A field leaves this set on the first local edit. */
   recovered?: {
-    fields: ReadonlySet<CloseOutValueField>;
+    /** Typing takes ownership. Only a server answer settles a failed field. */
+    untouched: ReadonlySet<CloseOutValueField>;
+    unresolved: readonly CloseOutValueField[];
     failure: WorkOrdersFailure;
   };
 }
@@ -321,8 +322,8 @@ export function recoverCloseOut(
 ): CloseOutForm {
   if (!recovery || form.recovered) return form;
   const { changes, failure } = recovery;
-  const fields = new Set(valueKeys.filter((key) => key in changes));
-  if (!fields.size) return form;
+  const unresolved = valueKeys.filter((key) => key in changes);
+  if (!unresolved.length) return form;
   const { parts_used, ...answers } = changes;
   const draft = {
     ...form.draft,
@@ -334,7 +335,11 @@ export function recoverCloseOut(
     draft.parts = parts.parts;
     draft.noParts = parts.noParts;
   }
-  return { held: form.held, draft, recovered: { fields, failure } };
+  return {
+    held: form.held,
+    draft,
+    recovered: { untouched: new Set(unresolved), unresolved, failure },
+  };
 }
 
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
@@ -363,7 +368,7 @@ export function withSaved(
   const takes = (key: CloseOutValueField) =>
     // An untouched recovery yields to a real server change. A read of
     // the same server answer acknowledges nothing about the local draft.
-    (form.recovered?.fields.has(key) &&
+    (form.recovered?.untouched.has(key) &&
       !sameValue(form.held?.[key], held?.[key])) ||
     (sameValue(typed[key], baseline?.[key]) &&
       !sameValue(typed[key], held?.[key]));
@@ -375,9 +380,29 @@ export function withSaved(
     draft.parts = saved.parts;
     draft.noParts = saved.noParts;
   }
-  if (sent !== undefined || !form.recovered || !isCloseOutDirty(held, draft))
-    return { held, draft };
-  return { held, draft, recovered: form.recovered };
+  if (sent !== undefined || !form.recovered) return { held, draft };
+  // A changed server field confirms or supersedes the failed answer.
+  // Compare against held, which already excludes stale reads.
+  const unresolved = form.recovered.unresolved.filter((key) =>
+    sameValue(form.held?.[key], held?.[key]),
+  );
+  return unresolved.length
+    ? { held, draft, recovered: { ...form.recovered, unresolved } }
+    : { held, draft };
+}
+
+/** A later edit elsewhere on the form has no bearing on a failed PATCH. */
+export function recoveryFailure({ held, draft, recovered }: CloseOutForm) {
+  if (!recovered) return;
+  const values = valuesOfDraft(draft);
+  if (
+    recovered.unresolved.some(
+      (key) =>
+        !sameValue(values[key], held?.[key]) ||
+        (key === "parts_used" && quantityWaits(draft)),
+    )
+  )
+    return recovered.failure;
 }
 
 export function isCloseOutDirty(

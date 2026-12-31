@@ -77,6 +77,7 @@ import {
   quantityWaits,
   recordedLine,
   recoverCloseOut,
+  recoveryFailure,
   removePartRow,
   seenOf,
   toggleNoParts,
@@ -230,7 +231,7 @@ export function CloseOutEditor({
   const base = useId();
   const nextRow = useRef(1);
   const newId = () => `${base}-part-${nextRow.current++}`;
-  const [{ held, draft, recovered }, setForm] = useState<CloseOutForm>(() =>
+  const [form, setForm] = useState<CloseOutForm>(() =>
     recoverCloseOut(
       {
         held: detail.closeout,
@@ -254,13 +255,13 @@ export function CloseOutEditor({
   const [typing, setTyping] = useState("");
   const [edits, setEdits] = useState<DraftEdits>({});
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
+  const { held, draft } = form;
+  const failed = recoveryFailure(form);
   const dirty = isCloseOutDirty(held, draft);
   useUnsavedDraft("close-out", dirty || Object.keys(edits).length > 0);
   const inline =
     problem ??
-    (recovered && dirty
-      ? refusalText(recovered.failure, codeOf(order), null, checklistFor)
-      : null);
+    (failed ? refusalText(failed, codeOf(order), null, checklistFor) : null);
   const busy = saving || draftBusy === "confirm" || draftBusy === "dismiss";
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
@@ -339,12 +340,12 @@ export function CloseOutEditor({
     onEdit?.(fields);
     setForm((form) => {
       if (!form.recovered) return { ...form, draft: next };
-      const untouched = new Set(form.recovered.fields);
+      const untouched = new Set(form.recovered.untouched);
       for (const key of fields) untouched.delete(key);
       return {
         ...form,
         draft: next,
-        recovered: { ...form.recovered, fields: untouched },
+        recovered: { ...form.recovered, untouched },
       };
     });
     setProblem(null);

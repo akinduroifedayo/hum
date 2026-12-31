@@ -5011,6 +5011,83 @@ describe("guest recovery across visits", () => {
     assert.ok(!("problem" in (server.patches[0] ?? {})));
   });
 
+  // A dirty form alone says nothing about which failed fields remain unresolved.
+  it("clears the alert for confirmed failed fields while unrelated typing stays dirty", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    const { answer } = await submitAndLeave(server, guest);
+    await answer(DOWN);
+    await guest.reopen();
+    assert.equal(guest.shows.note, NOTE);
+    assert.ok(guest.alert());
+    guest.problem("noisy");
+    server.write({ note: NOTE });
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.shows.note, NOTE);
+    assert.equal(guest.shows.problem, "noisy");
+    assert.equal(unsavedDraft(), "close-out");
+    assert.equal(guest.alert(), undefined);
+  });
+
+  it("tracks failed fields independently of later typing in the same input", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    const { answer } = await submitAndLeave(server, guest);
+    await answer(DOWN);
+    await guest.reopen();
+    guest.note("New gasket");
+    guest.ask();
+    await guest.settled();
+    assert.ok(guest.alert());
+    server.write({ note: NOTE });
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.shows.note, "New gasket");
+    assert.equal(unsavedDraft(), "close-out");
+    assert.equal(guest.alert(), undefined);
+  });
+
+  it("keeps the alert through partial and stale reads of failed fields", async () => {
+    const server = hum();
+    server.write({ note: NOTE, problem: leaking });
+    const stale = server.now();
+    server.write({ note: null, problem: null });
+    const guest = await open(server);
+    guest.note(NOTE);
+    guest.problem("leaking");
+    const { answer } = await submitAndLeave(server, guest);
+    await answer(DOWN);
+    await guest.reopen();
+    const warning = guest.alert();
+    assert.ok(warning);
+    guest.cause("wear");
+    server.write({ note: NOTE });
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.alert(), warning);
+    server.hold = true;
+    guest.ask();
+    await guest.settled();
+    server.hold = false;
+    const release = server.waiting.shift();
+    assert.ok(release);
+    release(stale);
+    await guest.settled();
+    assert.equal(guest.alert(), warning);
+    guest.note("New gasket");
+    server.write({ problem: leaking });
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.alert(), undefined);
+    assert.equal(guest.shows.note, "New gasket");
+    assert.equal(guest.shows.cause, "wear");
+    assert.equal(unsavedDraft(), "close-out");
+    assert.equal(server.patches.length, 0);
+  });
+
   it("doesn't warn about an acknowledged save when typing again", async () => {
     const { server, guest, answer } = await left();
     server.write({
