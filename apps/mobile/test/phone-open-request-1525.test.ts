@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { NativePlatform } from "@hum/tokens";
 import { emptyQueue } from "../src/agent-proposals/model.ts";
 import type { FirstWeekStore } from "../src/first-week/store.ts";
+import { onJobLayer, sameLayer } from "../src/work-orders/job-layer.ts";
 import { platforms } from "./draw-part.ts";
 import {
   hum as humWith,
@@ -184,6 +185,9 @@ async function confirming(
         ),
         __DEV__: false,
         PurchaseHarness: { current: null },
+        onJobLayer,
+        sameLayer,
+        useJobLeft: () => false,
         PurchaseOrderLinkContext: { Provider: within },
         RecordCovered: { current: false, Provider: within },
         PushIn: within,

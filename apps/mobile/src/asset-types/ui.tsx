@@ -413,6 +413,7 @@ export function InfoRow({
   chosen,
   plain = false,
   mono = false,
+  pressRef,
 }: {
   label: string;
   /** The program whose words the label is. */
@@ -421,6 +422,8 @@ export function InfoRow({
   value?: string;
   /** The value is a code or an ID, like a serial number. */
   mono?: boolean;
+  /** For moving a screen reader's focus to a row that opens something. */
+  pressRef?: ComponentProps<typeof Press>["ref"];
   trailing?: ReactNode;
   /** Android: a ⋮ button at the end opening the row's actions. */
   menu?: { label: string; onPress: () => void };
@@ -520,6 +523,7 @@ export function InfoRow({
   return (
     <View style={[styles.rowWrap, acts && { opacity: form.opacity }]}>
       <Press
+        ref={pressRef}
         label={label_}
         role={chosen === undefined ? undefined : "radio"}
         state={chosen === undefined ? undefined : { checked: chosen }}
@@ -904,6 +908,12 @@ export function PickRow({
     </Press>
   );
 }
+
+/** From `useWindowLeave`, for a window that makes way for another. */
+type LeavingModal = Pick<
+  ComponentProps<typeof Modal>,
+  "visible" | "onShow" | "onDismiss" | "window"
+>;
 
 export interface SheetOption {
   id: string;
@@ -1314,11 +1324,7 @@ export function FormSheet({
   scroll?: Ref<ScrollViewInstance>;
   scrollY?: { current: number };
   footer?: ReactNode;
-  /** From `useWindowLeave`, for one that makes way for another. */
-  modal?: Pick<
-    ComponentProps<typeof Modal>,
-    "visible" | "onDismiss" | "window"
-  >;
+  modal?: LeavingModal;
   children: ReactNode;
 }) {
   const { colors, platform, scheme, reduceMotion, fontScale } = useShell();

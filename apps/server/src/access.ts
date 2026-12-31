@@ -6,6 +6,7 @@ import {
   isRole,
   type Role,
   roles,
+  stopGrantCounts,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
@@ -18,6 +19,8 @@ export interface HeldRoles {
   company: Role | null;
   site: readonly Role[];
   guest?: true;
+  /** Their own grant to record a stop here without a work order (#1734). */
+  stops?: true;
 }
 
 /** Older phones have no access stamp. Use this device's session history. */
@@ -76,6 +79,19 @@ export function workOrderVisibleTo(person: string, w = "w"): string {
 }
 
 /**
+ * SQL: the work order a stop on row `d` names, or null when this reader can
+ * open none (#1734). Every answer that shows a stop reads its work order
+ * through this, so a hidden one is never named. A site's readers open every
+ * work order there except one that undoing its import took away; a rule that
+ * hides more work orders from a reader belongs here.
+ */
+export function openStopOrder(d: string): string {
+  // i18n-ignore: SQL syntax
+  return `(SELECT sw.id FROM work_order sw WHERE sw.id = ${d}.work_order_id
+    AND sw.undone_at IS NULL AND sw.deleted_at IS NULL)`;
+}
+
+/**
  * The roles a person acts with on one work order: their roles at its site,
  * or for a guest assigned to it whose access stands, the guest's grant.
  */
@@ -100,6 +116,8 @@ export async function rolesOnWorkOrder(
 export interface PersonRoles {
   company: Role | null;
   sites: ReadonlyMap<string, readonly Role[]>;
+  /** The sites where they may record a stop without a work order (#1734). */
+  stopSites: ReadonlySet<string>;
   ended: boolean;
   /** A contractor guest's one site (#176); they hold no role there. */
   guestSite: string | null;
@@ -124,9 +142,13 @@ export async function rolesOf(
     ended: boolean;
     site_roles: Array<{ site_id: string; roles: string[] }>;
     guest_site: string | null;
+    stop_sites: string[];
   }>(
     `SELECT p.id, p.company_role, p.access_ended_at IS NOT NULL AS ended,
             (SELECT g.site_id FROM site_guest g WHERE g.person_id = p.id) AS guest_site,
+            ARRAY(SELECT m.site_id::text FROM site_member m
+                  WHERE m.person_id = p.id::text AND m.deleted_at IS NULL
+                    AND m.may_record_stops) AS stop_sites,
             coalesce((SELECT json_agg(json_build_object('site_id', m.site_id, 'roles', m.roles))
                       FROM site_member m JOIN site s ON s.id = m.site_id
                       WHERE m.person_id = p.id::text AND m.deleted_at IS NULL
@@ -145,6 +167,7 @@ export async function rolesOf(
         sites: new Map(
           p.site_roles.map((m) => [m.site_id, m.roles.filter(isRole)]),
         ),
+        stopSites: new Set(p.stop_sites),
         ended: p.ended,
         guestSite: p.guest_site,
       },
@@ -155,6 +178,7 @@ export async function rolesOf(
 const NO_ROLES: PersonRoles = {
   company: null,
   sites: new Map(),
+  stopSites: new Set(),
   ended: true,
   guestSite: null,
 };
@@ -172,6 +196,7 @@ export function heldAt(person: PersonRoles, siteId: string | null): HeldRoles {
   return {
     company: person.company,
     site: (siteId && person.sites.get(siteId)) || [],
+    ...(siteId && person.stopSites.has(siteId) && { stops: true as const }),
   };
 }
 
@@ -213,6 +238,11 @@ export function mayDo(
 ): boolean {
   const actions = typeof action === "string" ? [action] : action;
   if (held.guest) return actions.some((a) => GUEST_WORK_ACTIONS.includes(a));
+  if (
+    actions.includes("recordStopWithoutWorkOrder") &&
+    stopGrantCounts(heldList(held), held.stops)
+  )
+    return true;
   return heldList(held).some((role) => actions.some((a) => can(role, a)));
 }
 
@@ -295,11 +325,16 @@ export function actingRole(
   held: HeldRoles,
   action: Action,
 ): { role: Role; company: boolean } | null {
+  // A grant of the person's own has no role behind it but the one that lets
+  // them read the site (#1734).
+  const own = action === "recordStopWithoutWorkOrder";
+  if (own && !mayDo(held, action)) return null;
+  const needed = own ? "readSiteRecords" : action;
   const site = held.site
-    .filter((r) => can(r, action))
+    .filter((r) => can(r, needed))
     .sort((a, b) => roles.indexOf(b) - roles.indexOf(a))[0];
   if (site) return { role: site, company: false };
-  if (held.company && can(held.company, action))
+  if (held.company && can(held.company, needed))
     return { role: held.company, company: true };
   return null;
 }

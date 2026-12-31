@@ -476,6 +476,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0239_import_work_order_refresh.sql",
     "0240_report_overview_period.sql",
     "0257_checklist_findings.sql",
+    "0258_stop_without_work_order.sql",
     "0260_checklist_first_answer.sql",
     "0261_pm_coverage_exceptions.sql",
   ]);

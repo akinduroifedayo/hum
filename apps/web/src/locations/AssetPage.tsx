@@ -534,7 +534,7 @@ export function AssetPage({
           <li>
             <AssetStatePill state={row.state} />
           </li>
-          {row.downtime?.restarted_at === null ? (
+          {row.latest_stop?.restarted_at === null ? (
             <li>
               <StoppedSignal />
             </li>

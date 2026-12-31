@@ -11,7 +11,7 @@ import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { PanelRow } from "../work-orders/blocks";
-import { atNoon, type DayLimits, openingDay } from "./date-field.ts";
+import { atNoon, type DayLimits, dateRoom, openingDay } from "./date-field.ts";
 import { fieldBox, fieldPadding } from "./look.ts";
 import { FieldFrame, TextButton, useFormLook } from "./ui";
 
@@ -159,7 +159,7 @@ export function DateField({
   error?: string;
   help?: string;
 }) {
-  const { colors, platform, type } = useShell();
+  const { colors, platform, type, fontScale } = useShell();
   const picker = useDayPicker(day);
   const { words, ...spoken } = useDayWords(day, picker.open);
   const box = fieldBox(colors, platform, {
@@ -168,7 +168,7 @@ export function DateField({
   });
   return (
     <FieldFrame label={day.label} error={error} help={help}>
-      <View style={[styles.line, box]}>
+      <View style={[styles.line, styles.wraps, box]}>
         <Press
           ref={ref}
           {...spoken}
@@ -177,6 +177,8 @@ export function DateField({
             styles.line,
             styles.fill,
             styles.day,
+            // At the largest text sizes `Clear` goes under the date.
+            { minWidth: dateRoom(type.fact.fontSize, fontScale) },
             fieldPadding(platform, box.borderWidth),
           ]}
         >
@@ -260,6 +262,7 @@ export function DateRow(day: DayProps) {
 
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center" },
+  wraps: { flexWrap: "wrap" },
   fill: { flex: 1 },
   day: { gap: spacing.sm },
   range: { flexDirection: "column", alignItems: "stretch", paddingVertical: 0 },

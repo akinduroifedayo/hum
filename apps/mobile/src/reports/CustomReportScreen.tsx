@@ -6,11 +6,15 @@ import {
   type ReportBlock,
   reportChartChoice,
   sitePhotoTime,
+  stopStart,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   AppState,
+  findNodeHandle,
+  type HostInstance,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -43,6 +47,7 @@ import type { CombinedReportSource } from "./combined-report-api.ts";
 import {
   chartName,
   groupText,
+  type RecordStop,
   recordRows,
   recordsCurrency,
 } from "./custom-report-model.ts";
@@ -71,9 +76,23 @@ interface ScreenProps {
   ask?: AskParts | null;
   /** Starts a new Ask Hum conversation from one chart. */
   onAskChart?: ((asked: AskedChart) => void) | undefined;
-  onOpenOrder: (id: string) => void;
+  /** `fromRecords`: the sheet leaves, on an iPhone to show the job under it. */
+  onOpenOrder: (id: string, fromRecords?: true) => void;
+  stops?: StopSource | undefined;
   onPinned: () => void;
   onClose: () => void;
+}
+
+/** The stops this phone holds, for a record with no work order to open (#1734). */
+export interface StopSource {
+  holds: (assetId: string, id: string) => boolean;
+  /** The stop, over the records. A work order it opens goes through them. */
+  sheet: (
+    assetId: string,
+    id: string,
+    onClose: () => void,
+    onOpenOrder: (id: string) => void,
+  ) => ReactNode;
 }
 
 /** A published custom report, read and filtered here and written on the web. */
@@ -89,6 +108,7 @@ export function CustomReportScreen({
   ask,
   onAskChart,
   onOpenOrder,
+  stops,
   onPinned,
   onClose,
 }: ScreenProps) {
@@ -146,7 +166,7 @@ export function CustomReportScreen({
             covered={covered}
             openable={openable}
             onAskChart={onAskChart}
-            onOpenOrder={onOpenOrder}
+            onOpenOrder={(id) => onOpenOrder(id)}
             onPinned={onPinned}
           />
         ) : (
@@ -161,6 +181,7 @@ export function CustomReportScreen({
           openable={openable}
           left={left}
           onOpenOrder={onOpenOrder}
+          stops={stops}
         />
       ) : null}
     </Layer>
@@ -657,13 +678,15 @@ function ChartActions({
 interface RecordsPlace {
   ask: RecordsState["ask"];
   y: number;
+  /** The row it was opened from, by its key. */
+  row: string;
   /** It was gone back to, but a page that failed stood before it. */
   short?: true;
 }
 
 type RecordsProps = Pick<
   ScreenProps,
-  "store" | "timeZone" | "openable" | "onOpenOrder"
+  "store" | "timeZone" | "openable" | "onOpenOrder" | "stops"
 > & {
   state: OpenReport;
   left: { current: RecordsPlace | null };
@@ -683,13 +706,31 @@ function Records({
   left,
   records,
   onOpenOrder,
+  stops: source,
 }: RecordsProps & { records: RecordsState }) {
   const { ask, pages, next, loading, problem } = records;
   const scroll = useRef<ScrollViewInstance>(null);
   const y = useRef(0);
+  const ios = useShell().platform === "ios";
+  const opened = useRef(false);
+  const row = useRef("");
   const openOrder = (id: string) => {
-    left.current = { ask, y: y.current };
-    onOpenOrder(id);
+    if (opened.current) return;
+    opened.current = true;
+    left.current = { ask, y: y.current, row: row.current };
+    onOpenOrder(id, true);
+  };
+  // Back from a job, VoiceOver goes to its row once the sheet is up and the
+  // row in place: the sheet coming up moves it first.
+  const [returned] = useState(() => left.current?.row);
+  const fromRow = useRef<HostInstance>(null);
+  const arrived = useRef({ up: false, inPlace: false });
+  const focusRow = () => {
+    const node = findNodeHandle(fromRow.current);
+    if (!ios || !node || !arrived.current.up || !arrived.current.inPlace)
+      return;
+    arrived.current.inPlace = false;
+    AccessibilityInfo.setAccessibilityFocus(node);
   };
   // Its rows are read again on the way back, so the place waits for them. Once
   // a page fails it goes as far as they reach, and on when the rest is there.
@@ -703,13 +744,21 @@ function Records({
       here && problem && place.y > bottom.current
         ? { ...place, short: true }
         : null;
+    if (!here || left.current) return;
+    arrived.current.inPlace = true;
+    focusRow();
   };
   const chart = state.definition.charts.find(({ id }) => id === ask.chart);
   const currency = recordsCurrency(state.results, ask.chart);
   const rows = pages.flatMap((page) => recordRows(page, timeZone, currency));
   const holds = (id: string) => openable?.has(id) ?? false;
-  const missing = rows.some(({ orders }) =>
-    orders.some(({ id }) => !holds(id)),
+  const holdsStop = (stop: RecordStop) =>
+    source?.holds(stop.asset_id, stop.id) ?? false;
+  const [stop, setStop] = useState<RecordStop | null>(null);
+  const missing = rows.some(
+    ({ orders, stops }) =>
+      orders.some(({ id }) => !holds(id)) ||
+      stops?.some((each) => !holdsStop(each)),
   );
   return (
     <FormSheet
@@ -718,6 +767,17 @@ function Records({
       onClose={store.closeRecords}
       scroll={scroll}
       scrollY={y}
+      modal={
+        ios
+          ? {
+              visible: true,
+              onShow: () => {
+                arrived.current.up = true;
+                focusRow();
+              },
+            }
+          : undefined
+      }
       androidSystemInsets
     >
       {rows.length > 0 ? (
@@ -733,26 +793,38 @@ function Records({
               missing ? t("mobile.customReport.records.notHere") : undefined
             }
           >
-            {rows.flatMap(({ key, title, facts, orders }) => {
+            {rows.flatMap(({ key, title, facts, orders, stops = [] }) => {
               const [only] = orders;
-              const opens =
-                only && orders.length === 1 && holds(only.id) ? only : null;
+              const several = orders.length + stops.length > 1;
+              const opens = !several && only && holds(only.id) ? only : null;
+              const [alone] = stops;
+              const opensStop =
+                !several && alone && holdsStop(alone) ? alone : null;
+              const from = (at: string, open: () => void) => ({
+                pressRef: at === returned ? fromRow : undefined,
+                onPress: () => {
+                  row.current = at;
+                  open();
+                },
+              });
               return [
                 <InfoRow
                   key={key}
-                  plain={!opens}
+                  plain={!opens && !opensStop}
                   label={title}
                   detail={[
                     ...facts,
-                    ...(orders.length === 1 &&
-                    only &&
-                    !facts.includes(only.code)
+                    ...(!several && only && !facts.includes(only.code)
                       ? [only.code]
                       : []),
                   ].join(" · ")}
-                  onPress={opens ? () => openOrder(opens.id) : undefined}
+                  {...(opens
+                    ? from(key, () => openOrder(opens.id))
+                    : opensStop
+                      ? from(key, () => setStop(opensStop))
+                      : null)}
                 />,
-                ...(orders.length > 1
+                ...(several
                   ? orders.map(({ id, code }) => (
                       <InfoRow
                         key={`${key}/${id}`}
@@ -764,7 +836,23 @@ function Records({
                               })
                             : code
                         }
-                        onPress={holds(id) ? () => openOrder(id) : undefined}
+                        {...(holds(id)
+                          ? from(`${key}/${id}`, () => openOrder(id))
+                          : null)}
+                      />
+                    ))
+                  : []),
+                ...(several
+                  ? stops.map((each) => (
+                      <InfoRow
+                        key={`${key}/${each.id}`}
+                        plain={!holdsStop(each)}
+                        label={t("mobile.stops.from", {
+                          start: stopStart(each, timeZone),
+                        })}
+                        {...(holdsStop(each)
+                          ? from(`${key}/${each.id}`, () => setStop(each))
+                          : null)}
                       />
                     ))
                   : []),
@@ -796,6 +884,17 @@ function Records({
           onPress={() => void store.moreRecords()}
         />
       ) : null}
+      {stop
+        ? source?.sheet(
+            stop.asset_id,
+            stop.id,
+            () => setStop(null),
+            (id) => {
+              setStop(null);
+              openOrder(id);
+            },
+          )
+        : null}
     </FormSheet>
   );
 }

@@ -123,7 +123,7 @@ it("works from the asset's stops, follows a correction and names each source", a
       group: null,
     }).map((event) => [
       event.asset.id,
-      event.stops.map((stop) => [stop.id, stop.work_order.id]),
+      event.stops.map((stop) => [stop.id, stop.work_order?.id]),
     ]),
     [
       [

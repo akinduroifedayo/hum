@@ -182,7 +182,8 @@ async function recordsHere(
       case "asset_stops":
         for (const { asset, stops } of result.reliability.events) {
           assets.add(asset.id);
-          for (const stop of stops) orders.add(stop.work_order.id);
+          for (const { work_order } of stops)
+            if (work_order) orders.add(work_order.id);
         }
         break;
       case "maintenance_cost":

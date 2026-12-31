@@ -141,7 +141,7 @@ export interface WorkAsset {
   location_id: string;
   state: string;
   criticality: CriticalityAnswers | null;
-  downtime?: AssetDowntime | null;
+  latest_stop?: AssetDowntime | null;
   asset_type_id?: string | null;
   main_photo?: MainPhoto | null;
 }

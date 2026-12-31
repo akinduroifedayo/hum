@@ -70,6 +70,7 @@ for (const mode of [
   "ios",
   "late Modal",
   "late layer",
+  "a sheet leaves the app",
   "late uncover",
   "offscreen",
   "fling",
@@ -93,7 +94,10 @@ for (const mode of [
     let keyboard = false;
     const record = mount(
       {
-        platform: mode === "ios" ? "ios" : "android",
+        platform:
+          mode === "ios" || mode === "a sheet leaves the app"
+            ? "ios"
+            : "android",
         fontScale: 1,
         width: 390,
         sync: { kind: "synced", ago: "just-now" },
@@ -127,6 +131,7 @@ for (const mode of [
       heading: { current: Box };
       reason: { current: Box };
       action: () => void;
+      touch: () => void;
       drag: () => void;
       release: () => void;
       momentum: () => void;
@@ -147,7 +152,7 @@ for (const mode of [
         scroll,
         top,
         approval,
-        ios: mode === "ios",
+        ios: mode === "ios" || mode === "a sheet leaves the app",
         layered: mode === "late layer",
         seen: preview ? undefined : seen,
         capture: (value: typeof sight) => {
@@ -161,7 +166,8 @@ for (const mode of [
       mode === "sync" || mode === "sheet" || mode === "ios" || ask;
     show(true, arriving ? undefined : "rejection");
     if (mode !== "open" && !arriving) {
-      if (mode !== "late layer") sight.show();
+      const leaving = mode === "a sheet leaves the app";
+      if (mode !== "late layer" && !leaving) sight.show();
       draw(); // refs still missing
       if (mode === "late uncover") {
         sight.cover(true);
@@ -211,6 +217,16 @@ for (const mode of [
       }
       sight.check();
       draw();
+      // Drawn in the app, under a sheet on its way out: no window says when
+      // that has gone, so a look counts from the first touch (#1734).
+      if (leaving) {
+        assert.equal(calls, 0);
+        sight.touch();
+        draw();
+        assert.equal(calls, 1);
+        record.unmount();
+        return;
+      }
       assert.equal(calls, mode.startsWith("late") || mode === "fling" ? 1 : 0);
       record.unmount();
       return;

@@ -340,6 +340,22 @@ export const permissions = perLanguage(
         allowed: ["Technician"],
         specRule: "WO rule 14, #170",
       },
+      // Given to each person at a site, never by a role (#1734): `mayDo` on the
+      // server and `mayHere` in the apps read the person's own grant.
+      recordStopWithoutWorkOrder: {
+        specLabel: t(
+          "session.roles.permissions.recordStopWithoutWorkOrder.specLabel",
+        ),
+        allowed: [],
+        specRule: "WO rule 14, #1734",
+        specNote: "given to a person at a site, never by role",
+      },
+      linkAssetDowntime: {
+        specLabel: t("session.roles.permissions.linkAssetDowntime.specLabel"),
+        allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
+        specRule: "WO rule 14, #1734",
+        specNote: "a Technician or Team lead only on assigned work",
+      },
       correctAssetDowntime: {
         specLabel: t(
           "session.roles.permissions.correctAssetDowntime.specLabel",
@@ -553,4 +569,16 @@ export function appRequestSender(
 
 export function isRole(value: string): value is Role {
   return (roles as readonly string[]).includes(value);
+}
+
+/**
+ * Whether a person's own grant to record a stop without a work order counts
+ * (#1734). It needs a role that reads the site, so it does nothing for a guest
+ * or for someone who is only a Requester.
+ */
+export function stopGrantCounts(
+  held: readonly Role[],
+  given: boolean | undefined,
+): boolean {
+  return given === true && held.some((r) => can(r, "readSiteRecords"));
 }

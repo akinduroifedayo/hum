@@ -98,6 +98,7 @@ import {
   sameAskScope,
 } from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
+import { StopLead, StopsSheet } from "../assets/Stops";
 import type { RecordPick } from "../audit/model.ts";
 import type { BacklogRange } from "../backlog/api.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
@@ -247,6 +248,7 @@ import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { leaveOpenForms, useLeaveForm } from "../sites/leave-form.ts";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
+import { onJobLayer, sameLayer, useJobLeft } from "../work-orders/job-layer.ts";
 import {
   cancelReasonOf,
   noWorkOrdersOf,
@@ -1628,16 +1630,33 @@ function Frame({
   useEffect(() => {
     if (reviewLost) setWorkOrderOpenIn(null);
   }, [reviewLost]);
+  // On an iPhone a job from a sheet is drawn in the app itself. One that leaves
+  // this phone closes, and so do the records under it: they would come up by
+  // themselves while their last window may still be going.
+  const jobId =
+    workOrderOpenIn?.open.kind === "page" &&
+    workOrderOpenIn.siteId === site.id &&
+    onJobLayer(workOrderOpenIn.open, platform === "ios")
+      ? workOrderOpenIn.open.id
+      : null;
+  const jobLeft = useJobLeft(
+    jobId,
+    workOrders?.orders.some((order) => order.id === jobId) ?? false,
+  );
   // Nor does the page of an order an undone import took out: it would draw
   // nothing and still cover the shell.
   const orderRemoved =
-    workOrderOpenIn?.open.kind === "page" &&
-    (workOrders?.removed(workOrderOpenIn.open.id) ?? false);
+    jobLeft ||
+    (workOrderOpenIn?.open.kind === "page" &&
+      (workOrders?.removed(workOrderOpenIn.open.id) ?? false));
   useEffect(() => {
     if (!orderRemoved) return;
+    if (jobId !== null) reader?.closeRecords();
     setWorkOrderOpenIn(null);
     setLater({ text: t("mobile.inbox.copy.notAppliedReason.gone") });
   }, [orderRemoved]);
+  /** Until then the report stays covered, or its records would come up first. */
+  const jobClosing = jobId !== null && orderRemoved;
   const workOrderOpen =
     workOrderOpenIn !== null &&
     workOrderOpenIn.siteId === site.id &&
@@ -2703,12 +2722,18 @@ function Frame({
       onOpen={openMyRequests}
     />
   ) : null;
-  const openAssetOrder = (id: string) =>
+  /** Moves VoiceOver to what a job was opened from, once it is in reach. */
+  const focusBack = useRef<(() => void) | null>(null);
+  /** `back` comes with one from a stop's sheet: see `onJobLayer`. */
+  const openAssetOrder = (id: string, back?: () => void) => {
+    focusBack.current = back ?? null;
     setWorkOrderOpen({
       kind: "page",
       id,
       returnLabel: assets.asset?.code ?? tabLabels.assets,
+      ...(back && { layer: true }),
     });
+  };
   const backlogReading = {
     timeZone: site.time_zone,
     online: status.connection === "online",
@@ -3292,6 +3317,12 @@ function Frame({
     insightJobs !== null ||
     firstWeekOpen ||
     overReports;
+  // No window goes to move VoiceOver back, so the page under the job does.
+  useEffect(() => {
+    if (rootCovered) return;
+    if (ios) focusBack.current?.();
+    focusBack.current = null;
+  }, [rootCovered, ios]);
   const feedVisible =
     tab === "inbox" &&
     !inboxPushed &&
@@ -3765,6 +3796,17 @@ function Frame({
                       )}
                       reasonOf={(id) => cancelReasonOf(workOrders.eventsOf(id))}
                       onOpen={openAssetOrder}
+                    />
+                  )
+                : undefined
+            }
+            stopLead={
+              workOrders?.may("recordStopWithoutWorkOrder")
+                ? (assetId) => (
+                    <StopLead
+                      key={assetId}
+                      data={workOrders}
+                      assetId={assetId}
                     />
                   )
                 : undefined
@@ -4526,11 +4568,31 @@ function Frame({
           siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}
-          covered={pmTrail.length > 0 || workOrderOpen !== null}
+          covered={pmTrail.length > 0 || workOrderOpen !== null || jobClosing}
           backLabel={tabLabels[tab]}
           openable={reportOrders}
-          onOpenOrder={(id) =>
-            setWorkOrderOpen({ kind: "page", id, returnLabel: customName })
+          onOpenOrder={(id, fromRecords) =>
+            setWorkOrderOpen({
+              kind: "page",
+              id,
+              returnLabel: customName,
+              ...(fromRecords && { layer: true }),
+            })
+          }
+          stops={
+            workOrders?.stopsOf && {
+              holds: (assetId, id) =>
+                workOrders.stopsOf?.(assetId).some((s) => s.id === id) ?? false,
+              sheet: (assetId, id, onClose, onOpenOrder) => (
+                <StopsSheet
+                  data={workOrders}
+                  assetId={assetId}
+                  start={{ kind: "stop", id }}
+                  onOpenOrder={onOpenOrder}
+                  onClose={onClose}
+                />
+              ),
+            }
           }
           onPinned={() => void phoneHome?.layoutChanged()}
           onClose={() => {
@@ -4627,7 +4689,8 @@ function Frame({
           pmVersion={
             pms ? (version) => <VersionPage data={pms} {...version} /> : null
           }
-          onOpen={setWorkOrderOpen}
+          layered={onJobLayer(workOrderOpen, ios) && "app"}
+          onOpen={(next) => setWorkOrderOpen(sameLayer(workOrderOpen, next))}
           onClose={() => {
             setWorkOrderOpen(null);
             feedOpened();
@@ -4646,6 +4709,8 @@ function Frame({
         style={[
           styles.messages,
           { bottom: rootHidden ? safeBottom + spacing.lg : noticesBottom },
+          // A job's own window hides them, and so does its layer.
+          onJobLayer(workOrderOpen, ios) && styles.hidden,
         ]}
       >
         {error && !workFailed ? (

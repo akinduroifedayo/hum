@@ -1,6 +1,13 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
-import { type Action, can, level, type Role, roles } from "./roles.ts";
+import {
+  type Action,
+  can,
+  level,
+  type Role,
+  roles,
+  stopGrantCounts,
+} from "./roles.ts";
 
 export interface Person {
   name: string;
@@ -23,6 +30,8 @@ export interface Session {
    * there plus their company-level role. Roles combine (Foundation rule 10).
    */
   rolesAt: Readonly<Record<string, readonly Role[]>>;
+  /** Codes of the sites where they may record a stop without a work order (#1734). */
+  recordsStopsAt?: readonly string[];
   currentSiteCode: string;
   companyRole: Role | null;
   /**
@@ -83,6 +92,11 @@ export function currentRole(session: Session): Role {
  * company-level-only row counts the company role alone (Foundation rule 12).
  */
 export function mayHere(session: Session, action: Action): boolean {
+  if (action === "recordStopWithoutWorkOrder")
+    return stopGrantCounts(
+      session.rolesAt[session.currentSiteCode] ?? [],
+      session.recordsStopsAt?.includes(session.currentSiteCode),
+    );
   if (level(action) === "company")
     return session.companyRole !== null && can(session.companyRole, action);
   return (session.rolesAt[session.currentSiteCode] ?? []).some((r) =>

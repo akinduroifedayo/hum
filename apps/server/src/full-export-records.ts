@@ -173,6 +173,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "meter",
     "meter_decision",
     "meter_reading",
+    "stop_observation",
   ),
   ...record(
     "work",

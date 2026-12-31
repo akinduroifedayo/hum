@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { stopLine } from "@hum/session";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Fragment, jsx, jsxs } from "../src/jsx/jsx-runtime.ts";
@@ -87,7 +88,17 @@ describe("web screen-reader text for ·-joined lines (#547)", () => {
 
   it("uses each screen's own words where DESIGN.md gives them (Ink on #562)", () => {
     const downtime = read("../src/work-orders/AssetDowntime.tsx");
-    assert.match(downtime, /AssetDowntimePanel\.notYet/);
+    assert.match(downtime, /spokenText\(line\.spoken\)/);
+    const line = stopLine(
+      {
+        stopped_at: "2026-12-03T08:05:00Z",
+        restarted_at: null,
+        start_uncertain: false,
+      },
+      "UTC",
+    );
+    assert.match(line.shown, /Restarted –$/);
+    assert.match(line.spoken, /Restarted not yet$/);
     const audit = read("../src/audit/AuditTrailPage.tsx");
     assert.match(audit, /words\.columns\.beforeAfterSpoken/);
   });

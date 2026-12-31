@@ -2149,6 +2149,29 @@ export class DeviceStore {
       }));
   }
 
+  /**
+   * Stops this device recorded that Hum filed under one it already held: the
+   * device's own ID for each, the stop to show and act on, and the work order
+   * this person's own report named (#1734).
+   */
+  sharedStops(): Map<string, { stop: string; work_order_id: string | null }> {
+    return new Map(
+      this.db
+        .all<{
+          record_id: string;
+          stop: string;
+          work_order_id: string | null;
+        }>(
+          `SELECT record_id, json_extract(receipt, '$.downtime_id') AS stop,
+             json_extract(change, '$.fields.work_order_id') AS work_order_id
+           FROM outbox WHERE table_name = 'asset_downtime' AND state = 'sent'
+             AND json_extract(change, '$.op') = 'create'
+             AND json_extract(receipt, '$.downtime_id') IS NOT NULL`,
+        )
+        .map(({ record_id, ...shared }) => [record_id, shared]),
+    );
+  }
+
   pendingCount(state?: Exclude<OutboxState, "sent">): number {
     return (
       this.db.get<{ n: number }>(
@@ -2731,11 +2754,25 @@ export class DeviceStore {
         ) || this.serverRecord("media", change.record_id) !== undefined
       );
     }
+    // A stop filed under another is held once that one is here. This person's
+    // report of it stays while the stop runs: it is what lets them end it.
+    const shared =
+      (change.table === "asset_downtime" &&
+        receipt?.outcome === "applied" &&
+        receipt.downtime_id) ||
+      null;
+    const held = shared ?? change.record_id;
+    if (
+      shared &&
+      change.op === "create" &&
+      this.serverRecord(change.table, shared)?.row.restarted_at == null
+    )
+      return false;
     return (
       receipt !== null &&
       receipt.outcome !== "refused" &&
       receipt.record_version <=
-        (this.serverRecord(change.table, change.record_id)?.version ?? 0) &&
+        (this.serverRecord(change.table, held)?.version ?? 0) &&
       !this.hasConflictNotYetPulled([entry]) &&
       !hasReviewNotYetPulled(
         [entry],
@@ -2849,13 +2886,16 @@ export class DeviceStore {
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
     // A refused offline report and its photos stay on this phone until the
-    // sender discards them, even after they lose the site (#287). So does
-    // what was recorded on a refused follow-up (#1701).
+    // sender discards them, even after they lose the site (#287). So does a
+    // refused stop or restart (#1734): nobody else has it. So does what was
+    // recorded on a refused follow-up (#1701).
     this.db.run(
       `DELETE FROM outbox AS detached
        WHERE state = 'sent' AND json_extract(change, '$.site_id')
          NOT IN (SELECT value FROM json_each(?))
        AND change_id NOT IN (SELECT value FROM json_each(?))
+       AND NOT (table_name = 'asset_downtime'
+         AND json_extract(receipt, '$.outcome') = 'refused')
        AND NOT EXISTS (
          SELECT 1 FROM outbox AS report
          WHERE report.table_name = 'request'
