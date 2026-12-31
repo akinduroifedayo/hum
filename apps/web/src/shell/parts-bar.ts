@@ -32,7 +32,10 @@ export function guardBarTap(
     compatibility ||
     (type === "touchstart" && held === "touchPointer") ||
     (type === "click" && held !== undefined);
-  if (!continuation && !partsBarBlocked()) return;
+  // A busy main thread may deliver a down after the guard has elapsed.
+  // React substitutes wall time for a zero timestamp, so prefer the native one.
+  if (!continuation && !partsBarBlocked(native?.timeStamp ?? event.timeStamp))
+    return;
 
   if (type === "pointerdown")
     rejected.set(

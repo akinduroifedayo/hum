@@ -341,10 +341,10 @@ export class ReservationEditor {
    */
   readyFor(host: ReservationHost) {
     const access = reservationAccess(host);
-    if (!access) return false;
-    if (this.sent && this.stale) return this.sameAs(host);
+    if (!access || !this.sameAs(host)) return false;
+    if (this.sent && this.stale) return true;
     if (host.source.revision !== this.host.source.revision) return false;
-    if (this.sent) return host.online && this.sameAs(host);
+    if (this.sent) return host.online;
     return this.kind === "reserve" ? access.reserve : access.move;
   }
   /**
@@ -831,6 +831,6 @@ export function guardPartsBars(duration = 500) {
   };
 }
 
-export function partsBarBlocked() {
-  return performance.now() < blockedUntil;
+export function partsBarBlocked(at = performance.now()) {
+  return at < blockedUntil;
 }

@@ -77,19 +77,20 @@ export function watchPlace(
   };
   look();
   // Drawn before this frame is painted, so it never lies on a dialog that grew.
-  const resize = new ResizeObserver(() => flushSync(look));
+  const beforePaint = () => flushSync(look);
+  const resize = new ResizeObserver(beforePaint);
   resize.observe(dialog);
   resize.observe(toast);
   if (warning) {
     resize.observe(warning);
-    dialog.addEventListener("scroll", look, true);
+    dialog.addEventListener("scroll", beforePaint, true);
     dialog.addEventListener("animationend", look);
   }
   window.addEventListener("resize", look);
   return () => {
     resize.disconnect();
     if (warning) {
-      dialog.removeEventListener("scroll", look, true);
+      dialog.removeEventListener("scroll", beforePaint, true);
       dialog.removeEventListener("animationend", look);
     }
     window.removeEventListener("resize", look);

@@ -755,6 +755,24 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
 // review shows. Nothing in a press tells a tap meant for the button that was
 // there from one meant for this, so time decides, and these tests hold it.
 describe("the 600 ms before a review can be confirmed (#1704)", () => {
+  it("requests real repaints while waiting for fallback frames and restores the label", async () => {
+    await fill();
+    unpainted = [];
+    const label = { style: { caretColor: "blue" } } as HTMLElement;
+    let starts = 0;
+    const cancel = whenShown(label, () => starts++);
+    oneFrame();
+    assert.notEqual(label.style.caretColor, "blue");
+    cancel();
+    oneFrame();
+    assert.equal(label.style.caretColor, "blue");
+    assert.equal(starts, 0);
+    whenShown(label, () => starts++);
+    for (let i = 0; i < 4; i++) oneFrame();
+    assert.equal(starts, 1);
+    assert.equal(label.style.caretColor, "blue");
+  });
+
   for (const reports of [false, true])
     it(`ignores queued intersections after disconnect on a reused label (reports: ${reports})`, async () => {
       await fill();
@@ -948,6 +966,29 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
             assert.equal(on.page.isOpen(), false);
           }
         });
+
+      it("checks native pointer and key onset when React handles the press late", async () => {
+        for (const detail of [0, 1]) {
+          const on = await reviewed[kind]();
+          clock.pass(460);
+          const nativeEvent = { timeStamp: performance.now() };
+          clock.pass(300);
+          const event = {
+            key: "Enter",
+            nativeEvent,
+            timeStamp: performance.now(),
+          };
+          const form = on.page.form().props;
+          if (detail) form.onPointerDownCapture(event);
+          else form.onKeyDown(event);
+          on.page.press({ detail });
+          await on.settle();
+          assert.equal(on.saves(), 0);
+          on.page.press({ detail, began: "now" });
+          await on.settle();
+          assert.equal(on.saves(), 1);
+        }
+      });
 
       it("drops a press that starts at 599 ms and ends at 601", async () => {
         for (const detail of [1, 0]) {

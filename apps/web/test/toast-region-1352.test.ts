@@ -420,6 +420,28 @@ describe("a toast that waits for a dialog it would lie on", () => {
       assert.equal(read.filter((words) => words === "Saved Dismiss").length, 2);
     });
 
+  for (const flow of ["fill", "move"])
+    it(`removes a toast synchronously as scrolling exposes a ${flow} warning`, async () => {
+      await draw(null, false);
+      const sheet = await open(page, 20);
+      let top = 170;
+      const warning = Object.assign(new Box("strong"), {
+        getBoundingClientRect: () => ({ ...rest, top, bottom: top + 24 }),
+      });
+      warning.setAttribute("data-reservation-warning", flow);
+      sheet.appendChild(warning);
+      Object.assign(sheet, { querySelector: () => warning });
+      await draw(saved, false);
+      assert.deepEqual(showing(), ["Saved"]);
+      top = 245;
+      await act(async () => {
+        sheet.dispatchEvent(new Event("scroll"));
+        assert.deepEqual(showing(), []);
+      });
+      await close(sheet);
+      assert.deepEqual(showing(), ["Saved"]);
+    });
+
   it("waits for a dialog in the page and the shell's beside it, then has its full time", async () => {
     await draw(null);
     const form = await open(page, 40);

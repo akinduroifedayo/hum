@@ -3687,6 +3687,7 @@ td.wo-muted {
   align-items: start;
   gap: 8px;
   margin: 0;
+  padding-bottom: 12px;
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 500;

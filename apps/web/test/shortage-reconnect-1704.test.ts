@@ -706,6 +706,100 @@ for (const kind of ["fill", "move"] as const)
       });
     }
 
+    it("guards press onset even if dispatch waits until after 500 ms", async () => {
+      const { page } = await inDoubt();
+      await page.press();
+      const start = performance.now();
+      clock.pass(900);
+      const bar = { contains: () => true };
+      const send = (type: string, ms: number, detail = 1) => {
+        let stopped = false;
+        guardBarTap({
+          type,
+          detail,
+          currentTarget: bar,
+          timeStamp: start + ms,
+          preventDefault() {},
+          stopPropagation() {
+            stopped = true;
+          },
+        } as unknown as Parameters<typeof guardBarTap>[0]);
+        return stopped;
+      };
+      for (const type of ["pointerdown", "touchstart", "mousedown"]) {
+        assert.ok(send(type, 481), type);
+        assert.equal(send("click", 900, 0), false, "keyboard");
+        if (type !== "mousedown") assert.ok(send("mousedown", 900));
+        assert.ok(send("click", 900));
+        assert.equal(send("pointerdown", 500), false);
+        assert.equal(send("click", 901), false);
+      }
+    });
+
+    it("forgets a put-away change after losing and regaining site read access offline", async () => {
+      const { page } = await inDoubt();
+      page.now.online = false;
+      await page.settle();
+      page.cancel();
+      await page.settle();
+      assert.ok(panelWords(page).includes(reminder));
+      page.now.read = false;
+      await page.settle();
+      page.now.read = true;
+      await page.settle();
+      assert.ok(!panelWords(page).includes(reminder));
+      page.now.online = true;
+      await page.settle();
+      assert.equal(page.sheet(), undefined);
+    });
+
+    it("isolates a late panel write after site read access returns offline", async () => {
+      const { page } = await inDoubt();
+      const old = page.editor();
+      const retained = old?.host.source.kept;
+      assert.ok(old && retained);
+      page.now.online = false;
+      await page.settle();
+      page.cancel();
+      await page.settle();
+      page.now.closingOut = true;
+      page.now.read = false;
+      await page.settle();
+      retained.current = old;
+      page.now.read = true;
+      await page.settle();
+      page.now.closingOut = false;
+      await page.settle();
+      assert.ok(!panelWords(page).includes(reminder));
+      assert.equal(page.sheet(), undefined);
+    });
+
+    it("does not carry refreshed stock to another job on the same revision", async () => {
+      const { page, hum } = await inDoubt("refused");
+      const editor = page.editor();
+      assert.ok(editor?.refreshed);
+      const host = editor.host;
+      const order = { ...hum.host.order, id: id(9) };
+      assert.equal(
+        editor.readyFor({
+          ...host,
+          order,
+          source: { ...host.source, orderId: order.id },
+        }),
+        false,
+      );
+    });
+    it("keeps refreshed stock on the reviewed job only", async () => {
+      const { page } = await inDoubt("refused");
+      const editor = page.editor();
+      assert.ok(editor);
+      editor.select("");
+      assert.match(page.words(), /Stock refreshed/);
+      page.now.order = id(9);
+      await page.settle();
+      assert.doesNotMatch(page.words(), /Stock refreshed/);
+    });
+
     // Attack the Premise: “Each down event is a fresh physical press.”
     for (const pointer of [true, false])
       it(`rejects the whole compatibility mouse sequence ${pointer ? "with" : "without"} pointerdown`, async () => {

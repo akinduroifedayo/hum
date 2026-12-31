@@ -22,6 +22,7 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -86,13 +87,14 @@ export function PartsRequired(
     heading.current?.focus();
     return guardPartsBars();
   }, [draft]);
-  useLayoutEffect(() => {
-    if (kept) kept.current = draft?.inDoubt ? draft : null;
-  });
   const access = reservationAccess(host);
+  useLayoutEffect(() => {
+    if (kept) kept.current = access && draft?.awaits(host) ? draft : null;
+  });
   if (!access) {
     // Nothing of it stays for someone who may no longer read the site.
     if (draft) setEditor(null);
+    if (away) setAway(false);
     return null;
   }
   if (had !== rights) {
@@ -505,7 +507,9 @@ function ReservationDialog({
             e.preventDefault();
             next();
           }}
-          onPointerDownCapture={(e) => hold.press("pointer", e.timeStamp)}
+          onPointerDownCapture={(e) =>
+            hold.press("pointer", e.nativeEvent?.timeStamp ?? e.timeStamp)
+          }
           onPointerCancel={() => hold.lift("pointer")}
           onClick={(e) => {
             if (e.detail) hold.done("pointer");
@@ -514,7 +518,8 @@ function ReservationDialog({
           onKeyDown={(e) => {
             if (e.key !== "Enter" && e.key !== " ") return;
             // A held key is one press, whatever the button becomes.
-            if (!e.repeat) hold.press("key", e.timeStamp);
+            if (!e.repeat)
+              hold.press("key", e.nativeEvent?.timeStamp ?? e.timeStamp);
             else if (e.key === "Enter") e.preventDefault();
           }}
         >
@@ -609,7 +614,7 @@ function ReservationDialog({
                 </strong>
               )}
               {(editor.stale || editor.refreshed) && (
-                <p role="status">
+                <p>
                   {editor.stale
                     ? t("session.reservations.retry")
                     : view.refreshedText}
@@ -690,12 +695,17 @@ export function useLiveReservations(
   const [epoch, reload] = useReducer((n) => n + 1, 0);
   const [signal] = useState(() => savingSignal(writeSignal));
   const syncRevision = useSyncExternalStore(signal.subscribe, signal.current);
-  // Only while this person has this job open.
-  const kept = useRef<ReservationEditor | null>(null);
-  useEffect(
-    () => () => {
-      kept.current = null;
-    },
+  // A close-out can temporarily unmount the panel. A change of reader,
+  // site or job (including losing read access) must retire the entire slot.
+  // A late write through the previous source can then never repopulate it.
+  const kept = useMemo(
+    () => ({
+      current: null as ReservationEditor | null,
+      client,
+      orderId,
+      siteId,
+      personId,
+    }),
     [client, orderId, siteId, personId],
   );
   const [loaded, setLoaded] = useState<{

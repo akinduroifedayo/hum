@@ -40,6 +40,21 @@ and visible from 250 ms, the repaint produced a report at 2021.5 ms and
 Confirm came on 601.4 ms after that presentation. Repainting is best effort.
 A browser that never supplies a valid entry still leaves Confirm locked.
 
+## Press and display clocks
+
+“Event handling time represents press onset.” A busy main thread can receive
+a trusted down before the deadline and run the handler after it. Check the
+native event timestamp for the start of a press. Exercise pointer and key
+input on Confirm, and pointer and touch input on the bars. Keyboard and
+assistive bar activation remain available throughout.
+
+“Frame progress establishes actual visible presentation.” A browser can
+continue running frame callbacks while the renderer is still drawing the
+review. On browsers without presentation reports, request a repaint of
+the read-only Confirm label during each of the existing four frames. This
+gives a busy renderer a chance to slow frame production. It adds no delay
+to the 600 ms timer and cannot prove when the display changed.
+
 ## Four-frame fallback
 
 In the simulation the first frame begins at 16 ms. The display presents it
@@ -54,8 +69,10 @@ or never arrives.
 
 Later Cloud checks on Firefox ESR 153.5.1 and WebKitGTK 2.52.6 used Hum’s
 fallback without overrides. Virtual display sampling found no early activation
-during normal or slowed rendering. Freezing the display compositor while
-the page continued producing frames allowed early presses in both engines.
+during those normal and slowed layout runs. Slow rasterization is a separate
+case and can let empty callbacks run ahead of the first visible pixels.
+Freezing the display compositor while the page continued producing frames
+allowed early presses in both engines.
 This reproduced the failure mode. The 548 ms figure comes from the simulation.
 These checks used isolated review controls on Linux and did not test Safari
 or native iPhone.

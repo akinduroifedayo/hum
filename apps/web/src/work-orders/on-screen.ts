@@ -35,7 +35,7 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
   // color requests a repaint in Chromium without changing the appearance
   // of a read-only label. This can recover a first paint at zero opacity.
   function repaint() {
-    if (stopped || document.hidden || !eligible.size) return;
+    if (stopped || document.hidden || (reports && !eligible.size)) return;
     label.style.caretColor =
       label.style.caretColor === caret ? "transparent" : caret;
   }
@@ -50,7 +50,7 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
   function stop() {
     if (stopped) return;
     stopped = true;
-    if (reports) label.style.caretColor = caret;
+    label.style.caretColor = caret;
     clearTimeout(retry);
     callOff();
     painted?.disconnect();
@@ -82,7 +82,24 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
     callOff();
     missed = false;
     if (!reports) {
-      callOff = afterFrames(() => shown(), requestAnimationFrame);
+      // Empty frame callbacks can race ahead while the first review is
+      // still being rasterized. Request a drawing on each frame so a busy
+      // renderer can slow the callbacks. This is still no display receipt.
+      let active = true;
+      const cancel = afterFrames(
+        () => shown(),
+        (next) =>
+          requestAnimationFrame(() => {
+            if (!active || stopped || !inView) return;
+            repaint();
+            next();
+          }),
+      );
+      callOff = () => {
+        active = false;
+        cancel();
+        label.style.caretColor = caret;
+      };
       return;
     }
     if (fresh) eligible.clear();
