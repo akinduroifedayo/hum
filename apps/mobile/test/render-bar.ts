@@ -50,7 +50,7 @@ export const h = (type: unknown, props: Record<string, unknown> = {}) => ({
 export const asShipped = Symbol("as shipped");
 
 /** A context whose value reaches only what its provider draws, as in React. */
-const createContext = (current: unknown) => {
+export const createContext = (current: unknown) => {
   const context = {
     current,
     Provider: {
