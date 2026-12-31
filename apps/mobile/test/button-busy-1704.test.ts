@@ -9,7 +9,7 @@ import {
 } from "../../../packages/session/test/shortage-hum.ts";
 import { partsApi } from "../src/parts/api.ts";
 import { mountPart } from "./draw-part.ts";
-import { h, mount } from "./render-bar.ts";
+import { h, mount, testModal } from "./render-bar.ts";
 import { nativeButton } from "./spoken-native-1704.ts";
 
 // A button that was busy stops saying so once it can be pressed again (#1704).
@@ -124,7 +124,7 @@ for (const platform of ["ios", "android"] as const) {
             ActivityIndicator: () => null,
             useFormLook: () => ({ pressable: true, opacity: 1 }),
             Choice: () => h("View", { testID: "choice" }),
-            Modal: "View",
+            Modal: testModal,
             KeyboardRoom: "View",
             SheetHeader: "View",
             ScrollView: "View",

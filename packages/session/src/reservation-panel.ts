@@ -823,8 +823,8 @@ export const shortagePurchaseWords = {
 /** The job and navigation bars sit under the same sheet but in separate trees.
  * Release the guard if the owning panel leaves before the deadline. */
 let blockedUntil = 0;
-export function guardPartsBars() {
-  const until = performance.now() + 500;
+export function guardPartsBars(duration = 500) {
+  const until = performance.now() + duration;
   blockedUntil = until;
   return () => {
     if (blockedUntil === until) blockedUntil = 0;

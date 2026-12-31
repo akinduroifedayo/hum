@@ -10,7 +10,7 @@ import {
 } from "../../../packages/session/test/shortage-hum.ts";
 import { partsApi } from "../src/parts/api.ts";
 import { barPress } from "../src/shell/parts-bar.ts";
-import { h, mount } from "./render-bar.ts";
+import { h, mount, testModal } from "./render-bar.ts";
 
 /** A review can't be confirmed until it has been up for 600 ms. */
 const clock = heldClock();
@@ -57,7 +57,7 @@ function phone(
       TextButton: "Press",
       PrimaryButton: "Press",
       Choice: "Press",
-      Modal: "View",
+      Modal: testModal,
       KeyboardRoom: "View",
       SheetHeader: "View",
       ScrollView: "View",
@@ -411,6 +411,63 @@ for (const platform of ["ios", "android"] as const)
         });
       }
 
+      if (platform === "ios") {
+        for (const delay of [250, 800])
+          it(`protects the bars during a ${delay} ms dismissal and for 500 ms after it`, async () => {
+            const { page } = await inDoubt();
+            await page.press(CHECK);
+            const modal = page
+              .draw()
+              .find(
+                (p) => p.visible === false && typeof p.onDismiss === "function",
+              );
+            let taps = 0;
+            const tap = barPress(() => taps++);
+            clock.pass(delay);
+            tap();
+            if (typeof modal?.onDismiss === "function") modal.onDismiss();
+            await page.settle();
+            clock.pass(250);
+            tap();
+            clock.pass(249);
+            tap();
+            assert.equal(taps, 0);
+            assert.ok(modal, "the native window remains mounted for onDismiss");
+            clock.pass(1);
+            tap();
+            assert.equal(taps, 1);
+            if (typeof modal.onDismiss === "function") modal.onDismiss();
+            await page.settle();
+            assert.equal(
+              session.partsBarBlocked(),
+              false,
+              "a duplicate dismissal cannot rearm it",
+            );
+          });
+
+        it("allows another part sheet if the dismissal event was lost", async () => {
+          const { page } = await inDoubt();
+          await page.press(CHECK);
+          const old = page.draw().find((p) => p.visible === false);
+          await page.press(RESERVE);
+          assert.ok(page.draw().some((p) => p.visible === true));
+          if (typeof old?.onDismiss === "function") old.onDismiss();
+          await page.settle();
+          assert.ok(page.draw().some((p) => p.visible === true));
+        });
+
+        it("recovers if iOS never reports dismissal", async () => {
+          const { page } = await inDoubt();
+          await page.press(CHECK);
+          clock.pass(10000);
+          await page.settle();
+          assert.equal(session.partsBarBlocked(), false);
+          assert.ok(
+            !page.draw().some((p) => p.visible === false && p.onDismiss),
+          );
+        });
+      }
+
       it("ignores bottom bar taps for 500 ms only after a saved sheet closes", async () => {
         const { page } = await inDoubt();
         const actions: string[] = [];
@@ -419,6 +476,12 @@ for (const platform of ["ios", "android"] as const)
         assert.equal(session.partsBarBlocked(), false);
         await page.press(CHECK);
         assert.match(page.words(), /Reservation updated/);
+        if (platform === "ios") {
+          const modal = page.draw().find((p) => p.visible === false);
+          assert.ok(typeof modal?.onDismiss === "function");
+          modal.onDismiss();
+          await page.settle();
+        }
         start();
         clock.pass(499);
         tab("Assets");

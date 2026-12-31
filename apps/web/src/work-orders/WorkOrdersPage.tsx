@@ -163,7 +163,7 @@ import {
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { liftToast } from "../shell/lift-toast.ts";
-import { guardBarTap } from "../shell/parts-bar.ts";
+import { barTapHandlers } from "../shell/parts-bar.ts";
 import {
   EmptyView,
   LoadFailed,
@@ -2755,7 +2755,7 @@ export function WorkOrdersPage({
           <div
             ref={liftToast}
             className="wo-bar"
-            onClickCapture={guardBarTap}
+            {...barTapHandlers}
             inert={arrows.waiting}
           >
             {barPrimary === "resume" ? (

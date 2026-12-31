@@ -658,11 +658,13 @@ for (const kind of ["fill", "move"] as const)
 
     it("ignores bottom bar taps for 500 ms only after a saved sheet closes", async () => {
       const { page } = await inDoubt();
-      const blocked = (detail = 1, inside = true) => {
+      const bar = { contains: () => true };
+      const blocked = (detail = 1, inside = true, type = "click") => {
         let stopped = false;
         guardBarTap({
           detail,
-          currentTarget: { contains: () => inside },
+          type,
+          currentTarget: inside ? bar : { contains: () => false },
           preventDefault() {},
           stopPropagation() {
             stopped = true;
@@ -676,9 +678,17 @@ for (const kind of ["fill", "move"] as const)
       assert.equal(blocked(), true);
       assert.equal(blocked(0), false, "keyboard");
       assert.equal(blocked(1, false), false, "portal");
-      clock.pass(499);
+      clock.pass(10);
+      // React Aria opens More on press start. Pointer and touch starts have detail zero.
+      for (const type of ["pointerdown", "mousedown", "touchstart"])
+        assert.equal(blocked(0, true, type), true, type);
+      assert.equal(blocked(0), false, "keyboard activation");
+      clock.pass(489);
       assert.equal(blocked(), true);
+      assert.equal(blocked(0, true, "pointerdown"), true);
       clock.pass(1);
+      assert.equal(blocked(), true, "release of a tap begun during the guard");
+      assert.equal(blocked(0, true, "pointerdown"), false);
       assert.equal(blocked(), false);
     });
 

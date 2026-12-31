@@ -63,16 +63,32 @@ export function PartsRequired(
       job:
         host.order.code ?? creditedWords(host.order.title, host.order.title_by),
     });
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  // Start the wait in the commit that removes the sheet, even on a repeat save.
+  // iOS sends onDismiss only if the native window stays mounted while
+  // visible changes to false. Keep its contents through the animation.
+  const [closing, setClosing] = useState<ReservationEditor | null>(null);
   const settled = useRef(false);
   useLayoutEffect(() => {
     if (!settled.current || draft) return;
-    settled.current = false;
-    return guardPartsBars();
-  }, [draft]);
+    if (!closing) {
+      settled.current = false;
+      return guardPartsBars();
+    }
+    // A lost native event must not lock the bars indefinitely. This watchdog
+    // is cancelled on dismissal and never adds time to a normal close.
+    const watchdog = 5000;
+    const release = guardPartsBars(watchdog);
+    const timer = setTimeout(() => {
+      settled.current = false;
+      setClosing(null);
+    }, watchdog);
+    return () => {
+      clearTimeout(timer);
+      release();
+    };
+  }, [draft, closing]);
   // Put away, a sheet that waits for the connection comes back with it.
   const [away, setAway] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
@@ -131,8 +147,17 @@ export function PartsRequired(
   const waiting = !!editor?.awaits(host) && !(ready && host.source.current());
   if (away && !waiting) setAway(false);
   /** Opens a sheet, or the one whose change is still in doubt: never both. */
-  const start = (next: ReservationEditor) =>
-    editor?.inDoubt && (ready || waiting) ? setAway(false) : setEditor(next);
+  const start = (next: ReservationEditor) => {
+    // A new inline press can arrive after a lost native dismissal event.
+    if (closing) {
+      settled.current = false;
+      setClosing(null);
+    }
+    if (editor?.inDoubt && (ready || waiting)) setAway(false);
+    else setEditor(next);
+  };
+  const sheet =
+    closing ?? (editor && (ready || waiting) && !away ? editor : null);
   const failure = host.source.failed ? (
     <View>
       <StepNote icon="alert">{t("session.reservations.failed")}</StepNote>
@@ -214,24 +239,33 @@ export function PartsRequired(
       {saved && link ? (
         <TextButton label={link} onPress={() => host.open(saved)} />
       ) : null}
-      {editor && (ready || waiting) && !away && (
+      {sheet && (
         <ReservationSheet
-          editor={editor}
+          editor={sheet}
+          dismissed={
+            closing
+              ? () =>
+                  setClosing((current) =>
+                    current === closing ? null : current,
+                  )
+              : undefined
+          }
           webOnly={host.webOnly}
           maySend={maySend}
           waiting={waiting}
           close={() => {
             if (waiting) return setAway(true);
-            editor.close();
+            sheet.close();
             setEditor(null);
           }}
           open={(id) => {
-            editor.close();
+            sheet.close();
             setEditor(null);
             if (id !== host.order.id) host.open(id);
           }}
           saved={(id) => {
             settled.current = true;
+            if (platform === "ios") setClosing(sheet);
             setSaved(id);
             setEditor(null);
             setMenu(null);
@@ -248,6 +282,7 @@ export function PartsRequired(
 
 function ReservationSheet({
   editor,
+  dismissed,
   webOnly,
   maySend,
   waiting,
@@ -256,6 +291,7 @@ function ReservationSheet({
   saved,
 }: {
   editor: ReservationEditor;
+  dismissed: (() => void) | undefined;
   /** Its change can't be checked until a new load arrives. */
   waiting: boolean;
   webOnly: ReadonlySet<string> | undefined;
@@ -268,7 +304,12 @@ function ReservationSheet({
   const top = useTopInset();
   const [, render] = useReducer((n) => n + 1, 0);
   const [hold] = useState(() => new ReviewHold(render));
-  const view = editor.view;
+  // A successful outcome check can remove the last eligible reservation.
+  // Keep the modal and its last view alive until iOS reports it gone.
+  const current = editor.view;
+  const last = useRef(current);
+  if (!dismissed) last.current = current;
+  const view = dismissed ? last.current : current;
   /** The review to confirm; null when the next step is anything else. */
   const review =
     view?.command && !editor.stale && !editor.uncertain && !waiting
@@ -298,7 +339,7 @@ function ReservationSheet({
     };
   }, [review, hold]);
   if (!view) return null;
-  const locked = editor.busy || editor.uncertain;
+  const locked = !!dismissed || editor.busy || editor.uncertain;
   const canLeave = !locked || waiting;
   // A write already on its way can still be checked.
   const changes = [editor.host.order.id, editor.otherJob];
@@ -316,7 +357,7 @@ function ReservationSheet({
   /** What the button drawn now does. It can't become another step's press. */
   const { step } = editor;
   const act = async () => {
-    if (waiting) return;
+    if (waiting || dismissed) return;
     const pending = review
       ? editor.confirmReview(review, maySend)
       : step === "refresh"
@@ -333,6 +374,9 @@ function ReservationSheet({
   };
   return (
     <Modal
+      visible={!dismissed}
+      untilGone
+      onDismiss={dismissed}
       animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
       onRequestClose={cancel}

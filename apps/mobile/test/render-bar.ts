@@ -840,3 +840,11 @@ export const render = (
   name: string,
   props: (component: (name: string) => unknown) => Record<string, unknown>,
 ): Drawn[] => mount(world, file, name).show(props);
+
+/** Keep the native dismissal callback while the closing sheet is no longer interactive. */
+export function testModal(props: Record<string, unknown>) {
+  return h(
+    "View",
+    props.visible === false ? { ...props, children: null } : props,
+  );
+}

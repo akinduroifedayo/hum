@@ -12,7 +12,7 @@ import {
   shortageHum,
 } from "../../../packages/session/test/shortage-hum.ts";
 import { partsApi } from "../src/parts/api.ts";
-import { asShipped, h, mount } from "./render-bar.ts";
+import { asShipped, h, mount, testModal } from "./render-bar.ts";
 
 // Ife approved it on 2026-12-30: on a phone too, confirm stays off for 600 ms
 // after each new review shows (#1704). A tap here follows React Native's own
@@ -161,7 +161,7 @@ async function sheet(platform: "ios" | "android", kind: "fill" | "move") {
       t,
       TextButton: "Press",
       Choice: "Press",
-      Modal: "View",
+      Modal: testModal,
       KeyboardRoom: "View",
       SheetHeader: "Press",
       ScrollView: "View",
