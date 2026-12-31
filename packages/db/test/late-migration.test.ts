@@ -162,6 +162,8 @@ const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
 ];
+// Uses 0169's link check (#1709).
+const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
@@ -178,6 +180,7 @@ const ORDERS = {
     "0240_report_overview_period.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS,
+    EXCEPTIONS,
   ],
   // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
@@ -332,6 +335,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS,
+    EXCEPTIONS,
   ],
 };
 
@@ -348,17 +352,30 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...files, ...PM_IMPORTS].sort(),
     })),
     {
-      // 0257 and 0260 ran on a findings install before main had 0240 (#1701) or 0256.
+      // 0257 and 0260 ran on a findings install before main had 0240 (#1701), 0256 or 0261.
       name: "the inspection findings before the saved report dates",
       missing: [
         "0240_report_overview_period.sql",
         "0256_part_shortage_fill.sql",
+        EXCEPTIONS,
       ],
     },
     {
-      // Main had 0257 and 0260 before 0256 (#1704).
+      // Main had 0257, 0260 and 0261 before 0256 (#1704).
       name: "main with the inspection findings, before the shortage fills",
       missing: ["0256_part_shortage_fill.sql"],
+    },
+    {
+      name: "main with the inspection findings, before the shortage fills and the coverage exceptions",
+      missing: ["0256_part_shortage_fill.sql", EXCEPTIONS],
+    },
+    {
+      name: "the coverage exceptions before the inspection findings",
+      missing: FINDINGS,
+    },
+    {
+      name: "the inspection findings before the coverage exceptions",
+      missing: [EXCEPTIONS],
     },
     {
       name: "first week, proposals and part refresh before equipment and work orders",

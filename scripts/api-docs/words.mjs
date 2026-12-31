@@ -385,7 +385,13 @@ export const AREAS = {
     },
     "GET /api/work-orders/:id/similar-fixes/summary": {
       is: "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-      more: "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+      more: "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written. The counts take in the whole list, so work with another problem can be part of them. `sources` gives an answer of its own, written apart from this one: `claims` gives each sentence with the work orders it was counted from. `counted` is the work orders Hum looked for a pattern in: those with this work order's own recorded problem on the same asset where there are any, and otherwise the whole list. One such work order is no pattern, so it gets no summary. `manual_page` is the manual page where Hum found the shared part or remedy word for word, or `null` when there is none, Hum hasn't read the manual yet or the key can't open it. A `same_cause` is what people recorded and a `same_remedy` what they tried; neither says the cause was established. `same_problem` is Hum's own record, never the AI's: the one listed work order with the same recorded problem on the same asset, with what was tried there and any manual page that names its part or remedy. It is left out when none or several match, and when AI is off.",
+      query: {
+        sources: may(
+          { type: "string", enum: ["1"] },
+          "`1` gives the answer with sources: `claims`, `counted` and `same_problem`, which are left out otherwise.",
+        ),
+      },
     },
     "PATCH /api/work-orders/:id": {
       is: "Change a work order's details or its plan.",
@@ -650,6 +656,10 @@ export const AREAS = {
         ...compliance,
         outcome: may(oneOf(PM_OUTCOMES), "Only cycles that ended this way."),
       },
+    },
+    "GET /api/sites/:siteId/pm-coverage": {
+      is: "The site's in-service machines now, critical first, and whether an active PM or route stop covers each.",
+      more: "Each machine counts once in `counts.in_service`, which is `covered` + `excepted` + `gaps`. An `excepted` machine has nothing covering it and a person's reason why. A `gap` has neither. A machine that gains cover counts as `covered`, and its exception stays on file until a person withdraws it. Machines in storage and out of service are listed apart, with their PMs `paused`. Retired ones are left out. This is the state at `as_of`, never a past day. `may_except` is true for a person who is a Supervisor at the site or for the company, the only ones who add, change or withdraw an exception. A key can only read one.",
     },
     "GET /api/sites/:siteId/pm-compliance/recovery": {
       is: "The overdue PM work that is open now.",

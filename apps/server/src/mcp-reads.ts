@@ -53,8 +53,10 @@ export const MCP_READS: readonly ReadTool[] = [
     name: "get_similar_fixes_summary",
     path: "/api/work-orders/:id/similar-fixes/summary",
     id: "work_order_id",
+    query: ["sources"],
+    values: { sources: ["1"] },
     description:
-      "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+      "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI. With sources 1, a separate answer that names the work orders and any manual page behind each line.",
   },
   {
     name: "get_work_order_labour",
@@ -165,6 +167,12 @@ export const MCP_READS: readonly ReadTool[] = [
     name: "list_pm_cycles",
     path: `${site}/pm-compliance/cycles`,
     query: [...compliance, "outcome"],
+  },
+  {
+    name: "get_pm_coverage",
+    path: `${site}/pm-coverage`,
+    description:
+      "The site's in-service machines now, critical first, and whether an active PM or route stop covers each. excepted means nothing covers it and a person said why; gap means nobody has. Separate from PM compliance, which scores the cycles that fell due.",
   },
   { name: "get_pm_recovery", path: `${site}/pm-compliance/recovery` },
   { name: "list_reports", path: `${site}/reports` },

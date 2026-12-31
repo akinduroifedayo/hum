@@ -478,6 +478,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0256_part_shortage_fill.sql",
     "0257_checklist_findings.sql",
     "0260_checklist_first_answer.sql",
+    "0261_pm_coverage_exceptions.sql",
   ]);
 });
 

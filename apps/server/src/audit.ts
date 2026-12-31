@@ -246,6 +246,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
   "asset_downtime",
+  "pm_coverage_exception",
   "meter",
   "meter_reading",
   "meter_decision",
@@ -403,7 +404,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'pm_ai_draft' THEN 'Work orders' WHEN 'pm_ai_field' THEN 'Work orders'
   WHEN 'pm_procedure' THEN 'Work orders' WHEN 'pm_interval_proposal' THEN 'Work orders'
   WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
-  WHEN 'asset_downtime' THEN 'Assets'
+  WHEN 'asset_downtime' THEN 'Assets' WHEN 'pm_coverage_exception' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
@@ -433,7 +434,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
-  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'pm_coverage_exception', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'Work'
@@ -648,7 +649,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'work_order'
-           WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
+           WHEN e.table_name IN ('asset_downtime','pm_coverage_exception','meter','meter_reading','meter_decision') THEN 'asset'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
@@ -705,7 +706,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
            WHEN on_record.id IS NOT NULL THEN on_record.id::text
            WHEN e.table_name = 'part_movement' THEN coalesce(e.after_value ->> 'work_order_id',
              e.after_value ->> 'asset_id', e.after_value ->> 'part_id')
-           WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
+           WHEN e.table_name IN ('asset_downtime','pm_coverage_exception','meter') THEN e.after_value ->> 'asset_id'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN e.after_value ->> 'pm_id'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).id::text
            WHEN e.table_name IN ('meter_reading','meter_decision') THEN
@@ -794,7 +795,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
-                                 'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
+                                 'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
@@ -3571,6 +3572,12 @@ function actionOf(row: Row, viewer: Viewer): string {
       )
         return t("server.audit.actionOf.58");
       return t("server.audit.actionOf.59");
+    case "pm_coverage_exception":
+      if (row.action === "create")
+        return t("server.audit.pmCoverageException.added");
+      return row.action === "remove"
+        ? t("server.audit.pmCoverageException.withdrawn")
+        : t("server.audit.pmCoverageException.changed");
     case "site_closeout_setting":
       return t("server.audit.actionOf.60");
     case "planner_week":

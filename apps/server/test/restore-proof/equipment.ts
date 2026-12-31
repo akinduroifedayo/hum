@@ -355,6 +355,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   await read(pumpHours, LAST_DAY, 250);
   await breakdown(boiler, "EQ Boiler feed valve stuck", LAST_DAY - 1);
 
+  await exceptions();
   await assertCovered(h, site);
   const carried = await carriedSafety(h.pool);
   assert.deepEqual(carried.map(({ pm, linked }) => [pm, linked]).sort(), [
@@ -555,6 +556,27 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     assertOutcome(shared, "applied");
   }
 
+  /** Two machines nothing looks after, with the reason why: one stands and one was withdrawn. */
+  async function exceptions() {
+    const except = async (name: string, reason: string) => {
+      const asset_id = await asset(name, boilerHouse);
+      const id = randomUUID();
+      await post(supervisor.token, `${at}/pm-coverage/exceptions`, {
+        id,
+        asset_id,
+        reason,
+      });
+      return id;
+    };
+    await except("EQ Hired Chiller", "The hire company maintains it");
+    const withdrawn = await except("EQ Old Hoist", "Leaves in the spring");
+    await post(
+      supervisor.token,
+      `${at}/pm-coverage/exceptions/${withdrawn}/withdraw`,
+      { version: 1 },
+    );
+  }
+
   async function breakdown(asset_id: string, title: string, on: number) {
     const made = await plan(`${at}/work-orders`, {
       asset_id,
@@ -729,6 +751,7 @@ const COVERED = {
     "early late on_time overdue paused skipped switched_off",
   "pm_cycle_outcome.governing": "meter time",
   "pm_interval_proposal.state": "approved dismissed ready",
+  "pm_coverage_exception.(deleted_at IS NULL)": "false true",
 };
 
 async function assertCovered(h: SyncHarness, site: string) {

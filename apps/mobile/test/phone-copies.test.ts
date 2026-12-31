@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { inLocale, pseudo } from "@hum/i18n";
 import {
+  citesHeldPage,
   type DocumentFile,
   MEDIA_PART_BYTES,
   type PhoneDocuments,
@@ -17,6 +18,7 @@ import {
   retryPhoneCopies,
   showPhoneCopies,
 } from "../src/documents/phone-copies.ts";
+import { summaryShelf } from "../src/work-orders/similar-summary.ts";
 
 // Copies of a work order's instructions and its asset's documents kept on
 // the phone (#173, Doc rule 7). Sample: Dallas Plant 02, the pump job.
@@ -480,5 +482,99 @@ describe("document copies on the phone (#173)", () => {
     assert.equal(offlineWorkOrderDocuments(WORK_ORDER), null);
     assert.equal(localFileFor(LOTO_V1), null);
     stopMarco();
+  });
+});
+
+describe("a manual page cited with no signal (#1695)", () => {
+  const cited = { document_id: MANUAL, version_id: MANUAL_V3 };
+  const MANUAL_V4 = "5e000000-0000-4000-8000-000000000004";
+  const manual4 = bytesOf(900, 4);
+  const MANUAL_4 = fileOf(MANUAL_V4, 4, manual4);
+  function phone() {
+    const { shelf } = memoryShelf();
+    const copies = phoneCopies(shelf);
+    const may = (page = cited) =>
+      citesHeldPage(
+        page,
+        copies.workOrder(WORK_ORDER)?.groups ?? [],
+        (version) => copies.fileFor(version) !== null,
+      );
+    return { copies, may };
+  }
+
+  it("needs the exact version, whole on the phone, never an older or newer one", async () => {
+    let answer = manifest(LOTO_1, MANUAL_3, [kept(LOTO, LOTO_1)]);
+    const server = served(hum(() => answer));
+    server.served.set(MANUAL_V4, manual4);
+    const { copies, may } = phone();
+    assert.equal(may(), false, "nothing synced");
+    await server.keep(copies);
+    assert.equal(may(), false, "listed, and not kept on phones");
+    answer = manifest(LOTO_1, MANUAL_3);
+    await server.keep(copies);
+    assert.equal(may(), true);
+    assert.equal(may({ ...cited, version_id: MANUAL_V4 }), false);
+    assert.equal(may({ ...cited, document_id: LOTO }), false);
+    answer = manifest(LOTO_1, MANUAL_4);
+    await server.keep(copies);
+    assert.equal(may(), false, "the newer version doesn't stand in");
+    assert.equal(may({ ...cited, version_id: MANUAL_V4 }), true);
+  });
+
+  it("goes with the access Hum last synced, and stays while Hum can't be asked", async () => {
+    let answer = manifest(LOTO_1, MANUAL_3);
+    const server = served(hum(() => answer));
+    const { copies, may } = phone();
+    await server.keep(copies);
+    server.net.down = true;
+    await server.keep(copies);
+    assert.equal(may(), true);
+    server.net.down = false;
+    answer = { work_orders: [], keep: [] };
+    await server.keep(copies);
+    assert.equal(may(), false);
+  });
+
+  it("is refused on a held file the synced documents no longer open", () => {
+    const [group] =
+      manifest(LOTO_1, MANUAL_3).work_orders[0]?.view.groups ?? [];
+    assert.ok(group);
+    const holds = () => true;
+    const archived = group.documents.map((document) => ({
+      ...document,
+      archived_at: "2026-12-02T08:00:00.000Z",
+    }));
+    assert.equal(citesHeldPage(cited, [group], holds), true);
+    assert.equal(citesHeldPage(cited, [{ documents: archived }], holds), false);
+    assert.equal(citesHeldPage(cited, [], holds), false);
+  });
+
+  it("is decided apart from the AI lines, each way", async () => {
+    const stored = new Map<string, string>();
+    const lines = summaryShelf(() => ({
+      getItemSync: (key) => stored.get(key) ?? null,
+      setItemSync: (key, value) => void stored.set(key, value),
+      clearSync: () => stored.clear(),
+    })).open({ server: SERVER, personId: "p", siteId: "s", access: "a" });
+    const at = "2026-12-01T08:00:00.000Z";
+    const text = "The same part was used on 2 of 2 work orders.";
+    lines.save({
+      id: WORK_ORDER,
+      text,
+      written_at: at,
+      fetched_at: at,
+      copy: "the jobs",
+    });
+    let answer = manifest(LOTO_1, MANUAL_3);
+    const server = served(hum(() => answer));
+    const { copies, may } = phone();
+    await server.keep(copies);
+    assert.equal(may(), true);
+    assert.equal(lines.read(WORK_ORDER, "other jobs"), null);
+    assert.equal(lines.read(WORK_ORDER, null), null);
+    answer = { work_orders: [], keep: [] };
+    await server.keep(copies);
+    assert.equal(may(), false);
+    assert.equal(lines.read(WORK_ORDER, "the jobs")?.text, text);
   });
 });
