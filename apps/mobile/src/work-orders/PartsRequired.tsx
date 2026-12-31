@@ -2,7 +2,6 @@ import { t as mobileText } from "@hum/i18n/mobile";
 import { t } from "@hum/i18n/session";
 import {
   creditedWords,
-  onceShown,
   partsRights,
   pendingReservations,
   type ReservationChange,
@@ -29,6 +28,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { SheetHeader } from "../sites/ui";
+import { whenShown } from "./on-screen.ts";
 import { DetailCard, PartCards } from "./PartCards";
 import { PartKit } from "./PartKit";
 import type { PickListTarget } from "./pick-list-arrival.ts";
@@ -262,7 +262,7 @@ function ReservationSheet({
     if (!review) return;
     let callOff = () => {};
     const show = () => {
-      callOff = onceShown(() => hold.show(review), requestAnimationFrame);
+      callOff = whenShown(() => hold.show(review));
     };
     const hide = () => {
       callOff();

@@ -12,7 +12,7 @@ import {
   shortageHum,
 } from "../../../packages/session/test/shortage-hum.ts";
 import { partsApi } from "../src/parts/api.ts";
-import { h, mount } from "./render-bar.ts";
+import { asShipped, h, mount } from "./render-bar.ts";
 
 // Ife approved it on 2026-12-30: on a phone too, confirm stays off for 600 ms
 // after each new review shows (#1704). A tap here follows React Native's own
@@ -25,11 +25,64 @@ after(clock.restore);
 const open: { unmount: () => void }[] = [];
 /** While it is an array, what is drawn isn't on the screen yet. */
 let undrawn: ((() => void) | null)[] | null = null;
+/** While it is set, frames and the two threads run on their own time. */
+let phone: ReturnType<typeof twoThreads> | null = null;
 afterEach(() => {
+  phone?.stop();
+  phone = null;
   undrawn = null;
   for (const tree of open.splice(0)) tree.unmount();
 });
 type Props = Record<string, unknown>;
+
+/**
+ * A phone whose JavaScript frames keep going while its UI thread is stuck for
+ * `stuck` ms, as on iOS. A drawing is mounted, and then shown, by the first UI
+ * frame after that.
+ */
+function twoThreads(stuck: number) {
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  let onUI = false;
+  let js: (() => void)[] = [];
+  let ui: (() => void)[] = [];
+  let jobs: (() => void)[] = [];
+  const free = performance.now() + stuck;
+  let shownAt = Number.NaN;
+  const all = (runs: (() => void)[]) => {
+    for (const run of runs) run();
+  };
+  const jsFrame = () => {
+    const due = js;
+    js = [];
+    all(due);
+    timers.set("js", setTimeout(jsFrame, 16));
+  };
+  const uiFrame = () => {
+    if (performance.now() >= free) {
+      onUI = true;
+      const due = ui;
+      ui = [];
+      all(due);
+      const queued = jobs;
+      jobs = [];
+      all(queued);
+      onUI = false;
+      if (Number.isNaN(shownAt)) shownAt = performance.now();
+    }
+    timers.set("ui", setTimeout(uiFrame, 16));
+  };
+  timers.set("js", setTimeout(jsFrame, 16));
+  timers.set("ui", setTimeout(uiFrame, 16));
+  return {
+    frame: (run: () => void) => (onUI ? ui : js).push(run),
+    toUI: (run: () => void) => void jobs.push(run),
+    toJS: (run: () => void) => void setTimeout(run),
+    shownAt: () => shownAt,
+    stop: () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+    },
+  };
+}
 
 /** The parts panel with the sheet open, its other job chosen. */
 async function sheet(platform: "ios" | "android", kind: "fill" | "move") {
@@ -122,15 +175,22 @@ async function sheet(platform: "ios" | "android", kind: "fill" | "move") {
         },
       },
       requestAnimationFrame: (run: () => void) => {
+        if (phone) return phone.frame(run);
         if (undrawn) return undrawn.push(run);
         run();
         return 0;
       },
-      cancelAnimationFrame: (frame: number) => {
-        if (undrawn && frame) undrawn[frame - 1] = null;
-      },
+      whenShown: asShipped,
+      scheduleOnUI: (run: (...args: unknown[]) => void, ...args: unknown[]) =>
+        phone ? phone.toUI(() => run(...args)) : run(...args),
+      scheduleOnRN: (run: () => void) => (phone ? phone.toJS(run) : run()),
     },
-    ["work-orders/PartsRequired.tsx", "work-orders/PartKit.tsx", "auth/ui.tsx"],
+    [
+      "work-orders/PartsRequired.tsx",
+      "work-orders/PartKit.tsx",
+      "auth/ui.tsx",
+      "work-orders/on-screen.ts",
+    ],
   );
   open.push(tree);
   const parts = () => {
@@ -505,14 +565,14 @@ for (const platform of ["ios", "android"] as const)
         for (const frame of frames) frame?.();
       };
 
-      it("starts at the fourth tick, since the second says nothing of the first being seen (#1766)", async () => {
+      it("starts as the fourth frame begins, the last three on the UI thread (#1766)", async () => {
         const on = await start();
         clock.pass(599);
         on.choose();
         await on.settle();
         undrawn = [];
         await on.review();
-        // Slow to the first, then three in a burst.
+        // JavaScript's own frame, slow to come, then three in a burst.
         clock.pass(500);
         for (const _ of [1, 2, 3]) oneFrame();
         clock.pass(1000);
@@ -529,6 +589,39 @@ for (const platform of ["ios", "android"] as const)
         await on.settle();
         assert.equal(on.saves(), 1);
       });
+
+      for (const stuck of [0, 50, 100, 500, 1500])
+        for (const replaced of [false, true])
+          it(`stays off for 600 ms after a UI thread stuck for ${stuck} ms mounts ${replaced ? "the review that replaced it" : "it"} (#1766)`, async () => {
+            const on = await start();
+            const again = async () => {
+              on.choose();
+              await on.settle();
+              await on.review();
+            };
+            phone = twoThreads(stuck);
+            await again();
+            if (replaced) {
+              clock.pass(40);
+              phone.stop();
+              phone = twoThreads(stuck);
+              await again();
+            }
+            for (let i = 0; i < 2000 && Number.isNaN(phone.shownAt()); i++)
+              clock.pass(1);
+            clock.pass(phone.shownAt() + 599 - performance.now());
+            assert.equal(on.isOff(), true);
+            on.tap();
+            on.activate();
+            await on.settle();
+            assert.equal(on.saves(), 0);
+            // It counts UI frames from the mount, so it comes a little later.
+            clock.pass(100);
+            on.tap();
+            on.tap();
+            await on.settle();
+            assert.equal(on.saves(), 1);
+          });
 
       it("starts nothing when closed before it is on screen (#1766)", async () => {
         const on = await start();

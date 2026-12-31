@@ -23,6 +23,7 @@ import {
   type Props,
   unmountAll,
 } from "./drive-component.ts";
+import { InView, laggingScreen } from "./lagging-screen.ts";
 
 // A browser takes focus off a control the moment it is `disabled`, and leaves
 // a keyboard user at the top of the page (#1704). So nothing in this sheet may
@@ -44,9 +45,16 @@ globalThis.requestAnimationFrame ??= (painted) => {
   painted(0);
   return 0;
 };
+globalThis.IntersectionObserver ??= InView;
 globalThis.cancelAnimationFrame ??= (frame) => {
   if (unpainted && frame) unpainted[frame - 1] = null;
 };
+/** While it is set, this screen says when a review is shown, or doesn't. */
+let screen: ReturnType<typeof laggingScreen> | null = null;
+afterEach(() => {
+  screen?.stop();
+  screen = null;
+});
 /** Every frame that waits, and those they ask for. */
 function paint() {
   const frames = unpainted ?? [];
@@ -63,6 +71,10 @@ afterEach(() => {
   unpainted = null;
 });
 afterEach(unmountAll);
+
+/** The words on a button. Confirm keeps its own in an element to watch. */
+const said = ({ props }: Drawn): string =>
+  props.children?.props?.children ?? props.children;
 
 type Control = "main" | "cancel" | "quantity";
 /** What a press on a button is, as Chromium counts it. A key press is 0. */
@@ -90,7 +102,9 @@ function sheet(props: () => Props) {
         active = node;
       },
       setAttribute() {},
+      style: {},
     };
+    screen?.node(node);
     nodes.set(is, node);
     return node;
   };
@@ -128,9 +142,9 @@ function sheet(props: () => Props) {
     const parts = elements(dialog.tree());
     const main = find(parts, "main");
     assert.ok(main);
-    if (labels.at(-1) !== main.props.children) labels.push(main.props.children);
+    if (labels.at(-1) !== said(main)) labels.push(said(main));
     if (focus && find(parts, focus)?.props.disabled)
-      lost.push(`${focus} at ${main.props.children}`);
+      lost.push(`${focus} at ${said(main)}`);
     return parts;
   };
   const control = (which: Control) => {
@@ -296,7 +310,7 @@ async function fill() {
     assert.equal(sent - before, requests, `${label}: requests while busy`);
     await settle();
     assert.equal(sent - before, requests, `${label}: requests`);
-    if (page.isOpen()) assert.equal(page.control("main").props.children, label);
+    if (page.isOpen()) assert.equal(said(page.control("main")), label);
   };
   return { hum, at, instead, page, settle, step, sent: () => sent };
 }
@@ -368,11 +382,11 @@ describe("keyboard focus in Fill shortage (#1704)", () => {
     instead.read = down;
     for (const answer of reads) answer(await down());
     await settle();
-    assert.equal(page.control("main").props.children, "Refresh");
+    assert.equal(said(page.control("main")), "Refresh");
     instead.read = undefined;
     page.press();
     await settle();
-    assert.equal(page.control("main").props.children, "Review change");
+    assert.equal(said(page.control("main")), "Review change");
     available(page.control("main"));
     assert.deepEqual(page.lost, []);
   });
@@ -539,7 +553,7 @@ describe("confirming a review in Fill shortage (#1704)", () => {
       page.press();
       await settle();
       assert.equal(
-        page.control("main").props.children,
+        said(page.control("main")),
         reach === "refresh" ? "Refresh" : "Check outcome",
       );
       if (reach === "reconnect") {
@@ -558,7 +572,7 @@ describe("confirming a review in Fill shortage (#1704)", () => {
         await settle();
       };
       for (let i = 0; i < 3; i++) await enter();
-      assert.equal(page.control("main").props.children, "Fill shortage");
+      assert.equal(said(page.control("main")), "Fill shortage");
       assert.equal(page.at(), "strong");
       assert.equal(hum.fills().length, before);
       page.focus("main");
@@ -573,7 +587,7 @@ describe("confirming a review in Fill shortage (#1704)", () => {
     const [drawn, form] = [page.control("main"), page.form()];
     page.pressOn(drawn, form, KEY);
     await settle();
-    assert.equal(page.control("main").props.children, "Fill shortage");
+    assert.equal(said(page.control("main")), "Fill shortage");
     page.pressOn(drawn, form, KEY);
     await settle();
     assert.equal(hum.fills().length, 0);
@@ -585,7 +599,7 @@ describe("confirming a review in Fill shortage (#1704)", () => {
     page.press();
     page.focus("cancel");
     await settle();
-    assert.equal(page.control("main").props.children, "Fill shortage");
+    assert.equal(said(page.control("main")), "Fill shortage");
     assert.equal(page.at(), "button cancel");
     page.submit();
     await settle();
@@ -647,7 +661,7 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
     unavailable(page.control("main"));
     answers[0]?.("unknown");
     await tick();
-    assert.equal(page.control("main").props.children, "Check outcome");
+    assert.equal(said(page.control("main")), "Check outcome");
     available(page.control("main"));
     assert.equal(page.control("quantity").props.readOnly, true);
     assert.deepEqual(page.lost, []);
@@ -714,7 +728,7 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
     page.pressHard();
     unavailable(page.control("main"));
     await tick();
-    assert.equal(page.control("main").props.children, "Move reservation");
+    assert.equal(said(page.control("main")), "Move reservation");
     assert.equal(page.control("main").props.type, "button");
     assert.equal(page.at(), "strong");
     page.submit();
@@ -883,7 +897,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
         it(`${ms} ms after it shows, a press ${saves ? "saves once" : "does nothing, then or later"}`, async () => {
           for (const how of [TAP(), { detail: 1 }, KEY] as Press[]) {
             const on = await reviewed[kind]();
-            assert.equal(main(on).props.children, label);
+            assert.equal(said(main(on)), label);
             clock.pass(ms);
             (saves ? available : unavailable)(main(on));
             on.page.press(how);
@@ -963,7 +977,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
         clock.pass(599);
         on.again();
         await on.review();
-        assert.equal(main(on).props.children, label);
+        assert.equal(said(main(on)), label);
         for (const ms of [0, 1, 1, 597]) {
           clock.pass(ms);
           unavailable(main(on));
@@ -984,14 +998,14 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
         on.refuse(true);
         on.page.press();
         await on.settle();
-        assert.equal(main(on).props.children, "Refresh");
+        assert.equal(said(main(on)), "Refresh");
         available(main(on));
         on.refuse(false);
         const before = on.saves();
         await on.review();
         available(main(on));
         await on.review();
-        assert.equal(main(on).props.children, label);
+        assert.equal(said(main(on)), label);
         clock.pass(599);
         unavailable(main(on));
         on.page.press(TAP());
@@ -1009,7 +1023,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
         on.lose(true);
         on.page.press();
         await on.settle();
-        assert.equal(main(on).props.children, "Check outcome");
+        assert.equal(said(main(on)), "Check outcome");
         on.lose(false);
         const before = on.saves();
         // Three quick presses, none counted with the last: 4 px apart.
@@ -1019,7 +1033,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           clock.pass(150);
         }
         on.page.draw();
-        assert.equal(main(on).props.children, label);
+        assert.equal(said(main(on)), label);
         assert.equal(on.saves(), before);
         clock.pass(HOLD);
         available(main(on));
@@ -1036,7 +1050,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           await on.settle();
           clock.pass(110);
         }
-        assert.equal(main(on).props.children, label);
+        assert.equal(said(main(on)), label);
         assert.equal(on.saves(), 0);
         clock.pass(HOLD);
         on.page.press(TAP());
@@ -1060,7 +1074,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           on.delay(null);
           answer();
           await on.settle();
-          assert.equal(main(on).props.children, label);
+          assert.equal(said(main(on)), label);
           clock.pass(1000);
           unavailable(main(on));
           paint();
@@ -1099,52 +1113,186 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
         assert.equal(on.saves(), 1);
       });
 
-      it("waits for the browser to say it showed the button, where it can (#1766)", async () => {
-        type Entry = { element: unknown };
-        const watching = new Set<Told>();
-        class Told {
-          static supportedEntryTypes = ["element"];
-          say: (list: { getEntries: () => Entry[] }) => void;
-          constructor(say: Told["say"]) {
-            this.say = say;
-          }
-          observe() {
-            watching.add(this);
-          }
-          disconnect() {
-            watching.delete(this);
-          }
-        }
-        const real = globalThis.PerformanceObserver;
-        Object.assign(globalThis, { PerformanceObserver: Told });
-        try {
+      describe("on a screen that runs behind the page (#1766)", () => {
+        const up = () => screen as NonNullable<typeof screen>;
+        /** A new review is up, on this screen. */
+        const lagging = async (
+          behind: number,
+          reports = true,
+          dated = true,
+        ) => {
           const on = await reviewed[kind]();
           on.again();
-          unpainted = [];
+          screen = laggingScreen(behind, reports, dated);
           await on.review();
-          assert.equal(watching.size, 1, "the last review's is gone");
-          for (let i = 0; i < 20; i++) oneFrame();
-          const tell = (element: unknown) => {
-            for (const { say } of watching)
-              say({ getEntries: () => [{ element }] });
-          };
-          tell({});
-          oneFrame();
-          clock.pass(1000);
-          unavailable(main(on));
-          tell(main(on).props.ref.current);
-          oneFrame();
-          assert.equal(unpainted.length, 0);
-          clock.pass(599);
-          unavailable(main(on));
+          return on;
+        };
+        /** To `ms` after this review was really shown. */
+        const until = (ms: number) => {
+          for (let i = 0; i < 4000 && Number.isNaN(up().shownAt()); i++)
+            clock.pass(1);
+          assert.ok(!Number.isNaN(up().shownAt()), "it was shown");
+          clock.pass(up().shownAt() + ms - performance.now());
+        };
+        /** Off to 599 ms after it was shown, then one save from two presses. */
+        const holds = async (on: Sheet) => {
+          until(0);
+          for (const ms of [1, 299, 599]) {
+            until(ms);
+            unavailable(main(on));
+            on.page.press(TAP());
+            await on.settle();
+          }
+          assert.equal(on.saves(), 0);
           clock.pass(1);
           available(main(on));
+          on.page.press(TAP());
+          on.page.press(TAP());
+          await on.settle();
+          assert.equal(on.saves(), 1);
+        };
+
+        for (const behind of [0, 50, 100, 500, 1500])
+          it(`${behind} ms: refuses a press 599 ms after it was shown, takes one at 600`, async () => {
+            await holds(await lagging(behind));
+          });
+
+        it("counts from the report where it doesn't say when, in an older Chromium", async () => {
+          await holds(await lagging(500, true, false));
+        });
+
+        it("counts from when it was shown when a busy page hears of it late", async () => {
+          const on = await lagging(100);
+          clock.pass(50);
+          clock.stall(400);
+          await holds(on);
+        });
+
+        for (const [when, stalled] of [
+          ["before it is shown", 200],
+          ["as it is shown", 516],
+          ["after it is shown", 700],
+          ["as Confirm comes on", 1100],
+        ] as const)
+          it(`stays off its full time when the page stalls ${when}`, async () => {
+            const on = await lagging(500);
+            clock.pass(stalled);
+            clock.stall(400);
+            unavailable(main(on));
+            const began = performance.now() - 200;
+            for (const detail of [1, 0]) on.page.press({ detail, began });
+            await on.settle();
+            assert.equal(on.saves(), 0);
+            until(599);
+            if (stalled < 1100) unavailable(main(on));
+            clock.pass(400);
+            available(main(on));
+            on.page.press(TAP());
+            await on.settle();
+            assert.equal(on.saves(), 1);
+          });
+
+        for (const [when, ms] of [
+          ["before it was shown", 300],
+          ["just after", 520],
+          ["300 ms after", 830],
+        ] as const)
+          it(`gives a review that replaces another ${when} its own full time`, async () => {
+            const on = await lagging(500);
+            clock.pass(ms);
+            on.again();
+            await on.review();
+            unavailable(main(on));
+            await holds(on);
+          });
+
+        it("stays off while nothing says it was shown, and starts when something does", async () => {
+          const on = await reviewed[kind]();
+          on.again();
+          screen = laggingScreen(50);
+          up().painted = false;
+          await on.review();
+          clock.pass(20_000);
+          unavailable(main(on));
+          for (const how of [TAP(), { detail: 1 }, KEY]) on.page.press(how);
+          await on.settle();
+          assert.equal(on.saves(), 0);
+          // Its fade from nothing ends.
+          up().painted = true;
+          const ended = new Event("animationend");
+          Object.defineProperty(ended, "target", {
+            value: { contains: () => true },
+          });
+          document.dispatchEvent(ended);
+          await holds(on);
+        });
+
+        it("waits for Confirm to be scrolled into view", async () => {
+          const on = await reviewed[kind]();
+          on.again();
+          screen = laggingScreen(100);
+          up().scroll(false);
+          await on.review();
+          clock.pass(5000);
+          unavailable(main(on));
+          up().scroll(true);
+          await holds(on);
+        });
+
+        it("waits for it to be scrolled into view where nothing is reported too", async () => {
+          const on = await reviewed[kind]();
+          on.again();
+          screen = laggingScreen(0, false);
+          up().scroll(false);
+          await on.review();
+          clock.pass(5000);
+          unavailable(main(on));
+          up().scroll(true);
+          clock.pass(600);
+          unavailable(main(on));
+          clock.pass(100);
+          available(main(on));
+        });
+
+        for (const ms of [300, 700])
+          it(`needs it shown again after ${ms} ms and another tab`, async () => {
+            const on = await lagging(500);
+            const tab = (hidden: boolean) => {
+              up().hide(hidden);
+              Object.assign(document, { hidden });
+              document.dispatchEvent(new Event("visibilitychange"));
+            };
+            clock.pass(ms);
+            tab(true);
+            clock.pass(ms === 300 ? 100 : 5000);
+            unavailable(main(on));
+            // At 300 ms the first showing is still to be reported.
+            tab(false);
+            await holds(on);
+          });
+
+        it("watches nothing once it is on, or closed", async () => {
+          const on = await lagging(100);
+          until(0);
+          assert.equal(up().watching(), 0);
+          on.again();
+          await on.review();
+          assert.equal(up().watching(), 2);
           on.page.sheetProps()?.close();
           on.page.draw();
-          assert.equal(watching.size, 0);
-        } finally {
-          Object.assign(globalThis, { PerformanceObserver: real });
-        }
+          assert.equal(up().watching(), 0);
+        });
+
+        it("counts frames where nothing is reported, so a slow screen is missed", async () => {
+          const on = await lagging(1000, false);
+          for (let i = 0; i < 700; i++) {
+            clock.pass(1);
+            if (!main(on).props["aria-disabled"]) break;
+          }
+          // Safari and Firefox don't say when it was shown: it wasn't yet.
+          available(main(on));
+          assert.ok(Number.isNaN(up().shownAt()));
+        });
       });
 
       it("starts nothing when closed before it is on screen (#1766)", async () => {
@@ -1198,7 +1346,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           const on = await reviewed[kind]();
           on.again();
           const [drawn, form] = [main(on), on.page.form()];
-          assert.match(drawn.props.children, /^Review /);
+          assert.match(said(drawn), /^Review /);
           const again = () =>
             press
               ? on.page.pressOn(drawn, form, press)
@@ -1211,7 +1359,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           again();
           await answered();
           assert.equal(on.saves(), 0);
-          assert.equal(main(on).props.children, label);
+          assert.equal(said(main(on)), label);
           clock.pass(HOLD);
           on.page.press(TAP());
           await on.settle();

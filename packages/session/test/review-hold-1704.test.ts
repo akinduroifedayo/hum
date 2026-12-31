@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { onceShown, REVIEW_HOLD_MS, ReviewHold } from "../src/review-hold.ts";
+import { after, afterEach, beforeEach, describe, it } from "node:test";
+import { afterFrames, REVIEW_HOLD_MS, ReviewHold } from "../src/review-hold.ts";
 import { heldClock } from "./held-clock.ts";
 
 // The rule both apps use; each app's own tests drive its sheet.
@@ -106,69 +106,87 @@ describe("a review's confirm button comes on 600 ms after it shows (#1704)", () 
   });
 });
 
-describe("when a review is taken to be on screen (#1766)", () => {
+describe("a review shown before its page could say so (#1766)", () => {
+  it("counts from when it was shown", () => {
+    const clock = heldClock();
+    after(clock.restore);
+    const hold = new ReviewHold(() => {});
+    for (const [late, left] of [
+      [250, 350],
+      [900, 0],
+    ] as const) {
+      const review = {};
+      hold.show(review, performance.now() - late);
+      assert.equal(hold.isOn(review), false);
+      if (left) clock.pass(left - 1);
+      assert.equal(hold.isOn(review), false);
+      clock.pass(left ? 1 : 0);
+      assert.equal(hold.isOn(review), true);
+      hold.press("pointer", performance.now() - 1);
+      assert.equal(hold.takes(review, "pointer"), false);
+      hold.press("pointer");
+      assert.equal(hold.takes(review, "pointer"), true);
+    }
+  });
+});
+
+describe("a page that stalls across the wait (#1766)", () => {
+  it("takes no press from the stall, and one that begins after it", () => {
+    const clock = heldClock();
+    after(clock.restore);
+    const review = {};
+    const hold = new ReviewHold(() => {});
+    hold.show(review);
+    clock.pass(500);
+    const during = performance.now() + 150;
+    clock.stall(900);
+    hold.press("pointer", during);
+    assert.equal(hold.takes(review, "pointer"), false);
+    clock.pass(0);
+    assert.equal(hold.isOn(review), true);
+    assert.equal(hold.takes(review, "pointer"), false);
+    hold.done("pointer");
+    hold.press("pointer");
+    assert.equal(hold.takes(review, "pointer"), true);
+  });
+});
+
+describe("where nothing says that a review was shown (#1766)", () => {
+  /** Begins frames until none is asked for, at most `count`. */
   const frames = () => {
-    let waiting: (() => void)[] = [];
+    let next: (() => void) | undefined;
     let begun = 0;
     return {
-      next: (run: () => void) => waiting.push(run),
+      ask: (run: () => void) => {
+        next = run;
+      },
       begin(count: number) {
-        for (let i = 0; i < count; i++) {
-          const due = waiting;
-          waiting = [];
-          if (due.length) begun++;
-          for (const run of due) run();
+        for (let i = 0; i < count && next; i++) {
+          const run = next;
+          next = undefined;
+          begun++;
+          run();
         }
         return begun;
       },
     };
   };
-
-  it("is the fourth frame where nothing says when, and once", () => {
+  it("runs once, as the fourth frame begins", () => {
     const at = frames();
-    let shown = 0;
-    onceShown(() => shown++, at.next);
+    let ran = 0;
+    afterFrames(() => ran++, at.ask);
     at.begin(3);
-    assert.equal(shown, 0);
+    assert.equal(ran, 0);
     assert.equal(at.begin(10), 4);
-    assert.equal(shown, 1);
+    assert.equal(ran, 1);
   });
-
-  it("is when it was seen, but never before the fourth", () => {
-    for (const [seenAt, starts] of [
-      [1, 4],
-      [9, 9],
-    ] as const) {
-      const at = frames();
-      let seen = false;
-      let shown = 0;
-      onceShown(
-        () => shown++,
-        at.next,
-        () => seen,
-      );
-      at.begin(seenAt - 1);
-      seen = true;
-      assert.equal(at.begin(20), starts);
-      assert.equal(shown, 1);
-    }
-  });
-
-  it("doesn't wait for ever, and stops when called off", () => {
+  it("stops when called off", () => {
     const at = frames();
-    let shown = 0;
-    onceShown(
-      () => shown++,
-      at.next,
-      () => false,
-    );
-    assert.equal(at.begin(200), 60);
-    assert.equal(shown, 1);
-    const off = frames();
-    const stop = onceShown(() => shown++, off.next);
-    off.begin(3);
-    stop();
-    assert.equal(off.begin(10), 4);
-    assert.equal(shown, 1);
+    let ran = 0;
+    const callOff = afterFrames(() => ran++, at.ask);
+    at.begin(3);
+    callOff();
+    assert.equal(at.begin(10), 4);
+    assert.equal(ran, 0);
   });
 });

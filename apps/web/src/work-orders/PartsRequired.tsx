@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/session";
 import { t as words } from "@hum/i18n/web";
 import {
   creditedWords,
-  onceShown,
   partsRights,
   pendingReservations,
   type ReservationChange,
@@ -47,6 +46,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
+import { whenShown } from "./on-screen.ts";
 import { PartKit } from "./PartKit.tsx";
 import { liveSource, savingSignal } from "./saving-signal.ts";
 
@@ -360,27 +360,6 @@ function PartsTable({
   );
 }
 
-/**
- * Whether the browser has shown a button it is about to draw (Element Timing).
- * Null where it can't say, as in Safari and Firefox.
- */
-function firstPaint(button: HTMLElement) {
-  if (
-    typeof PerformanceObserver === "undefined" ||
-    !PerformanceObserver.supportedEntryTypes?.includes("element")
-  )
-    return null;
-  let shown = false;
-  button.setAttribute("elementtiming", "review");
-  const observer = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries())
-      if ((entry as { element?: Element | null }).element === button)
-        shown = true;
-  });
-  observer.observe({ type: "element" });
-  return { seen: () => shown, stop: () => observer.disconnect() };
-}
-
 function ReservationDialog({
   editor,
   waiting,
@@ -403,6 +382,7 @@ function ReservationDialog({
   /** Saved, and about to close: a press before it does sends nothing more. */
   const finished = useRef<ReservationEditor | null>(null);
   const main = useRef<HTMLButtonElement>(null);
+  const confirmLabel = useRef<HTMLSpanElement>(null);
   const warning = useRef<HTMLElement>(null);
   const [hold] = useState(() => new ReviewHold(render));
   const entered = { choice: editor.choice, quantity: editor.quantity };
@@ -422,28 +402,28 @@ function ReservationDialog({
   // The button pressed for a review goes when the review comes. Focus goes to
   // what must be read first, unless the person has moved to another control.
   useLayoutEffect(() => {
-    if (!review) return;
+    const label = confirmLabel.current;
+    if (!review || !label) return;
     let callOff = () => {};
-    const show = (seen?: () => boolean) => {
-      callOff = onceShown(() => hold.show(review), requestAnimationFrame, seen);
+    // Confirm's words are drawn in the same frame as the review.
+    const show = () => {
+      if (!document.hidden)
+        callOff = whenShown(label, (at) => hold.show(review, at));
     };
     const hide = () => {
       callOff();
       hold.drop();
     };
-    // Confirm is a new button for each review, drawn in the same frame.
-    const watch = main.current && firstPaint(main.current);
-    show(watch?.seen);
+    show();
     // Time in another tab isn't time to read it, so coming back starts it again.
     const turned = () => {
       if (hold.isOn(review)) return;
       hide();
-      if (!document.hidden) show();
+      show();
     };
     document.addEventListener("visibilitychange", turned);
     return () => {
       document.removeEventListener("visibilitychange", turned);
-      watch?.stop();
       hide();
     };
   }, [review, hold]);
@@ -656,7 +636,7 @@ function ReservationDialog({
                   if (!stray(e)) confirm();
                 }}
               >
-                {view.action}
+                <span ref={confirmLabel}>{view.action}</span>
               </button>
             ) : (
               <button

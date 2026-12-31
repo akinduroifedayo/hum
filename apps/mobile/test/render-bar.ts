@@ -417,6 +417,11 @@ function compiler(
       addEventListener: () => ({ remove() {} }),
     },
     // What is drawn is on the screen at once.
+    // As with frames, what is drawn is on the screen at once.
+    whenShown: (run: () => void) => {
+      run();
+      return () => {};
+    },
     requestAnimationFrame: (run: () => void) => {
       run();
       return 0;

@@ -34,6 +34,10 @@ export function heldClock() {
       }
       at = until;
     },
+    /** Time goes by with nothing able to run. What fell due runs late. */
+    stall(ms: number) {
+      at += ms;
+    },
     /** How many timers still wait. */
     waiting: () => timers.size,
     restore() {

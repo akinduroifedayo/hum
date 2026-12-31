@@ -5,29 +5,22 @@
 export const REVIEW_HOLD_MS = 600;
 
 /**
- * Frames to let begin before what was drawn is taken to be on screen. The next
- * one or two can begin while the first is still on its way there. It is a
- * count, not proof: a slow first frame can take longer.
+ * Frames to let begin where nothing says that a review was shown. The next one
+ * or two can begin while it is still on its way. It is a count, not proof: a
+ * screen that runs further behind shows it later.
  */
-const FRAMES_TO_SHOW = 4;
-/** When to stop asking `seen`, so a sheet can't wait for ever. */
-const FRAMES_AT_MOST = 60;
+export const FRAMES_TO_SHOW = 4;
 
-/**
- * Calls `run` once what is drawn now is on screen, as far as can be told. The
- * answer calls it off. `seen` is for a platform that says when that was.
- */
-export function onceShown(
+/** Calls `run` as that frame begins. The answer calls it off. */
+export function afterFrames(
   run: () => void,
   nextFrame: (started: () => void) => unknown,
-  seen = () => true,
 ) {
   let begun = 0;
   let off = false;
   const started = () => {
     if (off) return;
-    begun++;
-    if (begun >= FRAMES_TO_SHOW && (seen() || begun >= FRAMES_AT_MOST)) run();
+    if (++begun >= FRAMES_TO_SHOW) run();
     else nextFrame(started);
   };
   nextFrame(started);
@@ -55,11 +48,11 @@ export class ReviewHold {
   constructor(changed: () => void) {
     this.changed = changed;
   }
-  /** This review is on screen now: its full wait starts. */
-  show(review: object) {
+  /** This review came on screen at `at`, on this clock: its full wait starts. */
+  show(review: object, at = performance.now()) {
     this.drop();
     this.review = review;
-    const due = performance.now() + REVIEW_HOLD_MS;
+    const due = at + REVIEW_HOLD_MS;
     const wait = () => {
       const left = due - performance.now();
       // A timer may fire a little early.
@@ -69,7 +62,7 @@ export class ReviewHold {
         this.changed();
       }
     };
-    this.timer = setTimeout(wait, REVIEW_HOLD_MS);
+    this.timer = setTimeout(wait, Math.ceil(due - performance.now()));
   }
   /** The review left the screen, or another takes its place. */
   drop() {

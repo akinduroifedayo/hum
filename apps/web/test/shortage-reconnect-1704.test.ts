@@ -24,6 +24,7 @@ import {
   portals,
   unmountAll,
 } from "./drive-component.ts";
+import { InView } from "./lagging-screen.ts";
 
 const { PartsRequired, useLiveReservations } = await import(
   "../src/work-orders/PartsRequired.tsx"
@@ -37,10 +38,20 @@ globalThis.requestAnimationFrame ??= (painted) => {
   return 0;
 };
 globalThis.cancelAnimationFrame ??= () => {};
+globalThis.IntersectionObserver ??= InView;
 afterEach(unmountAll);
 
 /** The page's root, which every rule for a toast hangs from. */
 const shell = { nodeType: 1 };
+
+/** All the page needs of an element here. */
+const nodeOf = () =>
+  Object.assign(new EventTarget(), {
+    open: true,
+    focus() {},
+    setAttribute() {},
+    style: {},
+  });
 
 /** The parts panel over the real client and hook, as the page wires them. */
 function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
@@ -148,7 +159,7 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
     press: async () => {
       const props = sheet();
       assert.ok(props, "the review sheet is open");
-      const dialog = mount(sheetType(draw()), props);
+      const dialog = mount(sheetType(draw()), props, nodeOf);
       dialog.tree();
       clock.pass(REVIEW_HOLD_MS);
       const drawn = elements(dialog.tree());
