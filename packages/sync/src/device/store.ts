@@ -336,6 +336,13 @@ const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
 
 /** A record Hum said isn't available, as this phone keeps it: ids only. */
 const REFUSED_RECORD = "refused:";
+/** What a comment can be on. */
+const COMMENTED = {
+  work_order_id: "work_order",
+  request_id: "request",
+  asset_id: "asset",
+  purchase_order_id: "purchase_order",
+} as const;
 const refusedKey = (siteId: string, table: string, id: string) =>
   `${REFUSED_RECORD}${siteId}:${table}:${id}`;
 
@@ -1136,9 +1143,19 @@ export class DeviceStore {
     return this.db.transaction(() => {
       const asked = new Set(changeIds);
       return this.recoveries().flatMap((recovery) => {
-        const moving = recovery.entries.filter(({ change }) =>
-          asked.has(change.change_id),
-        );
+        // Comments wait here while the job they'd move to isn't available.
+        const held = new Set<unknown>();
+        const moving = recovery.entries.filter(({ change }) => {
+          if (!asked.has(change.change_id)) return false;
+          const { table, site_id, record_id } = change;
+          const fields = { work_order_id: orderId };
+          if (
+            table === "comment" &&
+            this.holdsComment({ table, site_id, fields })
+          )
+            held.add(record_id);
+          return !held.has(record_id) && !held.has(change.fields.comment_id);
+        });
         if (moving.length === 0) return [];
         const sent = moving.map(({ change }) => {
           const fields = { ...change.fields };
@@ -1664,6 +1681,32 @@ export class DeviceStore {
   /** Whether Hum's last word on this record is that it isn't available. */
   isRefusedRecord(siteId: string, table: string, id: string): boolean {
     return this.refusedRecords.has(refusedKey(siteId, table, id));
+  }
+
+  /**
+   * Whether this is a comment, its edit or its photo on a record Hum said
+   * isn't available: nothing more is queued for it. Other work is never held.
+   */
+  holdsComment({
+    table,
+    site_id,
+    fields,
+  }: Pick<Change, "table" | "site_id" | "fields">): boolean {
+    const comment = fields.comment_id;
+    const on = (of: Record<string, unknown> | undefined) =>
+      Object.entries(COMMENTED).some(([field, parent]) => {
+        const id = of?.[field];
+        return (
+          typeof id === "string" && this.isRefusedRecord(site_id, parent, id)
+        );
+      });
+    if (table === "comment") return on(fields);
+    if (
+      (table !== "comment_version" && table !== "media") ||
+      typeof comment !== "string"
+    )
+      return false;
+    return on(fields) || on(this.record("comment", comment)?.data);
   }
 
   /** The refusals that stand as a pull is asked for: only it can end them. */
@@ -3109,6 +3152,11 @@ export class DeviceStore {
       made_at?: string;
     } = {},
   ): string {
+    if (
+      (op === "create" || op === "update") &&
+      this.holdsComment({ table, site_id: siteId, fields })
+    )
+      throw new Error("the record this comment is on isn't available");
     const install = this.db.get<{ value: string }>(
       "SELECT value FROM sync_meta WHERE key = ?",
       [`install:${siteId}`],

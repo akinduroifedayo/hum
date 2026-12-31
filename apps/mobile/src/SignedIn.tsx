@@ -3299,6 +3299,7 @@ export function SignedIn({
                   onLocalWrite();
                 },
                 correctedOnWeb,
+                held: (change) => opened?.holdsComment(change) ?? false,
                 componentCorrection: (change) =>
                   opened
                     ? componentCorrectionOf(opened, change, {
@@ -3349,6 +3350,7 @@ export function SignedIn({
                     .outbox()
                     .find(({ change }) => change.change_id === changeId);
                   if (refused && correctedOnWeb(refused.change)) return;
+                  if (refused && opened.holdsComment(refused.change)) return;
                   opened.resend(changeId, fields);
                   onLocalWrite();
                 },

@@ -296,7 +296,7 @@ export function usePhoneComments(
       fields: Record<string, Json>,
       as?: string,
     ) =>
-      isGone()
+      isGone() || store.holdsComment({ table, site_id: siteId, fields })
         ? null
         : store.create(table, siteId, fields, undefined, as).record_id,
     requestOnly,
@@ -447,8 +447,11 @@ export function PhoneCommentRow({
     // A restart between saving the replacement and discarding the refusal
     // should find the same replacement when the author tries again.
     const id = entry.change.record_id;
-    if (!thread.store.record("comment", id))
-      thread.queue("comment", fields, id);
+    if (
+      !thread.store.record("comment", id) &&
+      !thread.queue("comment", fields, id)
+    )
+      return;
     thread.store.discard(entry.change.change_id);
     thread.write();
   };

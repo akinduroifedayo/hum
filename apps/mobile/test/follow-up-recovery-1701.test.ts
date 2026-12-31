@@ -842,3 +842,19 @@ it("gives a row one way out: what was recorded moves, a close-out's component is
     ["work_order", "work_order_closeout", "work_order_closeout", "work_order"],
   );
 });
+
+it("keeps a comment and its photo here while the job isn't available, and moves the rest", () => {
+  const { store, comment, move } = movable();
+  store.refuseRecord(site, "work_order", kept);
+  const asked = entriesOf(store);
+  const sent = move(asked);
+  const left = store
+    .notApplied()
+    .filter(({ change }) =>
+      [change.record_id, change.fields.comment_id].includes(comment),
+    );
+  assert.equal(left.length, 2);
+  assert.equal(sent.length, asked.length - 2);
+  store.confirmRecord(site, "work_order", kept);
+  assert.equal(move(left.map((r) => r.change)).length, 2);
+});

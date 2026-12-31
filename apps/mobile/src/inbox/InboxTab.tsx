@@ -261,6 +261,8 @@ export interface InboxActions {
   correctedOnWeb?: (
     change: Pick<Change, "table" | "record_id" | "fields">,
   ) => boolean;
+  /** Whether a comment's record isn't available, so it can't be sent again yet (#1701). */
+  held?: (change: Change) => boolean;
   /** What a refused failed component can become (#1725); null leaves Discard only. */
   componentCorrection?: (change: Change) => ComponentCorrection | null;
   /**
@@ -2079,8 +2081,10 @@ function NotAppliedSheet({
       : conflictFieldLabel(change.table, field);
 
   const webOnly = actions.correctedOnWeb?.(change) ?? false;
+  const held = actions.held?.(change) ?? false;
   const send = () => {
     if (!choices.correct || actions.correctedOnWeb?.(change)) return;
+    if (actions.held?.(change)) return;
     const fields: Record<string, Json> = {};
     for (const f of choices.fields) {
       const value = checklistEntry
@@ -2296,7 +2300,12 @@ function NotAppliedSheet({
               title={t("mobile.approvals.planner")}
             />
           ) : (
-            <ItemButton label={copy.resend} tone="primary" onPress={send} />
+            <ItemButton
+              label={copy.resend}
+              tone="primary"
+              disabled={held}
+              onPress={send}
+            />
           )}
           <TextButton
             align="stretch"
@@ -2348,6 +2357,7 @@ function NotAppliedSheet({
               <ItemButton
                 tone="primary"
                 label={copy.correctAndResend}
+                disabled={held}
                 onPress={() => {
                   if (correction) {
                     setAgreed(correction.completes);
