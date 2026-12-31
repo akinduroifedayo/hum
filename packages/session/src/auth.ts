@@ -32,6 +32,8 @@ export interface SessionSite {
   currency: string;
   /** Every role the person holds at this site, company-level ones included. */
   roles: Role[];
+  /** They may record a stop here without a work order (#1734). Absent from an older server: no. */
+  may_record_stops?: boolean;
 }
 
 export const SYNC_IDENTITY_HEADER = "x-hum-sync-identity";
@@ -234,6 +236,7 @@ export function parseSessionView(body: unknown): SessionView {
         time_zone: str(site.time_zone, `sites[${i}].time_zone`),
         currency: str(site.currency, `sites[${i}].currency`),
         roles: site.roles.map((r, j) => role(r, `sites[${i}].roles[${j}]`)),
+        ...(site.may_record_stops === true && { may_record_stops: true }),
       };
     }),
     ...(body.guest ? { guest: parseGuestAccess(body.guest) } : {}),
@@ -303,6 +306,9 @@ export function sessionFromView(
   );
   const current = sites.find((s) => s.code === siteCode) ?? sites[0];
   if (!current) return null;
+  const recordsStopsAt = sites
+    .filter((s) => s.may_record_stops)
+    .map((s) => s.code);
   return {
     person: { name: view.person.name, initials: initials(view.person.name) },
     sites: sites.map(({ id, code, name, time_zone, currency }) => ({
@@ -313,6 +319,7 @@ export function sessionFromView(
       currency,
     })),
     rolesAt: Object.fromEntries(sites.map((s) => [s.code, s.roles])),
+    ...(recordsStopsAt.length > 0 && { recordsStopsAt }),
     currentSiteCode: current.code,
     companyRole: view.company_role,
     ...(guest && { guest: { ends_on: guest.ends_on } }),

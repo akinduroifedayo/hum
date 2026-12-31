@@ -48,6 +48,7 @@ import {
   reportReferenceText,
   sitePhotoTime,
   siteToday,
+  stopRecordTime,
   workOrderStatusLabels,
 } from "@hum/session";
 import { outcomeText } from "../pm-compliance/copy.ts";
@@ -441,13 +442,17 @@ function recordFacts(result: ReportResult, timeZone: string): FactRow[] {
         ({ asset }) => backlogAssetText(asset),
         {
           asset: ({ asset }) => backlogAssetText(asset),
-          from: ({ from }) => at(from),
-          to: ({ to, ongoing }) =>
-            ongoing ? t("mobile.customReport.records.ongoing") : at(to),
+          from: ({ from, stops }) => stopRecordTime(stops, from, at(from)),
+          to: ({ to, ongoing, stops }) =>
+            ongoing
+              ? t("mobile.customReport.records.ongoing")
+              : stopRecordTime(stops, to, at(to)),
           hours: (event) =>
             amountText(hoursOf(event), "hours", { currency: null }),
           workOrder: ({ stops }) =>
-            stops.flatMap(({ work_order }) => work_order.code ?? []).join(", "),
+            stops
+              .flatMap(({ work_order }) => work_order?.code ?? [])
+              .join(", "),
         },
       );
     case "maintenance_cost":
@@ -773,6 +778,15 @@ export interface RecordRow {
   facts: string[];
   /** The work orders it opens; a stop may have several. */
   orders: { id: string; code: string }[];
+  /** The stops with no work order it can name, which open themselves (#1734). */
+  stops?: RecordStop[];
+}
+
+export interface RecordStop {
+  id: string;
+  asset_id: string;
+  stopped_at: string;
+  start_uncertain?: boolean;
 }
 
 const orderOf = (
@@ -818,16 +832,23 @@ export function recordRows(
         key: reliabilityEventId(event),
         title: backlogAssetText(event.asset),
         facts: [
-          at(event.from),
+          stopRecordTime(event.stops, event.from, at(event.from)),
           event.ongoing
             ? t("mobile.customReport.records.ongoing")
-            : t("mobile.customReport.records.until", { time: at(event.to) }),
+            : t("mobile.customReport.records.until", {
+                time: stopRecordTime(event.stops, event.to, at(event.to)),
+              }),
         ],
         orders: [
           ...new Map(
-            event.stops.map(({ work_order }) => [work_order.id, work_order]),
+            event.stops.flatMap(({ work_order }) =>
+              work_order ? [[work_order.id, work_order] as const] : [],
+            ),
           ).values(),
         ].flatMap(orderOf),
+        stops: event.stops.flatMap((stop) =>
+          stop.work_order ? [] : [{ ...stop, asset_id: event.asset.id }],
+        ),
       }));
     case "maintenance_cost":
       return page.rows.map((posting) => ({

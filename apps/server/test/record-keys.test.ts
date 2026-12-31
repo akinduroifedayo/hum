@@ -22,6 +22,10 @@ import {
   workOrderHoldOf,
 } from "@hum/session";
 import { migrate, migrationsDir } from "../../../packages/db/src/migrate.ts";
+import {
+  addStopPermission,
+  dropStopPermission,
+} from "./before-stop-permission.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
 // A reason as the app before 0046 stored it: four keys, no icon (#356).
@@ -345,9 +349,9 @@ test("hold reasons seed DESIGN.md's names; lists and holds that kept the old nam
 });
 
 test("historical settings audit shows actual edits and uses each revision's starter keys", async (t) => {
-  const h = await startSyncHarness({
-    migrationDirectory: legacyMigrationDirectory(t, true),
-  });
+  const migrationDirectory = legacyMigrationDirectory(t, true);
+  await addStopPermission(migrationDirectory);
+  const h = await startSyncHarness({ migrationDirectory });
   t.after(() => h.close());
   const site = await h.createSite("West Plant", []);
   const { token } = await h.signIn(h.admin);
@@ -400,6 +404,7 @@ test("historical settings audit shows actual edits and uses each revision's star
       )
     ).rows;
   const before = await snapshots();
+  await dropStopPermission(h.pool);
   await migrate(h.pool);
   assert.deepEqual(await snapshots(), before);
 

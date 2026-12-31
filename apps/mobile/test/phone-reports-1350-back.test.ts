@@ -552,8 +552,13 @@ describe("the pages under a record", () => {
     const covered = shell.split(
       "covered={pmTrail.length > 0 || workOrderOpen !== null}",
     );
-    // PM compliance, its suggested plan and a report.
-    assert.equal(covered.length, 4);
+    // PM compliance and its suggested plan; a report, while its job goes too.
+    assert.equal(covered.length, 3);
+    assert.ok(
+      shell.includes(
+        "covered={pmTrail.length > 0 || workOrderOpen !== null || jobClosing}",
+      ),
+    );
     assert.ok(
       shell.includes(
         "covered: complianceOpen || customOpen || pmTrail.length > 0 || workOrderOpen !== null,",

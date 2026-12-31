@@ -82,6 +82,15 @@ export function Modal({
   );
 }
 
+/**
+ * For a page drawn in the app's own window that was a window of its own: what
+ * opens over it counts as over another one all the same.
+ */
+export function LayerWindow({ children }: { children: React.ReactNode }) {
+  const [self] = useState<OpenWindow>(() => ({}));
+  return <InWindow.Provider value={self}>{children}</InWindow.Provider>;
+}
+
 export function WindowCoverage({
   children,
   onCovered,

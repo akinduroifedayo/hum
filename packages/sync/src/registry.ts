@@ -159,8 +159,17 @@ const REGISTRY = [
     table: "asset_downtime",
     scope: "site_id",
     ops: ["create", "command"],
-    writable: ["asset_id", "work_order_id", "stopped_at", "restarted_at"],
-    needs: "recordAssetDowntime",
+    // A phone from before #1734 always names a work order and sends neither
+    // `planned` nor `start_uncertain`.
+    writable: [
+      "asset_id",
+      "work_order_id",
+      "stopped_at",
+      "restarted_at",
+      "planned",
+      "start_uncertain",
+    ],
+    needs: ["recordAssetDowntime", "recordStopWithoutWorkOrder"],
     commands: downtimeCommandAction,
   },
   {

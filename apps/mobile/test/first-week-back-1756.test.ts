@@ -5,6 +5,7 @@ import type { FirstWeek } from "@hum/session";
 import type { NativePlatform } from "@hum/tokens";
 import ts from "typescript";
 import type { FirstWeekStore } from "../src/first-week/store.ts";
+import { onJobLayer, sameLayer } from "../src/work-orders/job-layer.ts";
 import { platforms } from "./draw-part.ts";
 import { hum, open, SERVER, week } from "./first-week-samples-1517.ts";
 import { openForm } from "./form-exits-1363.ts";
@@ -248,6 +249,9 @@ async function shell(platform: NativePlatform, first: FirstWeek) {
         ),
         __DEV__: false,
         PurchaseHarness: { current: null },
+        onJobLayer,
+        sameLayer,
+        useJobLeft: () => false,
         PurchaseOrderLinkContext: { Provider: within },
         RecordCovered: { current: false, Provider: within },
         PushIn: within,

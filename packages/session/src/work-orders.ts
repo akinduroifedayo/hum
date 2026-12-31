@@ -1240,6 +1240,8 @@ export interface AssetWorkView {
   child_assets: number;
   cancel_reasons: Record<string, string>;
   downtime_work_order_ids?: string[];
+  /** Work orders on this asset the viewer may link a stop to (#1734). Older servers leave it out. */
+  downtime_link_work_order_ids?: string[];
 }
 
 export function parseAssetWorkView(body: unknown): AssetWorkView | null {
@@ -1261,6 +1263,14 @@ export function parseAssetWorkView(body: unknown): AssetWorkView | null {
           downtime_work_order_ids: body.downtime_work_order_ids.filter(
             (value): value is string => typeof value === "string",
           ),
+        }
+      : {}),
+    ...(Array.isArray(body.downtime_link_work_order_ids)
+      ? {
+          downtime_link_work_order_ids:
+            body.downtime_link_work_order_ids.filter(
+              (value): value is string => typeof value === "string",
+            ),
         }
       : {}),
   };

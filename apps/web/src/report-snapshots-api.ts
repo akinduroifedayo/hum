@@ -6,11 +6,16 @@ import {
   type ReportEvidenceAsk,
   type SaveReportSnapshot,
 } from "@hum/session";
-import { createCaller, type Fetch, humFetch } from "./api-call.ts";
+import {
+  createCaller,
+  type Fetch,
+  humFetch,
+  readingStops,
+} from "./api-call.ts";
 import { parseReportError } from "./pm-compliance-api.ts";
 
 export function createReportSnapshotsApi(fetchImpl: Fetch = humFetch) {
-  const call = createCaller(fetchImpl, parseReportError);
+  const call = createCaller(readingStops(fetchImpl), parseReportError);
   const at = (site: string, ...rest: string[]) =>
     ["/api/sites", ...[site, ...rest].map(encodeURIComponent)].join("/");
   return {

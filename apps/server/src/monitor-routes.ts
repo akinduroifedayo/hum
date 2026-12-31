@@ -8,6 +8,7 @@ import type { Context } from "hono";
 import type { MonitorService } from "./monitor.ts";
 import { isAutomatic, type RouteGate } from "./route-gate.ts";
 import { pathId } from "./saved-view-routes.ts";
+import { monitorPinFor } from "./stop-shapes.ts";
 
 function answer(c: Context, result: object) {
   if (!("error" in result)) return c.json(result);
@@ -28,7 +29,10 @@ export function mountMonitorRoutes(gate: RouteGate, monitor: MonitorService) {
     c.header("Cache-Control", "no-store");
     const id = pathId(c);
     if (!id) return answer(c, { error: "not_found" });
-    return answer(c, await monitor.pin(auth.actor, auth.siteId, id));
+    return answer(
+      c,
+      monitorPinFor(c, await monitor.pin(auth.actor, auth.siteId, id)),
+    );
   });
 
   gate.get("/api/sites/:siteId/monitor/:widget", async (c, auth) => {

@@ -296,6 +296,8 @@ export const refusedAction = {
 };
 
 export const roleSheet = {
+  recordStops: t("mobile.people.recordStops"),
+  recordStopsHelp: t("mobile.people.recordStopsHelp"),
   changeAt: (site: string) =>
     t("mobile.people.copy.roleSheet.changeAt", { site }),
   changeCompany: t("mobile.people.copy.roleSheet.changeCompany"),

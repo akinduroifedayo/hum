@@ -36,8 +36,11 @@ export type ReliabilityTargets = Record<ReliabilityMeasure, number | null>;
 export interface ReliabilityStop {
   id: string;
   asset_id: string;
-  work_order: { id: string; code: string | null };
+  /** Null for a stop with no work order, or with one this reader can't open (#1734). */
+  work_order: { id: string; code: string | null } | null;
   stopped_at: string;
+  /** Only when the person wasn't sure of the start (#1734). */
+  start_uncertain?: true;
   restarted_at: string | null;
   /** The work order's recorded cause; null when none was, left out when not read. */
   cause?: PickValue | null;
@@ -766,15 +769,22 @@ function calendarOf(value: unknown): { calendar?: ReliabilityCalendar } {
 
 function stopOf(value: unknown): ReliabilityStop {
   const given = object(value, "stop");
-  const order = object(given.work_order, "stop.work_order");
   const stop = {
     id: str(given.id, "stop.id"),
     asset_id: str(given.asset_id, "stop.asset_id"),
-    work_order: {
-      id: str(order.id, "stop.work_order.id"),
-      code: orNull(str, order.code, "stop.work_order.code"),
-    },
+    work_order: orNull(
+      (sent, path) => {
+        const order = object(sent, path);
+        return {
+          id: str(order.id, `${path}.id`),
+          code: orNull(str, order.code, `${path}.code`),
+        };
+      },
+      given.work_order,
+      "stop.work_order",
+    ),
     stopped_at: time(given.stopped_at, "stop.stopped_at"),
+    ...(given.start_uncertain === true && { start_uncertain: true as const }),
     restarted_at: orNull(time, given.restarted_at, "stop.restarted_at"),
     ...(given.cause !== undefined && {
       cause: orNull(causeOf, given.cause, "stop.cause"),

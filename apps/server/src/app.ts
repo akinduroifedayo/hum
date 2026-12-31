@@ -3059,6 +3059,15 @@ export function createApp({
         : c.json({ downtime: result });
     });
 
+    app.get("/api/assets/:id/downtime", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.downtime.history(req.personId, req.id);
+      return "error" in result
+        ? c.json(result, downtimeStatus(result.error))
+        : c.json(result);
+    });
+
     app.post("/api/asset-downtime/:id/command", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;

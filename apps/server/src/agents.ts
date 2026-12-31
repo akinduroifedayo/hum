@@ -740,6 +740,9 @@ export function createAgentsService({
     },
 
     async changeRoles(actorId, agentId, change, reads = []) {
+      // Recording a stop without a work order is for people (#1734).
+      if (change.scope === "site" && change.may_record_stops)
+        return NOT_ALLOWED;
       const done = await withActor(
         pool,
         actorId,

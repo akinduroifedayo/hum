@@ -101,6 +101,7 @@ import {
   noun,
   settledFirstBody,
   settledFirstTitle,
+  stopEntered,
 } from "./copy.ts";
 import { ItemButton } from "./ItemButton";
 import {
@@ -429,8 +430,8 @@ export function InboxTab({
         ) : item.kind === "not_applied" ? (
           <NotAppliedSheet
             item={item}
-            discardOnly={inbox.discardOnly}
             timeZone={timeZone}
+            discardOnly={inbox.discardOnly}
             show={show}
             actions={actions}
             onChanged={onChanged}
@@ -1982,8 +1983,8 @@ function ToldNotice({ text }: { text: string }) {
 
 function NotAppliedSheet({
   item,
-  discardOnly,
   timeZone,
+  discardOnly,
   show,
   actions,
   onChanged,
@@ -1992,8 +1993,8 @@ function NotAppliedSheet({
   onDiscarded,
 }: {
   item: Extract<InboxItem, { kind: "not_applied" }>;
-  discardOnly: boolean;
   timeZone: string;
+  discardOnly: boolean;
   show: (value: unknown) => string;
   actions: InboxActions;
   onChanged: (changed: boolean) => void;
@@ -2035,6 +2036,7 @@ function NotAppliedSheet({
     item.lines ||
     change.table === "sync_conflict" ||
     change.table === "request" ||
+    change.table === "asset_downtime" ||
     change.table === "checklist_signoff" ||
     (move && !followUp)
       ? []
@@ -2045,6 +2047,10 @@ function NotAppliedSheet({
               (field === "outcome" && checklistValue?.kind === "pass_fail"),
           )
         : Object.entries(change.fields);
+  const stopRows =
+    change.table === "asset_downtime"
+      ? stopEntered(change.fields, timeZone, show)
+      : [];
   const labelOf = (field: string) =>
     checklistEntry
       ? ({
@@ -2091,6 +2097,15 @@ function NotAppliedSheet({
           </PanelRow>
         </Section>
       ) : null}
+      {stopRows.length > 0 ? (
+        <Section flush title={copy.whatYouEntered}>
+          {stopRows.map((row) => (
+            <PanelRow key={row.label}>
+              <PlainField label={row.label} value={row.value} />
+            </PanelRow>
+          ))}
+        </Section>
+      ) : null}
       {entered.length > 0 ? (
         <Section flush title={copy.whatYouEntered}>
           {entered.map(([field, value]) => (
@@ -2118,7 +2133,7 @@ function NotAppliedSheet({
           ))}
         </Section>
       ) : null}
-      {move ? (
+      {move && stopRows.length === 0 ? (
         <Section
           flush
           title={followUp ? copy.recordedOnIt : copy.whatYouEntered}

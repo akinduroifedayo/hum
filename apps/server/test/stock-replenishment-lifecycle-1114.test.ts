@@ -22,6 +22,10 @@ import {
   replenishmentQuantity,
   sweepStockAlerts,
 } from "../src/stock-replenishment.ts";
+import {
+  addStopPermission,
+  dropStopPermission,
+} from "./before-stop-permission.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
 test("site stock targets retain zero, reject stale edits and appear in part Activity", async () => {
@@ -314,6 +318,7 @@ test("the stock target upgrade preserves purchases and each lifecycle stage cont
       .filter((name) => name.endsWith(".sql") && name < migration)
       .map((name) => copyFile(join(migrationsDir, name), join(previous, name))),
   );
+  await addStopPermission(previous);
   const { h, site, other, buyer, reviewer, fixture } = await purchasePhoneData(
     undefined,
     previous,
@@ -395,6 +400,7 @@ test("the stock target upgrade preserves purchases and each lifecycle stage cont
       ).rows[0],
       six,
     );
+    await dropStopPermission(h.pool);
     await migrate(h.pool);
     const existing = await purchasing.detail(buyer, site.id, six.id);
     assert.ok("request" in existing);

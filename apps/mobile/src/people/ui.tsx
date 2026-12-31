@@ -1,9 +1,18 @@
-import { iconSize, peopleStyle } from "@hum/tokens";
+import { spokenText } from "@hum/session";
+import { iconSize, peopleStyle, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Share,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
 import { Tag } from "../asset-types/ui";
+import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { inSystemWindow } from "../shell/system-window.ts";
 import { HumText, useShell } from "../shell/ui";
@@ -171,6 +180,44 @@ export function ActionRow({
   );
 }
 
+/** A switch in a card, with what it gives below its name. */
+export function ToggleRow({
+  label,
+  detail,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  detail: string;
+  value: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const { colors, fontScale, type } = useShell();
+  const stacked = fontScale >= largeTextScale;
+  return (
+    <PanelRow style={stacked ? styles.stacked : undefined}>
+      <View style={stacked ? undefined : styles.fill}>
+        <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
+          {label}
+        </HumText>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {detail}
+        </HumText>
+      </View>
+      <Switch
+        accessibilityLabel={spokenText(label)}
+        accessibilityHint={detail}
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+        {...switchLook(colors, stacked)}
+      />
+    </PanelRow>
+  );
+}
+
 /**
  * The one pinned bottom button of a sheet or page, with its helper line
  * above, as a pinned action bar: put it in a PinnedBarScope's `bar`.
@@ -207,6 +254,11 @@ export function PinnedPrimary({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  stacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: spacing.unit,
+  },
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
   avatar: {

@@ -32,6 +32,10 @@ import { type LoadResult, loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { type Answer, objectOf, proposalIn, read } from "./answers.ts";
+import {
+  dropStopPermission,
+  standInStopPermission,
+} from "./before-stop-permission.ts";
 import { type ProgramComments, programComments } from "./program-comments.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
@@ -529,7 +533,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       if (omitted.size > 0) for (const n of WEBHOOK_MIGRATIONS) omitted.add(n);
       // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213, 0214, 0217
       // and 0228 extend 0171's row format, and 0224 replaces its link guard. No
-      // release from before 0171 has 0226, 0227 or 0231.
+      // release from before 0171 has 0226, 0227, 0231 or 0258.
       if (omitted.has(COMMENTS)) {
         omitted.add("0209_work_order_status_from_keys.sql");
         omitted.add("0210_requests_from_keys.sql");
@@ -549,6 +553,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0239_import_work_order_refresh.sql");
         // Reads what 0227 adds to a work order.
         omitted.add("0257_checklist_findings.sql");
+        omitted.add("0258_stop_without_work_order.sql");
         omitted.add("0260_checklist_first_answer.sql");
       }
       const has = (n: string) => !omitted.has(n);
@@ -560,6 +565,8 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       const back: (() => unknown)[] = [];
       let into: Awaited<ReturnType<typeof restoreInto>> | undefined;
       try {
+        const stops = has("0258_stop_without_work_order.sql");
+        if (!stops) await standInStopPermission(from.owner);
         const setup = await services(from.app).auth.setup({
           organisation: { name: "Mill", units: "metric" },
           admin: {
@@ -628,6 +635,10 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
             without(EXPORT_RECORDS, "import_batch_missing"),
             exportsBefore0226(),
           );
+        }
+        if (!stops) {
+          await dropStopPermission(from.owner);
+          back.push(without(EXPORT_RECORDS, "stop_observation"));
         }
         let path = join(dir, `${name}.zip`);
         await exported(from.app, admin, path);
