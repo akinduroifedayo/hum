@@ -328,6 +328,21 @@ export function withoutWebhooks(): () => void {
   };
 }
 
+/** An archive from before 0245 has no failed component and no site list of them. */
+function before0245(m: About, files: Map<string, Uint8Array>) {
+  for (const [table, added] of [
+    ["work_order_closeout", /,\s*"component"\s*:\s*null/g],
+    ["site_closeout_setting", /,\s*"components"\s*:\s*\[\]/g],
+  ] as const) {
+    const path = m.records[table]?.path;
+    assert.ok(path);
+    const stored = new TextDecoder().decode(files.get(path));
+    const without = stored.replace(added, "");
+    assert.ok(stored === "" || without !== stored);
+    replace(m, files, path, without);
+  }
+}
+
 /** An archive from before 0258 says nothing of who may record a stop, how one was planned or how sure its start is. */
 export function before0258(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "stop_observation");
@@ -355,6 +370,7 @@ export function before0258(m: About, files: Map<string, Uint8Array>) {
 export function before0230(m: About, files: Map<string, Uint8Array>) {
   before0259(m, files);
   before0258(m, files);
+  before0245(m, files);
   omitEmpty(m, files, "import_proposal_decision");
   omitEmpty(m, files, "import_proposal_set");
 }

@@ -116,7 +116,7 @@ export async function readCloseOutSetting(
   siteId: string,
 ): Promise<CloseOutSetting> {
   const res = await db.query(
-    `SELECT rules, lists, name_keys, version FROM site_closeout_setting
+    `SELECT rules, lists, components, name_keys, version FROM site_closeout_setting
      WHERE site_id = $1 AND deleted_at IS NULL`,
     [siteId],
   );
@@ -170,6 +170,7 @@ export async function saveCloseOutSetting(
   const values = {
     rules: JSON.stringify(saved.rules),
     lists: JSON.stringify(saved.lists),
+    components: JSON.stringify(saved.components),
   };
   if (row) await updateRecord(tx, "site_closeout_setting", row.id, values);
   else
@@ -237,7 +238,9 @@ async function worksOn(
  * Checks close-out fields typed by hand for one writer and gives them as
  * Hum stores them, the work order locked: the person works on it (WO rule
  * 8), it isn't Closed or Cancelled, and each pick names an entry on the
- * work type's list at the site, or Other with words.
+ * work type's list at the site, or Other with words. A failed component
+ * (#1725) is inside the work order's machine or on the site's list; a guest
+ * reads no asset but the job's own, so names only the list.
  */
 export async function checkCloseOutEdit(
   tx: ActorTx,
@@ -253,16 +256,22 @@ export async function checkCloseOutEdit(
   if (isLocked(order.status)) return { error: "work_order_locked" };
   if (!(await worksOn(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
-  const typeLists = await forReader(
-    "en",
-    async () =>
-      (await readCloseOutSetting(tx.client, order.site_id)).lists[
-        order.work_type
-      ],
+  const setting = await forReader("en", () =>
+    readCloseOutSetting(tx.client, order.site_id),
   );
-  const problem = closeOutChangesProblem(changes, typeLists);
+  const typeLists = setting.lists[order.work_type];
+  const components = {
+    workType: order.work_type,
+    assetId: order.asset_id,
+    assets:
+      changes.component?.kind === "asset" && !held.guest
+        ? await assetsUnder(tx, order)
+        : [],
+    entries: setting.components,
+  };
+  const problem = closeOutChangesProblem(changes, typeLists, components);
   if (problem)
-    return problem.problem === "entry_unknown"
+    return problem.problem === "entry_unknown" || problem.field === "component"
       ? { error: "work_order_closeout_entry_invalid" }
       : { error: "invalid", field: problem.field, problem: problem.problem };
   const partAssets = (changes.parts_used ?? []).flatMap((p) =>
@@ -273,7 +282,32 @@ export async function checkCloseOutEdit(
     if (partAssets.some((asset) => !stops.includes(asset)))
       return { error: "work_order_closeout_invalid" };
   }
-  return { held, values: normaliseCloseOutChanges(changes, typeLists) };
+  return {
+    held,
+    values: normaliseCloseOutChanges(changes, typeLists, components),
+  };
+}
+
+/** The work order's machine and everything inside it now (#1725). */
+async function assetsUnder(tx: ActorTx, order: Locked) {
+  const res = await tx.client.query<{
+    id: string;
+    parent_id: string | null;
+    name: string;
+    code: string | null;
+    state: string;
+  }>(
+    `WITH RECURSIVE inside AS (
+       SELECT id, parent_id, name, code, state FROM asset
+       WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL AND undone_at IS NULL
+       UNION
+       SELECT a.id, a.parent_id, a.name, a.code, a.state
+       FROM asset a JOIN inside i ON a.parent_id = i.id
+       WHERE a.site_id = $2 AND a.deleted_at IS NULL AND a.undone_at IS NULL)
+     SELECT * FROM inside`,
+    [order.asset_id, order.site_id],
+  );
+  return res.rows;
 }
 
 const forDb = (values: CloseOutChanges): Record<string, unknown> =>

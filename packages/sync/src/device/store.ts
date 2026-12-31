@@ -16,6 +16,7 @@ import {
   type RefusalReason,
   reasonProblem,
   type ServerRow,
+  sameCommandAgain,
 } from "../protocol.ts";
 import type { SqlDriver } from "./driver.ts";
 
@@ -927,55 +928,144 @@ export class DeviceStore {
    */
   resend(changeId: string, fields: Record<string, Json>): string {
     return this.db.transaction(() => {
-      const { change, receipt } = this.refusedEntry(changeId);
-      const resent = { ...change.fields, ...fields };
-      if (change.op === "create")
-        return this.enqueue(
-          "create",
-          change.table,
-          change.record_id,
-          change.site_id,
-          resent,
-          {},
-          {
-            before_restore: change.before_restore,
-            queued_install: change.queued_install ?? null,
-            resends: changeId,
-            on_the_spot: change.on_the_spot,
-            nameplate:
-              receipt?.outcome === "refused" &&
-              receipt.detail === "nameplate_read_not_found"
-                ? undefined
-                : change.nameplate,
-          },
-        );
-      if (change.op !== "update")
-        throw new Error(`a refused ${change.op} can't be resent`);
-      const versions =
-        this.serverRecord(change.table, change.record_id)?.row.field_versions ??
-        {};
+      const entry = this.refusedEntry(changeId);
+      const { table, record_id } = entry.change;
+      return this.enqueueResend(
+        entry,
+        fields,
+        this.serverRecord(table, record_id)?.row.field_versions ?? {},
+      );
+    });
+  }
+
+  /**
+   * Sends every refused create and update on a record again with `fields`
+   * over them, all or none (#1725). A person who corrects one field hasn't
+   * seen what others saved since, so each field keeps the version it was
+   * typed against, a corrected one too: Hum then finds a clash rather than
+   * overwriting. A field a later entry replaced goes as it shows now.
+   * Returns the last change queued.
+   */
+  resendRefused(
+    table: string,
+    id: string,
+    fields: Record<string, Json>,
+  ): string {
+    return this.db.transaction(() => {
+      const entries = this.entries(table, id);
+      const view = viewOf(this.serverRecord(table, id), entries);
+      const refused = entries.filter(
+        ({ change, receipt }) =>
+          receipt?.outcome === "refused" &&
+          (change.op === "create" || change.op === "update"),
+      );
+      if (!view || refused.length === 0)
+        throw new Error(`${table} ${id} has no refused edit on this device`);
+      const left = { ...fields };
+      let queued = "";
+      for (const entry of refused) {
+        const corrected: Record<string, Json> = {};
+        for (const [field, entered] of Object.entries(entry.change.fields)) {
+          const now =
+            (field in fields ? fields[field] : view.data[field]) ?? null;
+          if (JSON.stringify(now) !== JSON.stringify(entered))
+            corrected[field] = now;
+          delete left[field];
+        }
+        queued = this.enqueueResend(entry, corrected, view.base);
+      }
+      if (Object.keys(left).length === 0) return queued;
       return this.enqueue(
         "update",
+        table,
+        id,
+        view.site_id,
+        left,
+        Object.fromEntries(
+          Object.keys(left).map((field) => [field, view.base[field] ?? 0]),
+        ),
+        {},
+      );
+    });
+  }
+
+  /**
+   * Sends a refused command again as the person now decides it (WO rule 21,
+   * #1725): the same command on the same record, with `fields` as they stand.
+   * It names the refused one, which Hum keeps with what it held. The refusal
+   * stops showing while this waits and goes when Hum answers it; refused
+   * again, this one shows in its place.
+   */
+  resendCommand(changeId: string, fields: Record<string, Json>): string {
+    return this.db.transaction(() => {
+      const { change } = this.refusedEntry(changeId);
+      if (
+        change.op !== "command" ||
+        !sameCommandAgain(change.table, change.fields, fields)
+      )
+        throw new Error("only the same command answers a refused one");
+      return this.enqueue(
+        "command",
+        change.table,
+        change.record_id,
+        change.site_id,
+        fields,
+        {},
+        { resends: changeId },
+      );
+    });
+  }
+
+  /** Queues a refused create or update again; `versions` are the bases its corrected fields carry. */
+  private enqueueResend(
+    { change, receipt }: OutboxEntry,
+    fields: Record<string, Json>,
+    versions: Record<string, number>,
+  ): string {
+    const resent = { ...change.fields, ...fields };
+    if (change.op === "create")
+      return this.enqueue(
+        "create",
         change.table,
         change.record_id,
         change.site_id,
         resent,
-        Object.fromEntries(
-          Object.entries(resent).map(([field, value]) => [
-            field,
-            (Object.is(value, change.fields[field]) ? change.base : versions)[
-              field
-            ] ?? 0,
-          ]),
-        ),
+        {},
         {
           before_restore: change.before_restore,
           queued_install: change.queued_install ?? null,
-          resends: changeId,
-          reason: change.reason,
+          resends: change.change_id,
+          on_the_spot: change.on_the_spot,
+          nameplate:
+            receipt?.outcome === "refused" &&
+            receipt.detail === "nameplate_read_not_found"
+              ? undefined
+              : change.nameplate,
         },
       );
-    });
+    if (change.op !== "update")
+      throw new Error(`a refused ${change.op} can't be resent`);
+    return this.enqueue(
+      "update",
+      change.table,
+      change.record_id,
+      change.site_id,
+      resent,
+      Object.fromEntries(
+        Object.entries(resent).map(([field, value]) => [
+          field,
+          (Object.is(value, change.fields[field]) ? change.base : versions)[
+            field
+          ] ?? 0,
+        ]),
+      ),
+      {
+        before_restore: change.before_restore,
+        queued_install: change.queued_install ?? null,
+        resends: change.change_id,
+        reason: change.reason,
+      },
+    );
   }
 
   /** Refused follow-ups with entries this person can still move to another job (#1701). */

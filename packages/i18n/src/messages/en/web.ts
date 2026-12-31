@@ -1861,6 +1861,22 @@ export const web = {
     "That photo is larger than this site takes.",
   "web.guest-copy.guestCopy.refused":
     "Hum didn’t take that. Reload and try again.",
+  "web.guest-copy.guestCopy.timerUnanswered":
+    "Hum didn’t answer, so your timer may have changed. Open the work order to check.",
+  "web.guest-copy.guestCopy.closeOutPartly":
+    "Not all of your close-out went through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.closeOutUnanswered":
+    "Hum didn’t answer, so some or all of your close-out may have gone through. Open the work order to check.",
+  "web.guest-copy.guestCopy.draftUnanswered":
+    "Hum didn’t answer, so your change to Hum’s draft may have gone through. Open the work order to check.",
+  "web.guest-copy.guestCopy.closeOutRefused":
+    "Your close-out didn’t go through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.draftRefused":
+    "Your change to Hum’s draft didn’t go through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.startRefused":
+    "Start work didn’t go through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.startUnanswered":
+    "Hum didn’t answer, so the work may have started. Open the work order to check.",
   "web.guest-copy.guestCopy.startHeld":
     "Can’t start yet. This is waiting for approval.",
   "web.guest-copy.guestCopy.back": "Back to Today",
@@ -2127,6 +2143,25 @@ export const web = {
     "Say it in your own words",
   "web.close-out-copy.closeOutCopy.retiredOption":
     "{name} (no longer on the list)",
+  "web.failedComponent.inside": "On this asset",
+  "web.failedComponent.listed": "Site list",
+  "web.failedComponent.code": "{name} ({code})",
+  "web.failedComponent.list": "Failed component list",
+  "web.failedComponent.add": "New component",
+  "web.failedComponent.example": "e.g. Casing",
+  "web.failedComponent.listHelp":
+    "For parts that have no asset record. Breakdown and Corrective close-outs share this list and offer it with the asset’s own components. A name here creates no asset.",
+  "web.failedComponent.listFull":
+    "This list holds {max} names, retired ones included.",
+  "web.failedComponent.listBlank":
+    "Give every name on the failed component list some words.",
+  "web.failedComponent.listLong":
+    "Use 120 characters or fewer for each name on the failed component list.",
+  "web.failedComponent.listDuplicate":
+    "Two names on the failed component list read the same.",
+  "web.failedComponent.unknownHelp": "Always offered, just before Other.",
+  "web.failedComponent.unknownTaken":
+    "“Cause unknown” is already offered on every cause list. Remove or rename the one on the {type} cause list.",
   "web.close-out-copy.closeOutCopy.partsHelp":
     "Typed until the parts catalogue arrives · suggestions from parts typed at {siteCode}",
   "web.close-out-copy.closeOutCopy.partName": "Part name",

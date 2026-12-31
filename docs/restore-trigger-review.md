@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 985 user triggers on 181 public tables through migration 0261. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 987 user triggers on 181 public tables through migration 0261. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -37,6 +37,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 0191, 0214 and 0225 bring in PMs and meters by import (#1484). Their three triggers read the audit trail to hold an imported PM to its approved safety texts. Replay keeps the texts, approvals, issued copies, switch state and audit entries as stored, so a switch-on or work order that already happened is not judged again. After handoff the same checks answer from the restored audit trail.
 
 0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order. 0257 adds the same guard to `checklist_finding_response` and 0258 to `stop_observation`, which makes 37. 0260 adds no trigger. It changes the function behind `hum_a_checklist_finding_response_rules`, so no later answer takes over from a reason. Keep the answers as stored, also a link that took over before 0260. 0261 adds `pm_coverage_exception`, with the `hum_undone_link` guard of 0169. Keep each reason and withdrawal as stored, also on a machine that has since been removed.
+
+0245 adds two triggers on `work_order_closeout` for the failed component. `hum_b_work_order_closeout_component` keeps a component asset at the close-out's own site, and `hum_undone_link` refuses one an undone import removed. Replay keeps the component and its words as recorded, since the asset may have moved or been removed since. The loader doesn't check the asset's site again. The CHECK on the component's shape stays on. After handoff both guards judge new writes.
 
 0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
 
@@ -224,7 +226,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `work_order_approval_decision` | Append, `hum_a_work_order_approval_decision_rules`, `hum_b_work_order_approval_decided_on`, `hum_work_order_approval_decided` | Keep who decided, when, why and on what. The live guards need a waiting approval and the decider as actor, and would copy today’s work and decide again. |
 | `work_order_bin_count_assignment` | Record, `hum_a_bin_count_assignment_scope` | Keep count assignments, results and reversals with their audit. A completed count is not a new assignment or an open count. |
 | `work_order_checkpoint` | Record, `hum_a_work_order_checkpoint_rules` | Keep completed checkpoints, snapshots, confirmation and linked parts. A closed order would reject a fresh result. No new completion or parts use occurs. |
-| `work_order_closeout` | Record, `hum_a_work_order_closeout_rules`, `hum_b_closeout_snapshot_keys`, `hum_b_work_order_closeout_part_assets` | Keep completed checkpoints, snapshots, confirmation and linked parts. A closed order would reject a fresh result. No new completion or parts use occurs. |
+| `work_order_closeout` | Record, `hum_a_work_order_closeout_rules`, `hum_b_closeout_snapshot_keys`, `hum_b_work_order_closeout_component`, `hum_b_work_order_closeout_part_assets` | Keep completed checkpoints, snapshots, confirmation, the failed component and linked parts. A closed order would reject a fresh result. No new completion or parts use occurs. |
 | `work_order_event` | Append, `hum_event_reason_key`, `hum_held_event_key` | Restore stored reasons and keys unchanged. Do not start a hold or check a historical actor against present permissions. |
 | `work_order_hold` | Record, `hum_a_work_order_hold_rules`, `hum_b_hold_snapshot_key` | Restore stored reasons and keys unchanged. Do not start a hold or check a historical actor against present permissions. |
 | `work_order_import` | Append, `hum_a_work_order_import_rules` | Keep original dates, people, source and history even if the order has changed since import. |

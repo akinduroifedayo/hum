@@ -10,7 +10,7 @@ import {
   spokenText,
 } from "@hum/session";
 import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   ScrollView,
@@ -401,11 +401,14 @@ export function CheckpointsScreen({
   backLabel,
   onBack,
   onOpen,
+  message,
 }: {
   screen: RunScreen;
   backLabel: string;
   onBack: () => void;
   onOpen: (id: string) => void;
+  /** The shell's message, over this page while it is on top. */
+  message: ReactNode;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
@@ -419,7 +422,10 @@ export function CheckpointsScreen({
         title={null}
         back={{ label: backLabel, onPress: onBack }}
       />
-      <PinnedBarScope bar={runBar({ screen, checkpoint: null, large, ios })}>
+      <PinnedBarScope
+        bar={runBar({ screen, checkpoint: null, large, ios })}
+        notice={message}
+      >
         {(clearance) => (
           <ScrollView
             contentContainerStyle={[
@@ -646,6 +652,7 @@ export function CheckpointScreen({
   onFollowUp,
   onOpenOrder,
   onOpenInbox,
+  message,
 }: {
   screen: RunScreen;
   checkpoint: RouteCheckpoint;
@@ -663,6 +670,8 @@ export function CheckpointScreen({
   onFollowUp: (followUp: ChecklistFollowUp) => void;
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
+  /** The shell's message, over this page while it is on top. */
+  message: ReactNode;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const [picked, setPicked] = useState<PickedStep | null>(null);
@@ -752,6 +761,7 @@ export function CheckpointScreen({
           onDone: complete,
           onMissing: goTo,
         })}
+        notice={message}
       >
         {(clearance) => (
           <SheetScrollView

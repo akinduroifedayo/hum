@@ -15,6 +15,7 @@ import {
   defaultCloseOutSetting,
   lateCloseOutOf,
   normaliseCloseOutChanges,
+  type PickList,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSetting,
@@ -422,23 +423,35 @@ describe("the starter lists (WO rule 23, product lead #162)", () => {
   });
 
   it("offers the design board's causes, with Other last", () => {
-    assert.deepEqual(names(pickOptions(DEFAULT_PICK_LISTS.breakdown.cause)), [
-      "Past service life",
-      "Wear",
-      "Lubrication",
-      "Contamination or dirt",
-      "Misalignment",
-      "Operator error",
-      "Design or installation",
-      "Other",
-    ]);
+    assert.deepEqual(
+      names(pickOptions(DEFAULT_PICK_LISTS.breakdown.cause, "cause")),
+      [
+        "Past service life",
+        "Wear",
+        "Lubrication",
+        "Contamination or dirt",
+        "Misalignment",
+        "Operator error",
+        "Design or installation",
+        "Cause unknown",
+        "Other",
+      ],
+    );
   });
 
-  it("keeps every list to 8 choices or fewer, Other last and never stored", () => {
+  it("keeps every list to 8 choices or fewer beside Cause unknown, Other last and never stored", () => {
     for (const [type, three] of Object.entries(DEFAULT_PICK_LISTS))
       for (const [which, list] of Object.entries(three)) {
-        const offered = pickOptions(list);
-        assert.ok(offered.length <= 8, `${type} ${which}`);
+        const offered = pickOptions(list, which as PickList);
+        assert.equal(
+          offered.at(-2)?.key === "unknown",
+          which === "cause",
+          `${type} ${which}`,
+        );
+        assert.ok(
+          offered.filter((o) => o.key !== "unknown").length <= 8,
+          `${type} ${which}`,
+        );
         assert.equal(offered.at(-1)?.key, "other");
         assert.equal(offered.at(-1)?.hint, "Say it in your own words");
         assert.ok(!list.some((e) => e.key === "other"), `${type} ${which}`);
@@ -446,15 +459,18 @@ describe("the starter lists (WO rule 23, product lead #162)", () => {
   });
 
   it("leaves retired entries off and keeps Other last on a site's own list", () => {
-    const offered = pickOptions([
-      { key: "wear", name: "Wear", retired_at: null, retired_by: null },
-      {
-        key: "e-1",
-        name: "Old one",
-        retired_at: "2026-12-01T00:00:00.000Z",
-        retired_by: SAM,
-      },
-    ]);
+    const offered = pickOptions(
+      [
+        { key: "wear", name: "Wear", retired_at: null, retired_by: null },
+        {
+          key: "e-1",
+          name: "Old one",
+          retired_at: "2026-12-01T00:00:00.000Z",
+          retired_by: SAM,
+        },
+      ],
+      "problem",
+    );
     assert.deepEqual(names(offered), ["Wear", "Other"]);
   });
 });

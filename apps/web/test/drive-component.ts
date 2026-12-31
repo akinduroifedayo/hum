@@ -50,9 +50,9 @@ export type Drawn = {
 type Choice = { value: string; words: string; off: boolean; under?: string };
 type Slot = {
   value?: unknown;
-  set?: unknown;
   deps?: readonly unknown[];
   stop?: unknown;
+  set?: (next: unknown) => void;
 };
 
 const internals = createRequire(import.meta.url)(
@@ -67,6 +67,8 @@ export interface Mounted {
   tree: () => unknown;
   /** The next render gets these props. */
   update: (props: Props) => void;
+  /** Takes it off the page: its effects stop, but what it sent still answers. */
+  unmount: () => void;
 }
 
 const mounted = new Set<Slot[]>();
@@ -106,7 +108,7 @@ export function mount(
   };
   const state = (initial: unknown) => {
     const s = slot(() => (typeof initial === "function" ? initial() : initial));
-    // The same setter on every render, as React gives.
+    // One setter for good, as React gives.
     s.set ??= (next: unknown) => {
       const value = typeof next === "function" ? next(s.value) : next;
       if (Object.is(value, s.value)) return;
@@ -187,6 +189,10 @@ export function mount(
     update(next) {
       props = next;
       stale = true;
+    },
+    unmount() {
+      for (const s of slots) if (typeof s.stop === "function") s.stop();
+      mounted.delete(slots);
     },
   };
 }

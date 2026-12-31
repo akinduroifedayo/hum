@@ -1633,6 +1633,8 @@ export const session = {
   "session.close-out.closeOutFieldLabels.parts": "Parts used",
   "session.close-out.closeOutFieldLabels.checklist": "Checklist",
   "session.close-out.OTHER_LABEL": "Other",
+  "session.failedComponent.causeUnknown": "Cause unknown",
+  "session.failedComponent.label": "Failed component",
   "session.close-out.OTHER_HINT": "Say it in your own words",
   "session.close-out.FAILURE.problem": "Not running",
   "session.close-out.FAILURE.problem.2": "Leaking",

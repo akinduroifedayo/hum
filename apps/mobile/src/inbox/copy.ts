@@ -3,21 +3,32 @@ import { t as partText } from "@hum/i18n/session";
 import {
   type ConflictDetail,
   conflictFieldLabel,
+  dayWithYear,
+  isDay,
   type LateReason,
+  nextStatus,
   type Planned,
+  parseWorkOrderMove,
   partKitRefusal,
   partMovementRefusal,
   plannedLabel,
   siteDayTime,
   stopStart,
+  workOrderStatuses,
+  workOrderStatusLabels,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal, lifecycleCopy } from "../assets/copy.ts";
 import { locations, refusalText } from "../locations/copy.ts";
 import { draftRefusal } from "../work-orders/close-out-draft-model.ts";
 import {
+  closeOutEntered,
+  componentEntered,
+} from "../work-orders/close-out-model.ts";
+import {
   approvalRefusal,
   checklistCopy,
+  closeOutCopy,
   findingRefusal,
   workOrderCopy,
 } from "../work-orders/copy.ts";
@@ -63,6 +74,19 @@ export const inboxCopy = {
   whatYouEntered: t("mobile.inbox.copy.inboxCopy.whatYouEntered"),
   correctAndResend: t("mobile.inbox.copy.inboxCopy.correctAndResend"),
   correctHelp: t("mobile.inbox.copy.inboxCopy.correctHelp"),
+  correctComponentHelp: t("mobile.inbox.copy.inboxCopy.correctComponentHelp"),
+  correctComponentCompletes: t(
+    "mobile.inbox.copy.inboxCopy.correctComponentCompletes",
+  ),
+  correctComponentReview: t(
+    "mobile.inbox.copy.inboxCopy.correctComponentReview",
+  ),
+  correctComponentChanged: t(
+    "mobile.inbox.copy.inboxCopy.correctComponentChanged",
+  ),
+  correctComponentGone: t("mobile.inbox.copy.inboxCopy.correctComponentGone"),
+  componentNotPicked: t("mobile.inbox.copy.inboxCopy.componentNotPicked"),
+  leaveComponentOut: closeOutCopy.ai.leaveOut,
   discard: t("mobile.inbox.copy.inboxCopy.discard"),
   discardHelp: t("mobile.inbox.copy.inboxCopy.discardHelp"),
   resend: t("mobile.inbox.copy.inboxCopy.resend"),
@@ -310,6 +334,10 @@ export function notAppliedTitle(refusal: RefusedChange): string {
     return t("mobile.inbox.copy.notAppliedTitle");
   if (change.table === "request")
     return t("mobile.inbox.copy.notAppliedTitle.2");
+  if (change.table === "work_order_closeout")
+    return change.op === "command"
+      ? t("mobile.inbox.copy.notAppliedTitle.closeOutConfirm")
+      : t("mobile.inbox.copy.notAppliedTitle.closeOut");
   if (change.op === "create")
     return t("mobile.inbox.copy.notAppliedTitle.3", {
       noun: nounOf(change),
@@ -392,6 +420,55 @@ export function decisionText(fields: Record<string, unknown>): string {
   }
 }
 
+/** Why Hum didn't take a close-out, its confirm or the Complete that needed it (#1725). */
+function closeOutReason(refusal: RefusedChange): string | null {
+  switch (refusal.detail) {
+    case "work_order_closeout_entry_invalid": {
+      const component = componentEntered(refusal.change);
+      return component
+        ? t("mobile.inbox.copy.notAppliedReason.component", {
+            name: component.text,
+          })
+        : closeOutCopy.entryUnknown;
+    }
+    case "work_order_closeout_changed":
+      return t("mobile.inbox.copy.notAppliedReason.closeOutChanged");
+    case "work_order_closeout_incomplete":
+    case "work_order_closeout_unconfirmed":
+      return workOrderCopy.why.closeOut;
+    default:
+      return null;
+  }
+}
+
+/** A value from a change as words: a pick, component or part by name, never its keys or ids. */
+export function valueInWords(
+  value: unknown,
+  nameOf: (id: string) => string | undefined,
+): string {
+  if (value === null || value === undefined || value === "")
+    return inboxCopy.none;
+  if (typeof value === "string")
+    return nameOf(value) ?? (isDay(value) ? dayWithYear(value) : value);
+  // A list of people (#157): their names, in order.
+  if (Array.isArray(value))
+    return value.length === 0
+      ? inboxCopy.none
+      : value.map((v) => valueInWords(v, nameOf)).join(", ");
+  if (typeof value !== "object") return String(value);
+  if ("text" in value && typeof value.text === "string") return value.text;
+  if (
+    "name" in value &&
+    "quantity" in value &&
+    typeof value.name === "string" &&
+    typeof value.quantity === "number"
+  )
+    return closeOutCopy.partLine(value.name, value.quantity);
+  return Object.entries(value)
+    .map(([k, v]) => `${nameOf(k) ?? k}: ${valueInWords(v, nameOf)}`)
+    .join("\n");
+}
+
 /** Why Hum didn't apply it, in one plain sentence (WO rule 21). */
 export function notAppliedReason(
   refusal: RefusedChange,
@@ -422,6 +499,15 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
+  // Sent again from the status the phone saw then, so the job has moved since.
+  // A first try can be refused because the step before it was.
+  if (
+    refusal.detail === "work_order_move_invalid" ||
+    (refusal.detail === "work_order_status_changed" && refusal.change.resends)
+  )
+    return t("mobile.inbox.copy.notAppliedReason.jobMoved");
+  const closeOut = closeOutReason(refusal);
+  if (closeOut) return closeOut;
   if (refusal.change.table === "asset_downtime") {
     const why = stopRefusal(refusal);
     if (why) return why;
@@ -553,6 +639,37 @@ export function reviewTitle(table: string, fields: string[]): string {
         conflictFieldLabel: conflictFieldLabel(table, first),
       })
     : t("mobile.inbox.copy.reviewTitle.3", { length: fields.length });
+}
+
+/**
+ * `What you entered` in the words its own screen uses, for what a list of
+ * raw fields can't say: a close-out, its confirm, and a move (#1725). Null
+ * leaves the change's fields as they are.
+ */
+export function enteredRows(
+  refusal: RefusedChange,
+): { label: string; value: string }[] | null {
+  const { change } = refusal;
+  if (change.table === "work_order_closeout") return closeOutEntered(change);
+  const move =
+    change.table === "work_order" && change.op === "command"
+      ? parseWorkOrderMove(change.fields)
+      : null;
+  // A move that never fit where it started still names where it was going.
+  const to =
+    move &&
+    [move.from, ...workOrderStatuses]
+      .map((from) => nextStatus(from, move.kind)?.to)
+      .find(Boolean);
+  return to
+    ? [
+        {
+          // i18n-ignore: a field's name, not words
+          label: conflictFieldLabel("work_order", "status"),
+          value: workOrderStatusLabels[to],
+        },
+      ]
+    : null;
 }
 
 export const settleInInbox = t("mobile.inbox.copy.settleInInbox");

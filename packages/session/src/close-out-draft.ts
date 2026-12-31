@@ -512,4 +512,6 @@ export const closeOutValuesOf = (c: CloseOut | null): CloseOutValues | null =>
     remedy: c.remedy,
     parts_used: c.parts_used,
     note: c.note,
+    // Left out when there is none, so a confirm reads as it did before #1725.
+    ...(c.component && { component: c.component }),
   };

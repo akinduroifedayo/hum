@@ -5,8 +5,11 @@ import {
   closeOutFieldLabels,
   closeOutFields,
   DEFAULT_CLOSE_OUT_RULES,
+  MAX_COMPONENTS,
   MAX_PICK_NAME_LENGTH,
+  namesUnknownCause,
   OTHER_LABEL,
+  type PickEntry,
   type PickList,
   pickLists,
   type WorkType,
@@ -19,7 +22,9 @@ import type { CloseOutSettingApiError } from "./work-orders-api.ts";
 // Settings › Close-out (#162; WO rules 10, 11 and 23): an Admin's draft of
 // each work type's required fields, Close automatically and its three pick
 // lists, saved whole with the version check. Keys are never removed (retire
-// instead), and every list holds at most 8 choices with Other last.
+// instead), and every list holds at most 8 choices with Other last. The
+// failed component list (#1725) is the site's own, shared by the work types
+// that ask, with no Other and no cap of 8.
 
 /** WO rule 23: 8 choices or fewer, Other included. */
 export const MAX_CHOICES = 8;
@@ -40,27 +45,34 @@ export interface TypeDraft {
   lists: Record<PickList, PickRowDraft[]>;
 }
 
-export type SettingDraft = Record<WorkType, TypeDraft>;
+export type SettingDraft = Record<WorkType, TypeDraft> & {
+  components: PickRowDraft[];
+};
+
+/** A list on the page: one of the work type's three, or the site's components. */
+export type SettingList = PickList | "component";
 
 export function draftOfSetting(setting: CloseOutSetting): SettingDraft {
   const out: Partial<SettingDraft> = {};
   for (const type of workTypes) {
     const lists: Partial<Record<PickList, PickRowDraft[]>> = {};
     for (const which of pickLists)
-      lists[which] = setting.lists[type][which].map((e) => ({
-        id: e.key,
-        key: e.key,
-        name: e.name,
-        retired: e.retired_at !== null,
-      }));
+      lists[which] = setting.lists[type][which].map(rowOf);
     out[type] = {
       required: [...setting.rules[type].required],
       close_automatically: setting.rules[type].close_automatically,
       lists: lists as Record<PickList, PickRowDraft[]>,
     };
   }
-  return out as SettingDraft;
+  return { ...out, components: setting.components.map(rowOf) } as SettingDraft;
 }
+
+const rowOf = (e: PickEntry): PickRowDraft => ({
+  id: e.key,
+  key: e.key,
+  name: e.name,
+  retired: e.retired_at !== null,
+});
 
 export function toSettingInput(
   version: number,
@@ -80,7 +92,12 @@ export function toSettingInput(
       remedy: d.lists.remedy.map(entryInput),
     };
   }
-  return { version, rules, lists };
+  return {
+    version,
+    rules,
+    lists,
+    components: draft.components.map(entryInput),
+  };
 }
 
 const entryInput = (row: PickRowDraft) => ({
@@ -108,12 +125,21 @@ function withType(
   return { ...draft, [type]: change(draft[type]) };
 }
 
+export const rowsOf = (
+  draft: SettingDraft,
+  type: WorkType,
+  which: SettingList,
+): PickRowDraft[] =>
+  which === "component" ? draft.components : draft[type].lists[which];
+
 function withList(
   draft: SettingDraft,
   type: WorkType,
-  which: PickList,
+  which: SettingList,
   change: (rows: PickRowDraft[]) => PickRowDraft[],
 ): SettingDraft {
+  if (which === "component")
+    return { ...draft, components: change(draft.components) };
   return withType(draft, type, (t) => ({
     ...t,
     lists: { ...t.lists, [which]: change(t.lists[which]) },
@@ -166,20 +192,31 @@ export function resetRules(draft: SettingDraft, type: WorkType): SettingDraft {
 const liveCount = (rows: readonly PickRowDraft[]) =>
   rows.filter((r) => !r.retired).length;
 
-/** Room for one more live choice (Other takes the 8th place). */
-export function hasRoom(rows: readonly PickRowDraft[]): boolean {
-  return liveCount(rows) < MAX_LIVE;
+/** Room for one more live choice (Other takes the 8th place), or one more component. */
+export function hasRoom(
+  rows: readonly PickRowDraft[],
+  which: SettingList,
+): boolean {
+  return which === "component"
+    ? rows.length < MAX_COMPONENTS
+    : liveCount(rows) < MAX_LIVE;
 }
+
+/** Restoring takes a live place; a retired component already has its own. */
+export const mayRestore = (
+  rows: readonly PickRowDraft[],
+  which: SettingList,
+): boolean => which === "component" || hasRoom(rows, which);
 
 export function addPick(
   draft: SettingDraft,
   type: WorkType,
-  which: PickList,
+  which: SettingList,
   name: string,
   tempId: string,
 ): SettingDraft {
   const trimmed = name.trim();
-  if (!trimmed || !hasRoom(draft[type].lists[which])) return draft;
+  if (!trimmed || !hasRoom(rowsOf(draft, type, which), which)) return draft;
   return withList(draft, type, which, (rows) => [
     ...rows,
     { id: tempId, key: null, name: trimmed, retired: false },
@@ -189,7 +226,7 @@ export function addPick(
 export function renamePick(
   draft: SettingDraft,
   type: WorkType,
-  which: PickList,
+  which: SettingList,
   id: string,
   name: string,
 ): SettingDraft {
@@ -205,17 +242,17 @@ export function renamePick(
 export function toggleRetired(
   draft: SettingDraft,
   type: WorkType,
-  which: PickList,
+  which: SettingList,
   id: string,
 ): SettingDraft {
-  const rows = draft[type].lists[which];
+  const rows = rowsOf(draft, type, which);
   const row = rows.find((r) => r.id === id);
   if (!row) return draft;
   if (row.key === null)
     return withList(draft, type, which, (all) =>
       all.filter((r) => r.id !== id),
     );
-  if (row.retired && !hasRoom(rows)) return draft;
+  if (row.retired && !mayRestore(rows, which)) return draft;
   return withList(draft, type, which, (all) =>
     all.map((r) => (r.id === id ? { ...r, retired: !r.retired } : r)),
   );
@@ -228,11 +265,11 @@ export function toggleRetired(
 export function movePick(
   draft: SettingDraft,
   type: WorkType,
-  which: PickList,
+  which: SettingList,
   id: string,
   delta: -1 | 1,
 ): SettingDraft {
-  const rows = draft[type].lists[which];
+  const rows = rowsOf(draft, type, which);
   const from = rows.findIndex((r) => r.id === id && !r.retired);
   if (from < 0) return draft;
   let to = from + delta;
@@ -245,15 +282,23 @@ export function movePick(
   );
 }
 
-/** `6 of 8 choices · Other is always last`. */
-export function listCountLine(rows: readonly PickRowDraft[]): string {
-  return words.listCount(liveCount(rows), MAX_CHOICES);
+/** `6 of 8 choices · Other is always last`; the components have no such line. */
+export function listCountLine(
+  rows: readonly PickRowDraft[],
+  which: SettingList,
+): string | null {
+  return which === "component"
+    ? null
+    : words.listCount(liveCount(rows), MAX_CHOICES);
 }
 
 const listWord = (which: PickList) => words.listHeading[which].toLowerCase();
 
 /** The first thing to fix before saving, named by type and list. */
-export function settingDraftError(draft: SettingDraft): string | null {
+export function settingDraftError(
+  draft: SettingDraft,
+  saved: Pick<CloseOutSetting, "lists">,
+): string | null {
   for (const type of workTypes)
     for (const which of pickLists) {
       const rows = draft[type].lists[which];
@@ -275,8 +320,21 @@ export function settingDraftError(draft: SettingDraft): string | null {
       ];
       if (new Set(live).size !== live.length)
         return words.duplicateError(list, typeName);
+      if (
+        which === "cause" &&
+        namesUnknownCause(rows.filter((r) => !r.retired)) &&
+        !namesUnknownCause(saved.lists[type].cause)
+      )
+        return words.unknownTaken(typeName);
     }
-  return null;
+  const names = draft.components.map((r) => r.name.trim());
+  if (names.includes("")) return words.componentBlank;
+  if (names.some((n) => [...n].length > MAX_PICK_NAME_LENGTH))
+    return words.componentLong;
+  const live = draft.components
+    .filter((r) => !r.retired)
+    .map((r) => r.name.trim().toLowerCase());
+  return new Set(live).size === live.length ? null : words.componentDuplicate;
 }
 
 export function settingFailureMessage(

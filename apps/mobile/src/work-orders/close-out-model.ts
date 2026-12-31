@@ -9,8 +9,16 @@ import {
   type CloseOutSetting,
   type CloseOutValueField,
   type CloseOutView,
+  type ComponentChoice,
+  type ComponentsKnown,
   type ConfirmReason,
+  closeOutOf,
+  closeOutValueFields,
+  componentChoices,
+  componentId,
   confirmReasonLabels,
+  type FailedComponent,
+  failedComponentLabel,
   isWorkType,
   MAX_CLOSE_OUT_NOTE_LENGTH,
   MAX_CONFIRM_NOTE_LENGTH,
@@ -31,6 +39,7 @@ import {
   workTypeLabels,
   workTypes,
 } from "@hum/session";
+import type { Change } from "@hum/sync";
 import type { SyncState } from "@hum/sync/device";
 import { provenanceOf } from "./close-out-draft-model.ts";
 import { closeOutCopy as words } from "./copy.ts";
@@ -56,6 +65,8 @@ export interface CloseOutDraft {
   /** Null: not given. Empty: "No parts used", an explicit answer. */
   parts: DraftPart[] | null;
   note: string;
+  /** The part of the machine that failed (#1725); never required. */
+  component: FailedComponent | null;
 }
 
 export function draftOf(closeOut: CloseOut | null): CloseOutDraft {
@@ -66,6 +77,7 @@ export function draftOf(closeOut: CloseOut | null): CloseOutDraft {
     parts:
       closeOut?.parts_used?.map((p) => ({ ...p, typedBefore: false })) ?? null,
     note: closeOut?.note ?? "",
+    component: closeOut?.component ?? null,
   };
 }
 
@@ -79,6 +91,9 @@ const samePick = (a: PickValue | null, b: PickValue | null) =>
   a === null || b === null
     ? a === b
     : a.key === b.key && (a.key !== OTHER_KEY || a.text.trim() === b.text);
+
+const sameComponent = (a: FailedComponent | null, b: FailedComponent | null) =>
+  (a && componentId(a)) === (b && componentId(b));
 
 const partsOf = (parts: DraftPart[] | null) =>
   parts?.map((p) => ({ name: p.name, quantity: p.quantity })) ?? null;
@@ -104,6 +119,8 @@ export function draftChanges(
     out.parts_used = parts;
   const note = draft.note.trim() === "" ? null : draft.note.trim();
   if (note !== (shown?.note ?? null)) out.note = note;
+  if (!sameComponent(draft.component, shown?.component ?? null))
+    out.component = draft.component;
   return out;
 }
 
@@ -120,6 +137,7 @@ export function draftOnLatest(
   }
   if ("parts_used" in changes) current.parts = draft.parts;
   if (draft.note !== (base?.note ?? "")) current.note = draft.note;
+  if ("component" in changes) current.component = draft.component;
   return current;
 }
 
@@ -258,6 +276,9 @@ export function gapText(gap: CloseOutGap): string {
     : words.fieldError[gap.field];
 }
 
+export const isValueField = (field: unknown): field is CloseOutValueField =>
+  (closeOutValueFields as readonly unknown[]).includes(field);
+
 /** Words for a refusal `saveCloseOut` gives. */
 export function problemText(
   field: CloseOutValueField,
@@ -315,14 +336,47 @@ export function pickRowOf(
   };
 }
 
-/** What the stacked list sheet offers: the site's live entries, then Other. */
+/** The failed component's row: `Failed component · Optional` until one is picked. */
+export function componentRowOf(
+  component: FailedComponent | null,
+): ReturnType<typeof pickRowOf> {
+  return {
+    label: [
+      { text: failedComponentLabel(), strong: false },
+      ...(component ? [] : [{ text: words.optional, strong: false }]),
+    ],
+    value: component?.text ?? null,
+    placeholder: words.chooseComponent,
+  };
+}
+
+/**
+ * What the failed component's list offers (#1725), each asset with its code
+ * under it, or null when the row stays off the sheet: nothing to pick and
+ * nothing recorded.
+ */
+export function componentOptionsOf(
+  known: ComponentsKnown,
+  recorded: FailedComponent | null,
+): (PickOption & Pick<ComponentChoice, "value">)[] | null {
+  const choices = componentChoices(known);
+  if (choices.length === 0 && !recorded) return null;
+  return choices.map((c) => ({
+    key: c.id,
+    name: c.name,
+    hint: c.code,
+    value: c.value,
+  }));
+}
+
+/** What the stacked list sheet offers: the site's live entries, then Hum's own. */
 export function listOptionsOf(
   setting: CloseOutSetting,
   workType: string,
   field: PickField,
 ): PickOption[] {
   const type: WorkType = isWorkType(workType) ? workType : "corrective";
-  return pickOptions(setting.lists[type][field]);
+  return pickOptions(setting.lists[type][field], field);
 }
 
 /** `Dallas Plant 02's list for Breakdown, Corrective and Safety work. …` */
@@ -466,6 +520,11 @@ export function summaryRowsOf(
         ...(provenance[field] ? { provenance: provenance[field] } : {}),
       });
   }
+  if (closeOut.component)
+    rows.push({
+      label: failedComponentLabel(),
+      value: closeOut.component.text,
+    });
   if (closeOut.parts_used)
     rows.push({
       label: words.parts,
@@ -481,11 +540,54 @@ export function summaryRowsOf(
   return rows;
 }
 
+/**
+ * Whether a work order lists its catalogue parts. Hum keeps part movements
+ * to a site's own people, so a guest types parts by hand and is shown no
+ * list that can only fail to load (#1725).
+ */
+export function listsPartMovements(input: {
+  accessSiteId: string | undefined;
+  siteId: string;
+  guest: boolean;
+  mayRead: boolean;
+}): boolean {
+  return input.accessSiteId === input.siteId && !input.guest && input.mayRead;
+}
+
+/** The component typed in a refused close-out change, or null. */
+export function componentEntered(
+  change: Pick<Change, "record_id" | "site_id" | "fields">,
+): FailedComponent | null {
+  return enteredCloseOut(change, change.fields)?.component ?? null;
+}
+
+const enteredCloseOut = (
+  change: Pick<Change, "record_id" | "site_id">,
+  values: unknown,
+) =>
+  closeOutOf({
+    ...(typeof values === "object" ? values : null),
+    id: change.record_id,
+    site_id: change.site_id,
+  });
+
+/** What was typed or confirmed in a refused close-out change, in the words the close-out shows. */
+export function closeOutEntered(
+  change: Pick<Change, "record_id" | "site_id" | "op" | "fields">,
+): SummaryRow[] {
+  const typed = enteredCloseOut(
+    change,
+    change.op === "command" ? change.fields.seen : change.fields,
+  );
+  return typed ? summaryRowsOf(typed) : [];
+}
+
 const hasValues = (c: CloseOut | null): c is CloseOut =>
   c !== null &&
   (pickLists.some((f) => c[f] !== null) ||
     c.parts_used !== null ||
-    c.note !== null);
+    c.note !== null ||
+    Boolean(c.component));
 
 export type CloseOutPanel =
   | { kind: "none" }

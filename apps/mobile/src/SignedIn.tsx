@@ -5,6 +5,7 @@ import {
   appRequestSender,
   assetCommandAction,
   buildAssetTree,
+  type CloseOutProblem,
   CODE_MESSAGES,
   can,
   currentRole,
@@ -302,8 +303,10 @@ import {
   recordResult,
   signOffChecklist,
 } from "./work-orders/checklist.ts";
+import { componentCorrectionOf } from "./work-orders/close-out-correction.ts";
 import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
-import { workOrderCopy } from "./work-orders/copy.ts";
+import { isValueField, problemText } from "./work-orders/close-out-model.ts";
+import { closeOutCopy, workOrderCopy } from "./work-orders/copy.ts";
 import { estimateSource } from "./work-orders/estimated-cost.ts";
 import {
   guestInviteOutcome,
@@ -341,11 +344,14 @@ import {
   closeOutSettingOf,
   closeOutShown,
   closeOutStateOf,
+  closeOutUnchanged,
   completeWithCloseOut,
-  confirmCloseOut,
+  componentsKnownOf,
   confirmCloseOutDraft,
   confirmCloseOutFor,
   confirmedCrewTime,
+  confirmWithCloseOut,
+  correctCloseOut,
   createWorkOrder,
   crewsOf,
   discardRefusal,
@@ -364,6 +370,7 @@ import {
   sitePeopleOf,
   startCommands,
   subTypesOf,
+  takesConfirm,
   timeSheetOf,
   undoHold,
   workOrderRemoved,
@@ -2246,6 +2253,12 @@ export function SignedIn({
     if (result.ok) onLocalWrite();
     return result;
   };
+  // A close-out that stops may have saved what was typed: draw what the phone
+  // holds now either way.
+  const drawn = <R,>(result: R): R => {
+    onLocalWrite();
+    return result;
+  };
   // Doc rule 9: the open site's largest file, from its synced row.
   const fileLimit = (on: DeviceStore) => ({
     name: currentSite(session).name,
@@ -2741,10 +2754,31 @@ export function SignedIn({
                   new Date().toISOString(),
                 ),
               ),
-            confirmTyped: (id) => written(confirmCloseOut(opened, id)),
-            confirmDraft: (order, expected, edits, standIn) =>
+            takes: (id, confirmFor) => takesConfirm(opened, id, confirmFor),
+            unchanged: (id, reviewed) =>
+              closeOutUnchanged(opened, id, reviewed),
+            confirmTyped: (order, reviewed, changes, nowIso, known) =>
+              drawn(
+                confirmWithCloseOut(
+                  opened,
+                  order,
+                  reviewed,
+                  changes,
+                  workOrderData.holds,
+                  nowIso,
+                  known,
+                ),
+              ),
+            confirmDraft: (order, expected, reviewed, edits, standIn) =>
               written(
-                confirmCloseOutDraft(opened, order, edits, standIn, expected),
+                confirmCloseOutDraft(
+                  opened,
+                  order,
+                  edits,
+                  standIn,
+                  expected,
+                  reviewed,
+                ),
               ),
             dismissDraft: (id, expected) =>
               written(dismissCloseOutDraft(opened, id, expected)),
@@ -2779,25 +2813,28 @@ export function SignedIn({
             },
             shown: (id) => closeOutShown(opened, id),
             setting: closeOutSettingOf(opened, currentSite(session).id),
+            components: (order) => componentsKnownOf(opened, order, guest),
             listsKnown: closeOutListsKnown(opened, currentSite(session).id),
             siteCode: currentSite(session).code,
             suggestions: (typed) =>
               partSuggestionsOf(opened, currentSite(session).id, typed),
             lateOf: (id) => lateCloseOutShown(opened, id),
-            save: (order, changes) =>
-              written(saveCloseOut(opened, order, changes)),
-            complete: (order, changes, nowIso) =>
-              written(
+            save: (order, changes, known) =>
+              written(saveCloseOut(opened, order, changes, known)),
+            complete: (order, reviewed, changes, nowIso, known) =>
+              drawn(
                 completeWithCloseOut(
                   opened,
                   order,
+                  reviewed,
                   changes,
                   workOrderData.holds,
                   nowIso,
+                  known,
                 ),
               ),
-            confirmFor: (id, input) =>
-              written(confirmCloseOutFor(opened, id, input)),
+            confirmFor: (id, input, reviewed) =>
+              written(confirmCloseOutFor(opened, id, input, reviewed)),
           },
           week: {
             breakIn: weekRecords?.breakIn,
@@ -3262,6 +3299,50 @@ export function SignedIn({
                   onLocalWrite();
                 },
                 correctedOnWeb,
+                componentCorrection: (change) =>
+                  opened
+                    ? componentCorrectionOf(opened, change, {
+                        orders: workOrderData.orders,
+                        crews: schedule.crews,
+                        viewer: {
+                          id: flagActor.id,
+                          roles: workRoles,
+                          guest,
+                        },
+                        assetName: (id) =>
+                          assetNodes.find((a) => a.id === id)?.name,
+                        siteName: currentSite(session).name,
+                      })
+                    : null,
+                correctComponent: (change, component, { known, completes }) => {
+                  const order = workOrderData.orders.find(
+                    ({ id }) => id === change.record_id,
+                  );
+                  if (!opened || !order) return closeOutCopy.completeFailed;
+                  const sent = written(
+                    correctCloseOut(
+                      opened,
+                      order,
+                      component,
+                      workOrderData.holds,
+                      new Date().toISOString(),
+                      known,
+                      completes,
+                    ),
+                  );
+                  // The sheet reads the job again before it asks again.
+                  if (!sent.ok) onLocalWrite();
+                  return sent.ok
+                    ? null
+                    : "moved" in sent
+                      ? { moved: true }
+                      : "field" in sent && isValueField(sent.field)
+                        ? problemText(
+                            sent.field,
+                            sent.problem as CloseOutProblem,
+                          )
+                        : closeOutCopy.completeFailed;
+                },
                 resend: (changeId, fields) => {
                   if (!opened) return;
                   const refused = opened

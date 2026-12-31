@@ -9,6 +9,7 @@ import { timeText } from "../src/audit/model.ts";
 import * as inboxCopies from "../src/inbox/copy.ts";
 import * as inboxModel from "../src/inbox/model.ts";
 import * as inboxNotifications from "../src/inbox/notifications.ts";
+import * as closeOutModel from "../src/work-orders/close-out-model.ts";
 import { device, press } from "./inbox-screen.ts";
 import { h } from "./render-bar.ts";
 
@@ -228,6 +229,7 @@ export const phone = {
   ...inboxModel,
   ...inboxCopies,
   ...inboxNotifications,
+  componentEntered: closeOutModel.componentEntered,
   ...proposalModel,
   ...proposalPhone,
   ...proposalCopy,

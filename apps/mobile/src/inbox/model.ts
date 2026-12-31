@@ -395,6 +395,15 @@ function entryRecord(
     : recordRef(store, table, id);
 }
 
+/** What a clash is on: a clash in a work order's entry, its close-out too, is on that work order. */
+const clashRecord = (
+  store: InboxStore,
+  {
+    table_name: table,
+    record_id: id,
+  }: { table_name: string; record_id: string },
+) => entryRecord(store, table, id, store.record(table, id)?.data ?? {});
+
 /**
  * This phone's recent choices, by the change that carried each: when it was
  * made. Hum's settled conflict names that change, so a choice keeps its Undo
@@ -799,7 +808,7 @@ export function inboxOf(
         : settledHere(conflict, local, recent);
     if (choice === undefined) continue;
     const target = store.record(conflict.table_name, conflict.record_id);
-    const ref = recordRef(store, conflict.table_name, conflict.record_id);
+    const ref = clashRecord(store, conflict);
     if (!target || !ref) continue;
     items.push({
       kind: "clash",
@@ -840,9 +849,7 @@ export function inboxOf(
         id: change.change_id,
         attempt: refusal,
         conflict: conflict?.detail ? conflict : null,
-        record: conflict
-          ? recordRef(store, conflict.table_name, conflict.record_id)
-          : null,
+        record: conflict ? clashRecord(store, conflict) : null,
       });
       continue;
     }
@@ -864,7 +871,7 @@ export function inboxOf(
       ...(movedTo && { movedTo }),
       ...(lines && { lines }),
       record: conflict
-        ? recordRef(store, conflict.table_name, conflict.record_id)
+        ? clashRecord(store, conflict)
         : entryRecord(store, change.table, change.record_id, change.fields),
       ...(change.table === "request"
         ? { decided: decidedFirst(store, refusal) }
@@ -974,6 +981,12 @@ export function notAppliedChoices(
     (change.op !== "create" && change.op !== "update")
   )
     return { correct: false };
+  // Of a close-out, only a failed component is corrected here (#1725).
+  if (change.table === "work_order_closeout")
+    return refusal.detail === "work_order_closeout_entry_invalid" &&
+      change.fields.component
+      ? { correct: true, fields: ["component"] }
+      : { correct: false };
   // A checkpoint is done or skipped again on its work order (#522).
   if (change.table === "checkpoint_result") return { correct: false };
   // A step has its job already, or its finding its answer (#1701).
@@ -1088,12 +1101,20 @@ export function reviewOf(
         c.record_id === id,
     )
     .map((c) => c?.field ?? "");
-  const item = inbox.items.find(
+  const waiting = inbox.items.filter(
     (i) =>
       i.record?.table === table &&
       i.record.id === id &&
       ((i.kind === "clash" && i.choice === null) || i.kind === "not_applied"),
   );
+  // One that can be corrected leads: what was refused after it needed it.
+  const item =
+    waiting.find(
+      (i) =>
+        i.kind === "not_applied" &&
+        i.refusal.change.table === "work_order_closeout" &&
+        notAppliedChoices(i.refusal).correct,
+    ) ?? waiting[0];
   if (fields.length === 0 && !item) return null;
   return { fields: [...new Set(fields)], itemId: item?.id ?? null };
 }

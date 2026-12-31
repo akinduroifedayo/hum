@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "985", tables: "181" }],
+    [{ triggers: "987", tables: "181" }],
   );
   for (const name of [
     "hum_undone_link()",
@@ -306,7 +306,7 @@ test("imports are history, record events stay quiet and the receiving install ow
   );
   assert.deepEqual(
     links.rows.map((r) => r.name),
-    "agent_proposal approval_rule asset asset_downtime asset_event asset_part comment document equipment_flag location machine_mapping machine_signal meter part_movement pm pm_ai_draft pm_coverage_exception request stop_observation work_order work_order_checkpoint".split(
+    "agent_proposal approval_rule asset asset_downtime asset_event asset_part comment document equipment_flag location machine_mapping machine_signal meter part_movement pm pm_ai_draft pm_coverage_exception request stop_observation work_order work_order_checkpoint work_order_closeout".split(
       " ",
     ),
   );
