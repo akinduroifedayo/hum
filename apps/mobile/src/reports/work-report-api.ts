@@ -47,6 +47,7 @@ export function workReportApi(
       ),
     moves: (query, signal) =>
       call(
+        // i18n-ignore: an address on the server
         `${path}/moves?${query}`,
         { method: "GET", secret: true, token, signal },
         parseWorkMoves,

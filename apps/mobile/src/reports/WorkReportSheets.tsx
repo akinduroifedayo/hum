@@ -140,6 +140,7 @@ export function WorkJobsSheet({
         title={workJobsTitle(report, row, workRowSize(dayCount(report)), at)}
         titleRef={title}
         cancel={t("mobile.workReport.close")}
+        style={styles.header}
         onClose={onClose}
       />
       <SheetScrollView
@@ -454,6 +455,7 @@ export function WorkDatesSheet({
             title={t("mobile.workReport.dates")}
             titleRef={title}
             cancel={t("mobile.workReport.close")}
+            style={styles.header}
             onClose={close}
           />
           <ScrollView
@@ -700,21 +702,9 @@ function Calendar({
         ))}
       </View>
       {calendarWeeks(draft, at).map((week, n) => (
-        <View
-          // biome-ignore lint/suspicious/noArrayIndexKey: a month's weeks never move
-          key={n}
-          style={styles.week}
-        >
+        <View key={n} style={styles.week}>
           {week.map((day, place) =>
-            day ? (
-              cell(day)
-            ) : (
-              <View
-                // biome-ignore lint/suspicious/noArrayIndexKey: an empty place in the week
-                key={place}
-                style={styles.fill}
-              />
-            ),
+            day ? cell(day) : <View key={place} style={styles.fill} />,
           )}
         </View>
       ))}
@@ -732,6 +722,7 @@ const styles = StyleSheet.create({
   start: { alignSelf: "flex-start" },
   wrap: { flexWrap: "wrap" },
   stacked: { flexDirection: "column", alignItems: "flex-start" },
+  header: { paddingHorizontal: spacing.lg },
   counts: { paddingHorizontal: spacing.lg, gap: 2 },
   kinds: {
     flexDirection: "row",

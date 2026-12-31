@@ -463,7 +463,7 @@ describe("the phone's Backlog page", () => {
     );
     assert.match(
       shell,
-      /<BacklogScreen[^>]*\{\.\.\.backlogView\}[^>]*backLabel=\{tabLabels\[tab\]\}/,
+      /<BacklogScreen[^>]*\{\.\.\.backlogView\}[^>]*backLabel=\{\s*workReportOpen\s*\? sessionText\("session\.work-report\.title"\)\s*: tabLabels\[tab\]\s*\}/,
     );
   });
 });

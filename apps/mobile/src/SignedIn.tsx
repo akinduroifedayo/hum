@@ -1053,24 +1053,31 @@ export function SignedIn({
   });
   firstWeekNow.current = firstWeek;
   const siteZone = session ? currentSite(session).time_zone : null;
+  const workReport = useMemo(
+    () =>
+      siteId && backlogFor && siteZone
+        ? workReportStore({
+            api: workReportApi(server, token, siteId),
+            cache: phoneCompliance.cache({
+              server,
+              personId,
+              siteId,
+              access: backlogFor,
+            }),
+            timeZone: siteZone,
+            now: Date.now,
+            onLost: callbacks.current.onLost,
+          })
+        : null,
+    [server, token, personId, siteId, siteZone, backlogFor],
+  );
+  useEffect(() => () => workReport?.close(), [workReport]);
   const reportsOverview = useMemo(() => {
-    if (!siteId || !backlogFor || !siteZone) return null;
+    if (!siteId || !backlogFor) return null;
     const api = overviewApi(server, token, siteId);
     const pins = homePinsApi(server, token, siteId);
     const lost = callbacks.current.onLost;
     return {
-      work: workReportStore({
-        api: workReportApi(server, token, siteId),
-        cache: phoneCompliance.cache({
-          server,
-          personId,
-          siteId,
-          access: backlogFor,
-        }),
-        timeZone: siteZone,
-        now: Date.now,
-        onLost: lost,
-      }),
       overview: overviewStore({
         api,
         saved: phoneArrangement({ server, personId, siteId }),
@@ -1096,11 +1103,10 @@ export function SignedIn({
       combined: combinedReportSource(server, token, siteId, lost),
       onLost: lost,
     };
-  }, [server, token, personId, siteId, siteZone, backlogFor]);
+  }, [server, token, personId, siteId, backlogFor]);
   useEffect(
     () => () => {
       reportsOverview?.overview.close();
-      reportsOverview?.work.close();
       reportsOverview?.exporter.close();
       reportsOverview?.reader.close();
     },
@@ -3103,6 +3109,7 @@ export function SignedIn({
             phoneHome={phoneHome}
             homeOpeners={homeOpeners}
             reportsOverview={reportsOverview}
+            workReport={workReport}
             purchaseOrder={purchaseOrder}
             firstWeek={firstWeek && { store: firstWeek, server }}
             parts={{

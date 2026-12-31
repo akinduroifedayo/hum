@@ -164,6 +164,8 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
     const notBack: Record<string, number> = {
       "documents/DocumentViewer.tsx": 1,
       "shell/ChartStep.tsx": 1,
+      "reports/WorkReportScreen.tsx": 1, // the dates before these
+      "reports/WorkReportSheets.tsx": 1, // the calendar's previous month
       "requests/RequestPhotos.tsx": 1,
       "work-orders/PlannerWeekScreen.tsx": 1, // the week stepper's previous week
       "work-orders/SlideToComplete.tsx": 1, // the slider thumb

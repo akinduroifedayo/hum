@@ -2395,7 +2395,10 @@ describe("the overview in the signed-in app", () => {
       shell,
       /tab === "reports" \? \(\s*backlogView && reportsOverview \? \([\s\S]{0,200}<ReportsOverview\s/,
     );
-    assert.match(shell, /covered=\{backlogView\.covered \|\| backlogOpen\}/);
+    assert.match(
+      shell,
+      /covered=\{\s*backlogView\.covered \|\| backlogOpen \|\| workReportOpen\s*\}/,
+    );
     assert.match(
       shell,
       /<ReportsOverview\s[\s\S]*?setPmTrailIn\(\{[\s\S]*?back: tabLabels\.reports,/,

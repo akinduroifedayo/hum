@@ -507,7 +507,7 @@ describe("Right now", () => {
         guest: false,
       } as unknown as Parameters<typeof workListOf>[0],
       target.choice,
-      new Date(AS_OF),
+      Date.parse(AS_OF),
     ).rows.map(({ id }) => id);
   };
   const orders = [

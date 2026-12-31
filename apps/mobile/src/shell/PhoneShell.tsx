@@ -1312,12 +1312,13 @@ export interface PhoneShellProps {
         | "library"
         | "onLost"
       > & {
-        work: WorkReportStore;
         /** The published custom report the person has open. */
         reader: CustomReportStore;
         combined: CombinedReportSource;
       })
     | null;
+  /** The Work report that opens from Reports, for the same people. */
+  workReport?: WorkReportStore | null;
   purchaseOrder?: PhonePurchases;
   /** The first Admin's six setup steps (#1517), and the address to import at. */
   firstWeek?: { store: FirstWeekStore; server: string } | null;
@@ -1378,6 +1379,7 @@ function Frame({
   phoneHome = null,
   homeOpeners,
   reportsOverview = null,
+  workReport = null,
   parts = null,
   purchaseOrder,
   firstWeek = null,
@@ -1477,7 +1479,6 @@ function Frame({
   // Held by its store, so another site, role or sign-in closes the page.
   const [customIn, setCustomIn] = useState<CustomReportStore | null>(null);
   const customOpen = reader !== null && customIn === reader;
-  const workReport = reportsOverview?.work ?? null;
   /** The Work report as it was opened. Another site or reader has its own. */
   const [workReportIn, setWorkReportIn] = useState<WorkReportStore | null>(
     null,
@@ -2552,12 +2553,11 @@ function Frame({
       : reportOpen || tab === "reports"
         ? "reports"
         : null,
-    filters:
-      customOpen || (workReportOpen && !backlogOpen)
-        ? undefined
-        : complianceOpen
-          ? askPmFilters(complianceFilters)
-          : backlog?.view().filters,
+    filters: customOpen
+      ? undefined
+      : complianceOpen
+        ? askPmFilters(complianceFilters)
+        : backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
   const askHere =

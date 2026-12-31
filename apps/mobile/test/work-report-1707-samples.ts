@@ -165,10 +165,10 @@ const TITLES = [
 export const jobId = (n: number) =>
   `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const none = { moves: 0, jobs: 0 };
+const none = { moves: 0, jobs: 0, may_be_short: false };
 /** Hum has no record of the time the list is for. */
 export const unknownMoves = (): WorkMovesRead => {
-  const count = { moves: null, jobs: null };
+  const count = { moves: null, jobs: null, may_be_short: true };
   return {
     totals: {
       all: count,
@@ -178,7 +178,7 @@ export const unknownMoves = (): WorkMovesRead => {
       cancelled: count,
       unfinished_before: null,
       unfinished_after: null,
-    } as unknown as WorkMoveTotalsRead,
+    },
     total: 0,
     moves: [],
     next_cursor: null,
@@ -194,7 +194,7 @@ export function movesOf(query: string, total = 3): WorkMovesRead {
   );
   const count = (each: WorkMovementKind) => {
     const n = all.filter((one) => one === each).length;
-    return n ? { moves: n, jobs: n } : none;
+    return n ? { moves: n, jobs: n, may_be_short: false } : none;
   };
   const listed = all.flatMap((each, n) =>
     !kind || each === kind ? [[each, n] as const] : [],
@@ -203,10 +203,10 @@ export function movesOf(query: string, total = 3): WorkMovesRead {
   const end = start + 100;
   return {
     totals: {
-      all: { moves: total, jobs: total },
+      all: { moves: total, jobs: total, may_be_short: false },
       ...(Object.fromEntries(
         workMovementKinds.map((each) => [each, count(each)]),
-      ) as Record<WorkMovementKind, { moves: number; jobs: number }>),
+      ) as Record<WorkMovementKind, WorkMoveTotalsRead["all"]>),
       unfinished_before: 20,
       unfinished_after: 21,
     },
