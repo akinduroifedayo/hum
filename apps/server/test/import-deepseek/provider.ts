@@ -1,8 +1,6 @@
 import type { Feature } from "./envelope.ts";
 import { MAX_OUTPUT_TOKENS } from "./ledger.ts";
 
-/** Constants on purpose: no option may point a paid run anywhere else. */
-export const LIVE_URL = "https://api.deepseek.com/chat/completions";
 /** An alias. Its maker can change what it serves, so it never pins a version. */
 export const MODEL = "deepseek-flash";
 /** What the public price page said the alias served on `PRICES_CHECKED_ON`. */

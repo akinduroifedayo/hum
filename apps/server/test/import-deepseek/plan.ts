@@ -4,7 +4,7 @@ import type { PlannedRequest } from "./adapter.ts";
 import { families } from "./corpus/registry.ts";
 import { reviewProtected } from "./corpus/review-keys.ts";
 import type { Feature } from "./envelope.ts";
-import { reservationOf } from "./ledger.ts";
+import { estimateOf } from "./ledger.ts";
 import { type Packet, sha256 } from "./packets.ts";
 import { chatBody } from "./provider.ts";
 import { protectionOf } from "./targets.ts";
@@ -34,8 +34,8 @@ export function planOf(packets: readonly Packet[]): PlannedRequest[] {
 
 export const sentBytes = ({ feature, bytes }: Packet): number =>
   Buffer.byteLength(chatBody(feature, bytes));
-export const worstCost = (packet: Packet): number =>
-  reservationOf(packet.feature, sentBytes(packet));
+export const estimatedCost = (packet: Packet): number =>
+  estimateOf(packet.feature, sentBytes(packet));
 
 const KINDS = [
   "location",

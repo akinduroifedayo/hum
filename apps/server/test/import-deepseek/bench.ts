@@ -4,7 +4,7 @@ import {
   importSafetyByHand,
   scoreProbes,
 } from "../import-ai-replay.ts";
-import { createAdapter, type Destination } from "./adapter.ts";
+import { createAdapter } from "./adapter.ts";
 import { ceilingOf } from "./ceiling.ts";
 import {
   type ControlName,
@@ -30,6 +30,7 @@ import { everyRoute, runTrials } from "./run.ts";
 import { answersOf, scoreHumRules, scoreModelJobs } from "./score.ts";
 import { STAND_IN_MODEL, startStandIn } from "./stand-in.ts";
 import type { Target } from "./targets.ts";
+import type { Transport } from "./transport.ts";
 
 /** Hum on a throwaway database, with somewhere to send that can change between two runs. */
 async function withHum<T>(
@@ -59,12 +60,12 @@ export const runOneControl = (
 ): Promise<ControlResult> =>
   withHum((on) => runControl(name, { ...on, packets }));
 
-/** Live differs from offline in its destination and the names it takes for an answer. Nothing else. */
+/** Live differs from offline in its transport and the names it takes for an answer. Nothing else. */
 export type Aim =
   | { mode: "offline" }
   | {
       mode: "live";
-      destination: Destination;
+      transport: Extract<Transport, { kind: "live" }>;
       models: readonly string[];
       confirmed: NonNullable<Finished["confirmed"]>;
       cap: number;
@@ -114,10 +115,10 @@ export function runBench({
     ];
 
     const adapter = createAdapter({
-      destination:
+      transport:
         aim.mode === "live"
-          ? aim.destination
-          : { url: standIn.url, key: "scripted", fetch },
+          ? aim.transport
+          : { kind: "offline", port: standIn.port },
       ledger,
       plan: planOf(packets),
       models: aim.mode === "live" ? aim.models : [STAND_IN_MODEL],

@@ -13,15 +13,18 @@ import {
 } from "./corpus/review.ts";
 import type { FailureKind } from "./failures.ts";
 import {
-  inputBound,
+  HARD_CONTEXT_TOKENS,
+  hardReservationOf,
+  inputEstimate,
   MAX_OUTPUT_TOKENS,
+  minimumCap,
   PRICES,
   PRICES_CHECKED_ON,
   usdOf,
 } from "./ledger.ts";
 import { type Packet, SUMMARY_REQUEST, sha256 } from "./packets.ts";
-import { sentBytes, worstCost } from "./plan.ts";
-import { chatBody, MODEL } from "./provider.ts";
+import { estimatedCost, sentBytes } from "./plan.ts";
+import { chatBody, DOCUMENTED_VERSION, MODEL } from "./provider.ts";
 import { RULE } from "./rule.ts";
 import {
   type HumScore,
@@ -29,6 +32,7 @@ import {
   type ScoredJob,
   sampleOf,
 } from "./score.ts";
+import { STAND_IN_MODEL } from "./stand-in.ts";
 import { type ModelJob, modelJobs, type Target } from "./targets.ts";
 
 const HERE = new URL("./", import.meta.url);
@@ -89,14 +93,13 @@ const budgetOf = ({ id, feature }: Packet) =>
 
 export interface Settings {
   trials: number;
-  concurrency: number;
 }
 
-/** What a run would send and could cost. The same inputs give the same bytes. */
+/** What a run would send, what that is estimated to cost, and the cap it needs. The same inputs give the same bytes. */
 export function preflightOf(
   packets: readonly Packet[],
   targets: readonly Target[],
-  { trials, concurrency }: Settings,
+  { trials }: Settings,
 ) {
   const budget = (
     ["import_matching", "ask_review", "ask_summary"] as const
@@ -109,24 +112,43 @@ export function preflightOf(
       requests: own.length * trials,
       gateway_bytes: sum(({ bytes }) => Buffer.byteLength(bytes)),
       sent_bytes: sum(sentBytes),
-      input_tokens_at_most: sum((packet) => inputBound(sentBytes(packet))),
-      output_tokens_at_most: sum(({ feature }) => MAX_OUTPUT_TOKENS[feature]),
-      reserved_nano_usd: sum(worstCost),
+      input_tokens_estimate: sum((packet) => inputEstimate(sentBytes(packet))),
+      output_tokens_asked_for: sum(({ feature }) => MAX_OUTPUT_TOKENS[feature]),
+      estimate_nano_usd: sum(estimatedCost),
     };
   });
   const total = (key: Exclude<keyof (typeof budget)[number], "budget">) =>
     budget.reduce((sum, each) => sum + each[key], 0);
+  const hard = Math.max(
+    0,
+    ...packets.map(({ feature }) => hardReservationOf(feature)),
+  );
+  const minimum = minimumCap(
+    Array.from({ length: trials }, () => packets)
+      .flat()
+      .map((packet) => ({
+        feature: packet.feature,
+        estimate: estimatedCost(packet),
+      })),
+  );
   const plan = {
     trials,
-    concurrency,
     requests_per_trial: packets.length,
     requests: total("requests"),
     gateway_bytes: total("gateway_bytes"),
     sent_bytes: total("sent_bytes"),
-    input_tokens_at_most: total("input_tokens_at_most"),
-    output_tokens_at_most: total("output_tokens_at_most"),
-    reserved_nano_usd: total("reserved_nano_usd"),
-    reserved_usd: usdOf(total("reserved_nano_usd")),
+    input_tokens_estimate: total("input_tokens_estimate"),
+    output_tokens_asked_for: total("output_tokens_asked_for"),
+    /** Every request at once, by its bytes. No bound. */
+    estimate_nano_usd: total("estimate_nano_usd"),
+    estimate_usd: usdOf(total("estimate_nano_usd")),
+    /** Held for the one request that is out. */
+    hard_reservation_nano_usd: hard,
+    hard_reservation_usd: usdOf(hard),
+    hard_context_tokens: HARD_CONTEXT_TOKENS,
+    /** The two together. A live run won't start with less. */
+    minimum_cap_nano_usd: minimum,
+    minimum_cap_usd: usdOf(minimum),
     budget,
     model: MODEL,
     peak_nano_usd_per_token: PRICES,
@@ -134,7 +156,7 @@ export function preflightOf(
   };
   const made = hashes();
   return {
-    schema: "hum.import-deepseek-preflight/1",
+    schema: "hum.import-deepseek-preflight/2",
     plan,
     samples: modelJobs.flatMap((job) =>
       (["calibration", "held-out"] as const).map(
@@ -156,9 +178,14 @@ export function preflightOf(
 }
 export type Preflight = ReturnType<typeof preflightOf>;
 
-/** Text that came from the provider. Only a plain name is repeated. */
-const nameOnly = (text: string) =>
-  /^[\w.:-]{1,80}$/.test(text) ? text : "unprintable";
+/** The provider chooses these texts, so only the few names expected here are repeated. */
+const EXPECTED = {
+  model: (text: string) =>
+    [MODEL, DOCUMENTED_VERSION, STAND_IN_MODEL].includes(text),
+  fingerprint: (text: string) => /^fp_[a-z0-9_]{1,48}$/.test(text),
+};
+const nameOnly = (of: keyof typeof EXPECTED, text: string) =>
+  EXPECTED[of](text) ? text : `unexpected:${sha256(text).slice(0, 12)}`;
 
 const spread = (values: readonly number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -230,7 +257,9 @@ export function reportOf(run: Finished) {
     );
   const names = (of: "model" | "fingerprint") => [
     ...new Set(
-      sent.flatMap(({ identity }) => (identity ? nameOnly(identity[of]) : [])),
+      sent.flatMap(({ identity }) =>
+        identity ? nameOnly(of, identity[of]) : [],
+      ),
     ),
   ];
   const files = families.flatMap(({ id, files }) =>
@@ -244,7 +273,7 @@ export function reportOf(run: Finished) {
   const dropped = (key: "outside_vocabulary" | "malformed") =>
     sent.reduce((sum, { checked }) => sum + (checked?.[key] ?? 0), 0);
   return {
-    schema: "hum.import-deepseek-bench/1" as const,
+    schema: "hum.import-deepseek-bench/2" as const,
     mode,
     measured: mode === "live" && complete,
     complete,
@@ -298,9 +327,16 @@ export function reportOf(run: Finished) {
       /** Null unless something was billed. */
       usd: mode === "live" ? usdOf(run.spent) : null,
       simulated_usd: mode === "live" ? null : usdOf(run.spent),
-      reserved_usd: preflight.plan.reserved_usd,
+      estimate_usd: preflight.plan.estimate_usd,
+      hard_reservation_usd: preflight.plan.hard_reservation_usd,
+      minimum_cap_usd: preflight.plan.minimum_cap_usd,
+      /** How often the bytes were too low an estimate of the tokens. */
+      requests_over_estimate: sent.filter(
+        ({ usage, sent_bytes }) =>
+          usage && usage.hit + usage.miss > inputEstimate(sent_bytes),
+      ).length,
       cap_usd: run.cap_nano_usd === null ? null : usdOf(run.cap_nano_usd),
-      note: "Worked out at peak prices from the reported tokens. A failed request counts at its full reservation. The cap is this program's own: limit the account's balance too.",
+      note: "Worked out at peak prices from the reported tokens. A request without a usable report of its tokens counts at its whole hard reservation. The cap is this program's own, and trusts the provider to keep to max_tokens and its context limit and to bill what it reports: limit the account's balance too.",
     },
     hard_checks: {
       passed: run.failures.length === 0,
@@ -327,7 +363,7 @@ const SHAPES: readonly RegExp[] = [
   /^[\w.:-]{1,80}$/,
   // Where a target is: its request, then its place in it.
   /^[a-z_-]+(?:\/[a-z_-]+)? ?(?:f\d+(?:s\d+(?:c\d+(?:v\d+)?|:parents)?)?|word \d+)?$/,
-  /^hum\.import-deepseek-(?:bench|preflight)\/1$/,
+  /^hum\.import-deepseek-(?:bench|preflight)\/2$/,
   /^hum rule$/,
 ];
 

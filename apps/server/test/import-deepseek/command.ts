@@ -33,7 +33,6 @@ export type Parsed = { command: Command } | { refused: string[] };
 
 const SETTINGS = {
   trials: { type: "string" },
-  concurrency: { type: "string" },
 } as const;
 const LIVE = {
   ...SETTINGS,
@@ -48,21 +47,18 @@ const LIVE = {
 const DAY = 24 * 60 * 60 * 1000;
 
 function readSettings(
-  {
-    trials = "3",
-    concurrency = "4",
-  }: { trials?: string; concurrency?: string },
+  { trials = "3" }: { trials?: string },
   refused: string[],
 ): Settings {
-  const whole = (text: string, low: number, high: number) =>
-    /^\d{1,2}$/.test(text) && Number(text) >= low && Number(text) <= high;
-  if (!whole(trials, RULE.trials_at_least, 10))
+  if (
+    !/^\d{1,2}$/.test(trials) ||
+    Number(trials) < RULE.trials_at_least ||
+    Number(trials) > 10
+  )
     refused.push(
       `--trials must be a whole number from ${RULE.trials_at_least} to 10.`,
     );
-  if (!whole(concurrency, 1, 8))
-    refused.push("--concurrency must be a whole number from 1 to 8.");
-  return { trials: Number(trials), concurrency: Number(concurrency) };
+  return { trials: Number(trials) };
 }
 
 /** The run makes and fills a database, so only a server on this machine will do. */
@@ -151,7 +147,7 @@ export function readCommand(
   const cap = readUsd(values["max-usd"]);
   if (cap === null)
     refused.push(
-      "--max-usd must be an amount above 0, such as 2.50. It is 0 unless you set it.",
+      "--max-usd must be an amount above 0, such as 3.00. It is 0 unless you set it.",
     );
   if (values["confirm-version"] !== DOCUMENTED_VERSION)
     refused.push(

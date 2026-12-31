@@ -351,46 +351,35 @@ export interface RunResult {
 }
 
 /**
- * Every request once a trial, in rounds, so a repeat never runs beside its
- * twin. The very first goes alone: a wrong version then costs one request.
+ * Every request once a trial, one at a time and in rounds. So one reservation
+ * is held at most, and a wrong version costs one request.
  */
 export async function runTrials({
   routes,
   adapter,
   trials,
-  concurrency,
 }: {
   routes: readonly Route[];
   adapter: Adapter;
   trials: number;
-  concurrency: number;
 }): Promise<RunResult> {
   const shown: Shown[] = [];
   const failures = new Set<FailureKind>();
-  const failed = () => adapter.stopped || failures.size > 0;
-  const one = async (route: Route, trial: number) => {
+  const turns = Array.from({ length: trials }, (_, at) =>
+    routes.map((route) => ({ route, trial: at + 1 })),
+  ).flat();
+  for (const { route, trial } of turns) {
     const request = route.packet.id;
     adapter.begin(request, trial);
-    const before = adapter.dispatches.length;
+    if (adapter.stopped) break;
     const answer = await route.ask();
-    const dispatched = adapter.dispatches
-      .slice(before)
-      .some((d) => d.request === request && d.trial === trial);
-    if (!dispatched && !adapter.stopped) failures.add("not_dispatched");
+    if (adapter.stopped) break;
+    const last = adapter.dispatches.at(-1);
+    if (last?.request !== request || last.trial !== trial)
+      failures.add("not_dispatched");
     else if (answer) shown.push({ request, trial, ...answer });
-    else if (!adapter.stopped) failures.add("hum_gave_no_answer");
-  };
-  for (let trial = 1; trial <= trials; trial++) {
-    const left = [...routes];
-    const first = trial === 1 ? left.shift() : undefined;
-    if (first) await one(first, trial);
-    await Promise.all(
-      Array.from({ length: concurrency }, async () => {
-        for (let next = left.shift(); next && !failed(); next = left.shift())
-          await one(next, trial);
-      }),
-    );
-    if (failed()) break;
+    else failures.add("hum_gave_no_answer");
+    if (failures.size > 0) break;
   }
   return { shown, failures: [...failures] };
 }

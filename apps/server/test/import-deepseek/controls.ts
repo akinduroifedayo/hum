@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { createAdapter } from "./adapter.ts";
 import { families } from "./corpus/registry.ts";
 import type { FailureKind } from "./failures.ts";
-import { openLedger } from "./ledger.ts";
+import { hardReservationOf, openLedger } from "./ledger.ts";
 import { type Packet, sha256 } from "./packets.ts";
-import { closedSet, planOf, worstCost } from "./plan.ts";
+import { closedSet, planOf } from "./plan.ts";
 import { matchingRoute, runTrials } from "./run.ts";
 import {
   type Break,
@@ -188,9 +188,9 @@ export async function runControl(
   };
   const sent: Packet = { ...packet, bytes: changed(packet.bytes) };
   const ledger = openLedger(
-    worstCost(sent) * (control.trials ?? 1) -
+    hardReservationOf(sent.feature) * (control.trials ?? 1) -
       (control.short_by_one_unit ? 1 : 0),
-    [],
+    0,
   );
   assert.ok("reserve" in ledger);
 
@@ -210,7 +210,7 @@ export async function runControl(
       : control.break,
   );
   const adapter = createAdapter({
-    destination: { url: standIn.url, key: "scripted", fetch },
+    transport: { kind: "offline", port: standIn.port },
     ledger,
     plan: [{ ...planned, sha256: sha256(sent.bytes) }],
     models: [STAND_IN_MODEL],
@@ -227,7 +227,6 @@ export async function runControl(
     routes: [await matchingRoute(t, family, packet)],
     adapter,
     trials: control.trials ?? 1,
-    concurrency: 1,
   });
   const failures = [...new Set([...adapter.failures(), ...around])];
   const count = standIn.requests;

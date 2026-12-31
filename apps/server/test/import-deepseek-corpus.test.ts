@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { fileKeys } from "./import-deepseek/corpus/keys.ts";
@@ -11,6 +11,8 @@ import {
 import { questions } from "./import-deepseek/corpus/review.ts";
 import { goodSummary } from "./import-deepseek/corpus/review-keys.ts";
 import { offeredIn, scanOutbound } from "./import-deepseek/guard.ts";
+import { hardReservationOf } from "./import-deepseek/ledger.ts";
+import { sendLive } from "./import-deepseek/live.ts";
 import {
   everyPacket,
   matchingPacket,
@@ -28,6 +30,7 @@ import {
   type Target,
   targetsOf,
 } from "./import-deepseek/targets.ts";
+import { post, type Transport } from "./import-deepseek/transport.ts";
 
 const BENCH = new URL("./import-deepseek/", import.meta.url);
 const outbound = ({ feature, bytes }: Packet) => chatBody(feature, bytes);
@@ -223,8 +226,52 @@ describe("what leaves", () => {
   });
 });
 
+describe("the way out", () => {
+  const sources = () =>
+    readdirSync(BENCH)
+      .filter((name) => name.endsWith(".ts"))
+      .map(
+        (name) => [name, readFileSync(new URL(name, BENCH), "utf8")] as const,
+      )
+      .concat([
+        [
+          "import-deepseek-bench.ts",
+          readFileSync(new URL("../import-deepseek-bench.ts", BENCH), "utf8"),
+        ],
+      ]);
+
+  it("is one module with a constant address, which only the transport loads", () => {
+    const naming = (what: RegExp) =>
+      sources()
+        .filter(([, text]) => what.test(text))
+        .map(([name]) => name);
+    assert.deepEqual(naming(/https?:\/\/(?!127\.0\.0\.1)/), ["live.ts"]);
+    assert.deepEqual(naming(/from "[^"]*\/live\.ts"/), ["transport.ts"]);
+    // Whoever else calls a fetch talks to a port of this machine.
+    assert.deepEqual(naming(/\bfetch\(/), [
+      "bench.ts",
+      "controls.ts",
+      "transport.ts",
+    ]);
+    assert.equal(sendLive.length, 3);
+  });
+
+  it("gives a rehearsal no place for an address or the paid key", async () => {
+    const signal = AbortSignal.timeout(1000);
+    for (const port of [0, -1, 1.5, 70_000, Number.NaN])
+      assert.throws(() => post({ kind: "offline", port }, "{}", signal));
+    // @ts-expect-error A rehearsal takes no key.
+    const keyed: Transport = { kind: "offline", port: 1, key: "k" };
+    // @ts-expect-error Nor an address.
+    const aimed: Transport = { kind: "offline", port: 1, url: "https://x" };
+    // @ts-expect-error And a live run takes neither a port nor a fetch.
+    const swapped: Transport = { kind: "live", key: "k", fetch };
+    assert.equal([keyed, aimed, swapped].length, 3);
+  });
+});
+
 describe("preflight", () => {
-  const settings = { trials: 3, concurrency: 4 };
+  const settings = { trials: 3 };
 
   it("gives the same answer twice, and another for any other plan", async () => {
     const one = preflightOf(packets, targets, settings);
@@ -234,17 +281,22 @@ describe("preflight", () => {
       one.preflight_sha256,
       preflightOf(packets, targets, { ...settings, trials: 4 })
         .preflight_sha256,
-      preflightOf(packets, targets, { ...settings, concurrency: 1 })
-        .preflight_sha256,
       preflightOf(packets.slice(1), targets, settings).preflight_sha256,
     ]);
-    assert.equal(hashes.size, 4);
+    assert.equal(hashes.size, 3);
   });
 
   it("adds the budgets up and never lets a trial add to a sample", () => {
     const three = preflightOf(packets, targets, settings);
     const six = preflightOf(packets, targets, { ...settings, trials: 6 });
-    assert.equal(six.plan.reserved_nano_usd, three.plan.reserved_nano_usd * 2);
+    assert.equal(six.plan.estimate_nano_usd, three.plan.estimate_nano_usd * 2);
+    // Only one request is ever out, so its reservation is there once.
+    const hard = hardReservationOf("import_matching");
+    for (const { plan } of [three, six]) {
+      assert.equal(plan.hard_reservation_nano_usd, hard);
+      assert.equal(plan.minimum_cap_nano_usd, plan.estimate_nano_usd + hard);
+    }
+    assert.doesNotMatch(JSON.stringify(three), /at_most|worst|concurrency/);
     assert.equal(three.plan.requests, packets.length * 3);
     assert.deepEqual(six.samples, three.samples);
   });

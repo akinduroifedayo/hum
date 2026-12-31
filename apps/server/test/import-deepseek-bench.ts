@@ -13,12 +13,8 @@ import { type Aim, runBench, runOneControl } from "./import-deepseek/bench.ts";
 import { KEY_VARIABLE, readCommand } from "./import-deepseek/command.ts";
 import { openLedger, usdOf } from "./import-deepseek/ledger.ts";
 import { everyPacket, type Packet } from "./import-deepseek/packets.ts";
-import { worstCost } from "./import-deepseek/plan.ts";
-import {
-  DOCUMENTED_VERSION,
-  LIVE_URL,
-  MODEL,
-} from "./import-deepseek/provider.ts";
+import { DOCUMENTED_VERSION, MODEL } from "./import-deepseek/provider.ts";
+import { redactorOf } from "./import-deepseek/redact.ts";
 import {
   assertSanitized,
   preflightOf,
@@ -32,8 +28,6 @@ export interface World {
   now: Date;
   /** Whether this process is root, which PostgreSQL refuses to be. */
   root: boolean;
-  /** The live transport. Nothing else ever uses it. */
-  fetch: typeof fetch;
   out: (text: string) => void;
   err: (text: string) => void;
 }
@@ -59,16 +53,12 @@ function summaryOf(report: Report): string[] {
   ];
 }
 
-/** Takes the key out of a text, wherever it got in. */
-const cleaner = (env: World["env"]) => (text: string) =>
-  env[KEY_VARIABLE] ? text.replaceAll(env[KEY_VARIABLE], "[key]") : text;
-
 /** `only` is for tests, which need a few of the requests. No option reaches it. */
 export async function main(
   world: World,
   only?: readonly Packet[],
 ): Promise<number> {
-  const clean = cleaner(world.env);
+  const clean = redactorOf(world.env[KEY_VARIABLE]);
   const parsed = readCommand(world.argv, world.env, world);
   const say = (lines: readonly string[]) =>
     world.err(clean(`${lines.join("\n")}\n`));
@@ -100,7 +90,9 @@ export async function main(
   if (command.mode === "preflight") {
     print(preflight);
     say([
-      `${plan.requests} requests, ${plan.sent_bytes} bytes, at most $${plan.reserved_usd}. Nothing was sent.`,
+      `${plan.requests} requests, ${plan.sent_bytes} bytes. Nothing was sent.`,
+      `Estimate for all of them: $${plan.estimate_usd}. Hard reservation for the one that is out: $${plan.hard_reservation_usd}.`,
+      `Recommended minimum --max-usd, the two together: $${plan.minimum_cap_usd}.`,
     ]);
     return 0;
   }
@@ -110,21 +102,19 @@ export async function main(
   ) {
     say([
       "Refused. Nothing was sent.",
-      "- --preflight-sha256 isn't this run's. Something changed since, or the trials or concurrency differ. Run preflight again and read it.",
+      "- --preflight-sha256 isn't this run's. Something changed since, or the trials differ. Run preflight again and read it.",
     ]);
     return 2;
   }
   // A rehearsal has no cap of its own, so it takes exactly what the plan needs.
   const ledger = openLedger(
-    command.mode === "live" ? command.cap : plan.reserved_nano_usd,
-    Array.from({ length: settings.trials }, () =>
-      packets.map(worstCost),
-    ).flat(),
+    command.mode === "live" ? command.cap : plan.minimum_cap_nano_usd,
+    plan.minimum_cap_nano_usd,
   );
   if ("refused" in ledger) {
     say([
       "Refused. Nothing was sent.",
-      `- The whole plan could cost $${plan.reserved_usd}, which is more than --max-usd.`,
+      `- --max-usd is below $${plan.minimum_cap_usd}: the plan's estimate of $${plan.estimate_usd}, and a hard reservation of $${plan.hard_reservation_usd} for the request that is out.`,
     ]);
     return 2;
   }
@@ -132,11 +122,7 @@ export async function main(
     command.mode === "live"
       ? {
           mode: "live",
-          destination: {
-            url: LIVE_URL,
-            key: command.key,
-            fetch: world.fetch,
-          },
+          transport: { kind: "live", key: command.key },
           models: [MODEL, DOCUMENTED_VERSION],
           confirmed: command.confirmed,
           cap: command.cap,
@@ -164,8 +150,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const env = { ...process.env };
   // PostgreSQL and git start with this environment. They never need the key.
   delete process.env[KEY_VARIABLE];
-  const key = env[KEY_VARIABLE];
-  const clean = (text: string) => (key ? text.replaceAll(key, "[key]") : text);
+  const clean = redactorOf(env[KEY_VARIABLE]);
   const crashed = (error: unknown) => {
     process.stderr.write(
       `${clean(error instanceof Error ? (error.stack ?? error.message) : "It stopped for an unknown reason.")}\n`,
@@ -179,7 +164,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     env,
     now: new Date(),
     root: process.getuid?.() === 0,
-    fetch,
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
   });

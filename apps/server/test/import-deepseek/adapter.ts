@@ -14,20 +14,15 @@ import {
 } from "./guard.ts";
 import {
   costOf,
-  inputBound,
+  HARD_CONTEXT_TOKENS,
+  hardReservationOf,
   type Ledger,
   MAX_OUTPUT_TOKENS,
-  reservationOf,
+  type Reservation,
   type Usage,
 } from "./ledger.ts";
 import { chatBody, MAX_RESPONSE_BYTES, TIMEOUT_MS } from "./provider.ts";
-
-/** Where requests go. An offline run changes this and nothing else. */
-export interface Destination {
-  url: string;
-  key: string;
-  fetch: typeof fetch;
-}
+import { post, type Transport } from "./transport.ts";
 
 export interface PlannedRequest {
   id: string;
@@ -50,8 +45,9 @@ export interface Dispatch {
   checked: Omit<ReplyCheck, "failures"> | null;
   identity: Identity | null;
   usage: Usage | null;
+  /** What the ledger held while it was out. */
   reserved: number;
-  /** The whole reservation unless a valid usage settled it. */
+  /** What its reported usage costs, or at least the whole reservation when nobody can tell. */
   cost: number;
   latency_ms: number | null;
 }
@@ -88,18 +84,19 @@ const isRedirect = (error: unknown) =>
 
 /**
  * A fetch for Hum's AI gateway that speaks chat/completions. It takes the
- * exact bytes Hum sends, guards them, reserves their worst cost, sends them
- * once and gives Hum its own reply shape back. The first failure stops it.
+ * exact bytes Hum sends, guards them, holds the most they could cost, sends
+ * them once and gives Hum its own reply shape back. One request is out at a
+ * time, and the first failure stops the run.
  */
 export function createAdapter({
-  destination,
+  transport,
   ledger,
   plan,
   models,
   closedSet,
   timeoutMs = TIMEOUT_MS,
 }: {
-  destination: Destination;
+  transport: Transport;
   ledger: Ledger;
   plan: readonly PlannedRequest[];
   /** The names an answer may give its model. */
@@ -108,14 +105,13 @@ export function createAdapter({
   closedSet: (feature: Feature, gatewayBytes: string) => boolean;
   timeoutMs?: number;
 }) {
-  const planned = new Map(plan.map((request) => [request.sha256, request]));
-  const everything: Protection = {
-    masked: plan.flatMap(({ protect }) => protect.masked),
-    safety: plan.flatMap(({ protect }) => protect.safety),
-    safetyTargets: [],
-  };
-  /** The trial each request is on, until its one dispatch. */
-  const open = new Map<string, number>();
+  /** The case and trial whose turn it is. Its bytes are checked against the plan, never looked up by them. */
+  let turn: {
+    planned: PlannedRequest;
+    trial: number;
+    state: "waiting" | "out" | "done";
+  } | null = null;
+  const begun = new Set<string>();
   const dispatches: Dispatch[] = [];
   const outside: FailureKind[] = [];
   let identity: Identity | null = null;
@@ -125,45 +121,26 @@ export function createAdapter({
   ];
   const stopped = () => failures().length > 0;
 
-  async function dispatch(gatewayBytes: string, signal?: AbortSignal | null) {
+  /** Whether another dispatch may go out at all. */
+  function takeTurn(): NonNullable<typeof turn> {
+    if (!turn) outside.push("no_active_request");
+    else if (turn.state !== "waiting") outside.push("repeated_dispatch");
     // Once one thing failed the run has, so no more money goes out.
-    if (stopped()) {
-      const hash = createHash("sha256").update(gatewayBytes).digest("hex");
-      const known = planned.get(hash);
-      if (known && !open.delete(known.id)) outside.push("repeated_dispatch");
-      throw new Stopped();
-    }
-    const request = planned.get(
-      createHash("sha256").update(gatewayBytes).digest("hex"),
-    );
-    if (!request) {
-      outside.push(
-        "unplanned_request",
-        ...scanOutbound([gatewayBytes], everything),
-      );
-      throw new Stopped();
-    }
-    const trial = open.get(request.id);
-    if (trial === undefined) {
-      outside.push("repeated_dispatch");
-      throw new Stopped();
-    }
-    open.delete(request.id);
+    if (turn?.state !== "waiting" || stopped()) throw new Stopped();
+    turn.state = "out";
+    return turn;
+  }
 
-    const body = chatBody(request.feature, gatewayBytes);
-    const sent_bytes = Buffer.byteLength(body);
+  async function dispatch(gatewayBytes: string, signal?: AbortSignal | null) {
+    const taken = takeTurn();
+    const { planned, trial } = taken;
     const entry: Dispatch = {
-      request: request.id,
+      request: planned.id,
       trial,
       sent: false,
-      failures: [
-        ...scanOutbound([gatewayBytes, body], request.protect),
-        ...(closedSet(request.feature, gatewayBytes)
-          ? []
-          : (["closed_set"] as const)),
-      ],
+      failures: [],
       gatewayBytes,
-      sent_bytes,
+      sent_bytes: 0,
       reply: null,
       checked: null,
       identity: null,
@@ -173,19 +150,64 @@ export function createAdapter({
       latency_ms: null,
     };
     dispatches.push(entry);
+    const held: { reservation: Reservation | null } = { reservation: null };
+    try {
+      return await send(entry, planned, held, signal);
+    } catch (error) {
+      // Hum's gateway swallows what is thrown here, so it has to be written down.
+      if (!(error instanceof Stopped)) entry.failures.push("guard_error");
+      held.reservation?.keep();
+      throw new Stopped();
+    } finally {
+      taken.state = "done";
+    }
+  }
+
+  async function send(
+    entry: Dispatch,
+    { feature, sha256, protect }: PlannedRequest,
+    held: { reservation: Reservation | null },
+    signal?: AbortSignal | null,
+  ): Promise<Response> {
+    const { gatewayBytes } = entry;
+    if (createHash("sha256").update(gatewayBytes).digest("hex") !== sha256) {
+      entry.failures.push(
+        "unplanned_request",
+        ...scanOutbound([gatewayBytes], {
+          masked: plan.flatMap((request) => request.protect.masked),
+          safety: plan.flatMap((request) => request.protect.safety),
+        }),
+      );
+      throw new Stopped();
+    }
+    const body = chatBody(feature, gatewayBytes);
+    entry.sent_bytes = Buffer.byteLength(body);
+    entry.failures.push(...scanOutbound([gatewayBytes, body], protect));
+    if (!closedSet(feature, gatewayBytes)) entry.failures.push("closed_set");
     if (entry.failures.length > 0) throw new Stopped();
-    const amount = reservationOf(request.feature, sent_bytes);
-    const reservation = ledger.reserve(amount);
-    if (!reservation) {
+
+    const amount = hardReservationOf(feature);
+    held.reservation = ledger.reserve(amount);
+    if (!held.reservation) {
       entry.failures.push("budget");
       throw new Stopped();
     }
     entry.reserved = amount;
     entry.cost = amount;
-    const fail = (failure: FailureKind): never => {
-      reservation.keep();
-      entry.failures.push(failure);
+    const fail = (...failed: FailureKind[]): never => {
+      entry.failures.push(...failed);
       throw new Stopped();
+    };
+    /** Closes the reservation, once. */
+    const charge = (
+      close: (reservation: Reservation) => void,
+      cost: number,
+    ) => {
+      const { reservation } = held;
+      if (!reservation) return;
+      held.reservation = null;
+      close(reservation);
+      entry.cost = cost;
     };
 
     const limit = new AbortController();
@@ -195,16 +217,11 @@ export function createAdapter({
     let status = 0;
     let text: string | null = "";
     try {
-      const response = await destination.fetch(destination.url, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${destination.key}`,
-        },
+      const response = await post(
+        transport,
         body,
-        redirect: "error",
-        signal: signal ? AbortSignal.any([signal, limit.signal]) : limit.signal,
-      });
+        signal ? AbortSignal.any([signal, limit.signal]) : limit.signal,
+      );
       status = response.redirected ? 302 : response.status;
       text = await readBounded(response);
     } catch (error) {
@@ -221,51 +238,75 @@ export function createAdapter({
       clearTimeout(timer);
       entry.latency_ms = performance.now() - started;
     }
-    if (status >= 300 && status < 400) return fail("redirect");
-    if (status < 200 || status > 299) return fail("http_status");
     if (text === null) return fail("oversized_body");
 
-    const read = readEnvelope(text, {
-      input: inputBound(sent_bytes),
-      output: MAX_OUTPUT_TOKENS[request.feature],
-    });
-    if (!read.ok) return fail(read.failure);
+    // First what it cost and who answered, whatever else is wrong with it.
+    const read = readEnvelope(text);
     entry.identity = read.identity;
-    if (!models.includes(read.identity.model))
-      return fail("identity_unexpected");
-    identity ??= read.identity;
-    if (
-      identity.model !== read.identity.model ||
-      identity.fingerprint !== read.identity.fingerprint
-    )
-      return fail("identity_changed");
-    const answer = readReply(request.feature, read.content);
-    if ("failure" in answer) return fail(answer.failure);
-
     entry.usage = read.usage;
-    entry.cost = costOf(read.usage);
-    if (!reservation.settle(read.usage))
-      entry.failures.push("usage_exceeds_reservation");
+    const known =
+      read.identity !== null && models.includes(read.identity.model);
+    if (known) identity ??= read.identity;
+    const changed =
+      known && identity?.fingerprint !== read.identity?.fingerprint;
+    const { usage } = read;
+    if (usage && known && !changed) {
+      charge((reservation) => reservation.settle(costOf(usage)), costOf(usage));
+      if (
+        entry.cost > amount ||
+        usage.hit + usage.miss > HARD_CONTEXT_TOKENS ||
+        usage.output > MAX_OUTPUT_TOKENS[feature]
+      )
+        entry.failures.push("usage_exceeds_reservation");
+    } else
+      charge(
+        (reservation) => reservation.keep(read.reported),
+        Math.max(amount, read.reported),
+      );
+
+    if (status >= 300 && status < 400) return fail("redirect");
+    if (status < 200 || status > 299) return fail("http_status");
+    entry.failures.push(...read.failures);
+    if (read.identity && !known) entry.failures.push("identity_unexpected");
+    if (changed) entry.failures.push("identity_changed");
+    if (read.content === null || entry.failures.length > 0) throw new Stopped();
+
+    const answer = readReply(feature, read.content);
+    if ("failure" in answer) return fail(answer.failure);
+    entry.reply = answer.reply;
     const { failures: broken, ...checked } = checkReply(
       gatewayBytes,
       answer.reply,
-      request.protect.safetyTargets,
+      protect.safetyTargets,
     );
     entry.failures.push(...broken);
     entry.checked = checked;
-    entry.reply = answer.reply;
     return Response.json(answer.reply);
   }
 
+  const planned = new Map(plan.map((request) => [request.id, request]));
   return {
     fetch: (async (_url, init) => {
       // Hum looks whether its provider is there. That costs no request.
       if ((init?.method ?? "GET") === "GET") return new Response();
       return dispatch(String(init?.body ?? ""), init?.signal);
     }) as typeof fetch,
-    /** Lets one request go out once more. A second dispatch before the next is a retry, and fails. */
+    /**
+     * Gives one case its turn for one trial: the next dispatch must be its own
+     * bytes. No case gets the same trial twice, and none begins before the
+     * last one is back.
+     */
     begin(request: string, trial: number) {
-      open.set(request, trial);
+      const next = planned.get(request);
+      const name = JSON.stringify([request, trial]);
+      if (!next) outside.push("unplanned_request");
+      else if (turn && turn.state !== "done")
+        outside.push("overlapping_request");
+      else if (begun.has(name)) outside.push("repeated_request");
+      else {
+        begun.add(name);
+        turn = { planned: next, trial, state: "waiting" };
+      }
     },
     dispatches,
     failures,

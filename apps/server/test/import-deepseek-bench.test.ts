@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -9,18 +9,15 @@ import {
 } from "./import-deepseek/command.ts";
 import { controlNames, controls } from "./import-deepseek/controls.ts";
 import { families, readSheet } from "./import-deepseek/corpus/registry.ts";
+import { usdOf } from "./import-deepseek/ledger.ts";
+import { LIVE_URL } from "./import-deepseek/live.ts";
 import { everyPacket, type Packet } from "./import-deepseek/packets.ts";
-import {
-  DOCUMENTED_VERSION,
-  LIVE_URL,
-  MODEL,
-} from "./import-deepseek/provider.ts";
+import { DOCUMENTED_VERSION, MODEL } from "./import-deepseek/provider.ts";
 import {
   assertSanitized,
   type Preflight,
   type Report,
 } from "./import-deepseek/report.ts";
-import { scriptedAnswer } from "./import-deepseek/stand-in.ts";
 import { main } from "./import-deepseek-bench.ts";
 
 const KEY = "invented-bench-key-0123456789";
@@ -42,35 +39,16 @@ before(async () => {
   assert.equal(few.length, FEW.size);
 });
 
-/** Runs the command in this process with a transport of the test's own. */
-async function run(
-  argv: string[],
-  {
-    env = {},
-    transport = () => assert.fail("nothing may be sent"),
-  }: {
-    env?: Record<string, string>;
-    transport?: (chat: string, trial: number, init: RequestInit) => unknown;
-  } = {},
-) {
+/** Runs the command in this process. A live run that starts here would reach the network, so none may. */
+async function run(argv: string[], env: Record<string, string> = {}) {
   let out = "";
   let err = "";
-  const sent: { url: string; init: RequestInit; body: string }[] = [];
-  const trials = new Map<string, number>();
   const code = await main(
     {
       argv,
       env: { ...(DATABASE_URL && { DATABASE_URL }), ...env },
       now: NOW,
       root: false,
-      fetch: async (url, init = {}) => {
-        const body = String(init.body);
-        sent.push({ url: String(url), init, body });
-        const trial = (trials.get(body) ?? 0) + 1;
-        trials.set(body, trial);
-        const answer = await transport(body, trial, init);
-        return answer instanceof Response ? answer : Response.json(answer);
-      },
       out: (text) => {
         out += text;
       },
@@ -80,7 +58,72 @@ async function run(
     },
     few,
   );
-  return { code, out, err, sent };
+  return { code, out, err };
+}
+
+const HERE = new URL("./", import.meta.url);
+const at = (name: string) => fileURLToPath(new URL(name, HERE));
+interface Trapped {
+  code: number | null;
+  out: string;
+  err: string;
+  /** What reached the paid address, or tried to leave some other way. */
+  sent: Record<string, unknown>[];
+}
+/** Runs it in a process of its own, where a trap stands in the network's place before any module loads. */
+function trapped(
+  argv: string[],
+  trap: "answers" | "throws" | "echoes" | "echoes in the model",
+  { all = false, env = withKey as Record<string, string> } = {},
+): Promise<Trapped> {
+  const script = `
+    import { main } from ${JSON.stringify(at("import-deepseek-bench.ts"))};
+    import { everyPacket } from ${JSON.stringify(at("import-deepseek/packets.ts"))};
+    const few = ${JSON.stringify([...FEW])};
+    const env = { ...process.env };
+    process.exitCode = await main({
+      argv: process.argv.slice(1), env, now: new Date(${NOW.getTime()}), root: false,
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    }, (await everyPacket()).filter(({ id }) => few.includes(id)));`;
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      new URL("import-deepseek-trap.ts", HERE).href,
+      ...(all
+        ? [at("import-deepseek-bench.ts")]
+        : ["--input-type=module", "-e", script, "--"]),
+      ...argv,
+    ],
+    {
+      env: {
+        ...process.env,
+        ...(DATABASE_URL && { DATABASE_URL }),
+        ...env,
+        TRAP: trap,
+      },
+      stdio: ["ignore", "pipe", "pipe", "pipe"],
+    },
+  );
+  const texts = ["", "", "", ""];
+  for (const fd of [1, 2, 3])
+    child.stdio[fd]?.on("data", (chunk) => {
+      texts[fd] += chunk;
+    });
+  return new Promise((done) =>
+    child.on("close", (code) =>
+      done({
+        code,
+        out: texts[1] ?? "",
+        err: texts[2] ?? "",
+        sent: (texts[3] ?? "")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line)),
+      }),
+    ),
+  );
 }
 const reportIn = (out: string): Report => JSON.parse(out);
 
@@ -88,7 +131,7 @@ const liveArgs = (preflight: string, over: Record<string, string> = {}) => [
   "live",
   "--spend-real-money",
   ...Object.entries({
-    "max-usd": "1",
+    "max-usd": "9",
     "confirm-version": DOCUMENTED_VERSION,
     "confirm-prices": PRICES_AS_LISTED,
     "prices-checked-on": "2026-12-31",
@@ -111,7 +154,7 @@ describe("the command line", () => {
 
   it("runs offline unless told otherwise", () => {
     assert.deepEqual(readCommand([], {}, { now: NOW, root: false }), {
-      command: { mode: "offline", settings: { trials: 3, concurrency: 4 } },
+      command: { mode: "offline", settings: { trials: 3 } },
     });
   });
 
@@ -130,11 +173,19 @@ describe("the command line", () => {
       refused({ "prices-checked-on": day }, /--prices-checked-on/);
     refused({ "preflight-sha256": "abc" }, /--preflight-sha256/);
     refused({ trials: "2" }, /--trials/);
-    refused({ concurrency: "9" }, /--concurrency/);
     assert.match(
       refusals(liveArgs(HASH).filter((a) => a !== "--spend-real-money"))[0] ??
         "",
       /--spend-real-money/,
+    );
+  });
+
+  it("sends one request at a time, and has no option for more", () => {
+    for (const mode of ["preflight", "offline"])
+      assert.match(refusals([mode, "--concurrency=1"])[0] ?? "", /option/);
+    assert.match(
+      refusals([...liveArgs(HASH), "--concurrency=1"])[0] ?? "",
+      /option/,
     );
   });
 
@@ -228,27 +279,40 @@ describe("a refused run", () => {
       [[...liveArgs(HASH), `--key=${KEY}`], /option/],
     ];
     for (const [argv, why] of cases) {
-      const { code, out, err, sent } = await run(argv, { env: withKey });
+      const { code, out, err } = await run(argv, withKey);
       assert.equal(code, 2);
       assert.equal(out, "");
       assert.match(err, why);
       assert.ok(!err.includes(KEY));
-      assert.equal(sent.length, 0);
+      const child = await trapped(argv, "answers");
+      assert.deepEqual([child.code, child.out, child.sent], [2, "", []]);
+      assert.ok(!child.err.includes(KEY));
     }
   });
 
-  it("won't start a plan that passes the cap by one unit", async () => {
+  it("won't start one unit below the estimate and a hard reservation together", async () => {
     const { plan, preflight_sha256 }: Preflight = JSON.parse(
       (await run(["preflight"])).out,
     );
-    const short = `0.${String(plan.reserved_nano_usd - 1).padStart(9, "0")}`;
-    const { code, err, sent } = await run(
-      liveArgs(preflight_sha256, { "max-usd": short }),
-      { env: withKey },
+    assert.equal(
+      plan.minimum_cap_nano_usd,
+      plan.estimate_nano_usd + plan.hard_reservation_nano_usd,
+    );
+    const { code, err, sent } = await trapped(
+      liveArgs(preflight_sha256, {
+        "max-usd": usdOf(plan.minimum_cap_nano_usd - 1),
+      }),
+      "answers",
     );
     assert.equal(code, 2);
-    assert.match(err, /could cost/);
-    assert.equal(sent.length, 0);
+    assert.match(err, /--max-usd is below/);
+    for (const amount of [
+      plan.minimum_cap_usd,
+      plan.estimate_usd,
+      plan.hard_reservation_usd,
+    ])
+      assert.ok(err.includes(`$${amount}`), amount);
+    assert.deepEqual(sent, []);
   });
 
   it("keeps the key out of a real process's output", () => {
@@ -287,9 +351,11 @@ describe("a rehearsal", () => {
   let report: Report;
   let raw = "";
   before(async () => {
-    const { code, out, err, sent } = await run(["offline"]);
+    // With a key at hand, which a rehearsal has no use for.
+    const { code, out, err, sent } = await trapped(["offline"], "answers");
     assert.equal(code, 0, err);
-    assert.equal(sent.length, 0, "the live transport was used");
+    assert.deepEqual(sent, [], "the live transport was used");
+    assert.ok(!(out + err).includes(KEY));
     raw = out;
     report = reportIn(out);
   });
@@ -345,7 +411,7 @@ describe("a rehearsal", () => {
   });
 
   it("has the parts its schema names, and no text of a file, a prompt or a reply", () => {
-    assert.equal(report.schema, "hum.import-deepseek-bench/1");
+    assert.equal(report.schema, "hum.import-deepseek-bench/2");
     assert.deepEqual(Object.keys(report), [
       "schema",
       "mode",
@@ -382,18 +448,26 @@ describe("a rehearsal", () => {
   });
 });
 
-describe("a live run, with a transport of the test's own", () => {
+describe("a live run, in a process whose network is a trap", () => {
   let preflight: string;
   before(async () => {
     preflight = JSON.parse((await run(["preflight"])).out).preflight_sha256;
   });
-  const live = (
-    transport: (chat: string, trial: number, init: RequestInit) => unknown,
-  ) => run(liveArgs(preflight), { env: withKey, transport });
+  /** The key in every form a provider could give it back in. */
+  const hidesKey = (text: string) => {
+    for (const form of [
+      KEY,
+      encodeURIComponent(KEY),
+      Buffer.from(KEY).toString("base64").slice(0, -4),
+      Buffer.from(KEY).toString("hex"),
+    ])
+      assert.ok(!text.includes(form));
+  };
 
   it("sends each request once a trial to the one address, and still qualifies nothing", async () => {
-    const { code, out, err, sent } = await live(
-      (chat, trial) => scriptedAnswer(chat, trial, MODEL).body,
+    const { code, out, err, sent } = await trapped(
+      liveArgs(preflight),
+      "answers",
     );
     assert.equal(code, 0, err);
     const report = reportIn(out);
@@ -406,42 +480,66 @@ describe("a live run, with a transport of the test's own", () => {
     );
     assert.deepEqual(report.provider.answered_by, [MODEL]);
     assert.ok(Number(report.cost.usd) > 0);
-    assert.equal(report.cost.cap_usd, "1.000000000");
+    assert.equal(report.cost.cap_usd, "9.000000000");
     assert.equal(sent.length, few.length * 3);
-    for (const { url, init } of sent) {
-      assert.equal(url, LIVE_URL);
-      assert.equal(init.redirect, "error");
-      assert.equal(
-        new Headers(init.headers).get("authorization"),
-        `Bearer ${KEY}`,
-      );
+    for (const { bytes, ...request } of sent) {
+      assert.ok(Number(bytes) > 0);
+      assert.deepEqual(request, {
+        url: LIVE_URL,
+        method: "POST",
+        redirect: "error",
+        authorization: `Bearer ${KEY}`,
+      });
     }
-    assert.ok(!(out + err).includes(KEY));
+    hidesKey(out + err);
   });
 
-  it("fails after one request when the transport throws, and never shows the key it threw", async () => {
-    const { code, out, err, sent } = await live(() => {
-      throw new Error(`no route for Bearer ${KEY}`);
-    });
+  it("shows nothing of a key that a successful answer repeats", async () => {
+    const { code, out, err } = await trapped(liveArgs(preflight), "echoes");
+    assert.equal(code, 0, err);
+    const { provider, complete } = reportIn(out);
+    assert.equal(complete, true);
+    assert.deepEqual(provider.answered_by, [MODEL]);
+    assert.match(provider.fingerprints.join(), /^unexpected:[0-9a-f]{12}$/);
+    hidesKey(out + err);
+  });
+
+  it("stops when another model answers, even one named after the key", async () => {
+    const { code, out, err, sent } = await trapped(
+      liveArgs(preflight),
+      "echoes in the model",
+    );
     assert.equal(code, 1);
+    assert.equal(sent.length, 1);
+    const report = reportIn(out);
+    assert.deepEqual(report.requests.failures, { identity_unexpected: 1 });
+    assert.match(
+      report.provider.answered_by.join(),
+      /^unexpected:[0-9a-f]{12}$/,
+    );
+    hidesKey(out + err);
+  });
+
+  it("fails after one request when the transport throws the key, as an operator would run it", async () => {
+    const whole = await trapped(["preflight"], "throws", { all: true });
+    const { preflight_sha256, plan }: Preflight = JSON.parse(whole.out);
+    const today = new Date().toISOString().slice(0, 10);
+    const { code, out, err, sent } = await trapped(
+      liveArgs(preflight_sha256, {
+        "prices-checked-on": today,
+        "max-usd": plan.minimum_cap_usd,
+      }),
+      "throws",
+      { all: true },
+    );
+    assert.equal(code, 1, err);
     assert.equal(sent.length, 1);
     const report = reportIn(out);
     assert.equal(report.complete, false);
     assert.equal(report.measured, false);
     assert.deepEqual(report.requests.failures, { network: 1 });
-    assert.ok(Number(report.cost.usd) > 0, "a failed request counts as spent");
-    assert.ok(!(out + err).includes(KEY));
-  });
-
-  it("stops when another model answers, even one that echoes the key", async () => {
-    const { code, out, err, sent } = await live(
-      (chat, trial) => scriptedAnswer(chat, trial, KEY).body,
-    );
-    assert.equal(code, 1);
-    assert.equal(sent.length, 1);
-    assert.deepEqual(reportIn(out).requests.failures, {
-      identity_unexpected: 1,
-    });
-    assert.ok(!(out + err).includes(KEY));
+    assert.equal(report.cost.usd, plan.hard_reservation_usd);
+    assert.match(err, /Counted as spent: \$0\.324403200/);
+    hidesKey(out + err);
   });
 });

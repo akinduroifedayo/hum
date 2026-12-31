@@ -13,13 +13,15 @@ export const PRICES = {
 } as const;
 export const PRICES_CHECKED_ON = "2026-12-30";
 
-/** Asked for in every request, so no answer can cost more than was reserved. A list of ids is short. */
+/** Asked for in every request. That the provider keeps to it is trusted. A list of ids is short. */
 export const MAX_OUTPUT_TOKENS: Readonly<Record<Feature, number>> = {
   import_matching: 8_192,
   ask_hum: 2_048,
 };
-/** The provider's own words around the messages, which the body doesn't show. */
+/** A guess at the provider's own words around the messages, which nobody outside it can bound. */
 export const TEMPLATE_TOKENS = 1_024;
+/** The longest context the provider documents (1M), taken as 2^20. No request can hold more than its model reads. */
+export const HARD_CONTEXT_TOKENS = 1_048_576;
 
 /** A plain dollar amount above zero as nano-dollars, or null. */
 export function readUsd(text: string): number | null {
@@ -33,13 +35,18 @@ export function readUsd(text: string): number | null {
 export const usdOf = (nano: number): string =>
   `${Math.floor(nano / 1e9)}.${String(nano % 1e9).padStart(9, "0")}`;
 
-/** No token is shorter than a byte, so the bytes bound the tokens from above. */
-export const inputBound = (bodyBytes: number): number =>
+/** A token a byte, and the template on top. An estimate: usually far too high, but no bound. */
+export const inputEstimate = (bodyBytes: number): number =>
   bodyBytes + TEMPLATE_TOKENS;
 
-/** The most one request can cost: no cache, and the longest answer. */
-export const reservationOf = (feature: Feature, bodyBytes: number): number =>
-  inputBound(bodyBytes) * PRICES.input_miss +
+/** What a request is planned at: no cache, and the longest answer. */
+export const estimateOf = (feature: Feature, bodyBytes: number): number =>
+  inputEstimate(bodyBytes) * PRICES.input_miss +
+  MAX_OUTPUT_TOKENS[feature] * PRICES.output;
+
+/** What is held while a request is out: a full context without a cache, and the longest answer. */
+export const hardReservationOf = (feature: Feature): number =>
+  HARD_CONTEXT_TOKENS * PRICES.input_miss +
   MAX_OUTPUT_TOKENS[feature] * PRICES.output;
 
 export interface Usage {
@@ -51,29 +58,36 @@ export interface Usage {
 export const costOf = ({ hit, miss, output }: Usage): number =>
   hit * PRICES.input_hit + miss * PRICES.input_miss + output * PRICES.output;
 
+/** A plan needs its whole estimate, and one hard reservation on top for its last request. */
+export function minimumCap(
+  requests: readonly { feature: Feature; estimate: number }[],
+): number {
+  const estimate = requests.reduce((sum, each) => sum + each.estimate, 0);
+  return (
+    estimate +
+    Math.max(0, ...requests.map(({ feature }) => hardReservationOf(feature)))
+  );
+}
+
 export interface Reservation {
-  /** Spends what the usage costs and frees the rest. False when it cost more than was reserved. */
-  settle(usage: Usage): boolean;
-  /** Spends all of it: nobody can say what a failed call cost. */
-  keep(): void;
+  /** Spends what a call really cost, less or more than was held. False when it was more, which stops the ledger. */
+  settle(cost: number): boolean;
+  /** Spends all of it, or what was reported when that is more: nobody can say what a failed call cost. */
+  keep(reported?: number): void;
 }
 
 export interface Ledger {
-  /** Null when it would pass the cap, or the ledger has stopped. */
+  /** Null when it would pass the cap, when another call is still out, or once the ledger has stopped. */
   reserve(amount: number): Reservation | null;
   totals(): { spent: number; held: number; stopped: boolean };
 }
 
 export function openLedger(
   cap: number,
-  planned: readonly number[],
-):
-  | Ledger
-  | { refused: "no_cap" }
-  | { refused: "plan_exceeds_cap"; needed: number } {
+  minimum: number,
+): Ledger | { refused: "no_cap" } | { refused: "below_minimum" } {
   if (!Number.isSafeInteger(cap) || cap <= 0) return { refused: "no_cap" };
-  const needed = planned.reduce((sum, amount) => sum + amount, 0);
-  if (!(needed <= cap)) return { refused: "plan_exceeds_cap", needed };
+  if (!(minimum <= cap)) return { refused: "below_minimum" };
 
   let spent = 0;
   let held = 0;
@@ -82,23 +96,23 @@ export function openLedger(
     totals: () => ({ spent, held, stopped }),
     // No await between the check and the hold, so two calls can't both pass it.
     reserve(amount) {
-      if (stopped || !(amount > 0) || spent + held + amount > cap) return null;
-      held += amount;
+      if (stopped || held > 0 || !(amount > 0) || spent + amount > cap)
+        return null;
+      held = amount;
       let open = true;
       const close = (cost: number) => {
         if (!open) throw new Error("this reservation is closed");
         open = false;
-        held -= amount;
+        held = 0;
         spent += cost;
+        stopped ||= cost > amount;
       };
       return {
-        settle(usage) {
-          const cost = costOf(usage);
+        settle(cost) {
           close(cost);
-          stopped ||= cost > amount;
           return cost <= amount;
         },
-        keep: () => close(amount),
+        keep: (reported = 0) => close(Math.max(amount, reported)),
       };
     },
   };

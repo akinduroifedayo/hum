@@ -1,6 +1,7 @@
 import http from "node:http";
 import { offeredIn } from "./guard.ts";
 import { sha256 } from "./packets.ts";
+import { SCRIPTED_KEY } from "./transport.ts";
 
 /**
  * A script, not a model. It answers from the request alone by a few crude
@@ -203,6 +204,10 @@ export async function startStandIn() {
         res.writeHead(404).end();
         return;
       }
+      if (req.headers.authorization !== `Bearer ${SCRIPTED_KEY}`) {
+        res.writeHead(401).end();
+        return;
+      }
       const trial = (seen.get(chat) ?? 0) + 1;
       seen.set(chat, trial);
       const scripted = scriptedAnswer(chat, trial, STAND_IN_MODEL);
@@ -219,7 +224,7 @@ export async function startStandIn() {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no port");
   return {
-    url: `http://127.0.0.1:${address.port}/chat/completions`,
+    port: address.port,
     get requests() {
       return requests;
     },

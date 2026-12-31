@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import http from "node:http";
-import { after, before, describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import {
   createAdapter,
-  type Destination,
   type PlannedRequest,
 } from "./import-deepseek/adapter.ts";
 import { readEnvelope, readReply } from "./import-deepseek/envelope.ts";
@@ -16,14 +15,19 @@ import {
 } from "./import-deepseek/guard.ts";
 import {
   costOf,
+  estimateOf,
+  HARD_CONTEXT_TOKENS,
+  hardReservationOf,
+  minimumCap,
   openLedger,
   PRICES,
   readUsd,
-  reservationOf,
   TEMPLATE_TOKENS,
   usdOf,
 } from "./import-deepseek/ledger.ts";
-import { chatBody, LIVE_URL, MODEL } from "./import-deepseek/provider.ts";
+import { chatBody, MODEL } from "./import-deepseek/provider.ts";
+import { redactorOf } from "./import-deepseek/redact.ts";
+import { SCRIPTED_KEY } from "./import-deepseek/transport.ts";
 
 const usage = {
   prompt_tokens: 100,
@@ -75,79 +79,82 @@ describe("the spend ledger", () => {
     assert.equal(usdOf(5), "0.000000005");
   });
 
-  it("reserves every byte as a token at the peak price without a cache", () => {
+  it("estimates a request by its bytes, and holds a full context for it", () => {
     assert.deepEqual(PRICES, { input_miss: 300, input_hit: 6, output: 1200 });
     assert.equal(
-      reservationOf("import_matching", 1000),
+      estimateOf("import_matching", 1000),
       (1000 + TEMPLATE_TOKENS) * 300 + 8_192 * 1200,
     );
     assert.equal(
-      reservationOf("ask_hum", 1000),
+      estimateOf("ask_hum", 1000),
       (1000 + TEMPLATE_TOKENS) * 300 + 2_048 * 1200,
     );
+    assert.equal(HARD_CONTEXT_TOKENS, 1_048_576);
+    assert.equal(usdOf(hardReservationOf("import_matching")), "0.324403200");
+    assert.equal(usdOf(hardReservationOf("ask_hum")), "0.317030400");
   });
 
-  it("doesn't open for no cap, a cap that isn't whole, or a plan one unit over", () => {
-    for (const cap of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5])
-      assert.deepEqual(openLedger(cap, [1]), { refused: "no_cap" });
-    assert.deepEqual(openLedger(99, [50, 50]), {
-      refused: "plan_exceeds_cap",
-      needed: 100,
+  it("needs the whole estimate and the largest hard reservation on top", () => {
+    const plan = [
+      { feature: "ask_hum", estimate: 10 },
+      { feature: "import_matching", estimate: 20 },
+      { feature: "ask_hum", estimate: 30 },
+    ] as const;
+    const minimum = minimumCap(plan);
+    assert.equal(minimum, 60 + hardReservationOf("import_matching"));
+    assert.deepEqual(openLedger(minimum - 1, minimum), {
+      refused: "below_minimum",
     });
-    assert.ok("reserve" in openLedger(100, [50, 50]));
+    assert.ok("reserve" in openLedger(minimum, minimum));
+    for (const cap of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5])
+      assert.deepEqual(openLedger(cap, 1), { refused: "no_cap" });
   });
 
-  const opened = (cap: number, planned: number[] = []) => {
-    const ledger = openLedger(cap, planned);
+  const opened = (cap: number) => {
+    const ledger = openLedger(cap, 0);
     assert.ok("reserve" in ledger);
     return ledger;
   };
 
-  it("refuses the one reservation that would pass the cap, while others are open", async () => {
+  it("holds one reservation at a time, and refuses one that would pass the cap", () => {
     const ledger = opened(100);
-    const tries = await Promise.all(
-      Array.from({ length: 5 }, async () => ledger.reserve(30)),
-    );
-    assert.equal(tries.filter(Boolean).length, 3);
-    assert.deepEqual(ledger.totals(), { spent: 0, held: 90, stopped: false });
-    assert.equal(ledger.reserve(11), null);
-    assert.ok(ledger.reserve(10));
+    const first = ledger.reserve(60);
+    assert.ok(first);
+    assert.equal(ledger.reserve(1), null, "another one is out");
+    assert.equal(first.settle(20), true);
+    assert.deepEqual(ledger.totals(), { spent: 20, held: 0, stopped: false });
+    assert.equal(ledger.reserve(81), null);
+    assert.ok(ledger.reserve(80));
   });
 
-  it("keeps the whole reservation of a failed call, and gives back only by a usage", () => {
-    const cost = costOf({ hit: 40, miss: 60, output: 20 });
-    assert.equal(cost, 40 * 6 + 60 * 300 + 20 * 1200);
-    const ledger = opened(200_000);
-    const failed = ledger.reserve(100_000);
-    const settled = ledger.reserve(100_000);
-    failed?.keep();
-    assert.equal(settled?.settle({ hit: 40, miss: 60, output: 20 }), true);
-    assert.deepEqual(ledger.totals(), {
-      spent: 100_000 + cost,
-      held: 0,
-      stopped: false,
-    });
-    assert.throws(() => failed?.settle({ hit: 0, miss: 0, output: 0 }));
-    assert.throws(() => settled?.keep());
+  it("keeps the whole reservation of a failed call, or more when more was reported", () => {
+    const ledger = opened(1000);
+    const failed = ledger.reserve(100);
+    failed?.keep(40);
+    assert.equal(ledger.totals().spent, 100);
+    assert.throws(() => failed?.settle(0));
+    ledger.reserve(100)?.keep(150);
+    assert.deepEqual(ledger.totals(), { spent: 250, held: 0, stopped: true });
   });
 
-  it("stops for good when a usage costs more than was reserved", () => {
+  it("charges a cost above its reservation in full, and stops for good", () => {
     const ledger = opened(1_000_000);
-    const entry = ledger.reserve(1000);
-    assert.equal(entry?.settle({ hit: 0, miss: 10, output: 0 }), false);
+    assert.equal(ledger.reserve(1000)?.settle(3000), false);
     assert.deepEqual(ledger.totals(), { spent: 3000, held: 0, stopped: true });
     assert.equal(ledger.reserve(1), null);
   });
 });
 
 describe("reading a chat/completions envelope", () => {
-  const limits = { input: 1000, output: 500 };
+  const cost = costOf({ hit: 40, miss: 60, output: 20 });
   it("takes one finished answer, its usage and its identity", () => {
-    assert.deepEqual(readEnvelope(JSON.stringify(envelope()), limits), {
-      ok: true,
+    assert.equal(cost, 40 * 6 + 60 * 300 + 20 * 1200);
+    assert.deepEqual(readEnvelope(JSON.stringify(envelope())), {
       content: '{"proposals":[]}',
       usage: { hit: 40, miss: 60, output: 20 },
+      reported: cost,
       identity: { model: MODEL, fingerprint: "fp_1" },
+      failures: [],
     });
   });
 
@@ -186,14 +193,29 @@ describe("reading a chat/completions envelope", () => {
     ["no finish", envelope({}, { finish_reason: undefined }), "finish_unknown"],
     [
       "a tool call",
-      envelope({}, { message: { content: "{}", tool_calls: [{ id: "1" }] } }),
+      envelope(
+        {},
+        {
+          message: {
+            role: "assistant",
+            content: "{}",
+            tool_calls: [{ id: "1" }],
+          },
+        },
+      ),
       "tool_calls",
     ],
     [
       "reasoning",
       envelope(
         {},
-        { message: { content: "{}", reasoning_content: "Let me see" } },
+        {
+          message: {
+            role: "assistant",
+            content: "{}",
+            reasoning_content: "Let me see",
+          },
+        },
       ),
       "reasoning_content",
     ],
@@ -233,12 +255,25 @@ describe("reading a chat/completions envelope", () => {
       "usage_invalid",
     ],
     [
-      "more output than asked for",
+      "a count no request can reach",
       envelope({
-        usage: { ...usage, completion_tokens: 501, total_tokens: 601 },
+        usage: { ...usage, completion_tokens: 1e12, total_tokens: 1e12 + 100 },
       }),
-      "usage_exceeds_reservation",
+      "usage_invalid",
     ],
+    [
+      "another role",
+      envelope({}, { message: { role: "user", content: "{}" } }),
+      "wrong_role",
+    ],
+    ["no role", envelope({}, { message: { content: "{}" } }), "wrong_role"],
+    ...["constructor", "toString", "__proto__", "hasOwnProperty"].map(
+      (finish): [string, unknown, FailureKind] => [
+        `the finish ${finish}`,
+        envelope({}, { finish_reason: finish }),
+        "finish_unknown",
+      ],
+    ),
     ["no model", envelope({ model: undefined }), "identity_missing"],
     [
       "no fingerprint",
@@ -250,11 +285,68 @@ describe("reading a chat/completions envelope", () => {
     it(`fails ${name} as ${failure}`, () => {
       const read = readEnvelope(
         typeof body === "string" ? body : JSON.stringify(body),
-        limits,
       );
-      assert.equal(read.ok, false);
-      assert.equal(!read.ok && read.failure, failure);
+      assert.equal(read.content, null);
+      assert.deepEqual(read.failures, [failure]);
     });
+
+  it("keeps the usage and the identity of an answer that is no good", () => {
+    const read = readEnvelope(
+      JSON.stringify(envelope({}, { finish_reason: "length" })),
+    );
+    assert.deepEqual(read.usage, { hit: 40, miss: 60, output: 20 });
+    assert.deepEqual(read.identity, { model: MODEL, fingerprint: "fp_1" });
+  });
+
+  it("reports the most that counts which don't add up could cost", () => {
+    const { reported, usage: read } = readEnvelope(
+      JSON.stringify(
+        envelope({ usage: { ...usage, prompt_tokens: 5000, total_tokens: 1 } }),
+      ),
+    );
+    assert.equal(read, null);
+    assert.equal(reported, 5000 * 300 + 20 * 1200);
+  });
+
+  it("never takes the last of two equal keys, at any depth", () => {
+    const text = JSON.stringify(envelope());
+    for (const [from, to] of [
+      ['"model":', '"model":"other","model":'],
+      ['"prompt_tokens":', '"prompt_tokens":1,"prompt_tokens":'],
+      ['"content":', '"content":"x","content":'],
+      // The same key, spelt another way.
+      ['"role":', '"r\\u006fle":"user","role":'],
+    ] as const) {
+      const { usage, identity, content, failures } = readEnvelope(
+        text.replace(from, to),
+      );
+      assert.deepEqual(
+        { usage, identity, content, failures },
+        {
+          usage: null,
+          identity: null,
+          content: null,
+          failures: ["duplicate_json_key"],
+        },
+        from,
+      );
+    }
+    for (const content of [
+      '{"proposals":[],"proposals":[]}',
+      '{"proposals":[{"target":"f1s1c2","target":"f1s1","values":["part"]}]}',
+      '{"proposals":[{"a":{"b":[{"c":1,"c":2}]}}]}',
+    ])
+      assert.deepEqual(
+        readReply("import_matching", content),
+        { failure: "duplicate_json_key" },
+        content,
+      );
+    // Two objects side by side may each have the key, and a text may look like one.
+    assert.deepEqual(
+      readReply("ask_hum", '{"facts":[{"a":1},{"a":1},"\\"a\\":1,\\"a\\":2"]}'),
+      { reply: { facts: [{ a: 1 }, { a: 1 }, '"a":1,"a":2'] } },
+    );
+  });
 
   it("reads only the reply shape of the feature, and repairs nothing", () => {
     assert.deepEqual(readReply("import_matching", '{"proposals":[]}'), {
@@ -409,63 +501,88 @@ describe("checking a raw reply", () => {
 
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
-const SECRET = "bench-secret-Zq9";
 const planned: PlannedRequest = {
   id: "m01",
   feature: "import_matching",
   sha256: sha256(packet),
   protect,
 };
+const COST = costOf({ hit: 40, miss: 60, output: 20 });
+const HARD = hardReservationOf("import_matching");
+
+/** A server of this machine that answers as a test says. */
+type Respond = (
+  res: http.ServerResponse,
+  count: number,
+  req: http.IncomingMessage,
+) => void;
+const servers: http.Server[] = [];
+after(() => {
+  for (const server of servers) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+async function listen(respond: Respond) {
+  const got: { headers: http.IncomingHttpHeaders; body: string }[] = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      got.push({ headers: req.headers, body });
+      respond(res, got.length, req);
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  return { port: address.port, got };
+}
+const answers =
+  (body: unknown, status = 200): Respond =>
+  (res) => {
+    res.writeHead(status, { location: "/elsewhere" });
+    res.end(typeof body === "string" ? body : JSON.stringify(body));
+  };
 
 describe("the adapter at Hum's fetch boundary", () => {
-  const start = (
-    respond: typeof fetch,
-    over: { cap?: number; timeoutMs?: number; url?: string } = {},
+  const start = async (
+    respond: Respond,
+    over: {
+      cap?: number;
+      timeoutMs?: number;
+      plan?: PlannedRequest[];
+      closedSet?: () => boolean;
+    } = {},
   ) => {
-    const cap = over.cap ?? 1_000_000_000;
-    const ledger = openLedger(cap, []);
+    const { port, got } = await listen(respond);
+    const ledger = openLedger(over.cap ?? 10_000_000_000, 0);
     assert.ok("reserve" in ledger);
-    const destination: Destination = {
-      url: over.url ?? LIVE_URL,
-      key: SECRET,
-      fetch: respond,
-    };
     const adapter = createAdapter({
-      destination,
+      transport: { kind: "offline", port },
       ledger,
-      plan: [planned],
+      plan: over.plan ?? [planned],
       models: [MODEL],
-      closedSet: () => true,
+      closedSet: over.closedSet ?? (() => true),
       ...(over.timeoutMs && { timeoutMs: over.timeoutMs }),
     });
     const send = (body = packet) =>
       adapter.fetch("http://127.0.0.1:1/run", { method: "POST", body });
-    return { adapter, ledger, send };
+    return { adapter, ledger, send, got };
   };
-  const answers = (body: unknown, status = 200) =>
-    (async () =>
-      new Response(typeof body === "string" ? body : JSON.stringify(body), {
-        status,
-      })) as typeof fetch;
 
   it("sends one fixed request and gives Hum its own reply shape", async () => {
-    const calls: { url: unknown; init: RequestInit | undefined }[] = [];
-    const { adapter, ledger, send } = start(async (url, init) => {
-      calls.push({ url, init });
-      return new Response(JSON.stringify(envelope()));
-    });
+    const { adapter, ledger, send, got } = await start(answers(envelope()));
     adapter.begin("m01", 1);
     const res = await send();
     assert.deepEqual(await res.json(), { proposals: [] });
-    assert.equal(calls.length, 1);
-    const [{ url, init } = assert.fail()] = calls;
-    assert.equal(url, "https://api.deepseek.com/chat/completions");
-    assert.equal(init?.redirect, "error");
-    assert.deepEqual(init?.headers, {
-      "content-type": "application/json",
-      authorization: `Bearer ${SECRET}`,
-    });
-    const { messages, ...body } = JSON.parse(String(init?.body));
+    assert.equal(got.length, 1);
+    const [{ headers, body: sent } = assert.fail()] = got;
+    assert.equal(headers.authorization, `Bearer ${SCRIPTED_KEY}`);
+    const { messages, ...body } = JSON.parse(sent);
     assert.deepEqual(body, {
       model: "deepseek-flash",
       response_format: { type: "json_object" },
@@ -482,41 +599,39 @@ describe("the adapter at Hum's fetch boundary", () => {
     assert.equal(messages[1].content, packet);
     const [dispatch] = adapter.dispatches;
     assert.deepEqual(dispatch?.failures, []);
-    assert.equal(dispatch?.cost, costOf({ hit: 40, miss: 60, output: 20 }));
-    assert.equal(ledger.totals().spent, dispatch?.cost);
+    assert.equal(dispatch?.reserved, HARD);
+    assert.equal(dispatch?.cost, COST);
+    assert.deepEqual(ledger.totals(), { spent: COST, held: 0, stopped: false });
   });
 
   it("answers Hum's connection check itself", async () => {
-    const { adapter } = start(async () => assert.fail("it was sent"));
+    const { adapter, got } = await start(answers(envelope()));
     const res = await adapter.fetch("http://127.0.0.1:1/check", {
       method: "GET",
     });
     assert.equal(res.status, 200);
-    assert.deepEqual(adapter.dispatches, []);
+    assert.deepEqual([adapter.dispatches, got], [[], []]);
   });
 
   const failed = async (
-    respond: typeof fetch,
+    respond: Respond,
     over: Parameters<typeof start>[1] = {},
   ) => {
-    const { adapter, ledger, send } = start(respond, over);
+    const { adapter, ledger, send, got } = await start(respond, over);
     adapter.begin("m01", 1);
-    const error = await send().then(
-      () => null,
-      (e: unknown) => e,
-    );
+    await assert.rejects(send());
     const [dispatch] = adapter.dispatches;
     assert.ok(dispatch);
     assert.equal(adapter.stopped, true);
-    assert.ok(
-      !JSON.stringify([adapter.dispatches, String(error)]).includes(SECRET),
-    );
-    return { dispatch, ledger, error };
+    assert.equal(ledger.totals().held, 0);
+    assert.equal(ledger.totals().spent, dispatch.cost);
+    adapter.begin("m01", 2);
+    await assert.rejects(send());
+    assert.equal(got.length, 1, "nothing goes out after a failure");
+    return { dispatch, ledger };
   };
 
   for (const [name, respond, failure] of [
-    ["a non-2xx status", answers(envelope(), 503), "http_status"],
-    ["a redirect status", answers("", 302), "redirect"],
     [
       "a cut answer",
       answers(envelope({}, { finish_reason: "length" })),
@@ -524,141 +639,350 @@ describe("the adapter at Hum's fetch boundary", () => {
     ],
     ["blank content", answers(envelope({}, said("   "))), "blank_content"],
     [
+      "a tool call",
+      answers(
+        envelope(
+          {},
+          {
+            message: { role: "assistant", content: "{}", tool_calls: [{}] },
+          },
+        ),
+      ),
+      "tool_calls",
+    ],
+    [
+      "content that isn't JSON",
+      answers(envelope({}, said("{"))),
+      "malformed_content",
+    ],
+    ["another shape", answers(envelope({}, said("[]"))), "wrong_reply_shape"],
+    ["a non-2xx status", answers(envelope(), 503), "http_status"],
+  ] as [string, Respond, FailureKind][])
+    it(`charges what ${name} really cost, and fails`, async () => {
+      const { dispatch } = await failed(respond);
+      assert.deepEqual(dispatch.failures, [failure]);
+      assert.deepEqual(dispatch.usage, { hit: 40, miss: 60, output: 20 });
+      assert.equal(dispatch.identity?.fingerprint, "fp_1");
+      assert.equal(dispatch.cost, COST);
+    });
+
+  const counts = (miss: number, output: number) => ({
+    prompt_tokens: miss,
+    prompt_cache_hit_tokens: 0,
+    prompt_cache_miss_tokens: miss,
+    completion_tokens: output,
+    total_tokens: miss + output,
+  });
+  it("charges a usage above the reservation in full, stops and fails", async () => {
+    const { dispatch, ledger } = await failed(
+      answers(
+        envelope({ usage: counts(3_000_000, 5) }, { finish_reason: "length" }),
+      ),
+    );
+    assert.deepEqual(dispatch.failures, [
+      "usage_exceeds_reservation",
+      "finish_length",
+    ]);
+    assert.equal(dispatch.cost, 3_000_000 * 300 + 5 * 1200);
+    assert.ok(dispatch.cost > HARD);
+    assert.equal(ledger.totals().stopped, true);
+  });
+  it("fails an answer longer than max_tokens, at its real cost", async () => {
+    const { dispatch } = await failed(
+      answers(envelope({ usage: counts(10, 8_193) })),
+    );
+    assert.deepEqual(dispatch.failures, ["usage_exceeds_reservation"]);
+    assert.equal(dispatch.cost, 10 * 300 + 8_193 * 1200);
+  });
+
+  for (const [name, respond, failure] of [
+    ["a redirect status", answers("", 302), "redirect"],
+    ["no usage", answers(envelope({ usage: undefined })), "usage_missing"],
+    [
+      "a usage that doesn't add up",
+      answers(envelope({ usage: { ...usage, total_tokens: 1 } })),
+      "usage_invalid",
+    ],
+    [
       "another model",
       answers(envelope({ model: "other" })),
       "identity_unexpected",
     ],
-    ["a huge body", answers("x".repeat(600_000)), "oversized_body"],
     [
-      "a transport that throws the key",
-      async () => {
-        throw new TypeError(`connect failed with Bearer ${SECRET}`);
-      },
-      "network",
+      "no fingerprint",
+      answers(envelope({ system_fingerprint: null })),
+      "identity_missing",
     ],
-  ] as [string, typeof fetch, FailureKind][])
-    it(`fails ${name} without a retry, and keeps the reservation as spent`, async () => {
-      let calls = 0;
-      const { dispatch, ledger, error } = await failed(async (...args) => {
-        calls++;
-        return respond(...args);
-      });
-      assert.ok(error);
-      assert.equal(calls, 1);
-      assert.deepEqual(dispatch.failures, [failure]);
-      assert.equal(dispatch.cost, dispatch.reserved);
-      assert.equal(ledger.totals().spent, dispatch.reserved);
-      assert.equal(ledger.totals().held, 0);
+    ["a huge body", answers("x".repeat(600_000)), "oversized_body"],
+    ["a cut connection", (res) => res.destroy(), "network"],
+    [
+      "a key given twice",
+      answers(JSON.stringify(envelope()).replace("{", '{"model":"x",')),
+      "duplicate_json_key",
+    ],
+  ] as [string, Respond, FailureKind][])
+    it(`keeps the whole reservation for ${name}, without a retry`, async () => {
+      const { dispatch } = await failed(respond);
+      assert.ok(dispatch.failures.includes(failure), String(dispatch.failures));
+      assert.equal(dispatch.cost, HARD);
     });
 
-  it("gives up in time", async () => {
-    const { dispatch } = await failed(
-      (_, init) =>
-        new Promise((_, no) =>
-          init?.signal?.addEventListener("abort", () => no(new Error("late"))),
-        ),
-      { timeoutMs: 20 },
-    );
-    assert.deepEqual(dispatch.failures, ["timeout"]);
+  it("never shows less than a larger cost that nobody can vouch for", async () => {
+    for (const over of [
+      { model: "other", usage: counts(3_000_000, 5) },
+      { usage: { ...counts(3_000_000, 5), total_tokens: 7 } },
+    ]) {
+      const { dispatch, ledger } = await failed(answers(envelope(over)));
+      assert.equal(dispatch.cost, 3_000_000 * 300 + 5 * 1200);
+      assert.equal(ledger.totals().stopped, true);
+    }
   });
 
-  for (const [name, body, over, failures] of [
-    ["one unit short of the reservation", packet, "short", ["budget"]],
-    [
-      "a masked value",
-      packet.replace("UpKeep", "Zoë Fenn"),
-      "none",
-      ["masked_outbound"],
-    ],
-  ] as const)
-    it(`doesn't send ${name}`, async () => {
-      const cap =
-        over === "short"
-          ? reservationOf(
-              "import_matching",
-              Buffer.byteLength(chatBody("import_matching", packet)),
-            ) - 1
-          : 1_000_000_000;
-      const ledger = openLedger(cap, []);
-      assert.ok("reserve" in ledger);
-      const adapter = createAdapter({
-        destination: {
-          url: LIVE_URL,
-          key: SECRET,
-          fetch: async () => assert.fail("it was sent"),
-        },
-        ledger,
-        plan: [{ ...planned, sha256: sha256(body) }],
-        models: [MODEL],
-        closedSet: () => true,
-      });
-      adapter.begin("m01", 1);
-      await assert.rejects(
-        adapter.fetch("http://127.0.0.1:1/run", { method: "POST", body }),
-      );
-      assert.deepEqual(adapter.dispatches[0]?.failures, failures);
-      assert.equal(adapter.dispatches[0]?.sent, false);
-      assert.deepEqual(ledger.totals(), { spent: 0, held: 0, stopped: false });
-    });
+  it("gives up in time, and keeps the reservation", async () => {
+    const { dispatch } = await failed(() => {}, { timeoutMs: 50 });
+    assert.deepEqual(dispatch.failures, ["timeout"]);
+    assert.equal(dispatch.cost, HARD);
+  });
 
-  it("doesn't send a packet that wasn't planned, or the same one again", async () => {
-    let calls = 0;
-    const { adapter, send } = start(async () => {
-      calls++;
-      return new Response(JSON.stringify(envelope()));
+  it("never follows a redirect", async () => {
+    let elsewhere = 0;
+    const { dispatch } = await failed((res, _count, req) => {
+      if (req.url === "/elsewhere") elsewhere++;
+      res.writeHead(307, { location: "/elsewhere" }).end();
+    });
+    assert.deepEqual(dispatch.failures, ["redirect"]);
+    assert.equal(elsewhere, 0);
+  });
+
+  const unsent = async (
+    over: Parameters<typeof start>[1],
+    body = packet,
+  ): Promise<FailureKind[]> => {
+    const { adapter, ledger, send, got } = await start(
+      answers(envelope()),
+      over,
+    );
+    adapter.begin("m01", 1);
+    await assert.rejects(send(body));
+    assert.equal(got.length, 0);
+    assert.equal(adapter.dispatches[0]?.sent, false);
+    assert.deepEqual(ledger.totals(), { spent: 0, held: 0, stopped: false });
+    return adapter.failures();
+  };
+  it("doesn't send with a cap one unit short of a hard reservation", async () => {
+    assert.deepEqual(await unsent({ cap: HARD - 1 }), ["budget"]);
+  });
+  it("ends the run when what is left no longer covers a hard reservation", async () => {
+    const { adapter, send, got } = await start(answers(envelope()), {
+      cap: HARD + COST - 1,
     });
     adapter.begin("m01", 1);
     await send();
+    adapter.begin("m01", 2);
     await assert.rejects(send());
-    assert.equal(calls, 1);
-    assert.deepEqual(adapter.failures(), ["repeated_dispatch"]);
+    assert.deepEqual(adapter.failures(), ["budget"]);
+    assert.equal(got.length, 1);
+  });
+  it("doesn't send a masked value", async () => {
+    const body = packet.replace("UpKeep", "Zoë Fenn");
+    const plan = [{ ...planned, sha256: sha256(body) }];
+    assert.deepEqual(await unsent({ plan }, body), ["masked_outbound"]);
+  });
 
-    const other = start(async () => assert.fail("it was sent"));
-    other.adapter.begin("m01", 1);
-    await assert.rejects(other.send(packet.replace("UpKeep", "MaintainX")));
-    assert.deepEqual(other.adapter.failures(), ["unplanned_request"]);
+  it("writes down a guard that throws, and sends nothing", async () => {
+    const broken = () => {
+      throw new Error("a guard broke");
+    };
+    assert.deepEqual(await unsent({ closedSet: broken }), ["guard_error"]);
+    const protect = {
+      get masked(): string[] {
+        return broken();
+      },
+      safety: [],
+      safetyTargets: [],
+    };
+    assert.deepEqual(await unsent({ plan: [{ ...planned, protect }] }), [
+      "guard_error",
+    ]);
+    // A feature without a prompt breaks the making of the body.
+    const feature = "other" as PlannedRequest["feature"];
+    assert.deepEqual(await unsent({ plan: [{ ...planned, feature }] }), [
+      "guard_error",
+    ]);
+  });
+  it("writes down a reply check that throws, at what the answer cost", async () => {
+    const protect = {
+      masked: [],
+      safety: [],
+      get safetyTargets(): string[] {
+        throw new Error("a guard broke");
+      },
+    };
+    const { adapter, ledger, send } = await start(answers(envelope()), {
+      plan: [{ ...planned, protect }],
+    });
+    adapter.begin("m01", 1);
+    await assert.rejects(send());
+    assert.deepEqual(adapter.failures(), ["guard_error"]);
+    assert.equal(ledger.totals().spent, COST);
+  });
+
+  it("runs two cases with the same bytes, each in its own name", async () => {
+    const plan = ["a", "b"].map((id) => ({ ...planned, id }));
+    const { adapter, send, got } = await start(answers(envelope()), { plan });
+    for (const id of ["a", "b"]) {
+      adapter.begin(id, 1);
+      await send();
+    }
+    assert.deepEqual(adapter.failures(), []);
+    assert.equal(got.length, 2);
+    assert.deepEqual(
+      adapter.dispatches.map(({ request, trial }) => [request, trial]),
+      [
+        ["a", 1],
+        ["b", 1],
+      ],
+    );
+  });
+
+  it("takes only the bytes of the case whose turn it is", async () => {
+    const other = packet.replace("UpKeep", "MaintainX");
+    const plan = [planned, { ...planned, id: "m02", sha256: sha256(other) }];
+    assert.deepEqual(await unsent({ plan }, other), ["unplanned_request"]);
+    assert.deepEqual(await unsent({}, packet.replace("UpKeep", "Zoë Fenn")), [
+      "unplanned_request",
+      "masked_outbound",
+    ]);
+  });
+
+  it("fails a turn that is out of place", async () => {
+    const turns: [
+      string,
+      (on: Awaited<ReturnType<typeof start>>) => Promise<unknown> | unknown,
+      FailureKind,
+      number,
+    ][] = [
+      [
+        "a dispatch with no turn",
+        ({ send }) => assert.rejects(send()),
+        "no_active_request",
+        0,
+      ],
+      [
+        "a second dispatch",
+        async ({ adapter, send }) => {
+          adapter.begin("m01", 1);
+          await send();
+          await assert.rejects(send());
+        },
+        "repeated_dispatch",
+        1,
+      ],
+      [
+        "a second dispatch beside the first",
+        async ({ adapter, send }) => {
+          adapter.begin("m01", 1);
+          await Promise.allSettled([send(), send()]);
+        },
+        "repeated_dispatch",
+        1,
+      ],
+      [
+        "a turn before the last one went out",
+        ({ adapter }) => {
+          adapter.begin("m01", 1);
+          adapter.begin("m01", 2);
+        },
+        "overlapping_request",
+        0,
+      ],
+      [
+        "a turn while the last one is out",
+        async ({ adapter, send }) => {
+          adapter.begin("m01", 1);
+          const out = send();
+          adapter.begin("m01", 2);
+          await Promise.allSettled([out]);
+        },
+        "overlapping_request",
+        1,
+      ],
+      [
+        "the same case and trial again",
+        async ({ adapter, send }) => {
+          adapter.begin("m01", 1);
+          await send();
+          adapter.begin("m01", 1);
+        },
+        "repeated_request",
+        1,
+      ],
+      [
+        "a case that isn't planned",
+        ({ adapter }) => adapter.begin("m99", 1),
+        "unplanned_request",
+        0,
+      ],
+    ];
+    for (const [name, go, failure, sent] of turns) {
+      const on = await start(answers(envelope()));
+      await go(on);
+      assert.deepEqual(on.adapter.failures(), [failure], name);
+      assert.equal(on.adapter.stopped, true, name);
+      assert.equal(on.got.length, sent, name);
+    }
   });
 
   it("fails an identity that changes between two answers", async () => {
-    let fingerprint = 0;
-    const { adapter, send } = start(
-      async () =>
-        new Response(
-          JSON.stringify(
-            envelope({ system_fingerprint: `fp_${++fingerprint}` }),
-          ),
-        ),
+    const { adapter, ledger, send, got } = await start((res, count) =>
+      answers(envelope({ system_fingerprint: `fp_${count}` }))(
+        res,
+        count,
+        undefined as never,
+      ),
     );
     adapter.begin("m01", 1);
     await send();
     adapter.begin("m01", 2);
     await assert.rejects(send());
     assert.deepEqual(adapter.failures(), ["identity_changed"]);
-    adapter.begin("m01", 3);
-    await assert.rejects(send());
-    assert.equal(fingerprint, 2, "nothing more is sent after a failure");
+    assert.equal(ledger.totals().spent, COST + HARD);
+    assert.equal(got.length, 2);
   });
+});
 
-  describe("with a real server", () => {
-    let server: http.Server;
-    let url = "";
-    let followed = 0;
-    before(async () => {
-      server = http.createServer((req, res) => {
-        if (req.url === "/elsewhere") followed++;
-        res.writeHead(307, { location: "/elsewhere" });
-        res.end();
-      });
-      await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-      const address = server.address();
-      assert.ok(address && typeof address !== "string");
-      url = `http://127.0.0.1:${address.port}/chat/completions`;
-    });
-    after(() => server.close());
-    it("never follows a redirect", async () => {
-      const { dispatch } = await failed(fetch, { url });
-      assert.deepEqual(dispatch.failures, ["redirect"]);
-      assert.equal(followed, 0);
-    });
+describe("taking the key out of a text", () => {
+  const KEY = "sk-invented.0123456789_abcXYZ";
+  it("finds it raw, escaped, encoded in a URL, and in base64 or hex", () => {
+    const clean = redactorOf(KEY);
+    const escaped = [...KEY]
+      .map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+      .join("");
+    const percent = [...KEY]
+      .map((c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+      .join("");
+    const base64 = ["", "x", "ab", "Bearer "].flatMap((before) =>
+      (["base64", "base64url"] as const).map((as) =>
+        Buffer.from(`${before}${KEY}, and more`).toString(as),
+      ),
+    );
+    for (const form of [
+      KEY,
+      `x${KEY}x`,
+      escaped,
+      JSON.stringify(escaped),
+      percent,
+      percent.replaceAll("%", "%25"),
+      `${percent.slice(0, 9)}${KEY.slice(3)}`,
+      Buffer.from(KEY).toString("hex"),
+      ...base64,
+    ]) {
+      const left = clean(`before ${form} after`);
+      assert.match(left, /\[key\]/, form);
+      assert.ok(!left.includes(KEY.slice(4, 14)), left);
+      assert.ok(left.startsWith("before ") && left.endsWith(" after"));
+    }
+    assert.equal(clean("no secret here"), "no secret here");
+    assert.equal(redactorOf(undefined)(KEY), KEY);
   });
 });

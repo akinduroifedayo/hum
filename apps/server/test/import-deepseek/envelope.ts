@@ -1,5 +1,6 @@
 import type { FailureKind } from "./failures.ts";
-import type { Usage } from "./ledger.ts";
+import { costOf, type Usage } from "./ledger.ts";
+import { isObject, readJson } from "./strict-json.ts";
 
 /** The two things the bench asks, by the names Hum's gateway gives them. */
 export type Feature = "import_matching" | "ask_hum";
@@ -9,99 +10,137 @@ export interface Identity {
   fingerprint: string;
 }
 
-type Read =
-  | { ok: true; content: string; usage: Usage; identity: Identity }
-  | { ok: false; failure: FailureKind };
+/**
+ * What an answer says of its cost and its maker, apart from whether it is any
+ * good. A cut or blank answer still costs what it says.
+ */
+export interface Envelope {
+  /** Only when every count is there and they add up. */
+  usage: Usage | null;
+  /** The most its counts could cost, even when they don't add up. */
+  reported: number;
+  identity: Identity | null;
+  /** The finished answer. Null whenever anything failed. */
+  content: string | null;
+  failures: FailureKind[];
+}
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const isFilled = (value: unknown) =>
   value !== undefined &&
   value !== null &&
   value !== "" &&
   !(Array.isArray(value) && value.length === 0);
 
-function parsed(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
+/** No request can hold this many, so a larger count is noise. */
+const PLAUSIBLE = 1_000_000_000;
+const countOf = (value: unknown): number | null =>
+  typeof value === "number" &&
+  Number.isSafeInteger(value) &&
+  value >= 0 &&
+  value <= PLAUSIBLE
+    ? value
+    : null;
 
-function usageOf(value: unknown): Usage | "usage_missing" | "usage_invalid" {
-  if (!isObject(value)) return "usage_missing";
+function readUsage(value: unknown): Pick<Envelope, "usage" | "reported"> & {
+  failure: "usage_missing" | "usage_invalid" | null;
+} {
+  if (!isObject(value))
+    return { usage: null, reported: 0, failure: "usage_missing" };
   const [prompt, hit, miss, output, total] = [
     value.prompt_tokens,
     value.prompt_cache_hit_tokens,
     value.prompt_cache_miss_tokens,
     value.completion_tokens,
     value.total_tokens,
-  ].map((count) =>
-    typeof count === "number" && Number.isSafeInteger(count) && count >= 0
-      ? count
-      : Number.NaN,
-  ) as [number, number, number, number, number];
-  // NaN equals nothing, so a missing count fails here too.
-  return hit + miss === prompt && prompt + output === total
-    ? { hit, miss, output }
-    : "usage_invalid";
+  ].map(countOf) as (number | null)[];
+  if (
+    prompt != null &&
+    hit != null &&
+    miss != null &&
+    output != null &&
+    hit + miss === prompt &&
+    prompt + output === total
+  ) {
+    const usage = { hit, miss, output };
+    return { usage, reported: costOf(usage), failure: null };
+  }
+  const input = Math.max(prompt ?? 0, (hit ?? 0) + (miss ?? 0));
+  return {
+    usage: null,
+    reported: costOf({ hit: 0, miss: input, output: output ?? 0 }),
+    failure: "usage_invalid",
+  };
 }
 
-const FINISHES: Record<string, FailureKind> = {
-  length: "finish_length",
-  content_filter: "finish_content_filter",
-  insufficient_system_resource: "finish_insufficient_system_resource",
-  tool_calls: "tool_calls",
-};
+/** A map and not an object, which would also answer to `constructor`. */
+const FINISHES: ReadonlyMap<unknown, FailureKind> = new Map([
+  ["length", "finish_length"],
+  ["content_filter", "finish_content_filter"],
+  ["insufficient_system_resource", "finish_insufficient_system_resource"],
+  ["tool_calls", "tool_calls"],
+]);
 
-/** One finished answer, or why there is none. A cut or blank one is never an abstention. */
-export function readEnvelope(
-  text: string,
-  limits: { input: number; output: number },
-): Read {
-  const fail = (failure: FailureKind): Read => ({ ok: false, failure });
-  const body = parsed(text);
-  if (!isObject(body)) return fail("malformed_json");
-  const { model, system_fingerprint: fingerprint, choices } = body;
-  if (
-    typeof model !== "string" ||
-    model.trim() === "" ||
-    typeof fingerprint !== "string" ||
-    fingerprint.trim() === ""
-  )
-    return fail("identity_missing");
-  const usage = usageOf(body.usage);
-  if (typeof usage === "string") return fail(usage);
-  if (usage.hit + usage.miss > limits.input || usage.output > limits.output)
-    return fail("usage_exceeds_reservation");
-  if (!Array.isArray(choices) || choices.length === 0) return fail("no_choice");
-  if (choices.length > 1) return fail("several_choices");
+/** The one finished answer, or why there is none. A cut or blank one is never an abstention. */
+function readChoice({
+  choices,
+  usage,
+}: Record<string, unknown>): { content: string } | { failure: FailureKind } {
+  if (!Array.isArray(choices) || choices.length === 0)
+    return { failure: "no_choice" };
+  if (choices.length > 1) return { failure: "several_choices" };
   const [choice] = choices;
-  if (!isObject(choice) || !isObject(choice.message)) return fail("no_choice");
+  if (!isObject(choice) || !isObject(choice.message))
+    return { failure: "no_choice" };
   const { message, finish_reason: finish } = choice;
+  if (message.role !== "assistant") return { failure: "wrong_role" };
   if (isFilled(message.tool_calls) || isFilled(message.function_call))
-    return fail("tool_calls");
-  const details = isObject(body.usage)
-    ? body.usage.completion_tokens_details
-    : null;
+    return { failure: "tool_calls" };
+  const details = isObject(usage) ? usage.completion_tokens_details : null;
   if (
     isFilled(message.reasoning_content) ||
     (isObject(details) && Number(details.reasoning_tokens ?? 0) !== 0)
   )
-    return fail("reasoning_content");
+    return { failure: "reasoning_content" };
   if (finish !== "stop")
-    return fail(
-      (typeof finish === "string" && FINISHES[finish]) || "finish_unknown",
-    );
+    return { failure: FINISHES.get(finish) ?? "finish_unknown" };
   // In JSON mode an answer that isn't JSON comes back as spaces, with `stop`.
   if (typeof message.content !== "string" || message.content.trim() === "")
-    return fail("blank_content");
+    return { failure: "blank_content" };
+  return { content: message.content };
+}
+
+export function readEnvelope(text: string): Envelope {
+  const { value: body, repeated } = readJson(text);
+  if (!isObject(body))
+    return {
+      usage: null,
+      reported: 0,
+      identity: null,
+      content: null,
+      failures: ["malformed_json"],
+    };
+  const { model, system_fingerprint: fingerprint } = body;
+  const named =
+    typeof model === "string" &&
+    model.trim() !== "" &&
+    typeof fingerprint === "string" &&
+    fingerprint.trim() !== "";
+  const { usage, reported, failure } = readUsage(body.usage);
+  const choice = readChoice(body);
+  const failures: FailureKind[] = [
+    ...(repeated ? (["duplicate_json_key"] as const) : []),
+    ...(named ? [] : (["identity_missing"] as const)),
+    ...(failure ? [failure] : []),
+    ...("failure" in choice ? [choice.failure] : []),
+  ];
   return {
-    ok: true,
-    content: message.content,
-    usage,
-    identity: { model, fingerprint },
+    // With a key given twice nobody can say which count or name was meant.
+    usage: repeated ? null : usage,
+    reported,
+    identity: named && !repeated ? { model, fingerprint } : null,
+    content:
+      failures.length === 0 && "content" in choice ? choice.content : null,
+    failures,
   };
 }
 
@@ -115,8 +154,9 @@ export function readReply(
   feature: Feature,
   content: string,
 ): { reply: Record<string, unknown[]> } | { failure: FailureKind } {
-  const reply = parsed(content);
+  const { value: reply, repeated } = readJson(content);
   if (reply === undefined) return { failure: "malformed_content" };
+  if (repeated) return { failure: "duplicate_json_key" };
   const key = LIST[feature];
   return isObject(reply) &&
     Object.keys(reply).join() === key &&
