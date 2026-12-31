@@ -600,7 +600,10 @@ export function CommentComposer({
   const setSend = (change: Partial<CommentSend>) => sends.set(id, change);
   const setBusy = (busy: boolean) => setSend({ busy });
   const setFailure = (failure: string | null) => setSend({ failure });
-  const { busy, saved, savedAt, unproven } = sending();
+  const { saved, savedAt, unproven } = sending();
+  /** Photos just picked are being made ready to send. */
+  const [preparing, setPreparing] = useState(false);
+  const busy = sending().busy || preparing;
   const { gone, setWriting } = thread;
   // Hum's answer about the record replaces a failure to reach it, for good.
   const answered = (failure: string | null) =>
@@ -744,7 +747,7 @@ export function CommentComposer({
     const now = sending();
     if ((!valid && !now.saved) || !thread.online || thread.isGone()) return;
     // On its way, or waiting for a read to say whether it is in.
-    if (now.busy || now.unproven !== null || now.done) return;
+    if (preparing || now.busy || now.unproven !== null || now.done) return;
     if (edit && thread.waiting(edit.id, id)) return;
     if (
       now.saved &&
@@ -911,7 +914,7 @@ export function CommentComposer({
               onChange={async (event) => {
                 const files = Array.from(event.currentTarget.files ?? []);
                 event.currentTarget.value = "";
-                setBusy(true);
+                setPreparing(true);
                 try {
                   const result = await Promise.all(
                     files.map((photo) =>
@@ -924,7 +927,7 @@ export function CommentComposer({
                   ]);
                   if (result.some((p) => p === null)) setFailure("photo");
                 } finally {
-                  setBusy(false);
+                  setPreparing(false);
                 }
               }}
             />

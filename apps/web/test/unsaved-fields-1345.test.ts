@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import { createElement } from "react";
 import { EMPTY_TRAIL } from "../src/audit-model.ts";
+import { createSends } from "../src/comment-send.ts";
 import { shownDetail } from "../src/work-orders-model.ts";
 import { drawHeld, job, type Use } from "./work-orders-page.ts";
 
@@ -340,6 +341,8 @@ describe("writing a comment", () => {
           drafts: new Map(),
           gone: false,
           isGone: () => false,
+          sends: createSends(),
+          waiting: () => false,
           setWriting: nothing,
         } as never,
         label: "WO-one",
@@ -442,6 +445,8 @@ describe("writing a comment", () => {
         drafts: new Map(),
         gone: false,
         isGone: () => false,
+        sends: createSends(),
+        waiting: () => false,
         setWriting: nothing,
       },
       table: "work_order",
