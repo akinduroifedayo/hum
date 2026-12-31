@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import { type ChecklistFinding, dayIn } from "@hum/session";
+import { type Locale, pseudo } from "@hum/i18n";
+import { forReader } from "@hum/i18n/server";
+import {
+  type AuditEntryView,
+  auditDisplayFields,
+  type ChecklistFinding,
+  dayIn,
+} from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import {
@@ -858,7 +865,7 @@ describe("answering a finding (#1701)", () => {
 
   it("tells a Planner of another site nothing about the step", async () => {
     const w = await walked();
-    await member("Mill planner", ["Planner"], otherSite);
+    await member("Other planner", ["Planner"], otherSite);
     await answer("Technician", w.order, w.guard, {
       kind: "no_action",
       reason: "Cleaned and refitted",
@@ -868,7 +875,7 @@ describe("answering a finding (#1701)", () => {
     );
     const asked = async (step: string) => {
       const res = await raw(
-        "Mill planner",
+        "Other planner",
         "POST",
         `/api/sites/${otherSite}/work-orders`,
         jobBody({ line: place.id as string }, "Refit guard", {
@@ -1139,6 +1146,119 @@ describe("the record of an answer (#1701)", () => {
       "DELETE FROM checklist_finding_response WHERE id = $1",
     ])
       await assert.rejects(h.pool.query(sql, [id]));
+  });
+});
+
+describe("what a reader sees of an answer in history (#1701)", () => {
+  type Shown = [name: string, before: string | null, after: string | null];
+  /** The inspection's entries as the web and the phone read them, by action. */
+  const history = async (who: string, order: string, locale: Locale = "en") =>
+    forReader(locale, async () => {
+      const filter = new URLSearchParams({
+        table: "work_order",
+        record: order,
+      });
+      const { entries } = await api(
+        who,
+        "GET",
+        `/api/sites/${site}/audit?${filter}`,
+      );
+      return (entries as AuditEntryView[])
+        .filter((e) => e.table === "checklist_finding_response")
+        .map((e) => ({
+          sent: JSON.stringify(e),
+          shown: auditDisplayFields(e).map(
+            (f): Shown => [f.name, f.before, f.after],
+          ),
+        }));
+    });
+  const answered = async () => {
+    const w = await walked();
+    const job = await repair(w);
+    for (const [result, body] of [
+      [w.guard, { kind: "no_action", reason: "Cleaned and refitted" }],
+      [w.high, { kind: "link", linked_work_order_id: job }],
+    ] as const)
+      assert.equal(
+        (await answer("Planner", w.order, result, body)).status,
+        201,
+      );
+    const { code } = (
+      await h.pool.query("SELECT code FROM work_order WHERE id = $1", [job])
+    ).rows[0];
+    return { ...w, job, repair: `${code} Repack pump gland` };
+  };
+
+  it("is the step with its reason, or the step with the linked work order, in every language", async () => {
+    const w = await answered();
+    for (const [locale, name] of [
+      ["en", (words: string) => words],
+      ["pseudo", pseudo],
+    ] as const)
+      for (const who of ["Viewer", "Technician"])
+        assert.deepEqual(
+          (await history(who, w.order, locale)).map((e) => e.shown),
+          [
+            [
+              [name("Step"), null, "Discharge pressure"],
+              [name("Linked work order"), null, w.repair],
+            ],
+            [
+              [name("Step"), null, "Guard in place"],
+              [name("Why no action is needed"), null, "Cleaned and refitted"],
+            ],
+          ],
+          `${who}, ${locale}`,
+        );
+  });
+
+  it("never names a work order at another site, or shows the id of one that is gone", async () => {
+    const w = await answered();
+    await member("Far planner", ["Planner"], otherSite);
+    const mill = await withActor(h.appPool, h.admin, (tx) =>
+      createRecord(tx, "location", { site_id: otherSite, name: "Mill floor" }),
+    );
+    const elsewhere = await api(
+      "Far planner",
+      "POST",
+      `/api/sites/${otherSite}/work-orders`,
+      jobBody({ line: mill.id }, "Private mill repair"),
+      201,
+    );
+    // Hum refuses such a link, so the stored entry is pointed at one directly.
+    for (const id of [elsewhere.work_order.id as string, randomUUID()]) {
+      const client = await h.pool.connect();
+      try {
+        await client.query(
+          "BEGIN; SET LOCAL session_replication_role = replica",
+        );
+        const { rowCount } = await client.query(
+          `UPDATE audit_entry
+           SET after_value = jsonb_set(after_value, '{linked_work_order_id}', to_jsonb($2::text))
+           WHERE table_name = 'checklist_finding_response'
+             AND after_value ->> 'work_order_id' = $1
+             AND after_value ->> 'kind' = 'link'`,
+          [w.order, id],
+        );
+        assert.equal(rowCount, 1);
+        await client.query("COMMIT");
+      } finally {
+        client.release();
+      }
+      const [linked] = await history("Viewer", w.order);
+      assert.deepEqual(linked?.shown, [
+        ["Step", null, "Discharge pressure"],
+        ["Linked work order", null, "Not available"],
+      ]);
+      assert.ok(!linked?.sent.includes(id), "the id is never sent");
+      assert.doesNotMatch(linked?.sent ?? "", /Private mill repair/);
+    }
+    const outside = await raw(
+      "Far planner",
+      "GET",
+      `/api/sites/${site}/audit?table=work_order&record=${w.order}`,
+    );
+    assert.ok([403, 404].includes(outside.status), String(outside.status));
   });
 });
 

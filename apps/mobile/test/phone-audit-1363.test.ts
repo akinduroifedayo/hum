@@ -1555,3 +1555,77 @@ describe("a restore's entry (#1487)", () => {
     assert.equal(styleOf(words(list, "Was")).width, 32);
   });
 });
+
+describe("an inspection finding's answer (#1701)", () => {
+  const answered = (reason: string | null, linked: string | null) =>
+    parseAuditEntry(
+      entry({
+        table: "checklist_finding_response",
+        code: "WO-0008",
+        name: "Line 3 weekly round",
+        kind: "Work orders",
+        activityKind: "Work",
+        action: linked
+          ? "Work order linked to finding"
+          : "Finding needs no action",
+        created: true,
+        fields: [
+          field("Why no action is needed", null, reason),
+          field("Step", null, "Guard in place"),
+          field("Decided", null, "Wed 2 Dec, 13:12"),
+          field("Linked work order", null, linked),
+        ],
+      }),
+    );
+  const cases = [
+    [
+      answered("Cleaned and refitted", null),
+      "Why no action is needed",
+      "Cleaned and refitted",
+      "Linked work order",
+    ],
+    [
+      answered(null, "WO-0012 Repack pump gland"),
+      "Linked work order",
+      "WO-0012 Repack pump gland",
+      "Why no action is needed",
+    ],
+  ] as const;
+
+  it("shows its step and what was decided, in the list, in Activity and in the entry", () => {
+    for (const [shown, label, value, absent] of cases)
+      for (const look of looks) {
+        const row = (showRecord: boolean) =>
+          stage("audit/ui.tsx", "EntryRow", {
+            ...look,
+            more: [...more, "work-orders/Timeline.tsx"],
+            extra: phone,
+          })({
+            entry: shown,
+            timeZone: ZONE,
+            now: new Date(),
+            showRecord,
+            onPress: press,
+          });
+        const detail = stage("audit/ui.tsx", "EntryScreen", {
+          ...look,
+          more,
+          extra: phone,
+        })({
+          entry: shown,
+          siteName: "North River",
+          timeZone: ZONE,
+          backLabel: "Back to Audit trail",
+          onBack: press,
+        });
+        for (const drawn of [row(true), row(false), detail]) {
+          const lines = texts(drawn).map(said);
+          for (const line of ["Step", "Guard in place", label, value])
+            assert.ok(lines.includes(line), `${line} in ${lines.join(" | ")}`);
+          for (const line of [absent, "Decided"])
+            assert.ok(!lines.includes(line), line);
+          inside(drawn);
+        }
+      }
+  });
+});
