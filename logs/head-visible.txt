@@ -1,0 +1,351 @@
+## ada.admin ordinary
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- button "Open in audit trail"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Request merged into this work order
+    - paragraph: Priya Nair, Planner, Today 00:47
+    - term: Was
+    - definition: Sent
+    - term: Now
+    - definition: Merged
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Assigned and scheduled
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Other technicians
+    - term: Was
+    - definition: None
+    - term: Now
+    - definition: Marco Vélez, Ahmed Siddiqui
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:47
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+## ada.admin imported-open
+- heading "Activity 1" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- button "Open in audit trail"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0005 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+## ada.admin imported-cancelled
+- heading "Activity 2" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- button "Open in audit trail"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+ada.admin audit: 200 ; 200 ; 200 entries=5 total=5; 200 entries=1 total=1; 200 entries=2 total=2
+errs 
+## vera.holt ordinary
+- heading "Activity 5" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Request merged into this work order
+    - paragraph: Priya Nair, Planner, Today 00:47
+    - term: Was
+    - definition: Sent
+    - term: Now
+    - definition: Merged
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Assigned and scheduled
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Other technicians
+    - term: Was
+    - definition: None
+    - term: Now
+    - definition: Marco Vélez, Ahmed Siddiqui
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:47
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+## vera.holt imported-open
+- heading "Activity 1" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0005 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+## vera.holt imported-cancelled
+- heading "Activity 2" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+vera.holt audit: 200 entries=5 total=5; 200 entries=1 total=1; 200 entries=2 total=2
+errs 
+## priya.nair ordinary
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Request merged into this work order
+    - paragraph: Priya Nair, Planner, Today 00:47
+    - term: Was
+    - definition: Sent
+    - term: Now
+    - definition: Merged
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Assigned and scheduled
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Other technicians
+    - term: Was
+    - definition: None
+    - term: Now
+    - definition: Marco Vélez, Ahmed Siddiqui
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:47
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+## priya.nair imported-open
+- heading "Activity 1" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0005 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+## priya.nair imported-cancelled
+- heading "Activity 2" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+priya.nair audit: 200 entries=5 total=5; 200 entries=1 total=1; 200 entries=2 total=2
+errs 

@@ -1,0 +1,22 @@
+closed 390 BODY[] "Work ordersAsk HumD02HomeWork ordersPMsA" ring= shadow=none inView=true act=false - banner:
+  - img "Hum"
+  - text: Work orders
+  - button "Search and commands"
+  - button "Ask Hum"
+  - button "Notifications"
+  - button "Site D02, Dallas Plant 02": D02
+- navigation "Modules":
+  - button "Home"
+  - button "Work orders"
+  - button "PMs"
+  - button "Assets"
+  - button "More"
+- main:
+  - button "Back to list"
+  - alert:
+    - paragraph: Hum couldn’t make this change. Nothing was changed.
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+- status
+{"inner":[390,844],"dpr":1,"hscroll":0,"body":0,"issues":[]}
+after back INPUT[] "" ring=2px rgb(48, 79, 211) shadow=rgb(255, 255, 255) 0px 0px 0px 2px inView=true act=false

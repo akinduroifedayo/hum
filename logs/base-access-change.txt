@@ -1,0 +1,1159 @@
+
+### c2-0-link-open
+net: 31048ms GET /api/work-orders/ID 200  || 31051ms GET /api/work-orders/ID 200  || 31424ms GET /api/comments 200  || 31470ms GET /api/sites/ID/audit 200 entries=1 total=1
+url: /?work-order=ID&site=ID
+focus: BUTTON nq-link Show less activity
+- heading "Activity 1" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["6 open"]
+
+### c2-0-before-planner-open
+net: 25418ms GET /api/comments 200  || 25419ms GET /api/work-orders/ID 200  || 25836ms GET /api/sites/ID/audit 200 entries=1 total=1
+url: /
+focus: BUTTON nq-link Show less activity
+- heading "Activity 1" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["6 open"]
+
+### c2-0-before-planner-cancelled
+net: 26428ms GET /api/comments 200  || 26428ms GET /api/work-orders/ID 200  || 26746ms GET /api/sites/ID/audit 200 entries=4 total=4
+url: /
+focus: BUTTON nq-link Show less activity
+- heading "Activity 4" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 4" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 4
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Brought back by an import
+    - paragraph: Import, orders.csv, Today 00:56
+    - term: Was
+    - definition: 00:55
+    - term: Now
+    - definition: Empty
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:55
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["1 closed and cancelled"]
+UNDO: Undo Import 2?
+
+From orders.csv. Nobody is notified.
+
+2 work orders go, with any changes made to them since.
+
+1 refreshed record goes back to its old values.
+
+Keep it
+Undo Import 2
+=>
+Dallas Plant 02
+Import
+Import 2
+
+Whole import
+Work orders
+Import the next files
+Import 2 is undone.
+
+Undone by Ada Admin · Today 00:57
+Undone by Ada Admin, Today 00:57
+
+Hum removed 2 records the import added.
+
+1 refreshed record went back to its old values.
+
+Imported by Ada Admin · Today 00:56
+Imported by Ada Admin, Today 00:56
+
+What it is	Where it is	Records	New	Refreshed	No change	Skipped	Left out	Errors	Not in this file
+Work orders	orders.csv	3	2	1	0	0	0	0	0
+Total		3	2	1	0	0	0	0	0
+
+2 new and 1 refreshed make 3 records.
+
+Where each file is from
+orders.csv
+Continues orders.csv from Import 1
+
+### c2-1-after-undo-idle-planner-open
+net: 
+url: /
+focus: BUTTON nq-link Show less activity
+- heading "Activity 1" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["4 open"]
+
+### c2-1-idle-cancelled
+net: 
+url: /
+focus: BUTTON nq-link Show less activity
+- heading "Activity 4" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 4" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 4
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Brought back by an import
+    - paragraph: Import, orders.csv, Today 00:56
+    - term: Was
+    - definition: 00:55
+    - term: Now
+    - definition: Empty
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:55
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["0 closed and cancelled"]
+
+### c2-1-idle-viewer
+net: 24495ms GET /api/comments 200  || 24495ms GET /api/work-orders/ID 200  || 24745ms GET /api/sites/ID/audit 200 entries=1 total=1
+url: /
+focus: BUTTON nq-link Show less activity
+- heading "Activity 1" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["6 open"]
+buttons Comment,Comment
+
+### c2-2-after-comment-open
+net: 47186ms POST /api/comments 404 {"error":"not_found"} || 47189ms GET /api/comments 404 {"error":"not_found"} || 47369ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+- heading "Activity 2" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["4 open","The change didn’t reach Hum. Your draft is kept."]
+buttons Comment,Comment
+
+### c2-2-after-comment-cancelled
+net: 50142ms POST /api/comments 404 {"error":"not_found"} || 50142ms GET /api/comments 404 {"error":"not_found"} || 50209ms GET /api/sites/ID/audit 200 entries=5 total=5
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+- heading "Activity 5" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:57
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Brought back by an import
+    - paragraph: Import, orders.csv, Today 00:56
+    - term: Was
+    - definition: 00:55
+    - term: Now
+    - definition: Empty
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:55
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["0 closed and cancelled","The change didn’t reach Hum. Your draft is kept."]
+
+### c2-2-viewer-offline
+net: 
+url: /
+focus: BUTTON nq-link Show less activity
+- heading "Activity 1" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 1" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 1
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["6 open","This is the list as Hum last sent it. It updates when you reconnect.","No connection. You can read this work order. Changing its status needs a connection; the web keeps nothing on this computer.","Sync status:\nNo connection"]
+
+### c2-2-viewer-reconnected
+net: 53689ms GET /api/comments 404 {"error":"not_found"} || 53705ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BUTTON nq-link Show less activity
+- heading "Activity 2" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["4 open","Couldn’t get the checklist.\n\nTry again"]
+
+### c2-3-kind-work-open
+net: 56701ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 2" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 2"
+- combobox "Kind": Work 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again"] status: ["4 open","The change didn’t reach Hum. Your draft is kept."]
+tryagain count 0
+
+### c2-5-kind-all-open
+net: 58594ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 2" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["4 open","The change didn’t reach Hum. Your draft is kept."]
+
+### c2-6-all-try-again-open
+net: 59895ms GET /api/comments 404 {"error":"not_found"}
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+- heading "Activity 2" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["4 open","The change didn’t reach Hum. Your draft is kept."]
+
+### c2-3-kind-work-cancelled
+net: 61719ms GET /api/sites/ID/audit 200 entries=5 total=5
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 5" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 5"
+- combobox "Kind": Work 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:57
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Brought back by an import
+    - paragraph: Import, orders.csv, Today 00:56
+    - term: Was
+    - definition: 00:55
+    - term: Now
+    - definition: Empty
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:55
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again"] status: ["0 closed and cancelled","The change didn’t reach Hum. Your draft is kept."]
+tryagain count 0
+
+### c2-5-kind-all-cancelled
+net: 63743ms GET /api/sites/ID/audit 200 entries=5 total=5
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 5" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:57
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Brought back by an import
+    - paragraph: Import, orders.csv, Today 00:56
+    - term: Was
+    - definition: 00:55
+    - term: Now
+    - definition: Empty
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:55
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["0 closed and cancelled","The change didn’t reach Hum. Your draft is kept."]
+
+### c2-6-all-try-again-cancelled
+net: 64989ms GET /api/comments 404 {"error":"not_found"}
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+- heading "Activity 5" [level=2]
+- button "Comment" [expanded]
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0006 Clean photo eye on wrap station":
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:57
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Brought back by an import
+    - paragraph: Import, orders.csv, Today 00:56
+    - term: Was
+    - definition: 00:55
+    - term: Now
+    - definition: Empty
+  - listitem:
+    - paragraph: Kept, with its import undone
+    - paragraph: Import, orders.csv, Today 00:55
+    - term: Now
+    - definition: 00:55
+  - listitem:
+    - paragraph: Work order cancelled
+    - paragraph: Priya Nair, Planner, Today 00:52
+    - paragraph: “Station is being replaced”
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Cancelled
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:50
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:50
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- text: Comment
+- textbox "Comment":
+  - /placeholder: Write a comment…
+  - text: Bolts are on the bench
+- status: The change didn’t reach Hum. Your draft is kept.
+- button "Attach a photo"
+- button "Mention someone"
+- button "Comment"
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["0 closed and cancelled","The change didn’t reach Hum. Your draft is kept."]
+
+### c2-3-kind-work-viewer
+net: 66937ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 2" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 2"
+- combobox "Kind": Work 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again"] status: ["4 open","Couldn’t get the checklist.\n\nTry again"]
+tryagain count 0
+
+### c2-5-kind-all-viewer
+net: 68714ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 2" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["4 open","Couldn’t get the checklist.\n\nTry again"]
+
+### c2-6-all-try-again-viewer
+net: 69945ms GET /api/comments 404 {"error":"not_found"}
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+- heading "Activity 2" [level=2]
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load comments
+  - paragraph: Your draft is kept.
+- button "Try again"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: ["Couldn’t load required parts.\n\nTry again","Couldn’t load comments\n\nYour draft is kept."] status: ["4 open","Couldn’t get the checklist.\n\nTry again"]
+
+### c2-3-kind-work-admin
+net: 19805ms GET /api/sites/ID/audit/exports 200  || 19808ms GET /api/sites/ID/audit/exports 200  || 24765ms GET /api/comments 200  || 24774ms GET /api/work-orders/ID 200  || 25074ms GET /api/sites/ID/audit 200 entries=1 total=1 || 71604ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 2" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 2"
+- combobox "Kind": Work 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- button "Open in audit trail"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["6 open"]
+tryagain count 0
+
+### c2-5-kind-all-admin
+net: 73365ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BUTTON relative m-0 box-border flex w-full min-w-0 cursor-pointer i Kind
+- heading "Activity 2" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 2" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- button "Open in audit trail"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0008 Replace guard bolts on palletizer infeed":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 00:57
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 00:57
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:56
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:56
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+alerts: [] status: ["6 open"]
+ADMIN TRAIL Manage
+Audit trail
+Export CSV
+Audit trail
+
+Every change at Dallas Plant 02: who, when, and the value before and after. Entries are kept for good and can’t be edited.
+2 matches
+
+Filters
+Find by code or name
+/
+Filter · 1
+Filter, 1
+Clear filters
+When	Who	Record	Change	Before → After
+Before to After
+Before and after
+
+Today · Thu 31 Dec
+Today, Thu 31 Dec
+
+00:57	
+Import
+· orders.csv
+, orders.csv
+	
+WO-0008
+Replace guard bolts on palletizer infeed
+	
+Removed by undoing an import
+	
+No
+ → 
+to
+, Now
+Yes
++1 more field
+ · Import undone
+, Import undone
+
+00:56	
+Import
+· orders.csv
+, orders.csv
+	
+WO-0008
+Replace guard bolts on palletizer infeed
+	
+Work order created
+	
+Now
+Thu 7 Jan, 00:56
++1 more field
+ · Priority given
+, Priority given
+That’s all 2 entries for these filters.
+
+Times are Dallas Plant 02 time, Central Time (Chicago). Nobody can edit or delete an entry.
+
+### c2-8-after-status-change
+net: 24301ms GET /api/work-orders/ID 200  || 24301ms GET /api/comments 200  || 24642ms GET /api/sites/ID/audit 200 entries=1 total=1 || 77118ms GET /api/comments 404 {"error":"not_found"} || 77134ms GET /api/work-orders/ID 404 {"error":"not_found"} || 77176ms GET /api/sites/ID/audit 200 entries=2 total=2
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - alert:
+    - paragraph: Hum couldn’t make this change. Nothing was changed.
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+alerts: ["Hum couldn’t make this change. Nothing was changed.","This work order isn’t at this site any more."] status: ["4 open"]
+
+### c2-8b-later
+net: 
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - alert:
+    - paragraph: Hum couldn’t make this change. Nothing was changed.
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+alerts: ["Hum couldn’t make this change. Nothing was changed.","This work order isn’t at this site any more."] status: ["4 open"]
+
+### c2-9-back
+net: 
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - status
+  - heading "Home" [level=1]
+  - paragraph: Dallas Plant 02, Thu 31 Dec 2026
+  - group: My Home
+  - button "Full screen"
+  - button "Add widget"
+  - button "Customize"
+  - region "This week":
+    - heading "This week" [level=2]
+    - paragraph: Wk 53, Dec 28 to Jan 3
+    - table "This week":
+      - rowgroup:
+        - row "Crew Mon 28 Dec Tue 29 Dec Wed 30 Dec Thu 31 Dec Fri 1 Jan Sat 2 Jan Sun 3 Jan":
+          - columnheader "Crew"
+          - columnheader "Mon 28 Dec":
+            - button "Mon 28 Dec"
+          - columnheader "Tue 29 Dec":
+            - button "Tue 29 Dec"
+          - columnheader "Wed 30 Dec":
+            - button "Wed 30 Dec"
+          - columnheader "Thu 31 Dec":
+            - button "Thu 31 Dec" [pressed]
+          - columnheader "Fri 1 Jan":
+            - button "Fri 1 Jan"
+          - columnheader "Sat 2 Jan":
+            - button "Sat 2 Jan
+alerts: [] status: []
+
+### c2-9-forward
+net: 86435ms GET /api/work-orders/ID 404 {"error":"not_found"} || 86435ms GET /api/work-orders/ID 404 {"error":"not_found"}
+url: /?work-order=ID&site=ID
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+alerts: ["This work order isn’t at this site any more."] status: ["4 open"]
+
+### c2-9-reload-link
+net: 90591ms GET /api/work-orders/ID 404 {"error":"not_found"} || 90591ms GET /api/work-orders/ID 404 {"error":"not_found"}
+url: /?work-order=ID&site=ID
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+alerts: ["This work order isn’t at this site any more."] status: ["4 open"]
+
+### c2-9-reload-list
+net: 
+url: /
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - status
+  - heading "Home" [level=1]
+  - paragraph: Dallas Plant 02, Thu 31 Dec 2026
+  - group: My Home
+  - button "Full screen"
+  - button "Add widget"
+  - button "Customize"
+  - region "This week":
+    - heading "This week" [level=2]
+    - paragraph: Wk 53, Dec 28 to Jan 3
+    - table "This week":
+      - rowgroup:
+        - row "Crew Mon 28 Dec Tue 29 Dec Wed 30 Dec Thu 31 Dec Fri 1 Jan Sat 2 Jan Sun 3 Jan":
+          - columnheader "Crew"
+          - columnheader "Mon 28 Dec":
+            - button "Mon 28 Dec"
+          - columnheader "Tue 29 Dec":
+            - button "Tue 29 Dec"
+          - columnheader "Wed 30 Dec":
+            - button "Wed 30 Dec"
+          - columnheader "Thu 31 Dec":
+            - button "Thu 31 Dec" [pressed]
+          - columnheader "Fri 1 Jan":
+            - button "Fri 1 Jan"
+          - columnheader "Sat 2 Jan":
+            - button "Sat 2 Jan
+alerts: [] status: []
+
+### c2-10-direct-link-cancelled-planner
+net: 99317ms GET /api/work-orders/ID 404 {"error":"not_found"} || 99317ms GET /api/work-orders/ID 404 {"error":"not_found"}
+url: /?work-order=ID&site=ID
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+alerts: ["This work order isn’t at this site any more."] status: ["4 open"]
+
+### c2-10-direct-link-open-viewer
+net: 102991ms GET /api/work-orders/ID 404 {"error":"not_found"} || 102991ms GET /api/work-orders/ID 404 {"error":"not_found"}
+url: /?work-order=ID&site=ID
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+alerts: ["This work order isn’t at this site any more."] status: ["4 open"]
+
+### c2-10-direct-link-open-admin
+net: 106775ms GET /api/work-orders/ID 404 {"error":"not_found"} || 106775ms GET /api/work-orders/ID 404 {"error":"not_found"}
+url: /?work-order=ID&site=ID
+focus: BODY  
+    D02Dallas Plant 02Dallas Plant 02Find an actionCtrl+KWo
+NO ACTIVITY; page: - main:
+  - alert:
+    - heading "This work order isn’t at this site any more." [level=2]
+alerts: ["This work order isn’t at this site any more."] status: ["4 open"]

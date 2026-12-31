@@ -1,0 +1,54 @@
+KEY tabs to Kind 25
+BUTTON[] "Comment" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "All 1" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "Comments 0" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[combobox] "Kind" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+KEY option DIV[option] "Work 1" ring= shadow=none inView=true act=false
+KEY after choose BUTTON[combobox] "Kind" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+- heading "Activity 2" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 2"
+- combobox "Kind": Work 2
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0011 Check the pneumatic clamp pressure and the hose routing behind the case erector after the shift change because the operator reported a slow release on the third station":
+  - listitem:
+    - paragraph: Removed by undoing an import
+    - paragraph: Import, orders.csv, Today 01:00
+    - paragraph: Removed
+    - term: Was
+    - definition: "No"
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Import undone
+    - term: Now
+    - definition: 01:00
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Import, orders.csv, Today 00:59
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:59
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+KEY out forward 
+   BUTTON[combobox] "Kind" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+   BUTTON[combobox] "Jump to a loaded day" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+   BUTTON[] "Widen activity" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "Show less activity" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "Command menuCtrl+K" ring=2px rgb(48, 79, 211) shadow=rgb(255, 255, 255) 0px 0px 0px 2px inView=true act=false
+KEY to Change status 24
+KEY menu DIV[menuitem] "PlannedThe work is planned. Next it is s" ring=2px rgb(48, 79, 211) shadow=none inView=true act=false
+KEY after close BODY[] "D02Dallas Plant 02Dallas Plant 02Find an" ring= shadow=none inView=true act=false ["Hum couldn’t make this change. Nothing was changed.","This work order isn’t at this site any more."]
+KEY tabs after close
+   BUTTON[] "Command menuCtrl+K" ring=2px rgb(48, 79, 211) shadow=rgb(255, 255, 255) 0px 0px 0px 2px inView=true act=false
+   BUTTON[] "Ask Hum" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(0, 0, 0, 0) 0 inView=true act=false
+   BODY[] "D02Dallas Plant 02Dallas Plant 02Find an" ring= shadow=none inView=true act=false
+   BUTTON[] "Toggle sidebar" ring=2px rgb(255, 255, 255) shadow=rgb(25, 34, 57) 0px 0px 0px 2px inView=true act=false
+   BUTTON[] "Site D02, Dallas Plant 02" ring=2px rgb(255, 255, 255) shadow=rgb(25, 34, 57) 0px 0px 0px 2px inView=true act=false
+   BUTTON[] "Home" ring=2px rgb(255, 255, 255) shadow=rgb(25, 34, 57) 0px 0px 0px 2px inView=true act=false

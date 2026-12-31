@@ -1,0 +1,58 @@
+font sliders 2 ["72/72","24/24"]
+loaded 1280 light {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- All 1","clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+loaded 1280 dark {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- All 1","clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+loaded 390 light {"inner":[390,844],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+loaded 390 dark {"inner":[390,844],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+zoom loaded {"inner":[640,400],"dpr":2,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+text loaded {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- All 1","clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary","overlap BUTTON:Comments 0 / BUTTON:Jump to a loaded day 45x44","overlap BUTTON:All 1 / BUTTON:Jump to a loaded day 10x44","overlap BUTTON:All 1 / BUTTON: 29x44"]}
+Undo Import 4?
+
+From orders.csv. Nobody is notified.
+
+2 work orders go, with any changes made to them since.
+
+1 refreshed record goes back to its old values.
+
+Keep it
+Undo Import 4
+=>
+Dallas Plant 02
+Import
+Import 4
+
+Whole import
+Work orders
+Import the next files
+Import 4 is undone.
+
+Undone by Ada Admin · Today 01:04
+Undone by Ada Admin, Today 01:04
+
+Hum removed 2 records the import added.
+
+1 refreshed record went back to its old values.
+
+Imported by Ada Admin · Today 01:03
+Imported by Ada Admin, Today 01:03
+
+What it is	Where it is	Records	New	Refreshed	No change	Skipped	Left out	Errors	Not in this file
+Work orders	orders.csv	3	2	1	0	0	0	0	0
+Total		3	2	1	0	0	0	0	0
+
+2 new and 1 refreshed make 3 records.
+
+Where each file is from
+orders.csv
+Continues orders.csv from Import 1
+after-kind 1280 light {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+after-kind 1280 dark {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+after-kind 390 light {"inner":[390,844],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+after-kind 390 dark {"inner":[390,844],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+both-failed 1280 light {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- All 2","clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+both-failed 1280 dark {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- All 2","clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+both-failed 390 light {"inner":[390,844],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+both-failed 390 dark {"inner":[390,844],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+zoom after-kind {"inner":[640,400],"dpr":2,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+text after-kind {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip SPAN.audit-chip-text Work 2","clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+reduced after-kind {"inner":[1280,800],"dpr":1,"hscroll":0,"body":0,"issues":["clip BUTTON.relative m-0 box-border flex w-full min- Jump to a loaded day","off-right min-w-0 flex-1 truncate text-start text-text-tertiary"]}
+reduced motion anims true,0

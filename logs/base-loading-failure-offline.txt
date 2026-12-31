@@ -1,0 +1,267 @@
+### loading-all
+focus BUTTON
+- heading "Activity" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All
+- button "Widen activity"
+- paragraph: No comments yet
+- paragraph: Ask a question or tell the next shift what you found.
+- paragraph: Everyone who can read this work order sees it.
+- button "Show less activity" [expanded]
+### loaded
+focus BUTTON
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Request merged into this work order
+    - paragraph: Priya Nair, Planner, Today 00:47
+    - term: Was
+    - definition: Sent
+    - term: Now
+    - definition: Merged
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Assigned and scheduled
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Other technicians
+    - term: Was
+    - definition: None
+    - term: Now
+    - definition: Marco Vélez, Ahmed Siddiqui
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:47
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+### loading-kind
+focus BUTTON
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5"
+- combobox "Kind": Work 0
+- button "Widen activity"
+- status "Loading activity"
+- button "Show less activity" [expanded]
+### failed-kind
+focus BUTTON
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5"
+- combobox "Kind": Conflicts 0
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load activity.
+  - button "Try again"
+- button "Show less activity" [expanded]
+### failed-try-again
+focus BODY
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5"
+- combobox "Kind": Conflicts 0
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load activity.
+  - button "Try again"
+- button "Show less activity" [expanded]
+### recovered
+focus BODY
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5"
+- combobox "Kind": Conflicts 0
+- button "Widen activity"
+- paragraph: No changes of this kind
+- paragraph: No conflicts on WO-0001 Replace bearing on M-304 yet. They show here when they are.
+- button "Show all activity"
+- button "Show less activity" [expanded]
+### offline-loaded
+focus BUTTON
+- heading "Activity 5" [level=2]
+- button "Comment" [disabled]
+- group "Kind":
+  - text: Kind
+  - button "All 5" [pressed]
+  - button "Comments 0"
+- combobox "Kind": All 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Request merged into this work order
+    - paragraph: Priya Nair, Planner, Today 00:47
+    - term: Was
+    - definition: Sent
+    - term: Now
+    - definition: Merged
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Assigned and scheduled
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Other technicians
+    - term: Was
+    - definition: None
+    - term: Now
+    - definition: Marco Vélez, Ahmed Siddiqui
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:47
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]
+### offline-kind
+focus BUTTON
+- heading "Activity 5" [level=2]
+- button "Comment" [disabled]
+- group "Kind":
+  - text: Kind
+  - button "All 5"
+- combobox "Kind": Work 0
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load activity.
+- button "Show less activity" [expanded]
+### online-again
+focus BUTTON
+- heading "Activity 5" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 5"
+- combobox "Kind": Work 5
+- combobox "Jump to a loaded day"
+- button "Widen activity"
+- heading "Today, Thu 31 Dec" [level=3]
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Request merged into this work order
+    - paragraph: Priya Nair, Planner, Today 00:47
+    - term: Was
+    - definition: Sent
+    - term: Now
+    - definition: Merged
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Assigned and scheduled
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Other technicians
+    - term: Was
+    - definition: None
+    - term: Now
+    - definition: Marco Vélez, Ahmed Siddiqui
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:47
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Ada Admin, Today 00:47
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:47
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
+- button "Show less activity" [expanded]

@@ -1,0 +1,41 @@
+KEY tabs to Kind 25
+BUTTON[] "Comment" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "All 1" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "Comments 0" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[combobox] "Kind" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+KEY option DIV[option] "Work 1" ring= shadow=none inView=true act=false
+KEY after choose BUTTON[combobox] "Kind" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+- heading "Activity 1" [level=2]
+- button "Comment"
+- group "Kind":
+  - text: Kind
+  - button "All 1"
+- combobox "Kind": Work 0
+- button "Widen activity"
+- alert:
+  - paragraph: Couldn’t load activity.
+  - button "Try again"
+- button "Show less activity" [expanded]
+KEY tabs to Try again 1 
+   BUTTON[] "Widen activity" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "Try again" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(0, 0, 0, 0) 0 inView=true act=true
+KEY after Try again BODY[] "D02Dallas Plant 02Dallas Plant 02Find an" ring= shadow=none inView=true act=false
+KEY next Tab BUTTON[] "Try again" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(0, 0, 0, 0) 0 inView=true act=true
+KEY back BUTTON[] "Widen activity" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+KEY back2 BUTTON[combobox] "Kind" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+KEY out forward 
+   BUTTON[combobox] "Kind" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255, 255, 255) inView=true act=true
+   BUTTON[] "Widen activity" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "Try again" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(255, 255, 255 inView=true act=true
+   BUTTON[] "Show less activity" ring=2px rgb(48, 79, 211) shadow=none inView=true act=true
+   BUTTON[] "Command menuCtrl+K" ring=2px rgb(48, 79, 211) shadow=rgb(255, 255, 255) 0px 0px 0px 2px inView=true act=false
+KEY to Change status 24
+KEY menu DIV[menuitem] "PlannedThe work is planned. Next it is s" ring=2px rgb(48, 79, 211) shadow=none inView=true act=false
+KEY after close BODY[] "D02Dallas Plant 02Dallas Plant 02Find an" ring= shadow=none inView=true act=false ["Hum couldn’t make this change. Nothing was changed.","This work order isn’t at this site any more."]
+KEY tabs after close
+   BUTTON[] "Command menuCtrl+K" ring=2px rgb(48, 79, 211) shadow=rgb(255, 255, 255) 0px 0px 0px 2px inView=true act=false
+   BUTTON[] "Ask Hum" ring=2px rgb(48, 79, 211) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgba(0, 0, 0, 0) 0 inView=true act=false
+   BODY[] "D02Dallas Plant 02Dallas Plant 02Find an" ring= shadow=none inView=true act=false
+   BUTTON[] "Toggle sidebar" ring=2px rgb(255, 255, 255) shadow=rgb(25, 34, 57) 0px 0px 0px 2px inView=true act=false
+   BUTTON[] "Site D02, Dallas Plant 02" ring=2px rgb(255, 255, 255) shadow=rgb(25, 34, 57) 0px 0px 0px 2px inView=true act=false
+   BUTTON[] "Home" ring=2px rgb(255, 255, 255) shadow=rgb(25, 34, 57) 0px 0px 0px 2px inView=true act=false
