@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import pg, { type Pool } from "pg";
 import type { RestoreJobProgress, RestoreJobs } from "./restore-jobs.ts";
 import { uuid } from "./restore-manifest.ts";
 
@@ -67,10 +67,22 @@ export function createRestoreJobs(pool: Pool): RestoreJobs {
     },
 
     async progress(browserHash) {
-      const { rows } = await pool.query<{ answer: Answer }>(
-        "SELECT hum_restore_job_progress($1) AS answer",
-        [browserHash],
-      );
+      const read = () =>
+        pool.query<{ answer: Answer }>(
+          "SELECT hum_restore_job_progress($1) AS answer",
+          [browserHash],
+        );
+      // A poll can miss the function as the restore commits a new public schema.
+      const { rows } = await read().catch((error: unknown) => {
+        if (
+          error instanceof pg.DatabaseError &&
+          error.code === "42883" &&
+          error.message ===
+            "function hum_restore_job_progress(unknown) does not exist"
+        )
+          return read();
+        throw error;
+      });
       if (!rows[0]) throw new Error("no restore progress");
       return shown(rows[0].answer);
     },
