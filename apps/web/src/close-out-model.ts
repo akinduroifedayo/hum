@@ -294,6 +294,27 @@ export interface CloseOutForm {
   draft: CloseOutDraft;
 }
 
+/** Only the fields still missing from a guest's failed PATCH. */
+export function recoverCloseOut(
+  form: CloseOutForm,
+  changes: CloseOutChanges | undefined,
+  newId: () => string,
+): CloseOutForm {
+  if (!changes) return form;
+  const { parts_used, ...answers } = changes;
+  const draft = {
+    ...form.draft,
+    ...answers,
+    note: "note" in changes ? (changes.note ?? "") : form.draft.note,
+  };
+  if (parts_used !== undefined) {
+    const parts = draftOfCloseOut({ ...EMPTY, parts_used }, newId);
+    draft.parts = parts.parts;
+    draft.noParts = parts.noParts;
+  }
+  return { held: form.held, draft };
+}
+
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
 export const savedSince = (
   was: CloseOut | null,

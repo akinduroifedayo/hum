@@ -4895,3 +4895,134 @@ describe("two notices at once", () => {
     assert.equal(guest.notice, null);
   });
 });
+
+describe("guest recovery across visits", () => {
+  const OTHER = "b0000000-0000-4000-8000-00000000000b";
+  afterEach(unmountAll);
+
+  async function left(server = hum(), finishing = false) {
+    const guest = await open(server);
+    fill(guest);
+    server.queue = true;
+    if (finishing) await complete(guest);
+    else await guest.press(words.saveForLater);
+    guest.leave();
+    server.queue = false;
+    const [patch] = server.requests.splice(0);
+    assert.equal(patch?.call, "editCloseOut");
+    const answer = async (got?: Answer) => {
+      server.fail.edit = got;
+      await patch?.process();
+      await guest.settled();
+    };
+    return { server, guest, answer };
+  }
+
+  for (const early of [false, true])
+    it(`recovers a guest save reopened ${early ? "before" : "after"} failure`, async () => {
+      const { server, guest, answer } = await left();
+      if (early) await guest.reopen();
+      await answer(DOWN);
+      if (!early) await guest.reopen();
+      assert.deepEqual(guest.shows, SAVED);
+      assert.equal(server.stored, null);
+      assert.equal(unsavedDraft(), "close-out");
+      await guest.press(words.saveForLater);
+      assert.equal(server.patches.length, 1);
+      assert.equal(unsavedDraft(), null);
+    });
+
+  it("keeps newer typing, including an explicit clear, and takes concurrent server edits", async () => {
+    const { server, guest, answer } = await left();
+    await guest.reopen();
+    guest.note("New gasket");
+    guest.problem("noisy");
+    guest.problem("");
+    server.write({ component: casing });
+    await answer(DOWN);
+    assert.deepEqual(guest.shows, {
+      ...SAVED,
+      note: "New gasket",
+      problem: "",
+    });
+    server.write({ component: null, cause: { key: "other", text: "Rust" } });
+    guest.ask();
+    await guest.settled();
+    await guest.press(words.saveForLater);
+    assert.deepEqual(server.patches, [{ note: "New gasket" }]);
+  });
+
+  it("recovers a submitted clear and forgets it on Cancel", async () => {
+    const server = hum();
+    server.write({ note: NOTE, component: casing });
+    const guest = await open(server);
+    guest.note("");
+    guest.component("");
+    server.queue = true;
+    await guest.press(words.saveForLater);
+    guest.leave();
+    server.queue = false;
+    server.fail.edit = DOWN;
+    await server.requests.shift()?.process();
+    await guest.reopen();
+    assert.equal(guest.shows.note, "");
+    assert.equal(guest.shows.component, "");
+    await guest.press(words.cancel);
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.shows.note, NOTE);
+    assert.equal(guest.shows.component, CASING);
+  });
+
+  for (const action of ["cancel", "save", "sign in", "lose access"])
+    it(`ignores a late failure after a newer action: ${action}`, async () => {
+      const { server, guest, answer } = await left();
+      await guest.reopen(OTHER);
+      assert.equal(guest.shows.note, "");
+      guest.leave();
+      if (action === "sign in") guest.signIn("g1");
+      if (action === "lose access") server.allowed = false;
+      await guest.reopen();
+      if (action === "cancel") await guest.press(words.cancel);
+      if (action === "save") {
+        guest.note("New gasket");
+        await guest.press(words.saveForLater);
+      }
+      await answer(DOWN);
+      if (!server.allowed) assert.ok(!guest.parts.includes("CloseOutEditor"));
+      server.allowed = true;
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.shows.note, action === "save" ? "New gasket" : "");
+      assert.equal(guest.shows.problem, "");
+    });
+
+  for (const lost of [true, false])
+    it(`reads back a successful save with a ${lost ? "lost" : "late"} answer`, async () => {
+      const { server, guest, answer } = await left();
+      await guest.reopen();
+      if (lost)
+        server.write({
+          problem: leaking,
+          cause: wear,
+          component: casing,
+          note: NOTE,
+        });
+      await answer(lost ? DOWN : undefined);
+      assert.deepEqual(guest.shows, SAVED);
+      assert.equal(unsavedDraft(), null);
+      await guest.press(words.saveForLater);
+      assert.equal(server.patches.length, lost ? 0 : 1);
+    });
+
+  it("recovers Complete's failed PATCH without retrying the move", async () => {
+    const { server, guest, answer } = await left(hum(), true);
+    await guest.reopen();
+    await answer(DOWN);
+    assert.deepEqual(guest.shows, SAVED);
+    assert.equal(server.status, "in_progress");
+    await guest.press(words.complete);
+    assert.equal(server.patches.length, 1);
+    assert.equal(server.status, "complete");
+  });
+});

@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import {
   Activity,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -72,6 +73,7 @@ import {
   windowLeft,
   windowMayAct,
 } from "./assigned-count.ts";
+import { type GuestSaves, guestSaves } from "./close-out-saves.ts";
 import { useGuestOrder } from "./guest-order.ts";
 import {
   createNotices,
@@ -335,6 +337,8 @@ export function GuestShell({
   );
   // They end with this person's sign-in, not with a job page.
   useLayoutEffect(() => () => photos.end(), [photos, personId]);
+  const saves = useMemo(guestSaves, [personId, site.id]);
+  useLayoutEffect(() => saves.end, [saves]);
   const [notice, setNotice] = useState<GuestNotice | null>(null);
   /** Reads the job open now again. */
   const reader = useRef<{ job: string; read: () => Promise<unknown> } | null>(
@@ -385,6 +389,13 @@ export function GuestShell({
       (...args: Args) =>
         live.current === visit ? run(...args) : undefined;
     return {
+      saves: saves.visit(
+        visit.job ?? "",
+        () => live.current === visit,
+        () => {
+          if (reader.current?.job === visit.job) void reader.current.read();
+        },
+      ),
       /** `names`: the job, if the words may name it. */
       notify: whileOpen(
         (text: string, done?: boolean, names?: string, told?: Told) =>
@@ -413,7 +424,7 @@ export function GuestShell({
       begin: (id: string, wanted: Wanted, act: Told) =>
         notices.begin(id, wanted, act, () => live.current === visit),
     };
-  }, [visit, tick, photos, notices, setOpen, follow]);
+  }, [visit, tick, saves, photos, notices, setOpen, follow]);
   const labels = { today: guestCopy.today, account: guestCopy.account };
 
   const statusBar = (
@@ -454,19 +465,21 @@ export function GuestShell({
               onOpenMySite={() => setRequestLink(false)}
             />
           ) : open ? (
-            <Work
-              key={open}
-              id={open}
-              photos={unsent.filter((photo) => photo.job === open)}
-              session={session}
-              personId={personId}
-              guests={guests}
-              works={works}
-              online={online}
-              reader={reader}
-              now={tick}
-              {...given}
-            />
+            <Fragment key={personId}>
+              <Work
+                key={open}
+                id={open}
+                photos={unsent.filter((photo) => photo.job === open)}
+                session={session}
+                personId={personId}
+                guests={guests}
+                works={works}
+                online={online}
+                reader={reader}
+                now={tick}
+                {...given}
+              />
+            </Fragment>
           ) : (
             <Today
               session={session}
@@ -633,6 +646,7 @@ function Today({
 }
 
 function Work({
+  saves,
   id,
   photos,
   onStanding,
@@ -657,6 +671,7 @@ function Work({
   onFollow,
 }: {
   id: string;
+  saves: GuestSaves;
   /** This job's photos that no read has shown yet. */
   photos: readonly UnsentPhoto[];
   onStanding: (
@@ -701,6 +716,7 @@ function Work({
   });
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [recovery, setRecovery] = useState<CloseOutChanges>();
   const [cancels, setCancels] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
   const [openingCount, setOpeningCount] = useState(false);
@@ -792,6 +808,7 @@ function Work({
             ...was.doubt,
             ...(opens || !was.value ? unsure : differs(was.value, value)),
           ];
+      setRecovery(saves.recover(next));
       show({ access: "open", held: true, value: next, doubt });
       const landed = onStanding(
         id,
@@ -813,7 +830,7 @@ function Work({
       reveal(id);
       return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
-    [show, notify, settled, reveal, onStanding, id],
+    [show, saves, notify, settled, reveal, onStanding, id],
   );
   /**
    * Reads the work order, and answers with what the page now stands on, or
@@ -874,15 +891,18 @@ function Work({
         if (open && flight.met.length > 0) return askAgain();
         if (!open && !asking) return null;
         setTyping(false);
+        saves.forget();
         retract(id);
         onStanding(id, null);
         show({ ...OPENING, access: "failed" });
       }
       // A reload that couldn't be made leaves the page, and what is typed on it.
       else if (asking && !open) show({ access: "failed" });
+      else if (open && value) setRecovery(saves.recover(value));
       return got;
     },
     [
+      saves,
       works,
       id,
       personId,
@@ -1188,6 +1208,8 @@ function Work({
       editCloseOut: (id: string, changes: CloseOutChanges) =>
         step((act) => {
           const call = works.editCloseOut(id, changes);
+          if (order.status === "in_progress")
+            void saves.track(value.closeout, changes, call, !act.wanted);
           return act.wanted ? pressed(act.wanted, act, call, false) : call;
         }),
       confirmCloseOut: (id: string, command: CloseOutCommand) =>
@@ -1224,15 +1246,21 @@ function Work({
     <CloseOutEditor
       key={`${order.id}-${cancels}`}
       {...shared}
+      recovery={recovery}
+      onEdit={saves.supersede}
       saveForLater={order.status === "in_progress"}
       mayDecideDraft
       checklistReady
       onCancel={() => {
+        saves.forget();
+        setRecovery(undefined);
         setTyping(false);
         setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}
       onPress={(press) => {
+        saves.forget();
+        setRecovery(undefined);
         closing.current = {
           at: sentAt(),
           about: "save",

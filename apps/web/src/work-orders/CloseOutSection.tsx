@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   type ChecklistState,
   type CloseOut,
+  type CloseOutChanges,
   type CloseOutRole,
   type CloseOutSetting,
   type ComponentsKnown,
@@ -72,6 +73,7 @@ import {
   lateCloseOutLines,
   pickChoices,
   recordedLine,
+  recoverCloseOut,
   removePartRow,
   seenOf,
   toggleNoParts,
@@ -165,6 +167,8 @@ export function CloseOutEditor({
   checklistReady,
   checkpointProgress,
   mayDecideDraft,
+  recovery,
+  onEdit,
   saveForLater = false,
   catalogueParts = false,
   onPress,
@@ -174,6 +178,8 @@ export function CloseOutEditor({
    * `Save for later` beside Complete: keeps what is typed without
    * confirming or completing (a guest's web, #152 board 13).
    */
+  recovery?: CloseOutChanges | undefined;
+  onEdit?: (fields: CloseOutChanges) => void;
   saveForLater?: boolean;
   catalogueParts?: boolean;
   onCancel: () => void;
@@ -221,15 +227,35 @@ export function CloseOutEditor({
   const base = useId();
   const nextRow = useRef(1);
   const newId = () => `${base}-part-${nextRow.current++}`;
-  const [{ held, draft }, setForm] = useState<CloseOutForm>(() => ({
-    held: detail.closeout,
-    draft: draftOfCloseOut(detail.closeout, newId),
-  }));
-  // Each later answer joins the form, so a blank never reads as a clear (#1725).
-  const [read, setRead] = useState(detail.closeout);
-  if (read !== detail.closeout) {
-    setRead(detail.closeout);
-    setForm((form) => withSaved(form, detail.closeout, newId));
+  const [{ held, draft }, setForm] = useState<CloseOutForm>(() =>
+    recoverCloseOut(
+      {
+        held: detail.closeout,
+        draft: draftOfCloseOut(detail.closeout, newId),
+      },
+      recovery,
+      newId,
+    ),
+  );
+  // Reconcile a previous recovery like a sent answer: a later server
+  // change supersedes it, while typing since the recovery stays.
+  const [read, setRead] = useState({ saved: detail.closeout, recovery });
+  if (read.saved !== detail.closeout || read.recovery !== recovery) {
+    setRead({ saved: detail.closeout, recovery });
+    setForm((form) =>
+      recoverCloseOut(
+        withSaved(
+          form,
+          detail.closeout,
+          newId,
+          read.recovery && recovery
+            ? { ...seenOf(form.held), ...read.recovery }
+            : form.held,
+        ),
+        recovery,
+        newId,
+      ),
+    );
   }
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setBusy] = useState(false);
@@ -316,6 +342,7 @@ export function CloseOutEditor({
   }, [typing, online]);
 
   const edit = (next: CloseOutDraft) => {
+    onEdit?.(closeOutChanges(values, valuesOfDraft(next)));
     setForm((form) => ({ ...form, draft: next }));
     setProblem(null);
   };
