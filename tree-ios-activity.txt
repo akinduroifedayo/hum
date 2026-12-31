@@ -1,0 +1,27 @@
+@e1 [application] "Hum"
+@e2 [text] "AST‑0005"
+@e3 [button] "Back to Line 3"
+@e4 [button] "Ask Hum"
+@e5 [button] "Asset actions"
+@e6 [scroll-area] [scrollable]
+  [content above scroll-area hidden]
+@e7 [button] "Cost, This year, Thu 1 Jan to Wed 30 Dec, USD 0.00"
+@e8 [other] "Details"
+@e9 [other] "Activity, 3" [selected]
+@e10 [cell] "Kind of change" [scrollable]
+@e11 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e12 [other] "All 3" [checked]
+@e13 [other] "Comments 0" [unchecked]
+@e14 [other] "Field edits 1" [unchecked]
+@e15 [other] "State and moves 0" [unchecked]
+@e16 [button] "Write a comment…"
+@e17 [button] "PM coverage exception reason changed, Sam Kim, Supervisor, 21:56, Why no PM covers it: Was Leased; the vendor services it, Now Leased until March; the vendor services it monthly"
+@e18 [button] "PM coverage exception added, Sam Kim, Supervisor, 21:56, Why no PM covers it: Now Leased; the vendor services it"
+@e19 [button] "Added in Line 3, Import, machines.csv, 21:56"
+@e20 [button] "Open in audit trail"
+@e22 [other] "Work"
+@e23 [other] "Scan"
+@e24 [other] "Inbox"
+@e25 [other] "More" [selected]
+@e26 [button] "Add child asset"

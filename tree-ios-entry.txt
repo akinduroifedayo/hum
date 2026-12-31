@@ -1,0 +1,16 @@
+@e1 [application] "Hum"
+@e2 [button] "Back to Audit trail"
+@e3 [text] "Entry"
+@e4 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e5 [text] "PM coverage exception reason changed"
+@e6 [text] "AST‑0005 Depanner DP-7"
+@e7 [text] "Who"
+@e8 [text] "Sam Kim"
+@e9 [text] "Supervisor at Dallas Plant 02 when this happened"
+@e10 [text] "sam.kim@example.test"
+@e11 [text] "When"
+@e12 [text] "30 Dec 2026, 21:56, Central Time (Chicago)"
+@e13 [cell] "Why no PM covers it, Was Leased; the vendor services it, Now Leased until March; the vendor services it monthly"
+@e14 [button] "Open Depanner DP-7"
+@e15 [cell] "Entries can’t be edited or deleted. Every entry is in the export."
