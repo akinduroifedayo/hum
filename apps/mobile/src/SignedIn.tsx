@@ -2957,7 +2957,7 @@ export function SignedIn({
           if (!problem) onLocalWrite();
           return problem;
         },
-        attach: async (workOrderId, commentId, uri) => {
+        attach: async (workOrderId, commentId, uri, mayQueue) => {
           const result = await attachFile(
             opened,
             server,
@@ -2971,8 +2971,11 @@ export function SignedIn({
               siteId: currentSite(shown).id,
             },
             fileLimit(opened),
+            { mayQueue },
           );
           if (result.ok) onLocalWrite();
+          // Its copy is what uploads. One that can't be queued yet stays.
+          if (result.ok || mayQueue()) await deleteFile(uri);
           return result;
         },
         content: mediaSource,

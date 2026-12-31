@@ -17,6 +17,7 @@ import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
   type ComponentProps,
   type ReactNode,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -37,6 +38,7 @@ import { localOnly } from "../comments/local-only.ts";
 import {
   PhoneCommentComposer,
   PhoneCommentRow,
+  PhoneComments,
   type PhoneThread,
   usePhoneCommentControls,
   usePhoneComments,
@@ -916,6 +918,7 @@ export function useRecordActivity(
       ? { table, id: recordId }
       : null,
   );
+  const store = useContext(PhoneComments)?.store;
   const filter = useMemo(
     () => ({ table, record: recordId, ...(kind ? { activity: kind } : {}) }),
     [table, recordId, kind],
@@ -931,6 +934,7 @@ export function useRecordActivity(
       record: {
         unsent: () => access?.unsent?.(table, recordId) ?? false,
         onGone: access?.onGone,
+        marks: store,
       },
     },
     filter,
@@ -938,7 +942,7 @@ export function useRecordActivity(
   );
   // What Hum had goes with the record; what this phone hasn't sent stays.
   const thread =
-    pages.gone && comments
+    pages.gone && comments && !comments.gone
       ? { ...comments, ...localOnly(comments), people: [], gone: true }
       : comments;
   const allKey = filterKey({ table, record: recordId });

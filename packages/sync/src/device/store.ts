@@ -333,6 +333,11 @@ const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
   "uploading",
 ];
 
+/** A record Hum said isn't available, as this phone keeps it: ids only. */
+const REFUSED_RECORD = "refused:";
+const refusedKey = (siteId: string, table: string, id: string) =>
+  `${REFUSED_RECORD}${siteId}:${table}:${id}`;
+
 type OutboxRow = {
   seq: number;
   change: string;
@@ -674,6 +679,13 @@ export class DeviceStore {
   // While the POST can still commit, a concurrent read cannot settle it.
   // A cold start retains the SQLite hold, with no live request callbacks.
   private readonly approving = new Set<string>();
+  /**
+   * Records Hum said aren't available (#1701), each with the order it was
+   * said in while this store is open. Those from before count as first: no
+   * pull outlives the app that asked for it.
+   */
+  private readonly refusedRecords = new Map<string, number>();
+  private refusals = 0;
 
   private constructor(db: SqlDriver, isOffline?: () => boolean) {
     this.db = db;
@@ -705,6 +717,10 @@ export class DeviceStore {
     requeueInterruptedUploads(db);
     const store = new DeviceStore(db, isOffline);
     store.rememberEarlierRefusals();
+    for (const { key } of db.all<{ key: string }>(
+      `SELECT key FROM sync_meta WHERE key LIKE '${REFUSED_RECORD}%'`,
+    ))
+      store.refusedRecords.set(key, 0);
     return store;
   }
 
@@ -1528,6 +1544,50 @@ export class DeviceStore {
       )
       .map(({ id }) => this.record(table, id))
       .filter((r): r is LocalRecord => r !== undefined);
+  }
+
+  /**
+   * Hum said this record isn't available to this person (#1701). It holds, in
+   * the store's own file too, until `confirmRecord` or a pull asked for after
+   * it brings the record. It hides and deletes nothing here.
+   */
+  refuseRecord(siteId: string, table: string, id: string): void {
+    const key = refusedKey(siteId, table, id);
+    // Held here first, so a write that fails still holds until the app ends.
+    this.refusedRecords.set(key, ++this.refusals);
+    // With no copy of the record there is nothing a restart could show.
+    this.db.run(
+      `INSERT OR REPLACE INTO sync_meta (key, value)
+       SELECT ?, ? WHERE EXISTS (
+         SELECT 1 FROM server_record WHERE table_name = ? AND id = ?)`,
+      [key, JSON.stringify([table, id]), table, id],
+    );
+  }
+
+  /** Hum gave the record again. */
+  confirmRecord(siteId: string, table: string, id: string): void {
+    const key = refusedKey(siteId, table, id);
+    if (!this.refusedRecords.delete(key)) return;
+    this.db.run("DELETE FROM sync_meta WHERE key = ?", [key]);
+  }
+
+  /** Whether Hum's last word on this record is that it isn't available. */
+  isRefusedRecord(siteId: string, table: string, id: string): boolean {
+    return this.refusedRecords.has(refusedKey(siteId, table, id));
+  }
+
+  /** The refusals that stand as a pull is asked for: only it can end them. */
+  refusedRecordsNow(): ReadonlyMap<string, number> {
+    return new Map(this.refusedRecords);
+  }
+
+  /** A mark goes with this phone's copy of its record. */
+  private forgetRefusedRecordsNotHere(): void {
+    this.db.run(
+      `DELETE FROM sync_meta AS m WHERE key LIKE '${REFUSED_RECORD}%' AND NOT EXISTS (
+         SELECT 1 FROM server_record r
+         WHERE r.table_name = json_extract(m.value, '$[0]') AND r.id = json_extract(m.value, '$[1]'))`,
+    );
   }
 
   /** The last pulled copy, without any device edits or unpulled receipts. */
@@ -2527,7 +2587,10 @@ export class DeviceStore {
   applyPull(
     response: PullResponse,
     pending: readonly { site_id: string; id: string; token: string }[] = [],
+    refused: ReadonlyMap<string, number> = new Map(),
   ): void {
+    /** Refused before this pull was asked for, and given by it. */
+    const given = new Set<string>();
     this.db.transaction(() => {
       this.heardFromHum();
       if (response.access !== undefined)
@@ -2560,6 +2623,15 @@ export class DeviceStore {
               [row.id, page.site_id],
             );
             continue;
+          }
+          const mark = refusedKey(page.site_id, table, row.id);
+          if (
+            refused.has(mark) &&
+            refused.get(mark) === this.refusedRecords.get(mark) &&
+            row.deleted_at == null
+          ) {
+            given.add(mark);
+            this.db.run("DELETE FROM sync_meta WHERE key = ?", [mark]);
           }
           const companyWide = isCompanyWide(table, row);
           const target = companyWide ? "server_record" : into;
@@ -2672,7 +2744,9 @@ export class DeviceStore {
             .map((page) => page.site_id),
         ),
       );
+      this.forgetRefusedRecordsNotHere();
     });
+    for (const mark of given) this.refusedRecords.delete(mark);
   }
 
   private finishRedownload(siteId: string): void {

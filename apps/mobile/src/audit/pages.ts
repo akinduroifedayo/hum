@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { AuditApi } from "./api.ts";
-import { type AuditScope, auditMemory } from "./memory.ts";
+import { type AuditScope, auditMemory, type RefusalMarks } from "./memory.ts";
 import {
   filterKey,
   nearEnd,
@@ -25,6 +25,8 @@ export interface PagesSource {
   record?: {
     /** This phone made the record and Hum may not have it yet. */
     unsent: () => boolean;
+    /** Keeps a refusal past this session. */
+    marks?: RefusalMarks;
     /** Hum said the record isn't available: once until it answers otherwise. */
     onGone?: () => void;
   };
@@ -89,7 +91,7 @@ export function useAuditPages(
   const gone =
     scope !== null &&
     source.record !== undefined &&
-    auditMemory.isGone(scope, filter);
+    auditMemory.isGone(scope, filter, source.record.marks);
   const mayUse = (asked: number) =>
     scope !== null &&
     !(source.record
@@ -125,19 +127,20 @@ export function useAuditPages(
     asked: number,
     /** Undefined for the site's trail, which no one record's answer is about. */
     unsent: boolean | undefined,
+    marks: RefusalMarks | undefined,
     answer: Awaited<ReturnType<AuditApi["page"]>>,
   ): "usable" | "gone" | "old" => {
     if (auditMemory.isOver(asked)) return "old";
     if (unsent === undefined) return "usable";
     if (answer.kind === "ok" && f.cursor === undefined)
-      return auditMemory.confirm(at, f, asked) ? "usable" : "old";
+      return auditMemory.confirm(at, f, asked, marks) ? "usable" : "old";
     // Hum can't have lost a record it didn't have when it was asked.
     if (
       answer.kind === "refused" &&
       answer.error.error === "not_found" &&
       !unsent
     )
-      return auditMemory.refuse(at, f, asked) ? "gone" : "old";
+      return auditMemory.refuse(at, f, asked, marks) ? "gone" : "old";
     return auditMemory.isRefused(at, f, asked) ? "old" : "usable";
   };
 
@@ -171,11 +174,12 @@ export function useAuditPages(
     const unsent = s.record?.unsent();
     const asked = auditMemory.ask();
     void s.api.page(f, answered.current === ask).then((answer) => {
-      const use = heard(at, f, asked, unsent, answer);
+      const use = heard(at, f, asked, unsent, s.record?.marks, answer);
       if (mine !== request.current) return;
       if (use === "gone") return showGone(ask);
       if (use === "old") {
-        if (s.record && auditMemory.isGone(at, f)) setLoad("failed");
+        if (s.record && auditMemory.isGone(at, f, s.record.marks))
+          setLoad("failed");
         else setAgain((n) => n + 1);
         return;
       }
@@ -212,7 +216,7 @@ export function useAuditPages(
     const asked = auditMemory.ask();
     const page = { ...f, cursor: from.nextCursor };
     void s.api.page(page).then((answer) => {
-      const use = heard(at, page, asked, unsent, answer);
+      const use = heard(at, page, asked, unsent, s.record?.marks, answer);
       if (mine !== request.current) return;
       if (use === "gone") return showGone(ask);
       if (use === "old") return setOlder("idle");

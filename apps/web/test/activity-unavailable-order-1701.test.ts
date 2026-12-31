@@ -130,7 +130,7 @@ function box(a: Activity, draft: Props = {}) {
       closed++;
     },
   });
-  const drawn = mount(CommentComposer as Drawn["type"], props());
+  let drawn = mount(CommentComposer as Drawn["type"], props());
   const now = () => {
     // The page draws a new box once this one closes.
     if (closed > 0) return [];
@@ -141,6 +141,12 @@ function box(a: Activity, draft: Props = {}) {
   return {
     now,
     field,
+    /** Its column changed, so the page draws it anew over the same thread. */
+    drawAnew: () => {
+      drawn = mount(CommentComposer as Drawn["type"], props());
+    },
+    named: (words: string) =>
+      now().find((e) => e.type === "button" && textOf(e) === words),
     closed: () => closed,
     says: () => textOf(now()[0]),
     submit: () => now().find((e) => e.props.type === "submit"),
@@ -623,5 +629,409 @@ describe("ordinary answers that overlap", () => {
       withWrites(rows, 1, [{ id: DRAFT, rows, landed: 1 }]),
       rows,
     );
+  });
+});
+
+describe("a write that waits for a read to say whether it is in", () => {
+  const settled = async (a: Activity, b: ReturnType<typeof box>) => {
+    await turns(a, b);
+    await pause(20);
+    await turns(a, b);
+  };
+  const counts = (b: ReturnType<typeof box>) => ({
+    posts: posts().length,
+    parts: parts().length,
+    closed: b.closed(),
+  });
+  /** Hum took it, the record is back, and the read that would say has failed. */
+  const unproven = async (draft: Props = { photos: [photo] }) => {
+    const { a, b, answer } = await heldPost(draft);
+    back();
+    a.now().retry();
+    await a.turn();
+    hum.comments = "no answer";
+    answer(SENT);
+    await turns(a, b);
+    assert.equal(a.sees().gone, false);
+    assert.equal(b.field()?.props.readOnly, true);
+    assert.equal(posts().length, 1);
+    hum.post = SENT;
+    return { a, b };
+  };
+  const ONCE = { posts: 1, parts: 0, closed: 0 };
+
+  for (const by of ["button", "keyboard"] as const)
+    it(`isn't sent again by the ${by}`, async () => {
+      const { a, b } = await unproven();
+      if (by === "button") {
+        assert.equal(b.submit()?.props.disabled, true);
+        await b.send();
+      } else
+        for (const key of ["ctrlKey", "metaKey"])
+          b.field()?.props.onKeyDown({ ...event, [key]: true, key: "Enter" });
+      await settled(a, b);
+      assert.deepEqual(
+        counts(b),
+        ONCE,
+        "a fresh read must settle the original write",
+      );
+    });
+
+  it("settles by whatever asks again, never locked for good", async () => {
+    for (const by of ["try again", "refresh", "reconnect"] as const)
+      for (const has of [true, false]) {
+        const { a, b } = await unproven();
+        hum.comments = has ? SENT : BEFORE;
+        if (by === "try again") {
+          assert.equal(a.now().thread?.failed, true, "it is offered");
+          a.now().thread?.reload();
+        } else if (by === "refresh") writeSignal.announce();
+        else {
+          await a.turn({ online: false });
+          b.now();
+          assert.deepEqual(counts(b), ONCE);
+          await a.turn({ online: true });
+        }
+        await settled(a, b);
+        if (has) assert.deepEqual(counts(b), { posts: 1, parts: 1, closed: 1 });
+        else {
+          assert.deepEqual(counts(b), ONCE);
+          assert.equal(b.submit()?.props.disabled, false);
+          hum.comments = SENT;
+          await b.send();
+          await settled(a, b);
+          assert.deepEqual(counts(b), { posts: 2, parts: 1, closed: 1 }, by);
+        }
+        unmountAll();
+        sent.length = 0;
+      }
+  });
+
+  it("takes two quick presses as one", async () => {
+    back();
+    const a = open();
+    await a.turn();
+    const b = box(a, { photos: [photo] });
+    const waiting = held("post");
+    const form = b.now().find((e) => e.type === "form");
+    const enter = b.field();
+    form?.props.onSubmit(event);
+    form?.props.onSubmit(event);
+    enter?.props.onKeyDown({ ...event, metaKey: true, key: "Enter" });
+    await settle();
+    assert.equal(posts().length, 1);
+    hum.comments = SENT;
+    waiting[0]?.(SENT);
+    await settled(a, b);
+    assert.deepEqual(counts(b), { posts: 1, parts: 1, closed: 1 });
+  });
+
+  it("holds in a box drawn anew at another width, sending or waiting", async () => {
+    const { a, b } = await unproven();
+    b.drawAnew();
+    assert.equal(b.field()?.props.readOnly, true);
+    assert.equal(b.submit()?.props.disabled, true);
+    await b.send();
+    await settled(a, b);
+    assert.deepEqual(counts(b), ONCE);
+    hum.comments = SENT;
+    a.now().thread?.reload();
+    await settled(a, b);
+    assert.equal(posts().length, 1);
+    assert.equal(parts().length, 1);
+    unmountAll();
+    sent.length = 0;
+
+    back();
+    const c = open();
+    await c.turn();
+    const d = box(c);
+    const waiting = held("post");
+    await d.send();
+    d.drawAnew();
+    await d.send();
+    assert.equal(posts().length, 1, "still on its way");
+    hum.comments = SENT;
+    waiting[0]?.(SENT);
+    await settled(c, d);
+    assert.deepEqual(counts(d), { posts: 1, parts: 0, closed: 1 });
+    assert.equal(c.now().thread?.drafts.size, 0);
+  });
+
+  it("stops a saved comment's photo retry once the record was refused", async () => {
+    back();
+    const a = open();
+    await a.turn();
+    const b = box(a, { photos: [photo] });
+    hum.post = SENT;
+    hum.comments = SENT;
+    hum.part = [500, {}];
+    await b.send();
+    await settled(a, b);
+    assert.equal(parts().length, 1);
+    assert.equal(b.submit()?.props.disabled, false, "the photo can go again");
+    down(GONE);
+    writeSignal.announce();
+    await a.turn();
+    // Its last press, from before the refusal, after the record is back.
+    const old = b.now().find((e) => e.type === "form");
+    hum.part = [200, {}];
+    hum.audit = LOADED_PAGE;
+    hum.comments = "no answer";
+    a.now().retry();
+    await a.turn();
+    old?.props.onSubmit(event);
+    await settled(a, b);
+    assert.deepEqual([posts().length, parts().length], [1, 1]);
+    assert.equal(b.submit()?.props.disabled, true);
+    back(SENT);
+    a.now().retry();
+    a.now().thread?.reload();
+    await settled(a, b);
+    assert.equal(b.submit()?.props.disabled, false);
+    await b.send();
+    await settled(a, b);
+    assert.deepEqual(counts(b), { posts: 1, parts: 2, closed: 1 });
+  });
+
+  it("doesn't close when the refusal lands with the last photo", async () => {
+    back();
+    const a = open();
+    await a.turn();
+    const b = box(a, { photos: [photo] });
+    hum.post = SENT;
+    hum.comments = SENT;
+    const waiting = held("part");
+    await b.send();
+    await settled(a, b);
+    assert.equal(parts().length, 1);
+    down(GONE);
+    writeSignal.announce();
+    await a.turn();
+    waiting[0]?.([200, {}]);
+    await settled(a, b);
+    assert.equal(b.closed(), 0);
+    hum.part = [200, {}];
+    back(SENT);
+    a.now().retry();
+    a.now().thread?.reload();
+    await settled(a, b);
+    assert.equal(b.closed(), 1);
+    assert.equal(posts().length, 1);
+  });
+
+  it("keeps ordinary retries: no connection, and a photo that failed", async () => {
+    back();
+    const a = open();
+    await a.turn();
+    const b = box(a, { photos: [photo] });
+    hum.post = "no answer";
+    await b.send();
+    await settled(a, b);
+    assert.equal(b.submit()?.props.disabled, false);
+    hum.post = SENT;
+    hum.comments = SENT;
+    hum.part = [500, {}];
+    await b.send();
+    await settled(a, b);
+    hum.part = [200, {}];
+    await b.send();
+    await settled(a, b);
+    assert.deepEqual(counts(b), { posts: 2, parts: 2, closed: 1 });
+  });
+
+  /** Edit and Withdraw as the page offers them, over this Activity. */
+  const controls = (a: Activity) => {
+    let made: ReturnType<typeof useCommentControls> | undefined;
+    const drawn = mount(() => {
+      made = useCommentControls(a.now().thread);
+      return null;
+    }, {});
+    return () => {
+      drawn.update({});
+      drawn.tree();
+      const comment = a.now().thread?.comments.find(({ id }) => id === C0);
+      assert.ok(made && comment);
+      const mine = { ...comment, mayEdit: true, mayWithdraw: true };
+      return { edit: made.edit(mine), withdraw: made.withdraw(mine) };
+    };
+  };
+  const agree = () => {
+    const page = globalThis as unknown as { window: { confirm?: unknown } };
+    const was = page.window.confirm;
+    page.window.confirm = () => true;
+    return () => {
+      page.window.confirm = was;
+    };
+  };
+
+  it("sends one withdrawal, and nothing more to its comment until settled", async () => {
+    for (const has of [true, false]) {
+      back();
+      const a = open();
+      await a.turn();
+      const restore = agree();
+      const now = controls(a);
+      const waiting = held("post");
+      const first = now().withdraw;
+      const done = first?.();
+      const second = first?.();
+      await settle();
+      assert.equal(posts().length, 1, "two presses");
+      down(GONE);
+      writeSignal.announce();
+      await a.turn();
+      back();
+      a.now().retry();
+      await a.turn();
+      hum.comments = "no answer";
+      waiting[0]?.(thread([C0, "Bearing is noisy", null]));
+      await done;
+      await second;
+      await a.turn();
+      assert.deepEqual(now(), { edit: undefined, withdraw: undefined });
+      await first?.();
+      assert.equal(posts().length, 1);
+      hum.comments = has ? thread([C0, "Bearing is noisy", null]) : BEFORE;
+      a.now().thread?.reload();
+      await a.turn();
+      if (!has) {
+        assert.ok(now().edit && now().withdraw, "never locked for good");
+        const again = now().withdraw?.();
+        await settle();
+        waiting[1]?.(thread([C0, "Bearing is noisy", null]));
+        await again;
+        assert.equal(posts().length, 2);
+      } else assert.deepEqual(bodies(a), ["withdrawn"]);
+      restore();
+      unmountAll();
+      sent.length = 0;
+    }
+  });
+
+  it("lets an edit be left, and its comment changed again once settled", async () => {
+    back();
+    const a = open();
+    await a.turn();
+    const comment = a.now().thread?.comments[0];
+    assert.ok(comment);
+    a.now().thread?.drafts.set(C0, {
+      id: version(C0, 2),
+      body: "Quiet now",
+      mentions: [],
+      toRequester: false,
+      photos: [],
+      saved: false,
+      edit: comment,
+    } as never);
+    let closed = 0;
+    const props = () => ({
+      thread: a.now().thread,
+      label: "WO-0101",
+      edit: comment,
+      closeEdit: () => {
+        closed++;
+      },
+    });
+    const drawn = mount(CommentComposer as Drawn["type"], props());
+    const now = () => {
+      drawn.update(props());
+      return elements(drawn.tree());
+    };
+    const waiting = held("post");
+    now()
+      .find((e) => e.type === "form")
+      ?.props.onSubmit(event);
+    await settle();
+    down(GONE);
+    writeSignal.announce();
+    await a.turn();
+    back();
+    a.now().retry();
+    await a.turn();
+    hum.comments = "no answer";
+    waiting[0]?.(thread([C0, "Bearing is noisy", "Quiet now"]));
+    await a.turn();
+    const submit = now().find((e) => e.props.type === "submit");
+    assert.equal(submit?.props.disabled, true);
+    const leave = now().find(
+      (e) => e.type === "button" && textOf(e) === "Cancel",
+    );
+    assert.equal(leave?.props.disabled, false);
+    leave?.props.onClick();
+    assert.equal(closed, 1);
+    const offers = controls(a);
+    assert.deepEqual(offers(), { edit: undefined, withdraw: undefined });
+    back();
+    a.now().thread?.reload();
+    await a.turn();
+    assert.ok(offers().edit && offers().withdraw);
+    assert.equal(posts().length, 1);
+  });
+
+  it("posts a late edit's words as new once, and offers it again if it isn't in", async () => {
+    back();
+    const a = open();
+    await a.turn();
+    const comment = a.now().thread?.comments[0];
+    assert.ok(comment);
+    a.now().thread?.drafts.set(C0, {
+      id: DRAFT,
+      body: "On my way",
+      mentions: [],
+      toRequester: false,
+      photos: [],
+      saved: false,
+      edit: comment,
+    } as never);
+    const props = () => ({
+      thread: a.now().thread,
+      label: "WO-0101",
+      edit: comment,
+      closeEdit() {},
+    });
+    const drawn = mount(CommentComposer as Drawn["type"], props());
+    const now = () => {
+      drawn.update(props());
+      return elements(drawn.tree());
+    };
+    const postNew = () =>
+      now().find(
+        (e) => e.type === "button" && textOf(e) === "Post as new comment",
+      );
+    hum.post = [409, { error: "comment_edit_window" }];
+    now()
+      .find((e) => e.type === "form")
+      ?.props.onSubmit(event);
+    await settle();
+    const waiting = held("post");
+    const press = postNew();
+    press?.props.onClick();
+    press?.props.onClick();
+    await settle();
+    assert.deepEqual(posts(), [
+      `POST /api/comments/${C0}/versions`,
+      "POST /api/comments",
+    ]);
+    down(GONE);
+    writeSignal.announce();
+    await a.turn();
+    back();
+    a.now().retry();
+    await a.turn();
+    hum.comments = "no answer";
+    waiting[0]?.(SENT);
+    await a.turn();
+    press?.props.onClick();
+    await settle();
+    assert.equal(posts().length, 2, "a fresh read must settle it");
+    back();
+    a.now().thread?.reload();
+    await a.turn();
+    now();
+    assert.equal(postNew()?.props.disabled, false);
+    postNew()?.props.onClick();
+    await settle();
+    assert.equal(posts().at(-1), "POST /api/comments", "still as new");
   });
 });

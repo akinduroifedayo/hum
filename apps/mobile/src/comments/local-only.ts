@@ -44,7 +44,16 @@ export function localOnly(thread: CommentThreadParts): Pick<
     const uploading = own.length > 0;
     // Where it came from is a request's, and Hum's.
     if (thread.made.has(view.id))
-      return [{ ...view, photos: own, uploading, carriedFrom: null }];
+      return [
+        {
+          ...view,
+          photos: own,
+          uploading,
+          carriedFrom: null,
+          mayEdit: false,
+          mayWithdraw: false,
+        },
+      ];
     const change = thread.changes.get(view.id);
     const refusal =
       view.record.id === thread.ref.id
