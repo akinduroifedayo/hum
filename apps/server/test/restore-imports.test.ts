@@ -30,6 +30,10 @@ import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
+import {
+  dropStopPermission,
+  standInStopPermission,
+} from "./before-stop-permission.ts";
 import { asked, csv, disclosureAt } from "./import-ai-harness.ts";
 import { idIn, wideSheet } from "./import-runner.ts";
 import { files as sixKinds } from "./import-six-kinds.ts";
@@ -2209,7 +2213,9 @@ for (const [made, before, missing] of [
         await copyFile(join(migrationsDir, name), join(dir, name));
     const source = await restoreDatabase(dir);
     t.after(() => source.close());
+    if (before < "0259_") await standInStopPermission(source.owner);
     const { admin, site } = await startImports(source.app);
+    if (before < "0259_") await dropStopPermission(source.owner);
     // Its database holds a failed component and the site's list.
     const current = before > "0245_";
     const wear = { key: "wear", text: "Wear" };
