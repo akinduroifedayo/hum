@@ -4,10 +4,15 @@ import {
   closeOutValueFields,
   type WorkOrderDetail,
 } from "@hum/session";
-import { closeOutChanges, seenOf } from "../close-out-model.ts";
+import {
+  closeOutChanges,
+  type PartOrigins,
+  seenOf,
+} from "../close-out-model.ts";
 import type { WorkOrdersApi, WorkOrdersFailure } from "../work-orders-api.ts";
 
 interface Save {
+  origins: PartOrigins;
   held: CloseOut | null;
   changes: CloseOutChanges;
   failure?: WorkOrdersFailure;
@@ -39,16 +44,22 @@ export function guestSaves() {
           for (const key of closeOutValueFields)
             if (key in changed) delete save.changes[key];
           if (save.failure && save.from !== visit)
-            return { changes: { ...save.changes }, failure: save.failure };
+            return {
+              changes: { ...save.changes },
+              origins: save.origins,
+              failure: save.failure,
+            };
         },
         async track(
           held: CloseOut | null,
           changes: CloseOutChanges,
           call: ReturnType<WorkOrdersApi["editCloseOut"]>,
           saveForLater: boolean,
+          origins: PartOrigins,
         ) {
           if (!open()) return;
           const save: Save = {
+            origins,
             held,
             changes: { ...changes },
             from: visit,

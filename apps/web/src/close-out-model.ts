@@ -229,17 +229,24 @@ export function toggleNoParts(draft: CloseOutDraft): CloseOutDraft {
 const quantityOf = (text: string): number =>
   text.trim() === "" ? Number.NaN : Number(text.trim());
 
+const namedParts = (rows: readonly PartRow[]) =>
+  rows.filter((row) => row.name.trim() !== "");
+const partValue = (row: PartRow): PartUsed => ({
+  name: row.name,
+  quantity: quantityOf(row.quantity),
+});
+
 /**
  * The values a draft stands for. Rows with no part name are left out, so an
  * empty row is no answer; a quantity that isn't a number stays NaN for the
  * check to name.
  */
 export function valuesOfDraft(draft: CloseOutDraft): CloseOutValues {
-  const named = draft.parts.filter((p) => p.name.trim() !== "");
+  const named = namedParts(draft.parts);
   const parts_used: PartUsed[] | null = draft.noParts
     ? []
     : named.length > 0
-      ? named.map((p) => ({ name: p.name, quantity: quantityOf(p.quantity) }))
+      ? named.map(partValue)
       : null;
   return {
     problem: draft.problem,
@@ -302,7 +309,18 @@ export interface CloseOutForm {
   };
 }
 
+/** One entry per serialized row. A new row has no position in the held list. */
+export type PartOrigins = readonly (number | null)[];
+
+export function partOrigins({ beforeParts, draft }: CloseOutForm): PartOrigins {
+  const baseline = new Map(
+    namedParts(beforeParts ?? draft.parts).map((p, i) => [p.id, i]),
+  );
+  return namedParts(draft.parts).map((p) => baseline.get(p.id) ?? null);
+}
+
 export interface CloseOutRecovery {
+  origins: PartOrigins;
   changes: CloseOutChanges;
   failure: WorkOrdersFailure;
 }
@@ -332,54 +350,71 @@ export function editCloseOutForm(
 }
 
 interface PartRecovery {
-  rows: Map<string, { name: string; previous?: number }>;
-  removed: string[];
+  submitted: PartRow[];
+  rows: Map<string, PartRow | null>;
+  removed: boolean;
   empty: boolean;
 }
 
-/** No row IDs cross the wire. Match each baseline name once, keeping
- * local row IDs and raw quantities, then append distinct submitted rows. */
+/** The held list is unchanged while this submission is recoverable.
+ * Translate its positions into this visit's row IDs, preserving local edits. */
 function recoverParts(
   form: CloseOutForm,
   draft: CloseOutDraft,
   submitted: PartUsed[] | null,
+  origins: PartOrigins,
   newId: () => string,
 ): PartRecovery {
   const pending = draftOfCloseOut({ ...EMPTY, parts_used: submitted }, newId);
-  const result: PartRecovery = { rows: new Map(), removed: [], empty: false };
-  const before = form.beforeParts;
-  if (before && draft.noParts) return result;
-  const remaining = [...pending.parts];
+  const result: PartRecovery = {
+    submitted: pending.parts,
+    rows: new Map(),
+    removed: false,
+    empty: false,
+  };
+  const edited = form.edited?.has("parts_used");
+  if (edited && draft.noParts) return result;
+  const before = namedParts(form.beforeParts ?? draft.parts);
   const current = [...draft.parts];
-  for (const base of before ?? draft.parts) {
-    const index = remaining.findIndex(
-      (row) => row.name.trim() === base.name.trim(),
-    );
-    const saved = index < 0 ? undefined : remaining.splice(index, 1)[0];
-    // Editing, renaming or removing a baseline row wins on this visit.
-    const at = current.indexOf(base);
-    if (at < 0) continue;
-    if (!saved) {
-      result.removed.push(base.name.trim());
-      current.splice(at, 1);
-    } else if (saved.quantity !== base.quantity) {
-      current[at] = saved;
-      result.rows.set(saved.id, {
-        name: saved.name.trim(),
-        previous: quantityOf(base.quantity),
-      });
+  const survivors = new Map<number, PartRow>();
+  const additions: PartRow[] = [];
+  for (const [i, row] of pending.parts.entries()) {
+    const origin = origins[i];
+    if (origin == null) additions.push(row);
+    else {
+      row.id = before[origin]?.id ?? row.id;
+      survivors.set(origin, row);
     }
   }
-  for (const row of remaining) {
-    if (before && current.some((part) => part.name.trim() === row.name.trim()))
-      continue;
-    result.rows.set(row.id, { name: row.name.trim() });
-    current.push(row);
+  for (const [i, base] of before.entries()) {
+    // A changed row is a different object, even after typing and undoing.
+    const at = current.indexOf(base);
+    if (at < 0) continue;
+    const saved = survivors.get(i);
+    if (!saved) {
+      result.removed = true;
+      current.splice(at, 1);
+    } else if (saved.name !== base.name || saved.quantity !== base.quantity) {
+      current[at] = saved;
+      result.rows.set(base.id, base);
+    }
   }
-  if (before) {
-    draft.parts = current;
-  } else {
-    draft.parts = pending.parts;
+  // Preserve the existing single-answer quantity correction on an empty
+  // baseline. Equal answers are independent additions, as are all siblings.
+  const quantityCorrection =
+    !before.length &&
+    current.length === 1 &&
+    additions.length === 1 &&
+    current[0]?.name === additions[0]?.name &&
+    current[0]?.quantity !== additions[0]?.quantity;
+  if (!quantityCorrection) {
+    for (const row of additions) {
+      result.rows.set(row.id, null);
+      current.push(row);
+    }
+  }
+  draft.parts = current;
+  if (!edited) {
     draft.noParts = pending.noParts;
     result.empty = !pending.parts.length;
   }
@@ -408,8 +443,13 @@ export function recoverCloseOut(
   const parts =
     parts_used === undefined
       ? undefined
-      : recoverParts(form, draft, parts_used, newId);
-  return { ...form, draft, recovered: { parts, unresolved, failure } };
+      : recoverParts(form, draft, parts_used, recovery.origins, newId);
+  return {
+    ...form,
+    draft,
+    beforeParts: form.beforeParts ?? (parts ? form.draft.parts : undefined),
+    recovered: { parts, unresolved, failure },
+  };
 }
 
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
@@ -452,6 +492,16 @@ export function withSaved(
     draft.noParts = saved.noParts;
   }
   if (sent !== undefined) return { held, draft };
+  // Acknowledging a removal shifts the positions for the next submission.
+  // Keep the local IDs even if typing has continued since the failed save.
+  if (!sameValue(form.held?.parts_used, held?.parts_used)) {
+    const submitted = form.recovered?.parts?.submitted;
+    const confirmed =
+      draft.parts !== saved.parts &&
+      submitted &&
+      sameValue(submitted.map(partValue), held?.parts_used);
+    form = { ...form, beforeParts: confirmed ? submitted : undefined };
+  }
   if (!form.recovered) return { ...form, held, draft };
   // A changed server field confirms or supersedes the failed answer.
   // Compare against held, which already excludes stale reads.
@@ -465,19 +515,17 @@ export function withSaved(
 
 /** Only rows still carrying a failed change can keep its warning visible. */
 function pendingParts(parts: PartRecovery, draft: CloseOutDraft) {
-  if (parts.empty && !draft.parts.length) return true;
-  for (const part of draft.parts) {
-    const row = parts.rows.get(part.id);
-    if (
-      row &&
-      row.name === part.name.trim() &&
-      row.previous !== quantityOf(part.quantity)
-    )
-      return true;
-  }
-  return parts.removed.some(
-    (name) => !draft.parts.some((part) => part.name.trim() === name),
-  );
+  if (parts.removed || (parts.empty && !draft.parts.length)) return true;
+  return draft.parts.some((part) => {
+    const previous = parts.rows.get(part.id);
+    return (
+      previous !== undefined &&
+      !!part.name.trim() &&
+      (previous === null ||
+        previous.name !== part.name ||
+        quantityOf(previous.quantity) !== quantityOf(part.quantity))
+    );
+  });
 }
 
 /** A later edit elsewhere on the form has no bearing on a failed PATCH. */

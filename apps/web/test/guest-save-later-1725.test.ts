@@ -487,6 +487,12 @@ async function open(server: ReturnType<typeof hum>) {
     cause: (v: string) => set("Cause", v),
     remedy: (v: string) => set("Remedy", v),
     component: (v: string) => set(COMPONENT, v),
+    partKey: () =>
+      (
+        elements(usable()).find((e) => e.props.className === "co-part-row") as
+          | (Drawn & { key: unknown })
+          | undefined
+      )?.key,
     partValue: (label: string) => partInput(label).value,
     removePart: (part: string, row: number) => {
       const remove = elements(usable()).find(
@@ -5142,6 +5148,124 @@ describe("guest recovery across visits", () => {
   describe("guest parts recovery", () => {
     const name = words.partNameLabel(1);
     const qty = words.quantityLabel(1);
+
+    // Premise under test: a trimmed name identifies a row. The retry must
+    // distinguish additions, survivors and removals even with identical names.
+    describe("duplicate part origins", () => {
+      const seal = (quantity: number) => ({ name: "Seal", quantity });
+      const gasket = { name: "Gasket", quantity: 1 };
+      async function add(
+        guest: Guest,
+        row: number,
+        part: ReturnType<typeof seal>,
+      ) {
+        await guest.press(words.addPart);
+        guest.part(words.partNameLabel(row), part.name);
+        guest.part(words.quantityLabel(row), String(part.quantity));
+      }
+
+      for (const [held, added, retry] of [
+        [[], [2, 3], [gasket, seal(2), seal(3)]],
+        [[1], [2], [seal(1), gasket, seal(2)]],
+        [[], [2, 2], [gasket, seal(2), seal(2)]],
+      ] as const)
+        it(`retries [${added}] after [${held}] alongside a new part`, async () => {
+          const server = hum();
+          if (held.length) server.write({ parts_used: held.map(seal) });
+          const guest = await open(server);
+          let row = held.length;
+          for (const quantity of added) await add(guest, ++row, seal(quantity));
+          const { answer } = await submitAndLeave(server, guest);
+          await guest.reopen();
+          await add(guest, held.length + 1, gasket);
+          await answer(DOWN);
+          guest.ask();
+          await guest.settled();
+          const warning = guest.alert();
+          await guest.press(words.saveForLater);
+          assert.deepEqual(server.patches, [{ parts_used: retry }]);
+          assert.ok(warning);
+          assert.equal(guest.alert(), undefined);
+        });
+
+      it("keeps identical new rows independently entered on both visits", async () => {
+        const { server, guest, answer } = await overlap();
+        await add(guest, 1, seal(2));
+        await answer(DOWN);
+        await guest.press(words.saveForLater);
+        assert.deepEqual(server.patches, [{ parts_used: [seal(2), seal(2)] }]);
+      });
+
+      it("keeps the survivor's origin through another failed submission", async () => {
+        const server = hum();
+        server.write({ parts_used: [seal(1), seal(2)] });
+        const guest = await open(server);
+        guest.removePart("Seal", 1);
+        const first = await submitAndLeave(server, guest);
+        await first.answer(DOWN);
+        await guest.reopen();
+        guest.part(qty, "4");
+        const second = await submitAndLeave(server, guest);
+        await guest.reopen();
+        guest.part(words.quantityLabel(2), "7");
+        await second.answer(DOWN);
+        await guest.press(words.saveForLater);
+        assert.deepEqual(server.patches, [{ parts_used: [seal(7)] }]);
+      });
+
+      it("rebases a confirmed removal without losing the survivor's newer quantity", async () => {
+        const server = hum();
+        server.write({ parts_used: [seal(1), seal(2)] });
+        const guest = await open(server);
+        guest.removePart("Seal", 1);
+        const first = await submitAndLeave(server, guest);
+        await guest.reopen();
+        guest.part(words.quantityLabel(2), "7");
+        await first.answer(DOWN);
+        assert.ok(guest.alert());
+        server.write({ parts_used: [seal(2)] });
+        guest.ask();
+        await guest.settled();
+        assert.equal(guest.alert(), undefined);
+        assert.equal(guest.partValue(qty), "7");
+        const second = await submitAndLeave(server, guest);
+        await guest.reopen();
+        await add(guest, 2, gasket);
+        await second.answer(DOWN);
+        await guest.press(words.saveForLater);
+        assert.deepEqual(server.patches, [{ parts_used: [seal(7), gasket] }]);
+      });
+
+      it("keeps the local key when restoring an untouched quantity", async () => {
+        const server = hum();
+        server.write({ parts_used: [seal(1)] });
+        const guest = await open(server);
+        guest.part(qty, "2");
+        const { answer } = await submitAndLeave(server, guest);
+        await guest.reopen();
+        const key = guest.partKey();
+        assert.ok(key);
+        await answer(DOWN);
+        assert.equal(guest.partValue(qty), "2");
+        assert.equal(guest.partKey(), key);
+      });
+
+      it("removes the first and edits the surviving second row", async () => {
+        const server = hum();
+        server.write({ parts_used: [seal(1), seal(2)] });
+        const guest = await open(server);
+        guest.removePart("Seal", 1);
+        const { answer } = await submitAndLeave(server, guest);
+        await guest.reopen();
+        guest.part(words.quantityLabel(2), "7");
+        await answer(DOWN);
+        const warning = guest.alert();
+        await guest.press(words.saveForLater);
+        assert.deepEqual(server.patches, [{ parts_used: [seal(7)] }]);
+        assert.ok(warning);
+        assert.equal(guest.alert(), undefined);
+      });
+    });
 
     // Premise 2: does adding one row replace all the submitted parts?
     async function overlap(server = hum()) {

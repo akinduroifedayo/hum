@@ -29,6 +29,7 @@ import { draftOpen } from "../close-out-draft-model.ts";
 import {
   type CloseOutRecovery,
   closeOutTimeRows,
+  type PartOrigins,
   savedSince,
 } from "../close-out-model.ts";
 import { GuestCommentActivity } from "../comments/Thread.tsx";
@@ -92,6 +93,7 @@ type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
 interface Act extends Told {
   /** What the close-out's steps are for; null: Save for later. */
   wanted?: Wanted | null;
+  origins?: PartOrigins;
   /** Hum took a step of it. */
   partly?: boolean;
 }
@@ -1216,7 +1218,13 @@ function Work({
         step((act) => {
           const call = works.editCloseOut(id, changes);
           if (order.status === "in_progress")
-            void saves.track(value.closeout, changes, call, !act.wanted);
+            void saves.track(
+              value.closeout,
+              changes,
+              call,
+              !act.wanted,
+              act.origins ?? [],
+            );
           return act.wanted ? pressed(act.wanted, act, call, false) : call;
         }),
       confirmCloseOut: (id: string, command: CloseOutCommand) =>
@@ -1264,10 +1272,11 @@ function Work({
         setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}
-      onPress={(press) => {
+      onPress={(press, origins) => {
         saves.forget();
         setRecovery(undefined);
         closing.current = {
+          origins,
           at: sentAt(),
           about: "save",
           wanted:

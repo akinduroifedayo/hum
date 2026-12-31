@@ -72,6 +72,8 @@ import {
   firstName,
   isCloseOutDirty,
   lateCloseOutLines,
+  type PartOrigins,
+  partOrigins,
   pickChoices,
   quantityWaits,
   recordedLine,
@@ -194,7 +196,10 @@ export function CloseOutEditor({
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
   /** A press is about to send its first step: all three can save first. */
-  onPress?: (press: "save" | "complete" | "confirm_draft") => void;
+  onPress?: (
+    press: "save" | "complete" | "confirm_draft",
+    origins: PartOrigins,
+  ) => void;
 }) {
   const {
     detail,
@@ -388,7 +393,7 @@ export function CloseOutEditor({
     }
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
-    onPress?.("complete");
+    onPress?.("complete", partOrigins(form));
     setBusy(true);
     setProblem(null);
     let current = detail;
@@ -436,7 +441,7 @@ export function CloseOutEditor({
     const incomplete = quantityWaits(draft);
     if (Object.keys(changes).length === 0)
       return incomplete ? setProblem(words.partBlank) : onCancel();
-    onPress?.("save");
+    onPress?.("save", partOrigins(form));
     setBusy(true);
     setProblem(null);
     const edited = await works.editCloseOut(order.id, changes);
@@ -456,7 +461,7 @@ export function CloseOutEditor({
     if (!online || busy || draftBusy || proposal?.kind !== "ready") return;
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
-    onPress?.("confirm_draft");
+    onPress?.("confirm_draft", partOrigins(form));
     setDraftBusy("confirm");
     setProblem(null);
     let current = detail;
