@@ -20,6 +20,10 @@ import {
   PM_OUTCOMES,
   pictureEdges,
 } from "../../packages/session/src/index.ts";
+import {
+  MAX_REPORT_PERIOD_DAYS,
+  reportCalendarUnits,
+} from "../../packages/session/src/report-period.ts";
 import { SITE_MEASURES } from "../../packages/session/src/site-performance.ts";
 
 const id = { type: "string", format: "uuid" };
@@ -59,6 +63,30 @@ const sizes = may(
 const period = {
   from: must(day, "The first day counted, on the site's calendar."),
   to: must(day, "The last day counted. The period is at most 366 days."),
+};
+const workDates = {
+  days: may(
+    { type: "integer", minimum: 1, maximum: MAX_REPORT_PERIOD_DAYS },
+    "The last so many days, ending today. Send one of `days`, `unit`, or `from` and `to`. With none, the last 30 days.",
+  ),
+  unit: may(
+    oneOf(reportCalendarUnits),
+    "The current week, month, quarter or year, up to now.",
+  ),
+  from: may(day, "The first day counted, on the site's calendar."),
+  to: may(day, "The last day counted. Needed with `from`."),
+};
+const workFilters = {
+  asset: may(id, "Only this asset's work orders."),
+  location: may(id, "Only work orders at this location or at one inside it."),
+  priority: may(
+    { type: "integer", minimum: 1, maximum: 4 },
+    "Only this priority. 1 is the highest.",
+  ),
+  assignee: may(
+    id,
+    "Only work orders this person leads, is assigned to, or has through their crew.",
+  ),
 };
 const range = {
   days: may(
@@ -724,6 +752,23 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/weeks/:weekStart/recovery-plan": {
       is: "Suggested days for the overdue PM work, highest priority first.",
+    },
+    "GET /api/sites/:siteId/work-movement": {
+      is: "How unfinished work changed over a period, and what is unfinished now.",
+      more: "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess. The same goes for imported work whose dates can't all be true: completed or closed before it was created, closed before it was completed, or a date after the import. Hum doesn't pick a day. It answers `unknown_dates` for each period the work could affect, and counts it in `jobs.unplaced`. Periods that start after the import aren't affected.",
+      query: {
+        ...workDates,
+        compare: may(
+          oneOf(["previous", "none"]),
+          "`none` leaves out the period before. `previous` when left out.",
+        ),
+        ...workFilters,
+      },
+    },
+    "GET /api/sites/:siteId/work-movement/jobs": {
+      is: "The work orders behind a period's work figures, each once, with every move that counted.",
+      more: "They come in pages, by priority, then code, then id. Every page has the whole list's figures in `current` and its length in `total`, whatever the page size, and `current` is the same as in the period's figures read at that moment. The pages together are exactly the list as it was at the first page's `as_of`: dates such as the last 30 days don't move on, and nothing is missing or repeated. If anything these pages say changes before you have it all, on a page you have read or one still to come, the next page is refused with `records_changed`: start again from the first page. A cursor works only for the same site, dates and filters, though `limit` may change. It opens nothing by itself: every page checks what you may read.",
+      query: { ...workDates, ...workFilters },
     },
     "GET /api/sites/:siteId/backlog": {
       is: "The work waiting to be done, now or at a time in the past.",
