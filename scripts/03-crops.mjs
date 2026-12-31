@@ -1,0 +1,10 @@
+import { chromium, open, go, shot, S, seed } from "./lib.mjs";
+const b = await chromium.launch();
+const one = async (n, w, q, site, theme = "light") => { const p = await open(b, { w, h: 1500, theme, deviceScaleFactor: 2 }); await go(p, q, site); await p.locator(".wkr-chart").screenshot({ path: `./out/chart-${n}-${w}.png` });
+  const m = await p.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]; }; const lines = [...document.querySelectorAll('[role=slider]')].map((e) => { const b = e.getBoundingClientRect(); return Math.round(e.dataset.end === "start" ? b.right : b.left); });
+    return { lines, words: [...document.querySelectorAll(".wkr-key,.wkr-word,.wkr-gap,.wkr-scale,.wkr-label")].map((e) => [e.innerText.trim(), ...r(e)]) }; });
+  const hit = m.words.filter(([, l, , r]) => m.lines.some((x) => x > l + 1 && x < r - 1)); console.log(n, w, "end lines at", m.lines, "crossed text:", JSON.stringify(hit)); await p.context().close(); };
+await Promise.all([one("unknown", 1440, {}, S.F05), one("unknown", 390, {}, S.F05), one("unknown", 320, {}, S.F05), one("p1", 390, {})]);
+await Promise.all([one("p1", 320, {}), one("year", 390, { dates: "year" }), one("week", 390, { dates: "week" }), one("weeks84", 390, { dates: "days84" })]);
+await Promise.all([one("today", 1440, { dates: "today" }), one("today", 390, { dates: "today" }), one("month", 768, { dates: "month" }), one("ended", 390, { from: "2026-11-30", to: "2026-12-13" })]);
+await b.close();
