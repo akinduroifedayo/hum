@@ -179,10 +179,14 @@ describe("a record Hum said isn't available", () => {
     assert.deepEqual(marks(), []);
   });
 
-  it("isn't written for a record this phone has no copy of", () => {
+  it("keeps no mark for a record this phone has no copy of, past the next pull", () => {
     const { store, marks } = refused();
     store.refuseRecord(SITE, TABLE, "elsewhere");
     assert.equal(isOut(store, "elsewhere"), true);
+    assert.equal(marks().length, 2, "a page on its way could bring it");
+    store.applyPull(pull([], { more: true }), [], store.refusedRecordsNow());
+    assert.equal(marks().length, 2);
+    store.applyPull(pull([]), [], store.refusedRecordsNow());
     assert.equal(marks().length, 1);
   });
 

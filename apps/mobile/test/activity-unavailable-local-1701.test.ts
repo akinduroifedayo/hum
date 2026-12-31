@@ -634,6 +634,144 @@ describe("a phone's own comments while their record isn't available", () => {
     last.close();
   });
 
+  /** One page of a new download that isn't all here yet. */
+  const partly = (store: DeviceStore, title = "New copy") => {
+    store.startRedownload(SITE);
+    store.applyPull(
+      {
+        sites: [SITE],
+        pages: [
+          {
+            site_id: SITE,
+            cursor: "partial",
+            more: true,
+            rows: [
+              {
+                table: "work_order",
+                row: { ...base, id: W1, title, version: 2 },
+              },
+            ] as never,
+          },
+        ],
+      },
+      [],
+      store.refusedRecordsNow(),
+    );
+    assert.equal(store.record("work_order", W1)?.data.title, "Example job");
+  };
+  /** The rest of it: the job isn't in it, and one new comment is. */
+  const rest = (store: DeviceStore) => {
+    const fresh = id("d9");
+    store.applyPull(
+      {
+        sites: [SITE],
+        pages: [
+          {
+            site_id: SITE,
+            cursor: "whole",
+            more: false,
+            rows: [
+              comment(fresh),
+              version(fresh, 1, "Bearing replaced"),
+            ] as never,
+          },
+        ],
+      },
+      [],
+      store.refusedRecordsNow(),
+    );
+  };
+
+  it("keeps the old copy hidden while a new download is only partly here", async () => {
+    const store = openStore();
+    const a = open(store);
+    await a.turn();
+    await a.refuse();
+    noneConfirmed(a, "immediately after 404");
+    await a.turn({ online: false });
+    partly(store);
+    await a.turn();
+    noneConfirmed(a, "partial replacement while old copy is still visible");
+    assert.equal(a.now().thread?.queue("comment", { work_order_id: W1 }), null);
+    rest(store);
+    await a.turn();
+    assert.equal(a.now().thread?.gone, false);
+    assert.deepEqual(
+      a.now().thread?.views.map((view) => view.body),
+      ["Bearing replaced"],
+      "the new copy alone",
+    );
+  });
+
+  it("keeps it hidden after a restart partway, then shows the new copy first", async () => {
+    const at = join(
+      mkdtempSync(join(tmpdir(), "hum-refused-partial-")),
+      "p.db",
+    );
+    const store = openStore(at);
+    const a = open(store);
+    await a.turn();
+    await a.refuse();
+    a.close();
+    partly(store);
+    store.close();
+    auditMemory.clear();
+
+    const reopened = DeviceStore.open(nodeSqliteDriver(at));
+    assert.equal(reopened.record("work_order", W1)?.data.title, "Example job");
+    const again = open(reopened);
+    await again.turn({ online: false });
+    const { gone, thread } = again.now();
+    assert.deepEqual(
+      {
+        gone,
+        comments: thread?.views.map((view) => view.body),
+        photos: thread?.photos.size,
+      },
+      { gone: true, comments: [], photos: 0 },
+    );
+    rest(reopened);
+    await again.turn();
+    assert.equal(again.now().gone, false);
+    assert.deepEqual(
+      again.now().thread?.views.map((view) => view.body),
+      ["Bearing replaced"],
+    );
+  });
+
+  it("shows no comment Hum has since removed, between two pages of a sync", async () => {
+    const store = openStore();
+    const a = open(store);
+    await a.turn();
+    await a.refuse();
+    await a.turn({ online: false });
+    const page = (more: boolean, rows: unknown[]) =>
+      store.applyPull(
+        {
+          sites: [SITE],
+          pages: [
+            { site_id: SITE, cursor: `${more}`, more, rows: rows as never },
+          ],
+        },
+        [],
+        store.refusedRecordsNow(),
+      );
+    page(true, [
+      {
+        table: "work_order",
+        row: { ...base, id: W1, title: "Example job 2", version: 2 },
+      },
+    ]);
+    await a.turn();
+    noneConfirmed(a, "after page one");
+    const removed = comment(THEIRS, { version: 2, deleted_at: AT });
+    page(false, [removed]);
+    await a.turn();
+    const shown = a.now().thread?.views.map((view) => view.body) ?? [];
+    assert.ok(shown.includes(CONFIRMED));
+    assert.ok(!shown.includes("Spare is on the shelf"));
+  });
+
   it("holds for the session when the mark can't be saved", async () => {
     const store = openStore();
     const db = (store as unknown as { db: { run: (...a: never[]) => unknown } })
