@@ -1179,3 +1179,185 @@ for (const [platform, fontScale] of [
       }
     });
   });
+
+/** A phone in display size Largest: a Pixel 7's 320dp. */
+const narrow = {
+  width: 320,
+  height: 711,
+  topInset: 24,
+  bottomInset: 24,
+  keyboard: 280,
+};
+/** The same width on a shorter phone. */
+const short = { ...narrow, height: 640, keyboard: 260 };
+
+// The device review's sizes, where the three-line box and the link are taller
+// than what the keyboard leaves of the sheet.
+for (const [platform, fontScale, phone, name] of [
+  ["ios", 2.75, held.ios, "402pt"],
+  ["ios", 3.1, held.ios, "402pt"],
+  ["android", 2, narrow, "320dp"],
+  ["android", 2, short, "320dp, short"],
+] as const)
+  describe(`the link and the line being typed, on ${platform} ${name} at ${fontScale}x (#1693)`, () => {
+    const lines = (n: number) =>
+      Array.from({ length: n }, (_, i) => `Seal leaking ${i}`).join("\n");
+    /** The link whole, and the caret's line, between the header and the bar. */
+    const clear = (scene: Scene, text: string = words.view) => {
+      const drawn = scene.show();
+      const { input, bar: foot, scroll } = partsOf(drawn);
+      const shown = reachable(drawn);
+      const line =
+        shown.find((p) => p.type === "Press" && p.props.label === text) ??
+        shown.find((p) => p.type === "HumText" && p.props.children === text);
+      assert.ok(line, text);
+      const [link, box, caret] = [
+        scene.at(line),
+        scene.at(input),
+        scene.caret(),
+      ];
+      const [top, bottom] = [scene.at(scroll).y, scene.at(foot).y];
+      const at = `header ${top}, box ${box.y}-${box.y + box.height}, caret ${caret.y}-${caret.y + caret.height}, link ${link.y}-${link.y + link.height}, bar ${bottom}`;
+      // At the largest size the help is three lines, a little more than one
+      // typed line leaves. The link is two, and always whole.
+      const under = text === DELIVERY && fontScale > 3 ? 12 : 0.5;
+      assert.ok(link.y + link.height <= bottom + under, `link: ${at}`);
+      assert.ok(link.y >= top - 0.5, `link: ${at}`);
+      assert.ok(caret.y >= Math.max(box.y, top) - 0.5, `caret: ${at}`);
+      assert.ok(
+        caret.y + caret.height <= Math.min(box.y + box.height, bottom) + 0.5,
+        `caret: ${at}`,
+      );
+      return box.height;
+    };
+
+    for (const count of [1, 3, 8, 20])
+      it(`shows both as the keyboard comes, with the caret at the start, middle and end of ${count} lines`, async () => {
+        const { scene } = sheet(platform, {}, fontScale, phone);
+        try {
+          await type(scene, lines(count));
+          const places = new Set([0, count >> 1, count - 1]);
+          for (const line of places) {
+            scene.caretOn(line);
+            scene.keyboardUp();
+            clear(scene);
+            for (const to of places) {
+              scene.caretOn(to);
+              clear(scene);
+            }
+            scene.keyboardDown();
+          }
+        } finally {
+          scene.unmount();
+        }
+      });
+
+    it("shows both as the link comes to a field in use, and as the draft grows", async () => {
+      let answer: (
+        value: Awaited<ReturnType<SimilarAccess["matches"]>>,
+      ) => void = () => {};
+      const { scene } = sheet(
+        platform,
+        { matches: () => new Promise((done) => (answer = done)) },
+        fontScale,
+        phone,
+      );
+      try {
+        scene.show();
+        scene.focus(fieldLabel);
+        scene.keyboardUp();
+        clear(scene, DELIVERY);
+        scene.type(lines(6));
+        await drawn(scene);
+        clear(scene, DELIVERY);
+        scene.caretOn(2);
+        answer({ kind: "ok", value: [match] });
+        await settle();
+        await drawn(scene);
+        clear(scene);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("shows both as the keyboard and the text size change, and the whole box again after", async () => {
+      const { scene } = sheet(platform, {}, fontScale, phone);
+      try {
+        await type(scene, lines(3));
+        const whole = scene.at(partsOf(scene.show()).input).height;
+        scene.caretOn(1);
+        scene.keyboardUp();
+        clear(scene);
+        scene.keyboardTall(phone.keyboard - 30);
+        clear(scene);
+        scene.keyboardTall(phone.keyboard);
+        clear(scene);
+        scene.textSize(1);
+        assert.ok(clear(scene) >= 3 * 22);
+        scene.textSize(fontScale);
+        clear(scene);
+        const { input } = partsOf(scene.keyboardDown());
+        assert.ok(Math.abs(scene.at(input).height - whole) < 1);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("leaves a guest's box whole, with its label, as before", async () => {
+      const { scene, staff } = sheet(platform, {}, fontScale, phone);
+      try {
+        staff(false);
+        await type(scene, lines(1));
+        const whole = scene.at(partsOf(scene.show()).input).height;
+        const { input, bar: foot } = partsOf(scene.keyboardUp());
+        const box = scene.at(input);
+        assert.ok(Math.abs(box.height - whole) < 1);
+        assert.ok(box.y + box.height <= scene.at(foot).y + 0.5);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("lets go of the box as access goes, and holds it again once it is back", async () => {
+      const { scene, staff } = sheet(platform, {}, fontScale, phone);
+      try {
+        await type(scene, lines(3));
+        const whole = scene.at(partsOf(scene.show()).input).height;
+        scene.keyboardUp();
+        clear(scene);
+        staff(false);
+        await drawn(scene);
+        const free = scene.at(partsOf(scene.show()).input).height;
+        assert.ok(Math.abs(free - whole) < 1);
+        staff(true);
+        await drawn(scene);
+        clear(scene);
+      } finally {
+        scene.unmount();
+      }
+    });
+  });
+
+for (const [platform, fontScale, phone] of [
+  ["ios", 2.2, held.ios],
+  ["android", 2, { ...narrow, keyboard: 260 }],
+] as const)
+  it(`keeps the whole box and the link where both fit, and the label gives way, on ${platform} at ${fontScale}x (#1693)`, async () => {
+    const { scene } = sheet(platform, {}, fontScale, phone);
+    try {
+      await type(scene, "Seal leaking\nLouder\nHot");
+      const whole = scene.at(partsOf(scene.show()).input).height;
+      const drawn = scene.keyboardUp();
+      const { input, label, scroll, bar: foot } = partsOf(drawn);
+      const box = scene.at(input);
+      const link = reachable(drawn).find((p) => p.props.label === words.view);
+      assert.ok(link);
+      assert.equal(box.height, whole);
+      assert.ok(box.y >= scene.at(scroll).y - 0.5);
+      const ends = scene.at(link).y + scene.at(link).height;
+      assert.ok(ends <= scene.at(foot).y + 0.5);
+      assert.ok(scene.at(label).y < box.y);
+    } finally {
+      scene.unmount();
+    }
+  });

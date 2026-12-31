@@ -300,35 +300,42 @@ export function ReportProblemSheet({
                     together above the keyboard's bar (#824 G1). */}
                 <BusyForm value={sending}>
                   <SheetFirstField bar={bar}>
-                    <FieldWithLine line={similar !== undefined}>
-                      <Field
-                        ref={field}
-                        label={prompt}
-                        // The line under the field, read with it (#1693).
-                        accessibilityHint={
-                          similar &&
-                          (matches.found
-                            ? similarRequestsCopy.view
-                            : spokenText(
-                                t("mobile.requests.report.localDelivery"),
-                              ))
-                        }
-                        maxLength={MAX_REQUEST_TEXT}
-                        multiline
-                        placeholder={t("mobile.requests.report.placeholder")}
-                        onChangeText={setDescription}
-                        value={description}
-                      />
-                      <SimilarHelp
-                        access={similar}
-                        place={place}
-                        description={description}
-                        disabled={sending}
-                        matches={matches}
-                        field={field}
-                      >
-                        {delivery}
-                      </SimilarHelp>
+                    <FieldWithLine line={similar !== undefined} input={field}>
+                      {(fit) => (
+                        <>
+                          <Field
+                            {...fit}
+                            ref={field}
+                            label={prompt}
+                            // The line under the field, read with it (#1693).
+                            accessibilityHint={
+                              similar &&
+                              (matches.found
+                                ? similarRequestsCopy.view
+                                : spokenText(
+                                    t("mobile.requests.report.localDelivery"),
+                                  ))
+                            }
+                            maxLength={MAX_REQUEST_TEXT}
+                            multiline
+                            placeholder={t(
+                              "mobile.requests.report.placeholder",
+                            )}
+                            onChangeText={setDescription}
+                            value={description}
+                          />
+                          <SimilarHelp
+                            access={similar}
+                            place={place}
+                            description={description}
+                            disabled={sending}
+                            matches={matches}
+                            field={field}
+                          >
+                            {delivery}
+                          </SimilarHelp>
+                        </>
+                      )}
                     </FieldWithLine>
                   </SheetFirstField>
                 </BusyForm>

@@ -31,12 +31,18 @@ export type ViewRef = ComponentRef<typeof View>;
 /**
  * Tells the page which field to keep in view, by the view that holds its
  * label, its box and its error: `on` as it takes focus and as it grows,
- * off as focus leaves it. With `line`, that view ends in a line that stays in
+ * off as focus leaves it. With `fit`, that view ends in a line that stays in
  * sight before the label does, where both don't fit (`FieldWithLine`).
  */
 export const RevealField = createContext<
-  (field: ViewRef, on: boolean, line?: boolean) => void
+  (field: ViewRef, on: boolean, fit?: FitBox) => void
 >(() => {});
+
+/**
+ * Told how tall the box in use may be for it and the line under it to show
+ * whole over the keyboard's bar; null while the keyboard is down.
+ */
+export type FitBox = (most: number | null) => void;
 
 /**
  * Where a scroll view makes room for the keyboard: its `body` shrinks, as in a
@@ -51,7 +57,7 @@ export interface FocusReveal {
   /** The scroll view: set as its ref. */
   scroll: RefObject<ScrollViewInstance | null>;
   /** What `RevealField` gives the fields in the scroll view. */
-  onField(field: ViewRef, on: boolean, line?: boolean): void;
+  onField(field: ViewRef, on: boolean, fit?: FitBox): void;
   /** The scroll view's onScroll: where it is. */
   onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void;
   /** The scroll view's onLayout: a body that shrank reveals, unless dragged. */
@@ -128,19 +134,23 @@ export function useFocusReveal({
   const offset = useRef(start);
   const height = useRef<number | null>(null);
   const holder = useRef<ViewRef | null>(null);
-  const endsInLine = useRef(false);
+  const fit = useRef<FitBox | undefined>(undefined);
   const keyboard = useRef({ up: false, takes: 0 });
   const laidOutAt = useRef(0);
   const dragged = useRef(false);
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const reveal = () => {
+  /** Without `moves` it only fits the box: a person has placed the page. */
+  const reveal = (moves = true) => {
+    if (!moves && !fit.current) return;
     const input = TextInput.State.currentlyFocusedInput();
     const view = scroll.current;
     const content = view?.getInnerViewRef();
     if (!input || !view || !content || height.current === null) return;
     if (room === "none") return;
-    if ((!ios || room === "under") && !Keyboard.isVisible()) return;
-    if (!ios) return show(input, view, content, height.current - obscured, 0);
+    if ((!ios || room === "under") && !Keyboard.isVisible())
+      return fit.current?.(null);
+    if (!ios)
+      return show(input, view, content, height.current - obscured, 0, moves);
     // Fabric measures a field in a window over the page as though it were in
     // the page.
     if (windowOf(input) !== windowOf(content)) return;
@@ -158,6 +168,7 @@ export function useFocusReveal({
         content,
         body - Math.max(obscured, covered),
         room === "under" ? covered : 0,
+        moves,
       );
     });
   };
@@ -168,8 +179,10 @@ export function useFocusReveal({
     content: ViewRef,
     shows: number,
     under: number,
+    moves: boolean,
   ) => {
-    const go = (field: Span, group: Span) =>
+    const go = (field: Span, group: Span) => {
+      if (!moves) return;
       content.measure((_x, _y, _w, tall) => {
         const end = Math.max(tall - (height.current ?? 0) + under, 0);
         const at = Math.min(offset.current, end);
@@ -183,28 +196,35 @@ export function useFocusReveal({
         if (y !== null || ios)
           view.scrollTo({ y: y ?? at, animated: !reduceMotion });
       });
+    };
     input.measureLayout(
       content,
       (_x, y, _w, h) => {
         // The box's line is drawn around what is typed in.
         const field = { top: y - focusedLine, bottom: y + h + focusedLine };
-        if (!ios && field.bottom - field.top > shows) return;
-        const alone = () => go(field, field);
+        const tooTall = !ios && field.bottom - field.top > shows;
+        if (tooTall && !fit.current) return;
+        const alone = () => {
+          if (!tooTall) go(field, field);
+        };
         if (!holder.current) return alone();
         holder.current.measureLayout(
           content,
           (_hx, top, _hw, tall) => {
             const bottom = top + tall;
             if (top > y + 1 || bottom < y + h - 1) return alone();
-            // Too tall together: the box and the line that matters under it,
-            // with as much label as fits...
-            if (
-              tall > shows &&
-              endsInLine.current &&
-              bottom - field.top <= shows
-            )
-              return go(field, { top: bottom - shows, bottom });
-            // ...or the label and the box, without the help.
+            if (fit.current) {
+              // What the line leaves of the body is the box's. One that is
+              // taller scrolls inside from there, and says so as it shrinks.
+              fit.current(Math.floor(shows - (bottom - y - h) - focusedLine));
+              if (tooTall) return;
+              // The label gives way first: as much of it as fits, or none.
+              if (tall > shows) {
+                const top = Math.min(bottom - shows, field.top);
+                return go({ top, bottom }, { top, bottom });
+              }
+            }
+            // Too tall together: the label and the box, without the help.
             go(field, { top, bottom: tall > shows ? field.bottom : bottom });
           },
           alone,
@@ -249,12 +269,15 @@ export function useFocusReveal({
   }, [asksAtRest]);
   return {
     scroll,
-    onField: (field, on, line = false) => {
+    onField: (field, on, fits) => {
       const known = holder.current === field;
       if (on) {
         holder.current = field;
-        endsInLine.current = line;
-      } else if (known) holder.current = null;
+        fit.current = fits;
+      } else if (known) {
+        holder.current = null;
+        fit.current = undefined;
+      }
       // One already in use that says so again has grown.
       if (on && (known || Keyboard.isVisible())) reveal();
     },
@@ -264,7 +287,7 @@ export function useFocusReveal({
     onLayout: (event) => {
       height.current = event.nativeEvent.layout.height;
       laidOutAt.current = Date.now();
-      if (!ios || !dragged.current) reveal();
+      reveal(!ios || !dragged.current);
       askAtRest();
     },
     onFocus: () => {

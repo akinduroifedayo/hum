@@ -243,7 +243,8 @@ const base = {
   SheetInsets: passes,
   SheetScrollView: ScrollView,
   SheetFirstField: passes,
-  FieldWithLine: passes,
+  FieldWithLine: ({ children }: { children: (field: object) => unknown }) =>
+    children({}),
   useMotion: () => ({ reduced: true }),
   pruneVerifiedFiles: async () => {},
   deleteFile: () => {},

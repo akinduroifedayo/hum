@@ -655,6 +655,8 @@ type FieldProps = FieldMessages &
     unit?: string;
     /** Typed in mono, as every site code. */
     mono?: boolean;
+    /** A note's tallest box, where less than its eight lines fit. */
+    most?: number;
     /** Wrap at every text size, on Android or on both platforms. */
     wraps?: boolean | "always";
     /** A button at the field's end, as `Show password`. */
@@ -688,6 +690,7 @@ function TypedField({
   help,
   mono,
   wraps,
+  most,
   trailing,
   highlighted = false,
   editable = true,
@@ -715,6 +718,11 @@ function TypedField({
   const pad = fieldPadding(platform, box.borderWidth);
   const lineHeight = inputLineHeight({ platform, wraps: wrap || note });
   const line = type.fact.lineHeight * fontScale;
+  const tall = (lines: number) => lines * line + 2 * pad.paddingVertical;
+  const limit = Math.min(
+    tall(noteLines.most),
+    Math.max(most ?? Number.POSITIVE_INFINITY, tall(1)),
+  );
   return (
     <FieldFrame
       ref={view}
@@ -754,8 +762,8 @@ function TypedField({
             styles.input,
             pad,
             note && {
-              minHeight: noteLines.least * line + 2 * pad.paddingVertical,
-              maxHeight: noteLines.most * line + 2 * pad.paddingVertical,
+              minHeight: Math.min(tall(noteLines.least), limit),
+              maxHeight: limit,
               textAlignVertical: "top",
             },
             {

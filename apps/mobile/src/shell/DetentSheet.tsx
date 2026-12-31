@@ -23,6 +23,8 @@ import {
   type ScrollViewInstance,
   type ScrollViewProps,
   StyleSheet,
+  type TextInputInstance,
+  type TextInputProps,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -255,25 +257,64 @@ export function SheetFirstField({
  * A field and the line under it, when that line is one to act on. While the
  * field is in use both stay in sight over the keyboard's bar. The line holds
  * its room from the start, so what comes to it later shows without a scroll.
+ * Where the whole box and the line don't fit, the box grows as far as they do,
+ * then scrolls, as every note does at its limit: `most` is that height.
  */
 export function FieldWithLine({
   line,
+  input,
   children,
 }: {
   /** False while there is none: a field like any other. */
   line: boolean;
-  children: ReactNode;
+  input: RefObject<TextInputInstance | null>;
+  children: (field: {
+    most?: number;
+    onSelectionChange?: TextInputProps["onSelectionChange"];
+  }) => ReactNode;
 }) {
+  const ios = useShell().platform === "ios";
   const both = useRef<ViewRef>(null);
   const reveal = useContext(RevealField);
+  const inUse = useRef(false);
+  const caret = useRef<{ start: number; end: number } | null>(null);
+  const [most, setMost] = useState<number | null>(null);
+  const tell = () => {
+    if (both.current)
+      reveal(both.current, inUse.current, line ? setMost : undefined);
+  };
+  // Android's box follows its caret as it shrinks. An iPhone's stays where it
+  // was, and goes to the caret when it is told where that is.
+  useEffect(() => {
+    if (!ios || most === null || !caret.current) return;
+    input.current?.setSelection(caret.current.start, caret.current.end);
+  }, [ios, most, input]);
   return (
-    <View ref={both} collapsable={false}>
+    <View
+      ref={both}
+      collapsable={false}
+      // The line may come, or change its height, under a field in use.
+      onLayout={() => {
+        if (line && inUse.current) tell();
+      }}
+    >
       <RevealField.Provider
         value={(_field, on) => {
-          if (both.current) reveal(both.current, on, line);
+          inUse.current = on;
+          if (!on) setMost(null);
+          tell();
         }}
       >
-        {children}
+        {children(
+          line
+            ? {
+                most: most ?? undefined,
+                onSelectionChange: ({ nativeEvent }) => {
+                  caret.current = nativeEvent.selection;
+                },
+              }
+            : {},
+        )}
       </RevealField.Provider>
     </View>
   );

@@ -143,8 +143,8 @@ export function context<T>(fallback: T) {
  */
 function keyboardOf(platform: Platform, phone: Phone) {
   const listeners = new Map<string, Set<Listener>>();
-  const top = phone.height - phone.keyboard;
-  const up = {
+  let top = phone.height - phone.keyboard;
+  let up = {
     screenX: 0,
     screenY: top,
     width: phone.width,
@@ -171,7 +171,12 @@ function keyboardOf(platform: Platform, phone: Phone) {
       listeners.set(name, set);
       return { remove: () => set.delete(listener) };
     },
-    top,
+    top: () => top,
+    /** Its next height, as when it shows or hides its suggestions. */
+    tall(height: number) {
+      top = phone.height - height;
+      up = { ...up, screenY: top, height };
+    },
     coming() {
       takes = iphoneKeyboardMs;
       emit("keyboardWillChangeFrame", top, phone.keyboard);
@@ -261,6 +266,18 @@ export interface Scene {
   focus(label: string): Drawn;
   /** The focused input loses focus, as a tap outside it or Done does. */
   blur(): Drawn;
+  /** A person puts the caret on this typed line of the focused input. */
+  caretOn(line: number): Drawn;
+  /**
+   * The caret's line in window coordinates. A box that is full scrolls inside:
+   * Android's follows its caret whenever it is laid out, an iPhone's as a
+   * person types or moves it, and as `setSelection` puts it.
+   */
+  caret(): Frame;
+  /** The keyboard changes its height while it is up. */
+  keyboardTall(height: number): Drawn;
+  /** The phone's text size changes. */
+  textSize(scale: number): Drawn;
   /** Types `text` into the focused input as its whole value. */
   type(text: string): Drawn;
   /** The keyboard's top in window coordinates, or null when it is down. */
@@ -369,9 +386,37 @@ export function reportScene({
         onFocus?: () => void;
         onBlur?: () => void;
         onChangeText?: (s: string) => void;
+        onSelectionChange?: (e: unknown) => void;
+        value?: string;
       };
+      /** The caret's typed line, null at the end; how far the box scrolled. */
+      caret: { line: number | null; offset: number; tall: number };
     }
   >();
+  /** The caret's line in the window; `follow` scrolls the box to it first. */
+  const caretOf = (label: string, follow: boolean): Frame | null => {
+    const input = inputs.get(label);
+    const node = input?.host.current?.node;
+    const lines = node?.getChild(0);
+    const count = lines?.getChildCount() ?? 0;
+    if (!input || !node || !lines || !count) return null;
+    const box = frame(node);
+    const { caret } = input;
+    const tall = lines.getChild(0).getComputedHeight();
+    const pad = node.getComputedPadding(Edge.Top);
+    const room = box.height - pad - node.getComputedPadding(Edge.Bottom);
+    const top = Math.min(caret.line ?? count - 1, count - 1) * tall;
+    if (follow) {
+      caret.offset = Math.min(caret.offset, top);
+      caret.offset = Math.max(caret.offset, top + tall - room, 0);
+    }
+    return {
+      x: box.x,
+      y: box.y + pad + top - caret.offset,
+      width: box.width,
+      height: tall,
+    };
+  };
   let focused: string | null = null;
   /** The height the native scroll view still has while it animates. */
   let heldHeight: number | null = null;
@@ -648,12 +693,11 @@ export function reportScene({
         const input = focusedInput()?.host.current;
         return input ? inContent(input.node) : null;
       };
-      // The focused field's last line: where Android's caret is.
       const caret = () => {
-        const input = focusedInput()?.host.current;
-        const lines = input?.node.getChild(0);
-        const count = lines?.getChildCount() ?? 0;
-        return lines && count ? inContent(lines.getChild(count - 1)) : null;
+        const line = focused === null ? null : caretOf(focused, true);
+        if (!line || !content.current) return null;
+        const top = line.y - frame(content.current.node).y;
+        return { top, bottom: top + line.height };
       };
       const onScreen = (c: { top: number; bottom: number }, height: number) => {
         const y = seen.offset;
@@ -786,8 +830,24 @@ export function reportScene({
         standInHooks.useEffect(() => {
           if (props.ref) props.ref.current = host.current;
         });
-        if (props.accessibilityLabel)
-          inputs.set(props.accessibilityLabel, { host, props });
+        const { accessibilityLabel: name } = props;
+        if (name) {
+          const caret = inputs.get(name)?.caret ?? {
+            line: null,
+            offset: 0,
+            tall: 0,
+          };
+          inputs.set(name, { host, props, caret });
+          standInHooks.useEffect(() => {
+            if (!host.current) return;
+            Object.assign(host.current, {
+              setSelection: () => caretOf(name, true),
+            });
+            const tall = host.current.node.getComputedHeight();
+            if (!ios && tall !== caret.tall) caretOf(name, true);
+            caret.tall = tall;
+          });
+        }
         const lines = props.multiline
           ? Math.max(1, (props.value ?? "").split("\n").length)
           : 1;
@@ -929,14 +989,14 @@ export function reportScene({
         this.keyboardComing();
         return this.keyboardCome();
       }
-      scroller?.keyboardMoves(keyboard.top);
+      scroller?.keyboardMoves(keyboard.top());
       keyboard.show();
       return show(held);
     },
     keyboardComing() {
       current();
       heldHeight = scroller?.height() ?? null;
-      scroller?.keyboardMoves(keyboard.top);
+      scroller?.keyboardMoves(keyboard.top());
       keyboard.coming();
       clock?.(layoutComesMs);
       return show();
@@ -1007,6 +1067,38 @@ export function reportScene({
       const input = focusedInput();
       if (!input) throw new Error("nothing focused");
       input.props.onChangeText?.(text);
+      input.caret.line = null;
+      show();
+      input.props.onSelectionChange?.({
+        nativeEvent: { selection: { start: text.length, end: text.length } },
+      });
+      if (focused !== null) caretOf(focused, true);
+      return show();
+    },
+    caretOn(line) {
+      current();
+      const input = focusedInput();
+      if (!input || focused === null) throw new Error("nothing focused");
+      input.caret.line = line;
+      caretOf(focused, true);
+      const before = (input.props.value ?? "").split("\n").slice(0, line);
+      const start = before.join("\n").length + (line > 0 ? 1 : 0);
+      input.props.onSelectionChange?.({
+        nativeEvent: { selection: { start, end: start } },
+      });
+      return show();
+    },
+    caret() {
+      const line = focused === null ? null : caretOf(focused, false);
+      if (!line) throw new Error("nothing focused");
+      return line;
+    },
+    keyboardTall(height) {
+      keyboard.tall(height);
+      return this.keyboardUp();
+    },
+    textSize(scale) {
+      world.fontScale = scale;
       return show();
     },
     keyboardTop: () => keyboard.metrics()?.screenY ?? null,
