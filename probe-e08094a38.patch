@@ -1,0 +1,39 @@
+diff --git a/apps/mobile/src/requests/ReportProblemSheet.tsx b/apps/mobile/src/requests/ReportProblemSheet.tsx
+index 31a80fc..a581e10 100644
+--- a/apps/mobile/src/requests/ReportProblemSheet.tsx
++++ b/apps/mobile/src/requests/ReportProblemSheet.tsx
+@@ -1,3 +1,4 @@
++import * as probe from "../probe";
+ import { t } from "@hum/i18n/mobile";
+ import {
+   MAX_REQUEST_TEXT,
+@@ -70,6 +71,11 @@ export function ReportProblemSheet({
+   const [sending, setSending] = useState(false);
+   const [error, setError] = useState<ReportNotice | null>(null);
+   const busy = useRef(false);
++  useEffect(() => {
++    probe.mark("form", () => setDescription(probe.DRAFT));
++    const done = setTimeout(() => { probe.send("base"); setDescription(""); }, 3000);
++    return () => clearTimeout(done);
++  }, []);
+   const valid = requestDescriptionProblem(description) === null;
+   const hasRoom = photos.length < photoLimit;
+   const title = t("mobile.requests.report.title");
+diff --git a/apps/mobile/src/shell/ui.tsx b/apps/mobile/src/shell/ui.tsx
+index db26120..261e9c6 100644
+--- a/apps/mobile/src/shell/ui.tsx
++++ b/apps/mobile/src/shell/ui.tsx
+@@ -1,3 +1,4 @@
++import * as probe from "../probe";
+ import { spokenText } from "@hum/session";
+ import {
+   type HumColors,
+@@ -538,7 +539,7 @@ export function Press({
+       }}
+       accessibilityHint={hint}
+       accessibilityState={inactive ? { ...state, disabled: true } : state}
+-      onPress={onPress}
++      onPress={onPress && (() => { if (label === "Report a problem") probe.start(); onPress(); })}
+       onLongPress={onLongPress}
+       disabled={inactive}
+       focusable={inert ? false : undefined}
