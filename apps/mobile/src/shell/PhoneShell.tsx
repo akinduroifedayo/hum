@@ -1630,33 +1630,32 @@ function Frame({
   useEffect(() => {
     if (reviewLost) setWorkOrderOpenIn(null);
   }, [reviewLost]);
-  // On an iPhone a job from a sheet is drawn in the app itself. One that leaves
-  // this phone closes, and so do the records under it: they would come up by
-  // themselves while their last window may still be going.
+  // A full download can drop an open job without leaving a deleted row.
+  // Only a job this phone has already shown can disappear that way.
   const jobId =
-    workOrderOpenIn?.open.kind === "page" &&
-    workOrderOpenIn.siteId === site.id &&
-    onJobLayer(workOrderOpenIn.open, platform === "ios")
+    workOrderOpenIn?.open.kind === "page" && workOrderOpenIn.siteId === site.id
       ? workOrderOpenIn.open.id
       : null;
   const jobLeft = useJobLeft(
     jobId,
-    workOrders?.orders.some((order) => order.id === jobId) ?? false,
+    jobId !== null && workOrders?.orders.some((order) => order.id === jobId),
   );
-  // Nor does the page of an order an undone import took out: it would draw
-  // nothing and still cover the shell.
   const orderRemoved =
-    jobLeft ||
-    (workOrderOpenIn?.open.kind === "page" &&
-      (workOrders?.removed(workOrderOpenIn.open.id) ?? false));
+    jobLeft || (jobId !== null && (workOrders?.removed(jobId) ?? false));
+  // Only a job drawn under iPhone sheets must close the records beneath it:
+  // they could appear on their own while their last window is still leaving.
+  const layeredJob = onJobLayer(
+    workOrderOpenIn?.open ?? null,
+    platform === "ios",
+  );
   useEffect(() => {
     if (!orderRemoved) return;
-    if (jobId !== null) reader?.closeRecords();
+    if (layeredJob) reader?.closeRecords();
     setWorkOrderOpenIn(null);
     setLater({ text: t("mobile.inbox.copy.notAppliedReason.gone") });
-  }, [orderRemoved]);
+  }, [orderRemoved, layeredJob]);
   /** Until then the report stays covered, or its records would come up first. */
-  const jobClosing = jobId !== null && orderRemoved;
+  const jobClosing = layeredJob && orderRemoved;
   const workOrderOpen =
     workOrderOpenIn !== null &&
     workOrderOpenIn.siteId === site.id &&
