@@ -1,0 +1,12 @@
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Part issued
+    - paragraph: Luis Ortega, Storekeeper, Today 00:16
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: Light curtain stops the infeed, WO-0002 Check cooling fan F-304 vibration
+    - paragraph: Priya Nair, Planner, Today 00:15
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: Guard panels fitted and undamaged, Panel was off for cleaning and is refitted
+    - paragraph: Dana Reyes, Technician, Today 00:15

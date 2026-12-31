@@ -1,0 +1,18 @@
+- complementary "Entry":
+  - heading "Entry" [level=2]
+  - button "Close entry"
+  - paragraph: Finding needs no action
+  - paragraph: WO-0006 Guard switch check on Line 3
+  - heading "Who" [level=3]
+  - paragraph: Priya Nair
+  - paragraph: Planner at Dallas Plant 02 when this happened
+  - paragraph: priya.nair@example.test
+  - heading "When" [level=3]
+  - paragraph: 31 Dec 2026, 00:16, Central Time (Chicago)
+  - paragraph: Step
+  - term: Now
+  - definition: Guard bolts are tight
+  - paragraph: Why no action is needed
+  - term: Now
+  - definition: Bolts were checked with a torque wrench and are tight
+  - paragraph: Entries can’t be edited or deleted. Every entry is in the export.

@@ -1,0 +1,13 @@
+- list "Activity on WO-0006 Guard switch check on Line 3":
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: Guard switch G-7 clicks when closed, Not available
+    - paragraph: Priya Nair, Planner, Today 00:16
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: Guard bolts are tight, Bolts were checked with a torque wrench and are tight
+    - paragraph: Priya Nair, Planner, Today 00:16
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: Guard bolts are tight, Fail
+    - paragraph: Dana Reyes, Technician, Today 00:16

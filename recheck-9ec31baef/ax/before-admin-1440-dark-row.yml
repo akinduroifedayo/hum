@@ -1,0 +1,7 @@
+- row "00:16 Priya Nair , Planner WO-0006 Guard switch check on Line 3 Work order linked to finding, WO-0006, Guard switch check on Line 3, 00:16 Now Guard switch G-7 clicks when closed +1 more field , Linked work order":
+  - cell "00:16"
+  - cell "Priya Nair , Planner"
+  - cell "WO-0006 Guard switch check on Line 3"
+  - cell "Work order linked to finding, WO-0006, Guard switch check on Line 3, 00:16":
+    - button "Work order linked to finding, WO-0006, Guard switch check on Line 3, 00:16": Work order linked to finding
+  - cell "Now Guard switch G-7 clicks when closed +1 more field , Linked work order"

@@ -1,0 +1,313 @@
+{
+ "tag": "before-admin-1440-light",
+ "axe": {
+  "entry": [
+   "region [moderate] x3 .status-site"
+  ],
+  "activity": [
+   "region [moderate] x3 .status-site"
+  ],
+  "all": [
+   "region [moderate] x3 .status-site"
+  ]
+ },
+ "contrast": {
+  "entry": [
+   "Now | 5.80 | 12.5px",
+   "Guard switch G-7 clicks when closed | 15.80 | 14px",
+   "Now | 5.80 | 12.5px",
+   "WO-0005 Reseat guard switch G-7 | 15.80 | 14px"
+  ],
+  "activity": [
+   "Guard switch G-7 clicks when closed · WO-0005 Reseat guard s | 5.36 | 13px",
+   " Guard switch G-7 clicks when closed, WO-0005 Reseat guard s | 5.36 | 13px"
+  ],
+  "all": [
+   "Now | 5.36 | 12px",
+   "Guard switch G-7 clicks when closed | 14.60 | 13px",
+   "Now | 5.36 | 12px",
+   "WO-0005 Reseat guard switch G-7 | 14.60 | 13px"
+  ]
+ },
+ "hits": {
+  "row": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "entry-undo-linked": {
+   "ax": [
+    "code",
+    "title"
+   ],
+   "text": [
+    "code",
+    "title"
+   ],
+   "html": [
+    "code"
+   ]
+  },
+  "entry-undo-no-action": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "entry-wo1-linked": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "entry-wo1-no-action": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "undo-activity": {
+   "ax": [
+    "code",
+    "title"
+   ],
+   "text": [
+    "code",
+    "title"
+   ],
+   "html": [
+    "code",
+    "title"
+   ]
+  },
+  "recordMain": {
+   "text": [
+    "code",
+    "title"
+   ],
+   "ax": [
+    "code",
+    "title"
+   ]
+  },
+  "undo-all-activity": {
+   "ax": [
+    "code",
+    "title"
+   ],
+   "text": [
+    "code",
+    "title"
+   ],
+   "html": [
+    "code"
+   ]
+  },
+  "wo1-activity": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "wo1-all-activity": {
+   "ax": [],
+   "text": [],
+   "html": []
+  }
+ },
+ "text": {
+  "row": "00:16 / Priya Nair / · Planner / , Planner / WO-0006 / Guard switch check on Line 3 / Work order linked to finding / Now / Guard switch G-7 clicks when closed / +1 more field / · Linked work order / , Linked work order",
+  "entry-undo-linked": "Entry / Work order linked to finding / WO-0006 / Guard switch check on Line 3 / Who / PN / Priya Nair / Planner at Dallas Plant 02 when this happened / priya.nair@example.test / When / 31 Dec 2026 · 00:16 · Central Time (Chicago) / 31 Dec 2026, 00:16, Central Time (Chicago) / Step / Now / Guard switch G-7 clicks when closed / Linked work order / Now / WO-0005 Reseat guard switch G-7 / Entries can’t be edited or deleted. Every entry is in the export.",
+  "entry-undo-no-action": "Entry / Finding needs no action / WO-0006 / Guard switch check on Line 3 / Who / PN / Priya Nair / Planner at Dallas Plant 02 when this happened / priya.nair@example.test / When / 31 Dec 2026 · 00:16 · Central Time (Chicago) / 31 Dec 2026, 00:16, Central Time (Chicago) / Step / Now / Guard bolts are tight / Why no action is needed / Now / Bolts were checked with a torque wrench and are tight / Entries can’t be edited or deleted. Every entry is in the export.",
+  "entry-wo1-linked": "Entry / Work order linked to finding / WO-0001 / Replace bearing on M-304 / Who / PN / Priya Nair / Planner at Dallas Plant 02 when this happened / priya.nair@example.test / When / 31 Dec 2026 · 00:15 · Central Time (Chicago) / 31 Dec 2026, 00:15, Central Time (Chicago) / Step / Now / Light curtain stops the infeed / Linked work order / Now / WO-0002 Check cooling fan F-304 vibration / Entries can’t be edited or deleted. Every entry is in the export.",
+  "entry-wo1-no-action": "Entry / Finding needs no action / WO-0001 / Replace bearing on M-304 / Who / DR / Dana Reyes / Technician at Dallas Plant 02 when this happened / dana.reyes@example.test / When / 31 Dec 2026 · 00:15 · Central Time (Chicago) / 31 Dec 2026, 00:15, Central Time (Chicago) / Step / Now / Guard panels fitted and undamaged / Why no action is needed / Now / Panel was off for cleaning and is refitted / Entries can’t be edited or deleted. Every entry is in the export.",
+  "undo-activity": "Work order linked to finding / Guard switch G-7 clicks when closed · WO-0005 Reseat guard switch G-7 / Guard switch G-7 clicks when closed, WO-0005 Reseat guard switch G-7 / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Finding needs no action / Guard bolts are tight · Bolts were checked with a torque wrench and are tight / Guard bolts are tight, Bolts were checked with a torque wrench and are tight / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Checklist result recorded / Guard bolts are tight · Fail / Guard bolts are tight, Fail / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16",
+  "undo-all-activity": "Work order linked to finding / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Step / Now / Guard switch G-7 clicks when closed / Linked work order / Now / WO-0005 Reseat guard switch G-7 / Finding needs no action / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Step / Now / Guard bolts are tight / Why no action is needed / Now / Bolts were checked with a torque wrench and are tight / Checklist result recorded / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16 / Step / Now / Guard bolts are tight / Result / Now / Fail / Checklist result recorded / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16 / Step / Now / Guard switch G-7 clicks when closed / Result / Now / Fail / Status changed / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16 / Was / Scheduled / Now / In progress / Status changed / Priya Nair, Planner · / Priy",
+  "wo1-activity": "Part issued / Luis Ortega, Storekeeper · / Luis Ortega, Storekeeper, / Today 00:16 / Work order linked to finding / Light curtain stops the infeed · WO-0002 Check cooling fan F-304 vibration / Light curtain stops the infeed, WO-0002 Check cooling fan F-304 vibration / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:15 / Finding needs no action / Guard panels fitted and undamaged · Panel was off for cleaning and is refitted / Guard panels fitted and undamaged, Panel was off for cleaning and is refitted / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:15",
+  "wo1-all-activity": "Part issued / Luis Ortega, Storekeeper · / Luis Ortega, Storekeeper, / Today 00:16 / Amount / Now / 0 / Asset / Now / AST-0001 Drive Motor M-304 / Currency / Now / USD / Location / Now / LOC-0002 Line 3 / Taken at / Now / 00:16 / No cost / Now / Yes / Part placement / Now / Verification storeroom · V1 / Verification storeroom, V1 / Part / Now / PRT-0001 Verification bracket M8 / Pending / Now / No / Quantity / Now / 1 / Reason / Now / Bracket for light curtain / Unit cost / Now / 0 / Work order / Now / WO-0001 Replace bearing on M-304 / Work order linked to finding / WO-0001 · Replace bearing on M-304 / , Replace bearing on M-304 / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:15 / Step / Now / Light curtain stops the infeed / Linked work order / Now / WO-0002 Check cooling fan F-304 vibration / Finding needs no action / WO-0001 · Replace bearing on M-304 / , Replace bearing on M-304 / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:15 / Step / Now / Guard panels fitted and undamaged / Why no action is needed / Now / Panel was off for cleaning and is refitted / Checklist result recorded / WO-0001 · Replace bearing on M-304 / , Replace bearing on M-304 / Dana"
+ },
+ "notes": [
+  "HTTP 401 /api/session",
+  "HTTP 401 /api/session",
+  "undo-linked: Enter opened, focus BUTTON:Work order linked to finding, WO-0006, Guard switch check on Line 3, 00:16; after Escape open=0 focus BUTTON:Work order linked to finding, WO-0006, Guard switch check on Line 3, 00:16",
+  "undo-no-action: Enter opened, focus BUTTON:Finding needs no action, WO-0006, Guard switch check on Line 3, 00:16; after Escape open=0 focus BUTTON:Finding needs no action, WO-0006, Guard switch check on Line 3, 00:16",
+  "wo1-linked: Enter opened, focus BUTTON:Work order linked to finding, WO-0001, Replace bearing on M-304, 00:15; after Escape open=0 focus BUTTON:Work order linked to finding, WO-0001, Replace bearing on M-304, 00:15",
+  "wo1-no-action: Enter opened, focus BUTTON:Finding needs no action, WO-0001, Replace bearing on M-304, 00:15; after Escape open=0 focus BUTTON:Finding needs no action, WO-0001, Replace bearing on M-304, 00:15",
+  "undo Open in audit trail buttons 1",
+  "undo collapsed by keyboard, focus BUTTON:All activity",
+  "wo1 Open in audit trail buttons 1",
+  "wo1 collapsed by keyboard, focus BUTTON:All activity"
+ ],
+ "api": [
+  {
+   "where": "start",
+   "status": 200,
+   "path": "/api/sites/id/work-orders?break_in=1",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "start",
+   "status": 200,
+   "path": "/api/sites/id/audit/exports",
+   "hits": [],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "start",
+   "status": 200,
+   "path": "/api/sites/id/monitor/recent_activity",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "start",
+   "status": 200,
+   "path": "/api/sites/id/monitor/backlog",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "start",
+   "status": 200,
+   "path": "/api/sites/id/audit/exports",
+   "hits": [],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "start",
+   "status": 200,
+   "path": "/api/sites/id/work-orders?break_in=1",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "trail",
+   "status": 200,
+   "path": "/api/sites/id/audit?record=id&table=site",
+   "hits": [],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "trail",
+   "status": 200,
+   "path": "/api/sites/id/audit?record=id&table=site",
+   "hits": [],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "trail",
+   "status": 200,
+   "path": "/api/sites/id/audit",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 1,
+   "otherEntries": [
+    "WO-0006 checklist_finding_response Work order linked to finding: code,title"
+   ]
+  },
+  {
+   "where": "trail",
+   "status": 200,
+   "path": "/api/sites/id/audit",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 1,
+   "otherEntries": [
+    "WO-0006 checklist_finding_response Work order linked to finding: code,title"
+   ]
+  },
+  {
+   "where": "WO-0006",
+   "status": 200,
+   "path": "/api/sites/id/work-orders?break_in=1",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "WO-0006",
+   "status": 200,
+   "path": "/api/sites/id/work-orders?break_in=1",
+   "hits": [
+    "code",
+    "title",
+    "id"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "WO-0006",
+   "status": 200,
+   "path": "/api/work-orders/id/checklist",
+   "hits": [
+    "id"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "WO-0006",
+   "status": 200,
+   "path": "/api/sites/id/audit?record=id&table=work_order",
+   "hits": [
+    "code",
+    "title"
+   ],
+   "ownRecordEntries": 0,
+   "otherEntries": [
+    "WO-0006 checklist_finding_response Work order linked to finding: code,title"
+   ]
+  },
+  {
+   "where": "WO-0001",
+   "status": 200,
+   "path": "/api/sites/id/audit?record=id&table=work_order",
+   "hits": [],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  }
+ ],
+ "errs": [
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ],
+ "env": {
+  "iw": 1440,
+  "dpr": 2,
+  "dark": false
+ },
+ "rowLabel": "Work order linked to finding, WO-0006, Guard switch check on Line 3, 00:16",
+ "checklist": "Checklist / 2 of 2 done / 1 / Step 1: / Guard switch G-7 clicks when closed · Required / , Required / Pass / Fail / Fail / Dana Reyes · 00:16 / Dana Reyes, 00:16 / WO-0005 · Reseat guard switch G-7 / WO-0005, Reseat guard switch G-7 / To plan / 2 / Step 2: / Guard bolts are tight · Required / , Required / Pass / Fail / Fail / Dana Reyes · 00:16 / Dana Reyes, 00:16 / No action needed · Bolts were checked with a torque wrench and are tight / No action needed, Bolts were checked with a torque wrench and are tight / Priya Nair · Thu 31 Dec, 00:16 / Priya Nair, Thu 31 Dec, 00:16 / "
+}

@@ -1,0 +1,93 @@
+{
+ "tag": "after-viewer-1440-dark",
+ "axe": {
+  "activity": [
+   "region [moderate] x3 .status-site"
+  ],
+  "all": [
+   "region [moderate] x3 .status-site"
+  ]
+ },
+ "contrast": {
+  "activity": [
+   "Guard switch G-7 clicks when closed · Not available | 9.41 | 13px",
+   " Guard switch G-7 clicks when closed, Not available  | 9.41 | 13px"
+  ],
+  "all": [
+   "Now | 9.41 | 12px",
+   "Guard switch G-7 clicks when closed | 16.58 | 13px",
+   "Now | 9.41 | 12px",
+   "Not available | 16.58 | 13px"
+  ]
+ },
+ "hits": {
+  "undo-activity": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "recordMain": {
+   "text": [],
+   "ax": []
+  },
+  "undo-all-activity": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "wo1-activity": {
+   "ax": [],
+   "text": [],
+   "html": []
+  },
+  "wo1-all-activity": {
+   "ax": [],
+   "text": [],
+   "html": []
+  }
+ },
+ "text": {
+  "undo-activity": "Work order linked to finding / Guard switch G-7 clicks when closed · Not available / Guard switch G-7 clicks when closed, Not available / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Finding needs no action / Guard bolts are tight · Bolts were checked with a torque wrench and are tight / Guard bolts are tight, Bolts were checked with a torque wrench and are tight / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Checklist result recorded / Guard bolts are tight · Fail / Guard bolts are tight, Fail / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16",
+  "undo-all-activity": "Work order linked to finding / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Step / Now / Guard switch G-7 clicks when closed / Linked work order / Now / Not available / Finding needs no action / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:16 / Step / Now / Guard bolts are tight / Why no action is needed / Now / Bolts were checked with a torque wrench and are tight / Checklist result recorded / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16 / Step / Now / Guard bolts are tight / Result / Now / Fail / Checklist result recorded / WO-0006 · Guard switch check on Line 3 / , Guard switch check on Line 3 / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16 / Step / Now / Guard switch G-7 clicks when closed / Result / Now / Fail / Status changed / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:16 / Was / Scheduled / Now / In progress / Status changed / Priya Nair, Planner · / Priya Nair, Planner, /",
+  "wo1-activity": "Part issued / Luis Ortega, Storekeeper · / Luis Ortega, Storekeeper, / Today 00:16 / Work order linked to finding / Light curtain stops the infeed · WO-0002 Check cooling fan F-304 vibration / Light curtain stops the infeed, WO-0002 Check cooling fan F-304 vibration / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:15 / Finding needs no action / Guard panels fitted and undamaged · Panel was off for cleaning and is refitted / Guard panels fitted and undamaged, Panel was off for cleaning and is refitted / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:15",
+  "wo1-all-activity": "Part issued / Luis Ortega, Storekeeper · / Luis Ortega, Storekeeper, / Today 00:16 / Amount / Now / 0 / Asset / Now / AST-0001 Drive Motor M-304 / Currency / Now / USD / Location / Now / LOC-0002 Line 3 / Taken at / Now / 00:16 / No cost / Now / Yes / Part placement / Now / Verification storeroom · V1 / Verification storeroom, V1 / Part / Now / PRT-0001 Verification bracket M8 / Pending / Now / No / Quantity / Now / 1 / Reason / Now / Bracket for light curtain / Unit cost / Now / 0 / Work order / Now / WO-0001 Replace bearing on M-304 / Work order linked to finding / WO-0001 · Replace bearing on M-304 / , Replace bearing on M-304 / Priya Nair, Planner · / Priya Nair, Planner, / Today 00:15 / Step / Now / Light curtain stops the infeed / Linked work order / Now / WO-0002 Check cooling fan F-304 vibration / Finding needs no action / WO-0001 · Replace bearing on M-304 / , Replace bearing on M-304 / Dana Reyes, Technician · / Dana Reyes, Technician, / Today 00:15 / Step / Now / Guard panels fitted and undamaged / Why no action is needed / Now / Panel was off for cleaning and is refitted / Checklist result recorded / WO-0001 · Replace bearing on M-304 / , Replace bearing on M-304 / Dana"
+ },
+ "notes": [
+  "HTTP 401 /api/session",
+  "HTTP 401 /api/session",
+  "HTTP 404 /api/first-week",
+  "undo Open in audit trail buttons 0",
+  "undo collapsed by keyboard, focus BUTTON:All activity",
+  "wo1 Open in audit trail buttons 0",
+  "wo1 collapsed by keyboard, focus BUTTON:All activity"
+ ],
+ "api": [
+  {
+   "where": "WO-0006",
+   "status": 200,
+   "path": "/api/sites/id/audit?record=id&table=work_order",
+   "hits": [],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  },
+  {
+   "where": "WO-0001",
+   "status": 200,
+   "path": "/api/sites/id/audit?record=id&table=work_order",
+   "hits": [],
+   "ownRecordEntries": 0,
+   "otherEntries": []
+  }
+ ],
+ "errs": [
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ],
+ "env": {
+  "iw": 1440,
+  "dpr": 2,
+  "dark": true
+ },
+ "checklist": "Checklist / 2 of 2 done / 1 / Step 1: / Guard switch G-7 clicks when closed · Required / , Required / Pass / Fail / Fail / Dana Reyes · 00:16 / Dana Reyes, 00:16 / 2 / Step 2: / Guard bolts are tight · Required / , Required / Pass / Fail / Fail / Dana Reyes · 00:16 / Dana Reyes, 00:16 / No action needed · Bolts were checked with a torque wrench and are tight / No action needed, Bolts were checked with a torque wrench and are tight / Priya Nair · Thu 31 Dec, 00:16 / Priya Nair, Thu 31 Dec, 00:16 / "
+}

@@ -1,0 +1,25 @@
+head | Audit trail 
+  start {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false} 
+  there {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Audit trail","entry":false} 
+  back  {"url":"about:blank"} 
+  fwd   {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false}
+head | Audit trail with entry open 
+  start {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false} 
+  there {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Audit trail","entry":true} 
+  back  {"url":"about:blank"} 
+  fwd   {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false}
+head | WO-0001 record 
+  start {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false} 
+  there {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Replace bearing on M-304","entry":false} 
+  back  {"url":"about:blank"} 
+  fwd   {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false}
+head | WO-0001 All activity 
+  start {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false} 
+  there {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Replace bearing on M-304","entry":false} 
+  back  {"url":"about:blank"} 
+  fwd   {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false}
+head | WO-0001 > Open in audit trail 
+  start {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false} 
+  there {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Audit trail","entry":false} 
+  back  {"url":"about:blank"} 
+  fwd   {"url":"http://127.0.0.1/","idx":0,"n":1,"h1":"Home","entry":false}

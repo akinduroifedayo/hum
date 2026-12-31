@@ -1,0 +1,7 @@
+- listitem:
+  - button "Work order linked to finding, WO-0006, Guard switch check on Line 3, 00:16": Work order linked to finding
+  - time: 00:16
+  - text: Priya Nair , Planner WO-0006 Guard switch check on Line 3
+  - term: Now
+  - definition: Guard switch G-7 clicks when closed
+  - paragraph: +1 more field, Linked work order

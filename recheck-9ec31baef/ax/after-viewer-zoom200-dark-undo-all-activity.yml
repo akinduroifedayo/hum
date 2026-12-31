@@ -1,0 +1,97 @@
+- list "Activity on WO-0006 Guard switch check on Line 3":
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: WO-0006 , Guard switch check on Line 3
+    - paragraph: Priya Nair, Planner, Today 00:16
+    - paragraph: Step
+    - term: Now
+    - definition: Guard switch G-7 clicks when closed
+    - paragraph: Linked work order
+    - term: Now
+    - definition: Not available
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: WO-0006 , Guard switch check on Line 3
+    - paragraph: Priya Nair, Planner, Today 00:16
+    - paragraph: Step
+    - term: Now
+    - definition: Guard bolts are tight
+    - paragraph: Why no action is needed
+    - term: Now
+    - definition: Bolts were checked with a torque wrench and are tight
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: WO-0006 , Guard switch check on Line 3
+    - paragraph: Dana Reyes, Technician, Today 00:16
+    - paragraph: Step
+    - term: Now
+    - definition: Guard bolts are tight
+    - paragraph: Result
+    - term: Now
+    - definition: Fail
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: WO-0006 , Guard switch check on Line 3
+    - paragraph: Dana Reyes, Technician, Today 00:16
+    - paragraph: Step
+    - term: Now
+    - definition: Guard switch G-7 clicks when closed
+    - paragraph: Result
+    - term: Now
+    - definition: Fail
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Dana Reyes, Technician, Today 00:16
+    - term: Was
+    - definition: Scheduled
+    - term: Now
+    - definition: In progress
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Priya Nair, Planner, Today 00:16
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Priya Nair, Planner, Today 00:16
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Edited 5 fields
+    - paragraph: Priya Nair, Planner, Today 00:16
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Estimated duration
+    - term: Now
+    - definition: 1 h
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Checklist step added
+    - paragraph: WO-0006 , Guard switch check on Line 3
+    - paragraph: Priya Nair, Planner, Today 00:16
+  - listitem:
+    - paragraph: Checklist step added
+    - paragraph: WO-0006 , Guard switch check on Line 3
+    - paragraph: Priya Nair, Planner, Today 00:16
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Priya Nair, Planner, Today 00:16
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:16
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3

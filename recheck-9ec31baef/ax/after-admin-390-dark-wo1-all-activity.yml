@@ -1,0 +1,148 @@
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Part issued
+    - paragraph: Luis Ortega, Storekeeper, Today 00:16
+    - paragraph: Amount
+    - term: Now
+    - definition: "0"
+    - paragraph: Asset
+    - term: Now
+    - definition: AST-0001 Drive Motor M-304
+    - paragraph: Currency
+    - term: Now
+    - definition: USD
+    - paragraph: Location
+    - term: Now
+    - definition: LOC-0002 Line 3
+    - paragraph: Taken at
+    - term: Now
+    - definition: 00:16
+    - paragraph: No cost
+    - term: Now
+    - definition: "Yes"
+    - paragraph: Part placement
+    - term: Now
+    - definition: Verification storeroom, V1
+    - paragraph: Part
+    - term: Now
+    - definition: PRT-0001 Verification bracket M8
+    - paragraph: Pending
+    - term: Now
+    - definition: "No"
+    - paragraph: Quantity
+    - term: Now
+    - definition: "1"
+    - paragraph: Reason
+    - term: Now
+    - definition: Bracket for light curtain
+    - paragraph: Unit cost
+    - term: Now
+    - definition: "0"
+    - paragraph: Work order
+    - term: Now
+    - definition: WO-0001 Replace bearing on M-304
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: WO-0001 , Replace bearing on M-304
+    - paragraph: Priya Nair, Planner, Today 00:15
+    - paragraph: Step
+    - term: Now
+    - definition: Light curtain stops the infeed
+    - paragraph: Linked work order
+    - term: Now
+    - definition: WO-0002 Check cooling fan F-304 vibration
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: WO-0001 , Replace bearing on M-304
+    - paragraph: Dana Reyes, Technician, Today 00:15
+    - paragraph: Step
+    - term: Now
+    - definition: Guard panels fitted and undamaged
+    - paragraph: Why no action is needed
+    - term: Now
+    - definition: Panel was off for cleaning and is refitted
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: WO-0001 , Replace bearing on M-304
+    - paragraph: Dana Reyes, Technician, Today 00:15
+    - paragraph: Step
+    - term: Now
+    - definition: Light curtain stops the infeed
+    - paragraph: Result
+    - term: Now
+    - definition: Fail
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: WO-0001 , Replace bearing on M-304
+    - paragraph: Dana Reyes, Technician, Today 00:15
+    - paragraph: Step
+    - term: Now
+    - definition: Guard panels fitted and undamaged
+    - paragraph: Result
+    - term: Now
+    - definition: Fail
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Dana Reyes, Technician, Today 00:15
+    - term: Was
+    - definition: Scheduled
+    - term: Now
+    - definition: In progress
+  - listitem:
+    - paragraph: Checklist step added
+    - paragraph: WO-0001 , Replace bearing on M-304
+    - paragraph: Priya Nair, Planner, Today 00:15
+  - listitem:
+    - paragraph: Checklist step added
+    - paragraph: WO-0001 , Replace bearing on M-304
+    - paragraph: Priya Nair, Planner, Today 00:15
+  - listitem:
+    - paragraph: Request merged into this work order
+    - paragraph: Priya Nair, Planner, Today 00:15
+    - term: Was
+    - definition: Sent
+    - term: Now
+    - definition: Merged
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:15
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Assigned and scheduled
+    - paragraph: Ada Admin, Today 00:15
+    - paragraph: Other technicians
+    - term: Was
+    - definition: None
+    - term: Now
+    - definition: Marco Vélez, Ahmed Siddiqui
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Ada Admin, Today 00:15
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Ada Admin, Today 00:15
+    - paragraph: Finish by
+    - term: Now
+    - definition: Thu 7 Jan, 00:15
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3
