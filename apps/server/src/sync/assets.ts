@@ -1,4 +1,5 @@
 import { parseAssetCommand, parseDowntimeCommand } from "@hum/session";
+import { openStopOrder } from "../access.ts";
 import { applyDowntimeCommand } from "../asset-downtime.ts";
 import { applyAssetCommand } from "../assets.ts";
 import { lockPartReservations } from "../part-reservation-store.ts";
@@ -80,6 +81,13 @@ export const ASSET_ADAPTERS = {
   }),
   asset_event: defineTableAdapter("asset_event"),
   asset_downtime: defineTableAdapter("asset_downtime", {
+    pull: {
+      // A work order this reader can't open is never named, nor when it was
+      // linked (#1734).
+      more: () => ` || jsonb_build_object('work_order_id', ${openStopOrder("x")},
+        'recorded_by_name', (SELECT p.name FROM person p WHERE p.id::text = x.created_by),
+        'field_versions', x.field_versions - 'work_order_id')`,
+    },
     push: {
       command: (fields) => {
         const command = parseDowntimeCommand(fields);
@@ -92,7 +100,15 @@ export const ASSET_ADAPTERS = {
         );
       },
     },
-    review: { late: true, commandShows: ["stopped_at", "restarted_at"] },
+    review: {
+      late: true,
+      commandShows: [
+        "stopped_at",
+        "restarted_at",
+        "planned",
+        "start_uncertain",
+      ],
+    },
   }),
   // Flags and their photos show to their raiser and to handlers (#98).
   equipment_flag: defineTableAdapter("equipment_flag", {

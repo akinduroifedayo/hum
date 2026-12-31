@@ -26,6 +26,7 @@ import {
   reportReferenceText,
   sitePhotoTime,
   siteToday,
+  stopRecordTime,
   workOrderStatusLabels,
 } from "@hum/session";
 import { sharesOf } from "../../charts/parts.ts";
@@ -552,13 +553,17 @@ function recordTable(result: ReportResult, timeZone: string): ChartPicture {
         [...columns],
         cells(reportEvidence(result), columns, {
           asset: ({ asset }) => backlogAssetText(asset),
-          from: ({ from }) => at(from),
-          to: ({ to, ongoing }) =>
-            ongoing ? t("web.report-builder.table.ongoing") : at(to),
+          from: ({ from, stops }) => stopRecordTime(stops, from, at(from)),
+          to: ({ to, ongoing, stops }) =>
+            ongoing
+              ? t("web.report-builder.table.ongoing")
+              : stopRecordTime(stops, to, at(to)),
           hours: (event) =>
             amountText(hoursOf(event), "hours", { currency: null }),
           workOrder: ({ stops }) =>
-            stops.flatMap(({ work_order }) => work_order.code ?? []).join(", "),
+            stops
+              .flatMap(({ work_order }) => work_order?.code ?? [])
+              .join(", "),
         }),
       );
     }

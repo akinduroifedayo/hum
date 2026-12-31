@@ -594,11 +594,11 @@ describe("Home in the shell", () => {
   it("closes the page of an order an undone import took out, which would cover the shell with nothing (#1489)", () => {
     assert.match(
       shell,
-      /const orderRemoved =\s*workOrderOpenIn\?\.open\.kind === "page" &&\s*\(workOrders\?\.removed\(workOrderOpenIn\.open\.id\) \?\? false\);/,
+      /const orderRemoved =\s*jobLeft \|\|\s*\(workOrderOpenIn\?\.open\.kind === "page" &&\s*\(workOrders\?\.removed\(workOrderOpenIn\.open\.id\) \?\? false\)\);/,
     );
     assert.match(
       shell,
-      /if \(!orderRemoved\) return;\s*setWorkOrderOpenIn\(null\);\s*setLater\(/,
+      /if \(!orderRemoved\) return;\s*if \(jobId !== null\) reader\?\.closeRecords\(\);\s*setWorkOrderOpenIn\(null\);\s*setLater\(/,
     );
     assert.match(
       shell,

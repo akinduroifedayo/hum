@@ -2,6 +2,8 @@ import {
   AGENT_WRITES_HEADER,
   AUTOMATIC_READ_HEADER,
   agentWrites,
+  STOP_SHAPES_HEADER,
+  stopShapes,
 } from "@hum/session";
 
 export type Failure<E> =
@@ -103,6 +105,15 @@ export function readingAgentWrites(fetchImpl: Fetch): Fetch {
   return (input, init) => {
     const headers = new Headers(init?.headers);
     headers.set(AGENT_WRITES_HEADER, agentWrites.join(","));
+    return fetchImpl(input, { ...init, headers });
+  };
+}
+
+/** `fetchImpl` for answers that hold a report's stops, saying which later shapes the web reads. */
+export function readingStops(fetchImpl: Fetch): Fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set(STOP_SHAPES_HEADER, stopShapes.join(","));
     return fetchImpl(input, { ...init, headers });
   };
 }

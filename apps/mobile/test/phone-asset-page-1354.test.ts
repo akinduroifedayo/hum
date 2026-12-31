@@ -368,6 +368,8 @@ describe("recording when a machine stopped and ran again (#1354)", () => {
         work_order_id: "w1",
         stopped_at: new Date(NOW).toISOString(),
         restarted_at: null,
+        planned: "unknown",
+        start_uncertain: false,
       },
     ]);
     const restart = form("restart");
@@ -392,7 +394,7 @@ describe("recording when a machine stopped and ran again (#1354)", () => {
   it("takes the time a person writes over the one it filled in", () => {
     const { show, sent } = form("restart");
     tap(show(), now(show()));
-    write(show(), words("3"), "2026-12-20 06:15");
+    write(show(), say("mobile.stops.restartClock"), "06:15");
     tap(show(), save);
     assert.deepEqual(sent, [
       [
@@ -406,9 +408,9 @@ describe("recording when a machine stopped and ran again (#1354)", () => {
     const { show } = form("restart");
     assert.deepEqual(
       partOf(show(), "TextInput").map((p) => p.props.accessibilityLabel),
-      [words("3")],
+      [say("mobile.stops.restartClock")],
     );
-    assert.ok(shows(show()).includes("2026-12-19 03:41"));
+    assert.ok(shows(show()).includes("Sat 19 Dec, 03:41"));
   });
 
   it("sends nothing without a restart time, or a correction without a reason", () => {
@@ -430,6 +432,8 @@ describe("recording when a machine stopped and ran again (#1354)", () => {
           from_version: 2,
           stopped_at: stopped.stopped_at,
           restarted_at: null,
+          planned: "unknown",
+          start_uncertain: false,
           reason: "Wrong day",
         },
       ],

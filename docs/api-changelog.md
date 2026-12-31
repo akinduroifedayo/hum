@@ -4,6 +4,8 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
+An asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.
+
 A work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.
 
 The automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.

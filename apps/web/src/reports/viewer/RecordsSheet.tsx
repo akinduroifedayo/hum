@@ -1,9 +1,11 @@
 import { t } from "@hum/i18n/web";
-import { useSyncExternalStore } from "react";
+import { stopStart } from "@hum/session";
+import { useState, useSyncExternalStore } from "react";
 import { WordsBy } from "../../people/WordsBy.tsx";
 import { WeekSheet } from "../../planner/WeekSheet.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
-import { recordRows } from "./record-rows.ts";
+import { ReportedStop } from "../../work-orders/AssetStops.tsx";
+import { type RecordStop, recordRows } from "./record-rows.ts";
 import type { RecordsReader } from "./records-reader.ts";
 
 /** The records behind the figure a person opened, each with its work order. */
@@ -23,6 +25,9 @@ export function RecordsSheet({
     records.subscribe,
     records.current,
     records.current,
+  );
+  const [stop, setStop] = useState<(RecordStop & { name: string }) | null>(
+    null,
   );
   if (!state) return null;
   const rows = state.pages.flatMap((page) => recordRows(page, timeZone));
@@ -58,6 +63,19 @@ export function RecordsSheet({
                     </button>
                   ))
                 : null}
+              {row.stops?.map((each) => (
+                <button
+                  key={each.id}
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  aria-label={t("web.stops.openStop", {
+                    start: stopStart(each, timeZone),
+                  })}
+                  onClick={() => setStop({ ...each, name: row.title })}
+                >
+                  {t("web.stops.open")}
+                </button>
+              ))}
             </li>
           ))}
         </ul>
@@ -85,6 +103,16 @@ export function RecordsSheet({
         >
           {t("web.report-viewer.records.more")}
         </button>
+      ) : null}
+      {stop ? (
+        <ReportedStop
+          assetId={stop.asset_id}
+          stopId={stop.id}
+          name={stop.name}
+          timeZone={timeZone}
+          onOpenOrder={onOpenOrder}
+          onClose={() => setStop(null)}
+        />
       ) : null}
     </WeekSheet>
   );

@@ -246,6 +246,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
   "asset_downtime",
+  "stop_observation",
   "pm_coverage_exception",
   "meter",
   "meter_reading",
@@ -404,7 +405,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'pm_ai_draft' THEN 'Work orders' WHEN 'pm_ai_field' THEN 'Work orders'
   WHEN 'pm_procedure' THEN 'Work orders' WHEN 'pm_interval_proposal' THEN 'Work orders'
   WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
-  WHEN 'asset_downtime' THEN 'Assets' WHEN 'pm_coverage_exception' THEN 'Assets'
+  WHEN 'asset_downtime' THEN 'Assets' WHEN 'stop_observation' THEN 'Assets' WHEN 'pm_coverage_exception' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
@@ -434,7 +435,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
-  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'pm_coverage_exception', 'request',
+  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'Work'
@@ -649,7 +650,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'work_order'
-           WHEN e.table_name IN ('asset_downtime','pm_coverage_exception','meter','meter_reading','meter_decision') THEN 'asset'
+           WHEN e.table_name IN ('asset_downtime','stop_observation','pm_coverage_exception','meter','meter_reading','meter_decision') THEN 'asset'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
@@ -706,7 +707,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
            WHEN on_record.id IS NOT NULL THEN on_record.id::text
            WHEN e.table_name = 'part_movement' THEN coalesce(e.after_value ->> 'work_order_id',
              e.after_value ->> 'asset_id', e.after_value ->> 'part_id')
-           WHEN e.table_name IN ('asset_downtime','pm_coverage_exception','meter') THEN e.after_value ->> 'asset_id'
+           WHEN e.table_name IN ('asset_downtime','stop_observation','pm_coverage_exception','meter') THEN e.after_value ->> 'asset_id'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN e.after_value ->> 'pm_id'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).id::text
            WHEN e.table_name IN ('meter_reading','meter_decision') THEN
@@ -787,6 +788,13 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                AND e.before_value ->> 'state' = 'waiting'
                AND e.after_value ->> 'state' IN ('approved', 'rejected'))
       ${only === undefined ? "" : `AND e.id = ${sql.add(only)}::bigint`}
+      -- Linking or unlinking a work order this reader can't open is not theirs
+      -- to see (issue 1734). Such an entry changes nothing else.
+      AND NOT (e.table_name = 'asset_downtime' AND e.action = 'update'
+               AND e.before_value ->> 'work_order_id' IS DISTINCT FROM e.after_value ->> 'work_order_id'
+               AND NOT EXISTS (SELECT 1 FROM work_order w
+                 WHERE w.id = coalesce(e.after_value ->> 'work_order_id', e.before_value ->> 'work_order_id')::uuid
+                   AND w.undone_at IS NULL AND w.deleted_at IS NULL))
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
@@ -795,7 +803,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
-                                 'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
+                                 'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
@@ -969,7 +977,8 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
           filter.table === "request"
             ? `OR (e.table_name = 'request' AND e.record_id::text = ${record})`
             : filter.table === "work_order"
-              ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')
+              ? `OR (e.table_name IN ('asset_downtime', 'stop_observation')
+                   AND ${record} IN (e.after_value ->> 'work_order_id', e.before_value ->> 'work_order_id'))
                -- What a program raised, on the work order it went into (issue 1475).
                OR (e.table_name = 'request' AND e.action = 'create' AND EXISTS (
                  SELECT 1 FROM request r WHERE r.id = e.record_id
@@ -2042,6 +2051,19 @@ function fieldsOf(
         before: show("roles", row.before_value?.roles),
         after: show("roles", row.after_value.roles),
       },
+      ...(row.after_value.may_record_stops === true ||
+      row.before_value?.may_record_stops === true
+        ? [
+            {
+              name: columnName(row.table_name, "may_record_stops"),
+              before: show(
+                "may_record_stops",
+                row.before_value?.may_record_stops,
+              ),
+              after: show("may_record_stops", row.after_value.may_record_stops),
+            },
+          ]
+        : []),
     ];
 
   const fields: AuditField[] = [];
@@ -3564,6 +3586,10 @@ function actionOf(row: Row, viewer: Viewer): string {
       }
     case "asset_downtime":
       if (row.action === "create") return t("server.audit.actionOf.57");
+      if (changed.has("work_order_id"))
+        return after.work_order_id
+          ? t("server.audit.actionOf.stopLinked")
+          : t("server.audit.actionOf.stopUnlinked");
       if (
         after.correction_reason &&
         (before.restarted_at ||
@@ -3572,6 +3598,9 @@ function actionOf(row: Row, viewer: Viewer): string {
       )
         return t("server.audit.actionOf.58");
       return t("server.audit.actionOf.59");
+    // Someone else's report of a stop Hum already held (#1734).
+    case "stop_observation":
+      return t("server.audit.actionOf.stopAlsoReported");
     case "pm_coverage_exception":
       if (row.action === "create")
         return t("server.audit.pmCoverageException.added");

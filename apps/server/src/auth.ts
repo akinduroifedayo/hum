@@ -27,6 +27,7 @@ import {
   GUEST_ACCESS_ACTOR,
   heldAt,
   heldList,
+  mayDo,
   personRoles,
   siteVisibleTo,
 } from "./access.ts";
@@ -347,6 +348,9 @@ export function createAuthService({
       sites: sites.rows.map((s) => ({
         ...s,
         roles: heldList(heldAt(held, s.id)),
+        ...(mayDo(heldAt(held, s.id), "recordStopWithoutWorkOrder") && {
+          may_record_stops: true,
+        }),
       })),
     };
   }

@@ -12,11 +12,14 @@ import {
   shortagesPath,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
-import { automaticReads, humFetch } from "../auth/server.ts";
+import { automaticReads, humFetch, readingStops } from "../auth/server.ts";
 import { parseError } from "../pm-compliance/api.ts";
 
 function reader(baseUrl: string, token: string, options: ApiOptions) {
-  const call = apiCaller(baseUrl, parseError, options);
+  const call = apiCaller(baseUrl, parseError, {
+    ...options,
+    fetch: readingStops(options.fetch ?? humFetch),
+  });
   return async function read<T>(
     path: string,
     signal: AbortSignal,

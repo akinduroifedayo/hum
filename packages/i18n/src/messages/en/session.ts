@@ -1913,6 +1913,12 @@ export const session = {
   "session.review.wasNowOf.field.status": "Status",
   "session.review.wasNowOf.now.2": "Fail",
   "session.review.wasNowOf.now.3": "Signed off",
+  "session.review.stop.planned": "Planned?",
+  "session.review.stop.start": "Start",
+  "session.review.stop.uncertain": "Not known exactly",
+  "session.review.stop.workOrder": "Work order",
+  "session.review.stop.linked": "Linked",
+  "session.review.stop.unlinked": "Unlinked",
   "session.review.wasNowOf.labels": "Stopped",
   "session.review.wasNowOf.labels.2": "Restarted",
   "session.review.wasNowOf.labels.3": "Why it was corrected",
@@ -1969,6 +1975,24 @@ export const session = {
   "session.role-matrix.roleMatrixQualifier": "Company level only",
   "session.role-matrix.roleMatrixQualifier.2":
     "Creating a site requires company-level Admin",
+  "session.stop-view.before": "Before {start}",
+  "session.stop-view.line": "Stopped {start} · Restarted {end}",
+  "session.stop-view.line.before": "Stopped before {start} · Restarted {end}",
+  "session.stop-view.notYet": "not yet",
+  "session.stop-view.since": "Since {start}",
+  "session.stop-view.sinceBefore": "Since before {start}",
+  "session.stop-view.span": "{start} to {end}",
+  "session.stop-view.spanBefore": "Before {start} to {end}",
+  "session.stop-view.minutes": "{minutes} min",
+  "session.stop-view.hours": "{hours} h",
+  "session.stop-view.hoursMinutes": "{hours} h {minutes} min",
+  "session.stop-view.atLeast": "At least {lasted}",
+  "session.stop-view.soFar": "{lasted} so far",
+  "session.stop-view.atLeastSoFar": "At least {lasted} so far",
+  "session.stop-view.planned": "Planned",
+  "session.stop-view.unplanned": "Unplanned",
+  "session.stop-view.unknown": "Unknown",
+  "session.role-matrix.stopGrant": "Set for each person at a site, not by role",
   "session.role-matrix.roleMatrixQualifier.3":
     "A Requester only where the site requires sign-in",
   "session.roles.permissions.readSiteRecords.specLabel":
@@ -2149,6 +2173,10 @@ export const session = {
     "Override a work order’s priority with a reason",
   "session.roles.permissions.recordAssetDowntime.specLabel":
     "Record an asset stop and restart on assigned work",
+  "session.roles.permissions.recordStopWithoutWorkOrder.specLabel":
+    "Record downtime without a work order",
+  "session.roles.permissions.linkAssetDowntime.specLabel":
+    "Link downtime to a work order",
   "session.roles.permissions.correctAssetDowntime.specLabel":
     "Correct downtime with a reason",
   "session.roles.permissions.chooseReadinessChecks.specLabel":

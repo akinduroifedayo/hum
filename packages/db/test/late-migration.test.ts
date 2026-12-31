@@ -168,6 +168,10 @@ const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
+// Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
+const STOPS = "0258_stop_without_work_order.sql";
+// In the order they run: 0258 comes between the other two.
+const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
   // Not an order main had, but the files allow it: 0238 and 0239 widen what
   // 0236 sets, so they wait with it.
@@ -179,7 +183,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0240_report_overview_period.sql",
     "0256_part_shortage_fill.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
     EXCEPTIONS,
   ],
   // 0236 landed before every file of #1750's, so an install without it has none.
@@ -194,7 +198,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -227,7 +231,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -255,7 +259,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -286,7 +290,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -334,7 +338,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
-    ...FINDINGS,
+    ...FINDINGS_AND_STOPS,
     EXCEPTIONS,
   ],
 };
@@ -352,11 +356,12 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...files, ...PM_IMPORTS].sort(),
     })),
     {
-      // 0257 and 0260 ran on a findings install before main had 0240 (#1701), 0256 or 0261.
+      // 0257 and 0260 ran on a findings install before main had 0240 (#1701), 0256, 0258 or 0261.
       name: "the inspection findings before the saved report dates",
       missing: [
         "0240_report_overview_period.sql",
         "0256_part_shortage_fill.sql",
+        STOPS,
         EXCEPTIONS,
       ],
     },
@@ -368,6 +373,15 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       name: "main with the inspection findings, before the shortage fills and the coverage exceptions",
       missing: ["0256_part_shortage_fill.sql", EXCEPTIONS],
+    },
+    {
+      // Main had 0257, 0260 and 0261 before 0258 (#1734) as well.
+      name: "main with the inspection findings and the coverage exceptions, before the shortage fills and the stops",
+      missing: ["0256_part_shortage_fill.sql", STOPS],
+    },
+    {
+      name: "main with the inspection findings, before the shortage fills, the stops and the coverage exceptions",
+      missing: ["0256_part_shortage_fill.sql", STOPS, EXCEPTIONS],
     },
     {
       name: "the coverage exceptions before the inspection findings",
@@ -388,8 +402,24 @@ describe("every order the restore's files can land in ends the same", () => {
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
-        ...FINDINGS,
+        ...FINDINGS_AND_STOPS,
       ],
+    },
+    {
+      name: "the inspection findings before the stops with no work order",
+      missing: [STOPS],
+    },
+    {
+      name: "the stops with no work order before the inspection findings",
+      missing: [...FINDINGS],
+    },
+    {
+      name: "the coverage exceptions before the stops without a work order",
+      missing: [STOPS],
+    },
+    {
+      name: "the stops without a work order before the coverage exceptions",
+      missing: [EXCEPTIONS],
     },
     {
       name: "equipment and work order refresh before first week and proposals",
@@ -417,7 +447,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
-        ...FINDINGS,
+        ...FINDINGS_AND_STOPS,
       ],
     },
     {

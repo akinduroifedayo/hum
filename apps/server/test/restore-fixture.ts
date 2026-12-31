@@ -310,9 +310,33 @@ export function before0256(m: About, files: Map<string, Uint8Array>) {
 }
 const PART_FILL = "work_order_part_fill";
 
+/** An archive from before 0258 says nothing of who may record a stop, how one was planned or how sure its start is. */
+export function before0258(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "stop_observation");
+  for (const [table, columns] of [
+    ["site_member", ["may_record_stops"]],
+    ["asset_downtime", ["planned", "start_uncertain"]],
+  ] as const) {
+    const path = m.records[table]?.path;
+    assert.ok(path);
+    const rows = new TextDecoder().decode(files.get(path)).split("\n");
+    const without = rows.map((line) => {
+      if (!line) return line;
+      const row = JSON.parse(line);
+      for (const column of columns) {
+        assert.ok(column in row, column);
+        delete row[column];
+      }
+      return JSON.stringify(row);
+    });
+    replace(m, files, path, without.join("\n"));
+  }
+}
+
 /** An archive from before 0230 cannot contain what the AI proposed for an import. */
 export function before0230(m: About, files: Map<string, Uint8Array>) {
   before0256(m, files);
+  before0258(m, files);
   omitEmpty(m, files, "import_proposal_decision");
   omitEmpty(m, files, "import_proposal_set");
 }

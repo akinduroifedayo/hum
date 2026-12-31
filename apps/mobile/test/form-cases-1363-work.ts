@@ -439,8 +439,8 @@ export const workForms: Record<string, FormCase> = {
   "Record downtime": {
     ...downtime(null),
     start: tap("Record downtime"),
-    field: "Restarted",
-    change: type("Restarted", "2026-12-15 16:00"),
+    field: "Time restarted",
+    change: type("Time restarted", "16:00"),
     body: NEW,
   },
   "Correct downtime": {

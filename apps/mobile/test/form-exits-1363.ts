@@ -4,7 +4,7 @@ import type { leaveOpenForms } from "../src/sites/leave-form.ts";
 import type { Look } from "./draw-part.ts";
 import { dimmed, isPress, saidBy } from "./phone-requests-1358-draw.ts";
 import { asked, opened, TextInput } from "./phone-settings-1361-draw.ts";
-import { type Drawn, h, standInHooks } from "./render-bar.ts";
+import { createContext, type Drawn, h, standInHooks } from "./render-bar.ts";
 
 // Every way out of a phone form: its Cancel or Close, a tap outside it, what
 // its window calls for a swipe down or Android Back, `useBack`, and a pressed
@@ -126,6 +126,9 @@ const setupOf = (file: string) => {
 /** The form open on a phone, and what each way out of it runs now. */
 export async function openForm(form: FormCase, look: Look) {
   const { more, names } = await setupOf(form.file);
+  // The app's own window, as `AppInsets` hands it on, and what a form reads.
+  const insets = { top: 0, bottom: 0, left: 0, right: 0 };
+  const SafeAreaInsetsContext = createContext(insets);
   form.before?.();
   asked.length = 0;
   let backs: (() => void)[] = [];
@@ -153,7 +156,9 @@ export async function openForm(form: FormCase, look: Look) {
       ...names,
       Modal: look.platform === "ios" ? IosModal : Modal,
       SheetInsets: ({ children }: { children: unknown }) => children,
-      useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+      AppBars: createContext(insets),
+      SafeAreaInsetsContext,
+      useSafeAreaInsets: () => SafeAreaInsetsContext.current,
       useReducer,
       selectionAsync: async () => {},
       Keyboard: {

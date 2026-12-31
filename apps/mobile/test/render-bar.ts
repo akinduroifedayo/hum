@@ -50,7 +50,7 @@ export const h = (type: unknown, props: Record<string, unknown> = {}) => ({
 export const asShipped = Symbol("as shipped");
 
 /** A context whose value reaches only what its provider draws, as in React. */
-const createContext = (current: unknown) => {
+export const createContext = (current: unknown) => {
   const context = {
     current,
     Provider: {
@@ -508,6 +508,9 @@ function compiler(
         // sheet draws what it holds.
         if (k === "useKeyboardShown") return () => false;
         if (k === "OverSheet")
+          return ({ children }: { children: unknown }) => children;
+        // Neither draws anything: they only hand insets on.
+        if (k === "AppInsets" || k === "OwnInsets")
           return ({ children }: { children: unknown }) => children;
         if (k === "SheetScrollView" && "ScrollView" in target)
           return target.ScrollView;

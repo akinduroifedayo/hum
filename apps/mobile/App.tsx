@@ -55,6 +55,7 @@ import { phoneFirstWeek } from "./src/first-week/storage.ts";
 import { phoneCompliance } from "./src/pm-compliance/storage.ts";
 import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
+import { AppInsets } from "./src/shell/frame";
 import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
 import { pendingOf, REQUEST_MS } from "./src/sync/lane.ts";
@@ -442,11 +443,13 @@ export function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-        {state.kind === "signed-in" && !closed ? (
-          screen
-        ) : (
-          <ShellProvider platform={platform}>{screen}</ShellProvider>
-        )}
+        <AppInsets>
+          {state.kind === "signed-in" && !closed ? (
+            screen
+          ) : (
+            <ShellProvider platform={platform}>{screen}</ShellProvider>
+          )}
+        </AppInsets>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

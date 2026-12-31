@@ -339,6 +339,7 @@ export function AssetsTab({
   onSettle,
   onFlagQuery,
   assetFlags,
+  stopLead,
   assetWork,
   assetPms,
   assetCost,
@@ -372,6 +373,8 @@ export function AssetsTab({
   onFlagQuery?: { offer: string; flag: (query: string) => void };
   /** An asset's downtime panel and `From flags` section: kept photos and the flags behind it. */
   assetFlags?: (assetId: string) => ReactNode;
+  /** `Record downtime` under `Report a problem`, for who may use it (#1734). */
+  stopLead?: ((assetId: string) => ReactNode) | undefined;
   assetWork?: (assetId: string) => ReactNode;
   assetPms?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
@@ -1019,8 +1022,11 @@ export function AssetsTab({
                 label={t("mobile.requests.report.title")}
                 onPress={() => reportProblem.open(asset.id)}
               />
+              {stopLead?.(asset.id)}
             </View>
-          ) : null,
+          ) : (
+            stopLead && <View style={styles.inset}>{stopLead(asset.id)}</View>
+          ),
         strip: assetCost?.(asset.id) ?? null,
         tip: flagTip ? (
           <View style={styles.inset}>
