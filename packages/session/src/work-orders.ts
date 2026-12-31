@@ -364,6 +364,12 @@ export const WORK_ORDER_REFUSALS = [
   "checklist_template_kept",
   "checklist_template_retired",
   "checklist_template_name_taken",
+  // Findings on an inspection (#1701).
+  "checklist_finding_invalid",
+  "checklist_finding_linked",
+  "checklist_finding_decided",
+  "checklist_finding_needs_recheck",
+  "checklist_finding_work_missing",
   // Routes (#522).
   "work_order_checkpoints_undecided",
   "work_order_checkpoint_invalid",

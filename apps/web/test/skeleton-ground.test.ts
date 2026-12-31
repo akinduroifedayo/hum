@@ -1084,6 +1084,16 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
+  "requests/SimilarRequests.tsx": [
+    own(
+      "Requests like a staff report",
+      [
+        cssPaint("asset-types.css", ".at-dialog", "bg-sheet"),
+        ["requests/SimilarRequests.tsx", /className="at-dialog req-similar"/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "requests/RequestRecord.tsx": [
     own(
       "Request record",

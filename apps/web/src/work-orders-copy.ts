@@ -386,6 +386,7 @@ export const workOrdersCopy = {
     t("web.work-orders-copy.workOrdersCopy.createdToPlan", { code }),
   saved: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.saved", { code }),
+  findWork: t("web.purchases.findWork"),
   noConnectionNote: t("web.work-orders-copy.workOrdersCopy.noConnectionNote"),
   serverErrorNote: t("web.work-orders-copy.workOrdersCopy.serverErrorNote"),
 
@@ -412,6 +413,8 @@ export const workOrdersCopy = {
     asset: t("web.work-orders-copy.workOrdersCopy.refused.asset"),
     location: t("web.work-orders-copy.workOrdersCopy.refused.location"),
     followUp: t("web.work-orders-copy.workOrdersCopy.refused.followUp"),
+    stepLinked: t("web.work-orders-copy.workOrdersCopy.refused.stepLinked"),
+    stepDecided: t("web.work-orders-copy.workOrdersCopy.refused.stepDecided"),
     other: t("web.work-orders-copy.workOrdersCopy.refused.other"),
     work_order_shift_off: t(
       "web.work-orders-copy.workOrdersCopy.refused.work_order_shift_off",

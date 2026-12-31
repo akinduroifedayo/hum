@@ -405,6 +405,23 @@ const REGISTRY = [
     needs: "startAndCompleteWork",
     addOnly: true,
   },
+  // What people decided about a failed step or an out-of-range reading
+  // (#1701): only ever added. Judged by `applyFindingResponse`.
+  {
+    table: "checklist_finding_response",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "result_id",
+      "kind",
+      "linked_work_order_id",
+      "reason",
+      "decided_at",
+    ],
+    needs: ["startAndCompleteWork", "planWorkOrders"],
+    addOnly: true,
+  },
   // An other cost on a work order (#416, rule 5): only ever added, from a
   // phone with no signal too, judged by `applyOtherCost`. One after Close or
   // Cancel waits in the review queue. A Supervisor's correction is online only.

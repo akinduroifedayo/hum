@@ -63,6 +63,7 @@ describe("schema contract", () => {
         "backlog_insight_dismissal",
         "backlog_view",
         "chart_insight_dismissal",
+        "checklist_finding_response",
         "checklist_result",
         "checklist_signoff",
         "checklist_step",

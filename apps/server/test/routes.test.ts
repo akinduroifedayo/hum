@@ -1015,6 +1015,14 @@ describe("a route's work order (#522)", () => {
       follow_up_of: order,
       follow_up_step_id: sealDry,
     };
+    const wrong = await api(
+      "Technician",
+      "POST",
+      `/api/sites/${site}/work-orders`,
+      { ...body, asset_id: fan.id, location_id: null },
+      409,
+    );
+    assert.equal(wrong.error, "work_order_checkpoint_invalid");
     const raised = await api(
       "Technician",
       "POST",
@@ -1024,14 +1032,6 @@ describe("a route's work order (#522)", () => {
     );
     assert.equal(raised.work_order.asset_id, pump.id);
     assert.equal(raised.work_order.follow_up_step_id, sealDry);
-    const wrong = await api(
-      "Technician",
-      "POST",
-      `/api/sites/${site}/work-orders`,
-      { ...body, asset_id: fan.id, location_id: null },
-      409,
-    );
-    assert.equal(wrong.error, "work_order_checkpoint_invalid");
   });
 
   it("sends no failed steps on a route's outcome (#1059)", async () => {

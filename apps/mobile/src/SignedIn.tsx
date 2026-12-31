@@ -162,6 +162,7 @@ import {
   decisionFields,
   hasInbox,
   inboxOf,
+  jobsToChoose,
   lateOf,
   type RecentChoices,
   rememberChoice,
@@ -264,6 +265,7 @@ import {
   requesterReportApi,
 } from "./requests/report-api.ts";
 import { prepareReportPhotos } from "./requests/report-media.ts";
+import type { SimilarAccess } from "./requests/SimilarRequests";
 import { requestUpdates } from "./requests/unread.ts";
 import { useSuggestions } from "./requests/useSuggestions.ts";
 import type { StoreStatus } from "./shell/copy";
@@ -291,6 +293,7 @@ import {
   seenApi,
 } from "./work-orders/approvals-saved.ts";
 import {
+  answerFinding,
   checklistOf,
   recordResult,
   signOffChecklist,
@@ -1911,6 +1914,21 @@ export function SignedIn({
     }
     return { outcome: "offline_miss" };
   };
+  /** Requests like a report, for a sender who is staff at its site (#1693). */
+  const similarFor = (
+    id: string,
+    report: RequesterReportSeed,
+  ): SimilarAccess | undefined => {
+    const site = session.sites.find((s) => s.id === report.siteId);
+    if (!site || senderAt(session, site) !== "staff") return undefined;
+    return {
+      matches: (description) => reportApi.matches(report.ref, description, id),
+      request: (request) => reportApi.request(report.siteId, request),
+      content: mediaSource,
+      timeZone: site.time_zone,
+      online: connection === "online" && !networkDown,
+    };
+  };
   const sendReport = async (
     id: string,
     report: RequesterReportSeed,
@@ -2603,6 +2621,17 @@ export function SignedIn({
                   name: session.person.name,
                 }),
               ),
+            answer: (order, resultId, answer) =>
+              written(
+                answerFinding(
+                  opened,
+                  order,
+                  resultId,
+                  answer,
+                  workOrderData.orders,
+                  new Date().toISOString(),
+                ),
+              ),
             syncFailed: syncStatus.failureId !== null,
             retry: () => lane.current?.sync("try-again"),
             hasInboxItem: (id) =>
@@ -2860,6 +2889,7 @@ export function SignedIn({
           (item.refusal.change.table === "checklist_result" ||
             item.refusal.change.table === "checklist_signoff" ||
             item.refusal.change.table === "checkpoint_result" ||
+            item.refusal.change.table === "checklist_finding_response" ||
             item.refusal.change.table === "work_order_other_cost"),
       ).length,
     syncedAt: profile.syncedAt,
@@ -3217,6 +3247,14 @@ export function SignedIn({
                   opened.resend(changeId, fields);
                   onLocalWrite();
                 },
+                jobsToChoose: (from) =>
+                  opened
+                    ? jobsToChoose(opened, workOrderData.orders, from)
+                    : [],
+                move: (changeIds, workOrderId) => {
+                  opened?.moveEntries(changeIds, workOrderId);
+                  onLocalWrite();
+                },
                 partRechargeAssets: assetNodes.filter(
                   ({ state }) => state !== "retired",
                 ),
@@ -3559,6 +3597,7 @@ export function SignedIn({
             <ReportProblemSheet
               key={labelScreen.id}
               {...labelScreen.report}
+              similar={similarFor(labelScreen.id, labelScreen.report)}
               onClose={closeScan}
               onSend={(description, photos) =>
                 sendReport(

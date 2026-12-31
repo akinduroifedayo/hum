@@ -5340,6 +5340,10 @@ export const web = {
     "That location isn’t at this site any more.",
   "web.work-orders-copy.workOrdersCopy.refused.followUp":
     "The original work order isn’t available at this site. Nothing was created.",
+  "web.work-orders-copy.workOrdersCopy.refused.stepLinked":
+    "This checklist step already has a work order. Nothing was created.",
+  "web.work-orders-copy.workOrdersCopy.refused.stepDecided":
+    "Someone already gave the reason this step needs no action. Nothing was created.",
   "web.work-orders-copy.workOrdersCopy.refused.other":
     "Hum couldn’t make this change. Nothing was changed.",
   "web.work-orders-copy.workOrdersCopy.refused.work_order_shift_off":

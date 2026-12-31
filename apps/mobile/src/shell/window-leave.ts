@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { AppState } from "react-native";
 import { leaveOpenForms, lostInForms } from "../sites/leave-form.ts";
 import { systemWindows } from "./system-window.ts";
@@ -48,6 +54,54 @@ export function useWindowLeave(onClose: () => void) {
       if (ios) setAway(true);
       else gone();
       return true;
+    },
+  };
+}
+
+/**
+ * For a window that may have to go at any moment, as when access ends. `open`
+ * is what is asked for; `up` is what there is, and only this says so. One asked
+ * for and refused before Hum drew it never was, and leaves nothing behind.
+ *
+ * An iPhone makes one change at a time: told to close a window that is still
+ * coming up, or that has another over it, it closes others than the one meant.
+ * So this one goes once it has shown and nothing is left `over` it, and opens
+ * again only once it has gone. Draw it for as long as `up`, with `modal` on
+ * it, and empty what may no longer be seen. `onGone` runs once for each one
+ * that was up. Android opens and closes a window at once.
+ */
+export function useWindowTurn(
+  open: boolean,
+  { over = false, onGone }: { over?: boolean; onGone?: () => void } = {},
+) {
+  const ios = useShell().platform === "ios";
+  const [was, setNow] = useState<"away" | "coming" | "shown" | "going">("away");
+  const now =
+    was === "away" && open
+      ? "coming"
+      : was === "shown" && !open && !over
+        ? "going"
+        : was;
+  useLayoutEffect(() => setNow(now), [now]);
+  const up = ios ? now !== "away" : open;
+  const drawn = useRef(false);
+  const gone = () => {
+    if (!drawn.current) return;
+    drawn.current = false;
+    onGone?.();
+  };
+  useEffect(() => {
+    if (up) drawn.current = true;
+    else gone();
+  });
+  return {
+    up,
+    modal: {
+      visible: ios ? now === "coming" || now === "shown" : open,
+      /** On its way out it is still over the one below. */
+      untilGone: true,
+      onShow: () => setNow((is) => (is === "coming" ? "shown" : is)),
+      onDismiss: () => setNow("away"),
     },
   };
 }

@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 948 user triggers on 174 public tables through migration 0239. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 972 user triggers on 179 public tables through migration 0260. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -36,7 +36,9 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0191, 0214 and 0225 bring in PMs and meters by import (#1484). Their three triggers read the audit trail to hold an imported PM to its approved safety texts. Replay keeps the texts, approvals, issued copies, switch state and audit entries as stored, so a switch-on or work order that already happened is not judged again. After handoff the same checks answer from the restored audit trail.
 
-0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order.
+0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order. 0257 adds the same guard to `checklist_finding_response`. 0260 adds no trigger. It changes the function behind `hum_a_checklist_finding_response_rules`, so no later answer takes over from a reason. Keep the answers as stored, also a link that took over before 0260.
+
+0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 
@@ -72,6 +74,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
 | `backlog_view` | Record, `hum_a_backlog_view_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
 | `chart_insight_dismissal` | Record, `hum_a_report_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
+| `checklist_finding_response` | Append, `hum_a_checklist_finding_response_rules`, `hum_undone_work_order`, `hum_checklist_finding_response_audit` | An answer can predate the end of the linked work, or its cancellation and the next answer. Keep every answer, its step, author and audit. The rules would refuse the ones that were superseded. No answer is judged again. |
 | `checklist_result` | Append, `hum_a_checklist_result_rules`, `hum_checklist_result_audit` | Answers and signatures can predate closure or a changed checklist. Preserve their authors and audits. No new signature, completion or result is issued. |
 | `checklist_signoff` | Append, `hum_a_checklist_signoff_rules`, `hum_checklist_signoff_audit` | Answers and signatures can predate closure or a changed checklist. Preserve their authors and audits. No new signature, completion or result is issued. |
 | `checklist_step` | Record, `hum_a_checklist_step_rules`, `hum_b_checklist_step_checkpoint`, `hum_b_checklist_step_pm_origin` | A signed, frozen or removed step can be valid history. Keep its checkpoint and PM origin references. No step is added to a live order by a user. |
@@ -109,6 +112,10 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `labour_rate` | Append, `hum_a_labour_rate_not_agent`, `hum_a_labour_rate_rules`, `hum_labour_rate_audit` | Keep the original rate, effective date and audit. Applying current actor and backdating restrictions would rule out past entries. No new labour is booked. |
 | `location` | Record, `hum_a_location_tree`, `hum_b_location_holds_assets`, `hum_b_location_renamed` | The loader checks parent site and loops, including removed locations. Occupancy, rename and removal gates apply to transitions, not to an existing historical link. |
 | `login` | Record, `hum_a_login_kind_rules`, `hum_a_login_not_agent` | Check live Admin eligibility, guest roles and agent exclusion. No prior password or invitation works. Login kind is never edited by the replay. |
+| `machine_event` | Append | Keep each event as it came in, with its result. No event is judged again. |
+| `machine_feed` | Record, `hum_a_machine_feed_rules` | A new feed must start in testing, so the rule would refuse one that had moved on. Check that its integration is an integration in the site's organisation. A feed that was on comes back `restored`, and an Admin turns it on again. |
+| `machine_mapping` | Append, `hum_undone_link` | Keep every mapping a signal has had, also to equipment removed since. |
+| `machine_signal` | Record, `hum_a_machine_signal_rules`, `hum_undone_link` | The rule compares successive edits, and no edit takes place. Keep the mapping and which one an Admin approved. |
 | `media` | Record, `hum_a_media_rules`, `hum_b_media_peaks_rules`, `hum_media_main_photo_gone` | The reader checks digests and part boundaries. The loader checks ownership, file size and purge state. Preserve historical limits, locked owners, peaks and main-photo choices. Do not verify uploads again. |
 | `media_part` | Record, `hum_a_media_part_rules` | The reader checks digests and part boundaries. The loader checks ownership, file size and purge state. Preserve historical limits, locked owners, peaks and main-photo choices. Do not verify uploads again. |
 | `meter` | Record, `hum_meter_place` | Keep meter placement, units, order links, readings and decisions as recorded, including on retired assets. Replay creates no reading and does not revisit a decision. |
