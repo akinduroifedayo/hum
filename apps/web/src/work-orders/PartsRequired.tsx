@@ -332,6 +332,8 @@ function ReservationDialog({
   useModalDialog(ref);
   useEffect(() => title.current?.focus(), []);
   const [, render] = useReducer((n) => n + 1, 0);
+  /** Saved, and about to close: a press before it does sends nothing more. */
+  const finished = useRef<ReservationEditor | null>(null);
   const entered = { choice: editor.choice, quantity: editor.quantity };
   const [opened] = useState(entered);
   const leave = useLeaveAsk({
@@ -344,8 +346,13 @@ function ReservationDialog({
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
   const canLeave = !locked || waiting;
+  // A focused control that turns `disabled` drops focus onto the page, so what
+  // can lock under focus is only marked unavailable, and its press is ignored.
+  // After a refresh that leaves nothing to take, focus is still on the button.
+  const unavailable =
+    editor.busy || waiting || (editor.refreshed && !view.command);
   const submit = async () => {
-    if (waiting) return;
+    if (waiting || finished.current === editor) return;
     if (editor.stale) {
       const pending = editor.refreshReview();
       render();
@@ -356,8 +363,10 @@ function ReservationDialog({
     const pending = editor.submit();
     render();
     const result = await pending;
-    if (result) saved(reservationOther(result));
-    else render();
+    if (result) {
+      finished.current = editor;
+      saved(reservationOther(result));
+    } else render();
   };
   return (
     <>
@@ -374,6 +383,10 @@ function ReservationDialog({
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
+          }}
+          onKeyDown={(e) => {
+            // A held Enter must not confirm the review it has just opened.
+            if (e.key === "Enter" && e.repeat) e.preventDefault();
           }}
         >
           <header className="at-dialog-head">
@@ -420,7 +433,7 @@ function ReservationDialog({
                     {...control}
                     className="hum-input at-input"
                     inputMode="decimal"
-                    disabled={locked}
+                    readOnly={locked}
                     value={editor.quantity}
                     onChange={(e) => {
                       editor.quantity = e.target.value;
@@ -476,17 +489,20 @@ function ReservationDialog({
           </div>
           <footer className="at-dialog-foot">
             <button
-              className="hum-btn hum-btn--secondary"
+              className={`hum-btn hum-btn--secondary${canLeave ? "" : " is-locked"}`}
               type="button"
-              disabled={!canLeave}
-              onClick={put}
+              aria-disabled={!canLeave || undefined}
+              onClick={() => {
+                if (canLeave) put();
+              }}
             >
               {t("session.reservations.cancel")}
             </button>
             <button
-              className="hum-btn hum-btn--primary"
+              className={`hum-btn hum-btn--primary${unavailable ? " is-locked" : ""}`}
               type="submit"
-              disabled={!view.command || editor.busy || waiting}
+              aria-disabled={unavailable || undefined}
+              disabled={!view.command && !unavailable}
             >
               {editor.stale
                 ? t("session.reservations.refresh")

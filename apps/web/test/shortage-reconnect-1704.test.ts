@@ -95,8 +95,9 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
       const cancel = elements(mount(sheetType(draw()), sheet() ?? {}).tree())
         .filter((e) => e.type === "button")
         .find((e) => e.props.children === "Cancel");
-      assert.equal(cancel?.props.disabled, false);
-      cancel?.props.onClick();
+      assert.ok(cancel && !cancel.props.disabled);
+      assert.ok(!cancel.props["aria-disabled"], "Cancel can be pressed");
+      cancel.props.onClick();
     },
     words: () => {
       const props = sheet();
