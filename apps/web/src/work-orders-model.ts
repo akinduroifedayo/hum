@@ -749,6 +749,10 @@ export function refusalText(
       return words.refused.location;
     case "work_order_follow_up_missing":
       return words.refused.followUp;
+    case "checklist_finding_linked":
+      return words.refused.stepLinked;
+    case "checklist_finding_decided":
+      return words.refused.stepDecided;
     case "work_order_needs_schedule":
       return words.refused.work_order_needs_schedule(code);
     case "work_order_shift_off":
@@ -808,6 +812,8 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_person_invalid" ||
     failure.error === "work_order_crew_invalid" ||
     failure.error === "work_order_shift_invalid" ||
+    failure.error === "checklist_finding_linked" ||
+    failure.error === "checklist_finding_decided" ||
     failure.error === "not_found"
   );
 }

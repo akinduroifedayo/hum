@@ -1,19 +1,28 @@
 import {
+  type ChecklistFinding,
+  type ChecklistFindingWork,
   type ChecklistResult,
   type ChecklistResultInput,
   type ChecklistSignoff,
   type ChecklistState,
   type ChecklistStep,
   type ChecklistStepKind,
+  checklistFindings,
   checklistResultOf,
   checklistSignoffOf,
   checklistState,
   checklistStepOf,
   checklistValueOf,
+  type FindingResponse,
+  type FindingResponseInput,
+  findingIn,
+  findingResponseOf,
   type LateChecklistResult,
   MAX_READING,
+  mayLinkTo,
   maySignOff,
   outsideLimitsLine,
+  parseFindingResponseInput,
   parseReviewRow,
   readingLine,
   resultValueFor,
@@ -36,6 +45,7 @@ import { routeRowsOf } from "./route-rows.ts";
 const STEP = "checklist_step";
 const RESULT = "checklist_result";
 const SIGNOFF = "checklist_signoff";
+const RESPONSE = "checklist_finding_response";
 
 export type ChecklistOrder = { id: string; site_id: string; status?: string };
 type Order = ChecklistOrder;
@@ -50,6 +60,11 @@ export interface RefusedResult {
   reason: RefusalReason;
   detail: string | null;
 }
+
+/** An answer to a finding that Hum refused, waiting under Needs review. */
+export type RefusedAnswer = Omit<RefusedResult, "result"> & {
+  kind: FindingResponseInput["kind"];
+};
 
 export interface ChecklistOnPhone {
   /** The phone holds this work order's steps: the site was pulled, or steps are here. */
@@ -71,6 +86,18 @@ export interface ChecklistOnPhone {
   editableResults: ReadonlySet<string>;
   late: readonly LateChecklistResult[];
   signoffIssue: { changeId: string | null; text: string } | null;
+  /** What people decided about its findings (#1701), but for a refused one. */
+  responses: readonly FindingResponse[];
+  /**
+   * Beside a reason, when each follow-up from here reached Hum, to the
+   * microsecond: a work order's own `created_at` stops at the millisecond.
+   */
+  raisedAt: ReadonlyMap<string, string>;
+  /**
+   * Per step id, this phone's answers that Hum refused, oldest first. By step,
+   * as another person's result can be the finding they were not taken for.
+   */
+  refusedAnswers: ReadonlyMap<string, readonly RefusedAnswer[]>;
 }
 
 const withSync = (store: DeviceStore, table: string, workOrderId: string) =>
@@ -174,6 +201,25 @@ export function checklistOf(
       );
     });
   const route = routeRowsOf(store, order.id, me);
+  const stepById = new Map(steps.map((s) => [s.id, s]));
+  // Most checklists find nothing, so a tap there reads nothing more.
+  const found = results.some((r) => {
+    const step = stepById.get(r.step_id);
+    return step !== undefined && findingIn(step, r) !== null;
+  });
+  const answered = outbox.some(
+    ({ change }) =>
+      change.table === RESPONSE && change.fields.work_order_id === order.id,
+  );
+  const answers =
+    found || answered
+      ? answersOf(store, order, me)
+      : {
+          responses: [],
+          refused: new Map<string, RefusedAnswer[]>(),
+          pending: [],
+        };
+  for (const [id, sync] of answers.pending) pending.set(id, sync);
   const state = checklistState({
     steps: stepsHoldingComplete(steps, route.checkpoints, route.results),
     results,
@@ -201,6 +247,20 @@ export function checklistOf(
       ),
     ),
     late,
+    responses: answers.responses,
+    raisedAt: new Map(
+      answers.responses.some((r) => r.kind === "no_action")
+        ? store
+            .records("work_order")
+            .flatMap(({ id, data }) =>
+              data.follow_up_of === order.id &&
+              typeof data.created_at === "string"
+                ? [[id, data.created_at] as const]
+                : [],
+            )
+        : [],
+    ),
+    refusedAnswers: answers.refused,
     signoffIssue: failedSignoff
       ? {
           changeId: failedSignoff.change.change_id,
@@ -449,6 +509,193 @@ export function signedOffTextOf(
     signedOffLine(signoff),
     siteClock(signoff.signed_at, timeZone),
   );
+}
+
+/** Answers to its findings, oldest first; one still on this phone comes last. */
+function answersOf(
+  store: DeviceStore,
+  order: Order,
+  me: Person,
+): {
+  responses: FindingResponse[];
+  refused: Map<string, RefusedAnswer[]>;
+  pending: [string, SyncState][];
+} {
+  const rows = withSync(store, RESPONSE, order.id);
+  const refused = new Map<string, RefusedAnswer[]>();
+  for (const { record, refusal } of rows) {
+    const step =
+      refusal &&
+      store.record(RESULT, String(record.data.result_id))?.data.step_id;
+    if (!refusal || typeof step !== "string") continue;
+    refused.set(step, [
+      ...(refused.get(step) ?? []),
+      {
+        change_id: refusal.change.change_id,
+        reason: refusal.reason,
+        detail: refusal.detail ?? null,
+        kind: typeof record.data.reason === "string" ? "no_action" : "link",
+      },
+    ]);
+  }
+  const kept = rows.filter((r) => r.refusal === null);
+  return {
+    refused,
+    pending: kept.flatMap(({ record, sync }) =>
+      sync === "synced" ? [] : [[record.id, sync] as [string, SyncState]],
+    ),
+    responses: kept
+      .map(({ record }) => ({
+        seq: Number(record.data.sync_seq ?? Number.MAX_SAFE_INTEGER),
+        response: findingResponseOf({
+          created_by: me.id,
+          decided_by_name: me.name,
+          ...record.data,
+          id: record.id,
+          site_id: record.site_id,
+        }),
+      }))
+      .sort((x, y) => x.seq - y.seq)
+      .flatMap(({ response }) => response ?? []),
+  };
+}
+
+type StepWork = Pick<
+  ChecklistFindingWork,
+  "id" | "status" | "lead_id" | "follow_up_step_id"
+> & {
+  follow_up_of?: string | null;
+  created_at?: string | null;
+  refused_create?: true;
+};
+
+/**
+ * Per step id, its finding (#1701) and the work shown at it: follow-ups
+ * raised from the step, then work linked to it, then follow-ups Hum refused.
+ * Work waiting to sync from this phone answers the finding; a refused
+ * follow-up only shows, and never decides which answer stands.
+ */
+export function stepAnswers<W extends StepWork>(
+  checklist: Pick<
+    ChecklistOnPhone,
+    "steps" | "results" | "responses" | "raisedAt"
+  >,
+  orders: readonly W[],
+  workOrderId: string,
+): {
+  findings: ReadonlyMap<string, ChecklistFinding>;
+  work: ReadonlyMap<string, readonly W[]>;
+} {
+  const work = followUpsByStep(orders, workOrderId);
+  const stepOf = new Map(checklist.results.map((r) => [r.id, r.step_id]));
+  // A phone can hold thousands of work orders: only these answer a finding.
+  const near = new Set([...work.values()].flat());
+  for (const { result_id, linked_work_order_id } of checklist.responses) {
+    const step = stepOf.get(result_id);
+    const linked = orders.find((w) => w.id === linked_work_order_id);
+    if (!step || !linked) continue;
+    near.add(linked);
+    const shown = work.get(step) ?? [];
+    if (!shown.includes(linked)) work.set(step, [...shown, linked]);
+  }
+  for (const [step, shown] of work)
+    work.set(step, [
+      ...shown.filter((w) => !w.refused_create),
+      ...shown.filter((w) => w.refused_create),
+    ]);
+  const findings = checklistFindings({
+    ...checklist,
+    orders: [...near].flatMap((w) =>
+      w.refused_create
+        ? []
+        : [
+            {
+              ...w,
+              created_at: checklist.raisedAt.get(w.id) ?? w.created_at ?? null,
+            },
+          ],
+    ),
+  });
+  return { findings: new Map(findings.map((f) => [f.step_id, f])), work };
+}
+
+/**
+ * Why another follow-up can't be raised from a step now, or null: this phone
+ * may have learned of its answer while the form was open.
+ */
+export function followUpProblem<W extends StepWork>(
+  checklist: Pick<
+    ChecklistOnPhone,
+    "steps" | "results" | "responses" | "raisedAt"
+  >,
+  orders: readonly W[],
+  raised: { follow_up_of: string; follow_up_step_id: string },
+): "stepLinked" | "stepDecided" | null {
+  const finding = stepAnswers(
+    checklist,
+    orders,
+    raised.follow_up_of,
+  ).findings.get(raised.follow_up_step_id);
+  if (finding?.work_order_id) return "stepLinked";
+  return finding?.decision ? "stepDecided" : null;
+}
+
+export type AnswerFindingResult =
+  | { ok: true; id: string }
+  | {
+      ok: false;
+      problem:
+        | "invalid"
+        | "linked"
+        | "decided"
+        | "needs_recheck"
+        | "work_missing";
+    };
+
+/**
+ * Links work to a finding or says why a failed step needs none, with or
+ * without signal and after the inspection is finished. A repeat of the link
+ * there is returns it. Hum judges it again when it arrives, and one that
+ * lost to someone else's answer waits under Needs review.
+ */
+export function answerFinding<W extends StepWork>(
+  store: DeviceStore,
+  order: Order,
+  resultId: string,
+  answer: FindingResponseInput,
+  orders: readonly W[],
+  now: string,
+): AnswerFindingResult {
+  const checklist = checklistOf(store, order);
+  const step = checklist.results.find((r) => r.id === resultId)?.step_id;
+  const finding =
+    step && stepAnswers(checklist, orders, order.id).findings.get(step);
+  const input = parseFindingResponseInput(answer);
+  if (!finding || !input) return { ok: false, problem: "invalid" };
+  if (finding.work_order_id !== null) {
+    const same =
+      input.kind === "link" &&
+      finding.work_order_id === input.linked_work_order_id &&
+      checklist.responses.findLast(
+        (r) => r.linked_work_order_id === finding.work_order_id,
+      );
+    return same ? { ok: true, id: same.id } : { ok: false, problem: "linked" };
+  }
+  if (input.kind === "no_action" && finding.kind === "reading")
+    return { ok: false, problem: "needs_recheck" };
+  if (finding.decision) return { ok: false, problem: "decided" };
+  if (input.kind === "link") {
+    const linked = orders.find((w) => w.id === input.linked_work_order_id);
+    if (!linked || linked.id === order.id || !mayLinkTo(linked.status))
+      return { ok: false, problem: "work_missing" };
+  }
+  const { record_id } = store.create(RESPONSE, order.site_id, {
+    work_order_id: order.id,
+    result_id: resultId,
+    decided_at: now,
+    ...input,
+  });
+  return { ok: true, id: record_id };
 }
 
 /** The work orders linked to each step, including creates waiting to sync. */

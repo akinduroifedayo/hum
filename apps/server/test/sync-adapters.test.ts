@@ -72,7 +72,10 @@ describe("sync table adapters", () => {
 
   it("shows a late entry on its work order for each shared entry table (#177)", () => {
     const onWorkOrder = INBOX_ADAPTERS.filter(
-      ({ table, inbox }) => inbox.workOrderOf && table !== "part_movement",
+      ({ table, inbox }) =>
+        inbox.workOrderOf &&
+        table !== "part_movement" &&
+        table !== "checklist_finding_response",
     ).map(({ table }) => table);
     assert.deepEqual(onWorkOrder.sort(), [...WORK_ORDER_ENTRY_TABLES].sort());
     for (const table of WORK_ORDER_ENTRY_TABLES)
@@ -81,6 +84,9 @@ describe("sync table adapters", () => {
     const movement = adapterFor("part_movement").inbox;
     assert.equal(movement.workOrderOf?.({ work_order_id: "w" }), "w");
     assert.equal(movement.workOrderOf?.({ id: "m" }), null);
+    // An answer to a finding shows on its inspection, which can be closed (#1701).
+    const answer = adapterFor("checklist_finding_response").inbox;
+    assert.equal(answer.workOrderOf?.({ id: "w" }), "w");
   });
 
   it("judges checklist entries late by their work order (#171)", () => {

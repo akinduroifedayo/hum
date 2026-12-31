@@ -3,6 +3,7 @@ import { describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
+import type { InboxItem } from "../src/inbox/model.ts";
 import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
 import {
   choice,
@@ -15,6 +16,7 @@ import {
   NOW,
   notApplied,
   phone,
+  refusal,
   settledFirst,
   ZONE,
 } from "./inbox-1352.ts";
@@ -45,6 +47,7 @@ import {
   markStands,
   uncredited,
 } from "./program-mark.ts";
+import { h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // The Inbox and its requests to decide of #1352, drawn from their shipped
@@ -269,6 +272,289 @@ describe("a change that was not applied", () => {
           "[Discard]",
           "Only you see this item. Your choice and the reason go in the audit trail.",
         ]);
+  });
+
+  it("lists a refused follow-up's own words, not its fields, and where the rest went (#1701)", () => {
+    const item = {
+      ...notApplied(
+        { reason: "invalid", detail: "checklist_finding_linked" },
+        {
+          table: "work_order",
+          op: "create",
+          fields: { asset_id: "0a1b-raw", urgency: "high", title: "Guard" },
+        },
+      ),
+      record: null,
+      lines: [
+        { field: "Title", was: null, now: "Guard" },
+        { field: "Urgency", was: null, now: "High" },
+      ],
+      movedTo: "WO-1060",
+    };
+    for (const look of looks)
+      assert.deepEqual(
+        screen(
+          open("NotAppliedSheet", { item, discardOnly: false }, look).show(),
+        ),
+        [
+          "Needs review",
+          "This work order wasn’t added",
+          "Another work order answered this step first.",
+          "What you entered",
+          "Title, Guard",
+          "Urgency, High",
+          "What you recorded on it moved to WO-1060.",
+          "Drop your change. Hum keeps what it has.",
+          "[Discard]",
+          copy.notAppliedFooter,
+        ],
+      );
+  });
+
+  /** A refused follow-up, or an entry on it, whose job the person chooses. */
+  const choosable = (look: Look = {}, entry = false) => {
+    const hour = refusal(
+      { reason: "unknown_record" },
+      {
+        change_id: "h1",
+        table: "work_order_time",
+        record_id: "t1",
+        op: "create",
+        fields: {
+          kind: "manual",
+          started_at: "2026-12-02T18:00:00.000Z",
+          ended_at: "2026-12-02T19:00:00.000Z",
+        },
+      },
+    );
+    const change = entry
+      ? hour.change
+      : { table: "work_order", op: "create", fields: { title: "Guard" } };
+    const item = {
+      ...notApplied(
+        entry
+          ? { reason: "unknown_record" }
+          : { reason: "invalid", detail: "checklist_finding_decided" },
+        change,
+      ),
+      record: null,
+      ...(entry
+        ? {}
+        : { lines: [{ field: "Title", was: null, now: "Guard" }] }),
+      move: {
+        entries: [hour],
+        destinations: [],
+        choose: {
+          order_id: "0a1b-draft",
+          site_id: "s1",
+          source_id: "0a1b-inspection",
+          step_id: "0a1b-step",
+        },
+      },
+    };
+    const jobs = [
+      { id: "0a1b-60", code: "WO-1060", title: "Refit guard", title_by: null },
+      { id: "0a1b-61", code: "WO-1061", title: "Grease chain", title_by: null },
+    ];
+    const world = { jobs, moved: [] as unknown[][], focused: 0, done: 0 };
+    const seen = {} as Record<string, Record<string, unknown>>;
+    const part = (name: string) => (p: Record<string, unknown>) => {
+      seen[name] = p;
+      return h("View", { children: p.children ?? [] });
+    };
+    const staged = stage("inbox/InboxTab.tsx", "NotAppliedSheet", {
+      ...look,
+      extra: {
+        ...phone,
+        FormSheet: part("sheet"),
+        OptionSheet: part("options"),
+        AccessibilityInfo: {
+          sendAccessibilityEvent: () => {
+            world.focused++;
+          },
+        },
+      },
+      more: files,
+    });
+    const show = (discardOnly = false) => {
+      for (const key of Object.keys(seen)) delete seen[key];
+      return staged({
+        item,
+        discardOnly,
+        timeZone: ZONE,
+        show: (value: unknown) => String(value ?? ""),
+        onChanged: () => {},
+        leave: (onLeave: () => void) => onLeave(),
+        onDone: () => {
+          world.done++;
+        },
+        actions: {
+          jobsToChoose: () => world.jobs,
+          move: (...given: unknown[]) => world.moved.push(given),
+          discard: () => {},
+        },
+      });
+    };
+    /** Presses what a stand-in part was given. */
+    const run = (name: string, what: string, ...given: unknown[]) => {
+      const props = seen[name];
+      assert.ok(props, name);
+      (props[what] as (...given: unknown[]) => void)(...given);
+    };
+    const confirm = () =>
+      seen.sheet?.confirm as {
+        label: string;
+        disabled: boolean;
+        onPress: () => void;
+      };
+    const field = (name = "Work order") => {
+      const found = pressable(show()).find((p) =>
+        String(p.props.label).startsWith(`${name}, `),
+      );
+      assert.ok(found, name);
+      return found;
+    };
+    const pick = (id: string) => {
+      tap(field());
+      show();
+      run("options", "onPick", id);
+    };
+    return { world, seen, show, run, confirm, field, pick };
+  };
+
+  it("offers the choice of a job when a reason came first, and none to who may only discard (#1701)", () => {
+    for (const look of [
+      ...looks,
+      ...platforms.map((platform) => ({
+        platform,
+        scheme: "light" as const,
+        fontScale: 3.1,
+        width: 320,
+      })),
+    ])
+      for (const entry of [false, true]) {
+        const { show, seen } = choosable(look, entry);
+        const drawn = show();
+        const said = screen(drawn);
+        assert.ok(said.includes(copy.chooseWorkHelp(!entry)), said.join());
+        assert.ok(!said.join().includes("0a1b"));
+        assert.ok(!said.includes(copy.noMove));
+        const press = button(drawn, copy.chooseWork);
+        assert.equal(paint(drawn, copy.chooseWork, look.scheme), "filled");
+        isTarget(press, look.platform);
+        inside(drawn);
+        assert.equal(seen.sheet, undefined, "nothing opens by itself");
+        assert.ok(!screen(show(true)).includes(`[${copy.chooseWork}]`));
+      }
+  });
+
+  it("names the chosen job before Move, sends what was recorded there once, and closes (#1701)", () => {
+    for (const platform of platforms)
+      for (const entry of [false, true]) {
+        const { world, seen, show, run, confirm, field, pick } = choosable(
+          { platform },
+          entry,
+        );
+        tap(button(show(), copy.chooseWork));
+        const open = show();
+        assert.equal(seen.sheet?.title, copy.moveToChosen.title);
+        assert.equal(seen.sheet?.wholeTitle, true);
+        assert.ok(screen(open).includes(copy.moveToChosen.intro));
+        assert.equal(confirm().disabled, true, "nothing is chosen for them");
+        confirm().onPress();
+        assert.deepEqual(world.moved, []);
+        tap(field());
+        show();
+        assert.equal(seen.options?.selected, "");
+        const listed = (seen.options?.options ?? []) as {
+          label: string;
+          detail: string;
+        }[];
+        assert.deepEqual(
+          listed.map((o) => [o.label, o.detail]),
+          [
+            ["WO-1060", "Refit guard"],
+            ["WO-1061", "Grease chain"],
+          ],
+        );
+        run("options", "onClose");
+        pick("0a1b-61");
+        assert.equal(field().props.label, "Work order, WO-1061 · Grease chain");
+        assert.equal(confirm().label, "Move");
+        assert.equal(confirm().disabled, false);
+        confirm().onPress();
+        assert.deepEqual(world.moved, [[["h1"], "0a1b-61"]]);
+        assert.equal(world.done, 1);
+      }
+  });
+
+  it("changes nothing when the choice is left, and puts focus back on its button (#1701)", () => {
+    const { world, seen, show, run, confirm, pick } = choosable();
+    tap(button(show(), copy.chooseWork));
+    show();
+    pick("0a1b-60");
+    show();
+    run("sheet", "onClose");
+    const drawn = show();
+    assert.equal(seen.sheet, undefined);
+    assert.deepEqual([world.moved, world.done, world.focused], [[], 0, 1]);
+    // Opened again, the last choice isn't kept.
+    tap(button(drawn, copy.chooseWork));
+    show();
+    assert.equal(confirm().disabled, true);
+  });
+
+  it("keeps a choice that went stale in view with why, and says when there is no job (#1701)", () => {
+    const { world, show, run, confirm, field, pick } = choosable();
+    tap(button(show(), copy.chooseWork));
+    show();
+    pick("0a1b-60");
+    for (const left of [world.jobs.slice(1), []]) {
+      world.jobs = left;
+      const drawn = show();
+      assert.equal(field().props.label, "Work order, WO-1060 · Refit guard");
+      assert.ok(
+        texts(drawn).some((p) => said(p) === copy.moveToChosen.gone("WO-1060")),
+      );
+      assert.equal(confirm().disabled, true);
+      confirm().onPress();
+    }
+    assert.deepEqual(world.moved, []);
+    run("sheet", "onClose");
+    tap(button(show(), copy.chooseWork));
+    const empty = screen(show());
+    assert.ok(empty.includes(session.findingWords.noWork));
+    assert.equal(confirm().disabled, true);
+    assert.ok(
+      empty.some((line) => /60 min added/.test(line)),
+      "still here",
+    );
+  });
+
+  it("names a stop's time on a refused follow-up as a time (#1701)", () => {
+    const stop = notApplied(
+      {},
+      {
+        table: "asset_downtime",
+        op: "create",
+        fields: { stopped_at: "2026-12-02T19:10:00.000Z", asset_id: "0a1b" },
+      },
+    ) as Extract<InboxItem, { kind: "not_applied" }>;
+    const item = {
+      ...stop,
+      move: { entries: [stop.refusal], destinations: [], choose: null },
+    };
+    const shown = screen(
+      open("NotAppliedSheet", { item, discardOnly: false }).show(),
+    ).join();
+    assert.match(shown, /13:10/);
+    assert.doesNotMatch(shown, /T19:10|0a1b/);
+    // Its row says what it is, not the job's name again.
+    assert.ok(
+      texts(open("InboxRow", { item }).show()).some(
+        (p) => said(p) === "This downtime record wasn’t added",
+      ),
+    );
   });
 
   it("ends the change with an outlined button in red words", () => {
