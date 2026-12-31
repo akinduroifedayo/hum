@@ -87,7 +87,8 @@ export function ActionButton({
       ref={ref}
       label={spoken}
       largeContentTitle={oneLine ? label : undefined}
-      state={off || busy ? { disabled: true, busy, ...fold } : fold}
+      // Android says the last `busy` it was given until it is given another.
+      state={{ disabled: off || busy, busy, ...fold }}
       onPress={disabled || busy ? undefined : onPress}
       style={[
         styles.button,
