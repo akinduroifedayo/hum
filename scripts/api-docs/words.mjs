@@ -657,6 +657,10 @@ export const AREAS = {
         outcome: may(oneOf(PM_OUTCOMES), "Only cycles that ended this way."),
       },
     },
+    "GET /api/sites/:siteId/pm-coverage": {
+      is: "The site's in-service machines now, critical first, and whether an active PM or route stop covers each.",
+      more: "Each machine counts once in `counts.in_service`, which is `covered` + `excepted` + `gaps`. An `excepted` machine has nothing covering it and a person's reason why. A `gap` has neither. A machine that gains cover counts as `covered`, and its exception stays on file until a person withdraws it. Machines in storage and out of service are listed apart, with their PMs `paused`. Retired ones are left out. This is the state at `as_of`, never a past day. `may_except` is true for a person who is a Supervisor at the site or for the company, the only ones who add, change or withdraw an exception. A key can only read one.",
+    },
     "GET /api/sites/:siteId/pm-compliance/recovery": {
       is: "The overdue PM work that is open now.",
     },

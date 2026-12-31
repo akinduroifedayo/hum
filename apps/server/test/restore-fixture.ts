@@ -253,12 +253,16 @@ export function before0221(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "automation_rule_draft_decision");
 }
 
-/** What webhooks added (#1490), which no release had before 0224. */
+/**
+ * What webhooks added (#1490), which no release had before 0224, and the
+ * coverage exceptions that came after them (#1709).
+ */
 export const WEBHOOK_TABLES = [
   "site_webhook_setting",
   "webhook",
   "webhook_delivery",
   "webhook_try",
+  "pm_coverage_exception",
 ];
 const WEBHOOKS_LEFT_OUT = [
   "webhook_command",
@@ -273,6 +277,7 @@ export const WEBHOOK_MIGRATIONS = [
   "0233_automation_rule_webhook.sql",
   "0235_webhook_dispatch.sql",
   "0237_webhook_claims.sql",
+  "0261_pm_coverage_exceptions.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {

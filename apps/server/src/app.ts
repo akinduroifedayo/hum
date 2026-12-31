@@ -305,6 +305,8 @@ import type { PmDraftsService } from "./pm-ai-draft.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { mountPmComplianceViewRoutes } from "./pm-compliance-view-routes.ts";
 import type { PmComplianceViewsService } from "./pm-compliance-views.ts";
+import type { PmCoverageService } from "./pm-coverage.ts";
+import { mountPmCoverageRoutes } from "./pm-coverage-routes.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { readRecoveryConfirm } from "./pm-recovery-suggestion.ts";
 import type { createRoutesService } from "./pm-routes.ts";
@@ -1268,6 +1270,7 @@ export function createApp({
     reportVersions?: ReportVersionsService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
+    pmCoverage?: PmCoverageService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
     pmIntervalProposals?: PmIntervalProposalsService;
@@ -1378,6 +1381,7 @@ export function createApp({
     reportVersions,
     pmCompliance,
     pmComplianceViews,
+    pmCoverage,
     pmDrafts,
     pmIntervalProposals,
     aiAcceptance,
@@ -4403,6 +4407,7 @@ export function createApp({
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
+  if (pmCoverage) mountPmCoverageRoutes(gate.routes, pmCoverage);
   if (reportOverviewViews)
     mountReportOverviewViewRoutes(gate.routes, reportOverviewViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
