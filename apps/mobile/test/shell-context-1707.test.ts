@@ -36,7 +36,7 @@ it("the shell's look stays the same value until it changes", () => {
     },
   );
   const next = () => {
-    draw({ platform: "android", children: h("View", null) });
+    draw({ platform: "android", children: h("View", {}) });
     return given.at(-1);
   };
   const first = next();

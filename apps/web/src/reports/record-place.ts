@@ -89,6 +89,12 @@ export const pageTop = (page: HTMLElement | null): number =>
 export const toPageTop = (page: HTMLElement | null, top: number): void =>
   areaOf(page)?.scrollTo({ top, behavior: "instant" });
 
+/** Keeps a row where it was on screen when rows above it come or go. */
+export function keepRecord(page: HTMLElement | null, place: RecordPlace): void {
+  const row = rowOf(page, place.record);
+  if (row) scrollBackTo(areaOf(row.parentElement), row, place.top);
+}
+
 /** Puts the opened row back where it was, with focus on it. */
 export function returnToRecord(
   page: HTMLElement | null,

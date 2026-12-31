@@ -13,6 +13,7 @@ import {
   workReportQuery,
 } from "@hum/session/work-report";
 import {
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -20,16 +21,19 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { setAddress } from "../../order-address.ts";
 import { createWorkReportApi } from "../../work-report-api.ts";
-import type { RecordPlace } from "../record-place.ts";
+import type { OpenerPlace } from "../record-place.ts";
 import {
   isNotStarted,
   openingWorkPlace,
   startedDates,
   type WorkPlace,
   withWorkDates,
+  workReportAddress,
 } from "./work-place.ts";
 import {
+  endedAt,
   firstMoves,
   type MovesList,
   type MovesNotice,
@@ -39,9 +43,16 @@ import {
   type ReadState,
   readRefused,
   readSignedOut,
+  readsOn,
   settleRead,
   staleAnswer,
 } from "./work-read.ts";
+import {
+  hasReturn,
+  readReturn,
+  type WorkReturn,
+  withReturn,
+} from "./work-return.ts";
 
 const BESIDE = "(min-width: 1200px)";
 const subscribeBeside = (changed: () => void) => {
@@ -50,6 +61,12 @@ const subscribeBeside = (changed: () => void) => {
   return () => query.removeEventListener("change", changed);
 };
 const isBeside = () => window.matchMedia(BESIDE).matches;
+
+/** Takes the row out of the tab's own history entry, if one is there. */
+function dropReturn() {
+  const { state } = window.history;
+  if (hasReturn(state)) setAddress(undefined, withReturn(state, null));
+}
 
 /** The Work report's place, figures and jobs, kept while a work order is open. */
 export function useWorkReport({
@@ -106,7 +123,52 @@ export function useWorkReport({
   }, [moveTo, visit]);
   const beside = useSyncExternalStore(subscribeBeside, isBeside);
   const [drawer, setDrawer] = useState(false);
-  const recordPlace = useRef<RecordPlace | null>(null);
+  /** The row this visit goes back to, until it is there. */
+  const recordPlace = useRef<WorkReturn | null>(null);
+  /** Whose place it is, and the address of the report it was left from. */
+  const whereOf = useCallback(
+    (address: string) => JSON.stringify([accessKey, address]),
+    [accessKey],
+  );
+  /** The figure the drawer was opened from, kept while a job is open. */
+  const opener = useRef<OpenerPlace | null>(null);
+  /** Each arrival at the report starts its page anew. */
+  const [arrivals, setArrivals] = useState(0);
+  /**
+   * Shows the report the tab's history entry names, at the row it was left
+   * from, unless the person only loaded the report itself again.
+   */
+  const arrive = useCallback(
+    (next: WorkPlace, returning = true) => {
+      show(next);
+      const back = returning
+        ? readReturn(
+            window.history.state,
+            whereOf(workReportAddress(siteId, next)),
+          )
+        : null;
+      // Another reader's, or other choices': it is no use to this entry now.
+      if (returning && !back) dropReturn();
+      recordPlace.current = back;
+      opener.current = back?.opener ?? null;
+      setDrawer(Boolean(back?.opener) && !isBeside());
+      setArrivals((n) => n + 1);
+    },
+    [show, siteId, whereOf],
+  );
+  /** The last job opened, for a browser whose history Hum can't go back in. */
+  const lastOpened = useRef<WorkReturn | null>(null);
+  /** Keeps where a job was opened from in the report's own history entry. */
+  const leave = useCallback((place: WorkReturn) => {
+    lastOpened.current = place;
+    setAddress(undefined, withReturn(window.history.state, place));
+  }, []);
+  /** What a person may no longer see is no place to go back to. */
+  const forgetPlace = useCallback(() => {
+    recordPlace.current = null;
+    lastOpened.current = null;
+    dropReturn();
+  }, []);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
 
@@ -127,6 +189,18 @@ export function useWorkReport({
   const dates = startedDates(asked.dates, today);
   const place = dates === asked.dates ? asked : { ...asked, dates };
   const { filters } = place;
+  /**
+   * What the tab's address says. Until Hum has said what day it is, that is
+   * what was asked: this computer's day could be wrong, and would change it.
+   */
+  const addressed = read.value ? place : asked;
+  const address = workReportAddress(siteId, addressed);
+  // A job is gone back to by the address its own entry has, and no other.
+  const where = whereOf(address);
+  const comeBack = useCallback(() => {
+    setAddress(undefined, withReturn(window.history.state, lastOpened.current));
+    arrive(addressed);
+  }, [arrive, addressed]);
   // What a timer or a let go end acts on: the choices as they are by then.
   const now = useRef({ place, today });
   now.current = { place, today };
@@ -172,7 +246,11 @@ export function useWorkReport({
       // A later choice of dates has its own answer coming.
       if (!live) return;
       setBusy(false);
-      if (!result.ok && readSignedOut(result.error.error)) signedOut.current();
+      if (!result.ok) {
+        const { error } = result.error;
+        if (readSignedOut(error)) signedOut.current();
+        if (readSignedOut(error) || readRefused(error)) forgetPlace();
+      }
       setRead((was) => ({
         visit,
         read: settleRead(
@@ -185,7 +263,7 @@ export function useWorkReport({
     return () => {
       live = false;
     };
-  }, [api, attempt, query, reading, siteId, visit]);
+  }, [api, attempt, forgetPlace, query, reading, siteId, visit]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   /** The figures on screen answer what is asked now. */
   const settled = read.key === query && !busy;
@@ -211,7 +289,10 @@ export function useWorkReport({
         ? { stretch, asOf, filters, kind: place.kind }
         : null,
     settled,
+    back: recordPlace,
+    where,
     onStale: reload,
+    onRefused: forgetPlace,
     onSignedOut,
   });
 
@@ -239,6 +320,13 @@ export function useWorkReport({
     setDrawer,
     moves,
     recordPlace,
+    where,
+    address,
+    leave,
+    arrive,
+    arrivals,
+    comeBack,
+    opener,
   };
 }
 
@@ -257,7 +345,10 @@ function useMoves({
   visit,
   ask,
   settled,
+  back,
+  where,
   onStale,
+  onRefused,
   onSignedOut,
 }: {
   api: ReturnType<typeof createWorkReportApi>;
@@ -265,22 +356,29 @@ function useMoves({
   visit: string;
   ask: MovesAsk | null;
   settled: boolean;
+  back: RefObject<WorkReturn | null>;
+  /** The choices on the page now, as `WorkReturn.where` has them. */
+  where: string;
   /** The figures these jobs belong to have changed. */
   onStale: () => void;
+  onRefused: () => void;
   onSignedOut: () => void;
 }) {
   const [list, setList] = useState<(MovesList & { visit: string }) | null>(
     null,
   );
   const [notice, setNotice] = useState<MovesNotice>(null);
+  /** `Show more` found what the notice says, so it shows in that place. */
+  const [foundByMore, setFoundByMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  /** How many times a reading has ended, so a kept list is known from a new one. */
+  const [ended, setEnded] = useState(0);
   // Each new reading takes the next number, so an older answer is let go.
   const turn = useRef(0);
   /** Whether this selection has had its one new reading without being asked. */
   const readAgain = useRef(false);
-  const latest = useRef({ ask, onStale, onSignedOut, list });
-  latest.current = { ask, onStale, onSignedOut, list };
+  const latest = useRef({ ask, onStale, onRefused, onSignedOut, list, where });
 
   const key =
     ask &&
@@ -303,52 +401,79 @@ function useMoves({
       ask.filters,
       ask.kind,
     ]);
+  latest.current = {
+    ask,
+    onStale,
+    onRefused,
+    onSignedOut,
+    list,
+    where,
+  };
   useEffect(() => {
     readAgain.current = false;
   }, [selection]);
 
-  const refused = useCallback((error: string) => {
-    setBusy(false);
-    if (readSignedOut(error)) return latest.current.onSignedOut();
-    if (readRefused(error)) setList(null);
-    if (staleAnswer(error) && !readAgain.current) {
-      readAgain.current = true;
-      return latest.current.onStale();
-    }
-    setNotice(movesChanged(error) ? "changed" : "failed");
-  }, []);
+  const refused = useCallback(
+    (error: string, by: "more" | "back" | null = null) => {
+      setBusy(false);
+      const gone = readSignedOut(error) || readRefused(error);
+      if (gone) setList(null);
+      if (readSignedOut(error)) {
+        latest.current.onRefused();
+        return latest.current.onSignedOut();
+      }
+      const stale =
+        staleAnswer(error) || (by === "back" && error === "records_changed");
+      if (stale && !readAgain.current) {
+        readAgain.current = true;
+        return latest.current.onStale();
+      }
+      if (gone) latest.current.onRefused();
+      setFoundByMore(by === "more");
+      setNotice(movesChanged(error) ? "changed" : "failed");
+      // After any other failure Try again goes on looking for the job's row.
+      if (by !== "more" && (gone || movesChanged(error)))
+        setEnded((n) => n + 1);
+    },
+    [],
+  );
 
   useEffect(() => {
     void attempt;
     const now = latest.current.ask;
     if (!key || !asOf || !now || !settled) return;
     const mine = ++turn.current;
-    const was = latest.current.list;
-    // Back from a work order: read as far down as before, so its row is there.
-    const wanted = was?.key === key ? was.rows.length : 0;
+    const { list: was, where } = latest.current;
+    // Another choice since is not where the job was opened from.
+    if (back.current?.where !== where) back.current = null;
+    const place = back.current;
     setBusy(true);
     setNotice(null);
     void (async () => {
       let next: MovesList | null = null;
+      const asked = new Set<string>();
       do {
+        if (next?.cursor) asked.add(next.cursor);
         const result = await api.moves(
           siteId,
           workMovesQuery({ ...now, cursor: next?.cursor ?? null }),
         );
         if (turn.current !== mine) return;
-        if (!result.ok) return refused(result.error.error);
+        if (!result.ok) return refused(result.error.error, place && "back");
         next = next
           ? moreMoves(next, result.value)
           : firstMoves(key, now.asOf, result.value);
-      } while (next.cursor && next.rows.length < wanted);
+        next = endedAt(next, asked, result.value.moves.length);
+      } while (readsOn(next, was, place));
       setBusy(false);
+      setEnded((n) => n + 1);
       setList({ ...next, visit });
     })();
     return () => {
       turn.current += 1;
       setBusy(false);
     };
-  }, [api, attempt, asOf, key, refused, settled, siteId, visit]);
+  }, [api, attempt, asOf, back, key, refused, settled, siteId, visit]);
 
   const more = () => {
     if (!ask || !list?.cursor || busy || list.key !== key) return;
@@ -362,9 +487,9 @@ function useMoves({
       )
       .then((result) => {
         if (turn.current !== mine) return;
-        if (!result.ok) return refused(result.error.error);
+        if (!result.ok) return refused(result.error.error, "more");
         setBusy(false);
-        setList({ ...moreMoves(list, result.value), visit });
+        setList({ ...list, ...moreMoves(list, result.value) });
       });
   };
 
@@ -372,7 +497,9 @@ function useMoves({
     list: list?.visit === visit ? list : null,
     /** The rows shown answer what is chosen now. */
     current: list !== null && list.key === key,
+    ended,
     notice,
+    foundByMore,
     busy,
     more,
     pageSize: WORK_MOVES_PAGE,

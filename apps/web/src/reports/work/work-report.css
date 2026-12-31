@@ -28,7 +28,8 @@
 .wkr-head h1 {
   flex: 1;
 }
-.wkr-head h1:focus {
+.wkr-head h1:focus,
+.wkr-jobs h2:focus {
   outline: none;
 }
 .wkr .wkr-back {
@@ -228,9 +229,14 @@
   height: 2px;
   background: var(--text-primary);
 }
-.wkr-chart[data-narrow] > .wkr-key {
-  position: static;
+.wkr-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin-bottom: 8px;
+}
+.wkr-keys > .wkr-key {
+  position: static;
 }
 .wkr-scale,
 .wkr-label,
@@ -456,6 +462,15 @@
   background: var(--signal-focus-bg);
   font-size: 13px;
   line-height: 18px;
+}
+/* In the place of `Show more`. */
+.wkr-foot {
+  padding: 0 20px 12px;
+}
+.wkr-foot .wkr-changed {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-block: 0;
 }
 .wkr-changed p {
   flex: 1;

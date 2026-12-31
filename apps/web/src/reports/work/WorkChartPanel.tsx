@@ -37,9 +37,17 @@ import {
 } from "react";
 import { ChartEnds } from "@/chart-ends.tsx";
 import { MenuItem } from "@/menu.tsx";
+import { useWordWidths, type Words } from "./useWordWidths.ts";
 import type { WorkMarksProps } from "./WorkMarks.tsx";
-import { chartAtEnds, endFigures } from "./work-ends.ts";
-import { workPlot } from "./work-plot.ts";
+import {
+  type Box,
+  besideTip,
+  chartAtEnds,
+  endFigures,
+  figureBoxes,
+  gapWords,
+} from "./work-ends.ts";
+import { SCALE, tipRoom, workPlot } from "./work-plot.ts";
 
 const NoMarks = (_: WorkMarksProps) => <></>;
 const Marks = memo(
@@ -70,7 +78,7 @@ function useRoom() {
     watch.observe(box);
     return () => watch.disconnect();
   }, [box]);
-  return [setBox, width] as const;
+  return [setBox, width, box] as const;
 }
 
 /**
@@ -103,7 +111,9 @@ export function WorkChartPanel({
   onDates: (dates: ReportDays) => void;
   onChoose: (end: WorkEnd) => void;
 }) {
-  const [box, width] = useRoom();
+  const [box, width, room] = useRoom();
+  /** Where the date beside a grip is, while one is dragged. */
+  const [tip, setTip] = useState<Box | null>(null);
   const chart = useMemo(() => workChart(read, report), [read, report]);
   const plot = useMemo(() => workPlot(chart, width), [chart, width]);
   const { x, y, slot, top, mid, foot, narrow } = plot;
@@ -168,14 +178,42 @@ export function WorkChartPanel({
     chart.labels[0]?.size === "month" ? 34 : 52,
   );
   const chosen = row && chosenRoom(chart, row);
-  const figures = Object.entries(endFigures(plot, ends, workFigure));
+  const noRecord = t("session.work-report.noRecord");
+  const wide = useWordWidths(room, [
+    ["wkr-gap", noRecord],
+    ...[ends.opening, ends.closing].flatMap((value): Words[] =>
+      value === null ? [] : [["wkr-word", workFigure(value)]],
+    ),
+  ]);
+  const figureWide = (text: string) => wide("wkr-word", text);
+  const placed = endFigures(plot, ends, workFigure, figureWide);
+  const figures = besideTip(placed, tip, figureWide);
+  const gap = gapWords(
+    plot,
+    ends,
+    chart.gap,
+    wide("wkr-gap", noRecord),
+    placed,
+    figureWide,
+  );
+  const names = {
+    line: t("session.work-report.unfinished"),
+    came: t("session.work-report.cameIn"),
+    went: t("session.work-report.wentOut"),
+  };
+  const name = (of: keyof typeof names, top?: number) => (
+    <p key={`name-${of}`} className="wkr-key" data-of={of} style={{ top }}>
+      <i />
+      {names[of]}
+    </p>
+  );
   const scale = (value: number, middle: number, id: string) => (
     <span
-      key={id}
+      key={`scale-${id}`}
       className="wkr-scale"
       style={
         narrow
-          ? { left: x(chart.length) + 6, top: middle - 8 }
+          ? { left: x(chart.length) + SCALE, top: middle - 8 }
           : { top: middle - 8 }
       }
     >
@@ -188,10 +226,15 @@ export function WorkChartPanel({
       aria-label={t("session.work-report.chart")}
       data-narrow={narrow || undefined}
     >
-      <p className="wkr-key" data-of="line" style={narrow ? {} : { top: 97 }}>
-        <i />
-        {t("session.work-report.unfinished")}
-      </p>
+      {narrow ? (
+        <div className="wkr-keys">
+          {name("line")}
+          {name("came")}
+          {name("went")}
+        </div>
+      ) : (
+        name("line", 97)
+      )}
       <div
         className="wkr-plot"
         ref={box}
@@ -215,29 +258,17 @@ export function WorkChartPanel({
                 <Marks chart={chart} ends={ends} plot={plot} />
               </Suspense>
             </div>
-            {chart.lineTicks.map((tick) => scale(tick, y(tick), `line${tick}`))}
+            {chart.lineTicks.map((tick) =>
+              scale(tick, y(tick), `line-${tick}`),
+            )}
             {scale(chart.barTop, mid - 44, "came")}
             {scale(chart.barTop, mid + 44, "went")}
-            <p
-              className="wkr-key"
-              data-of="came"
-              style={{ top: narrow ? top + 147 : mid - 31 }}
-            >
-              <i />
-              {t("session.work-report.cameIn")}
-            </p>
-            <p
-              className="wkr-key"
-              data-of="went"
-              style={{ top: narrow ? mid + 50 : mid + 13 }}
-            >
-              <i />
-              {t("session.work-report.wentOut")}
-            </p>
-            {figures.map(([side, figure]) =>
+            {narrow ? null : name("came", mid - 31)}
+            {narrow ? null : name("went", mid + 13)}
+            {Object.entries(figures).map(([side, figure]) =>
               figure ? (
                 <span
-                  key={side}
+                  key={`figure-${side}`}
                   className="wkr-word"
                   style={{ left: figure.left, top: figure.top }}
                 >
@@ -245,17 +276,14 @@ export function WorkChartPanel({
                 </span>
               ) : null,
             )}
-            {chart.gap ? (
-              <span
-                className="wkr-gap"
-                style={{ left: x(chart.gap.from) + 8, top: y(0) - 24 }}
-              >
-                {t("session.work-report.noRecord")}
+            {gap ? (
+              <span className="wkr-gap" style={gap}>
+                {noRecord}
               </span>
             ) : null}
             {labels.map((label) => (
               <span
-                key={label.day}
+                key={`day-${label.day}`}
                 className="wkr-label"
                 data-strong={
                   label.latest || label.day === row?.from || undefined
@@ -270,6 +298,9 @@ export function WorkChartPanel({
               height={foot}
               start={end("start")}
               end={end("end")}
+              clearOf={figureBoxes(placed, figureWide)}
+              under={tipRoom(plot, chart.length)}
+              onTip={setTip}
               onDrag={(side, to) =>
                 onMove(
                   moveWorkEnd(

@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { Popover as AriaPopover } from "react-aria-components";
-import { chartEndTip } from "./chart-end-tip.ts";
+import { type ChartEndBox, chartEndTip, TIP_HEIGHT } from "./chart-end-tip.ts";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
 import {
@@ -62,6 +62,12 @@ export interface ChartEndsProps {
   start: ChartEnd;
   end: ChartEnd;
   isDisabled?: boolean;
+  /** What the words beside a grip keep off when they can. */
+  clearOf?: readonly ChartEndBox[];
+  /** Where words dropped under the grips must end: before the scale, say. */
+  under?: number;
+  /** Where those words are; null once the drag is over. */
+  onTip?: (box: ChartEndBox | null) => void;
   /** The line's new place under the pointer. */
   onDrag: (side: ChartEndSide, x: number) => void;
   onDrop: (side: ChartEndSide) => void;
@@ -121,6 +127,9 @@ function End({
   width,
   height,
   isDisabled = false,
+  clearOf,
+  under,
+  onTip,
   onDrag,
   onDrop,
   onCancel,
@@ -214,7 +223,25 @@ function End({
     end: isStart ? other : x,
     width,
     words: wordsWide,
+    clearOf,
+    under,
   });
+  const tell = useRef(onTip);
+  tell.current = onTip;
+  const { left, top } = tipAt;
+  useLayoutEffect(() => {
+    if (!isDragging) return;
+    tell.current?.({
+      left,
+      top,
+      right: left + wordsWide,
+      bottom: top + TIP_HEIGHT,
+    });
+  }, [isDragging, left, top, wordsWide]);
+  useLayoutEffect(() => {
+    if (!isDragging) return;
+    return () => tell.current?.(null);
+  }, [isDragging]);
   return (
     <>
       <div

@@ -301,6 +301,7 @@ import {
   workReportAddress,
   workReportLink,
 } from "../reports/work/work-place.ts";
+import { isTraversal, withReturn } from "../reports/work/work-return.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
@@ -2051,6 +2052,10 @@ export function Shell({
 
   // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
   // between work order or asset Activity and a request opened from it.
+  /** A link to the Work report that hasn't landed yet (#1707). */
+  const [workLink, setWorkLink] = useState(() =>
+    workReportLink(window.location.search),
+  );
   const activityHistory = useActivityHistory({
     siteId: site.id,
     guarded: () =>
@@ -2089,7 +2094,7 @@ export function Shell({
       const screen = screenOf(shows);
       if (shows === "work-report") {
         const work = workReportLink(window.location.search);
-        if (work?.siteId === site.id) workReport.show(work.place);
+        if (work?.siteId === site.id) workReport.arrive(work.place);
         showWorkReport();
       } else if (shows === "reports") {
         setPage("reports");
@@ -2161,6 +2166,7 @@ export function Shell({
                 : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
+    landing: workLink !== null,
     order:
       settings === "work-orders" &&
       purchaseOrder?.siteId !== site.id &&
@@ -2173,19 +2179,15 @@ export function Shell({
 
   // The Work report's dates, filters and chosen row are the tab's address
   // while it shows (#1707). A new choice replaces it, so Back leaves the report.
-  const workAddress = showsWorkReport
-    ? workReportAddress(site.id, workReport.place)
-    : null;
-  const [workLink, setWorkLink] = useState(() =>
-    workReportLink(window.location.search),
-  );
+  const workAddress = showsWorkReport ? workReport.address : null;
   useEffect(() => {
     // Not until a link to the report has landed.
     if (workLink) return;
     const here = window.location.pathname + window.location.search;
     if (workAddress) {
       if (here !== workAddress) setAddress(workAddress);
-    } else if (workReportLink(window.location.search)) setAddress("/");
+    } else if (workReportLink(window.location.search))
+      setAddress("/", withReturn(window.history.state, null));
   });
   const showWorkReport = () => {
     setPage("reports");
@@ -2194,7 +2196,7 @@ export function Shell({
   };
   const openWorkReport = () => {
     setWorkStamped(activityHistory.openedScreens("reports", "work-report"));
-    workReport.show(openingWorkPlace);
+    workReport.arrive(openingWorkPlace);
     showWorkReport();
   };
   // Reports opens on the overview again once the person has gone elsewhere.
@@ -2205,11 +2207,13 @@ export function Shell({
   }, [inReportsPage]);
   const openWorkOrderFromReport = workOrders
     ? (orderId: string) => {
-        const address = workReportAddress(site.id, workReport.place);
         const stamped = activityHistory.openedScreens(
           "work-report",
           `work_order:${orderId}`,
-          { source: address, destination: workOrderAddress(site.id, orderId) },
+          {
+            source: workReport.address,
+            destination: workOrderAddress(site.id, orderId),
+          },
         );
         openWorkOrder(orderId);
         setReportSource({
@@ -2228,11 +2232,15 @@ export function Shell({
     )
       return sites.onSwitchSite(link.siteId);
     setWorkLink(null);
-    if (link.siteId === site.id) workReport.show(link.place);
+    if (link.siteId === site.id)
+      workReport.arrive(link.place, returned.current);
     // The same page a person without access to the report sees.
     else workReport.refuse();
     showWorkReport();
   };
+  /** Back or Forward reached the link that is landing. */
+  const [loadedBack] = useState(() => isTraversal());
+  const returned = useRef(loadedBack);
   const landWorkRef = useRef(landWorkReport);
   landWorkRef.current = landWorkReport;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a link to another site lands once that site is open.
@@ -2245,6 +2253,7 @@ export function Shell({
   useEffect(() => {
     const onPop = () => {
       const link = workReportLink(window.location.search);
+      returned.current = true;
       if (link) {
         if (!showsWork.current) setWorkLink(link);
       } else if (showsWork.current) setReportView("overview");
@@ -4231,6 +4240,8 @@ export function Shell({
                               setPage("reports");
                               setReportView(reportSource.view);
                             }
+                            if (reportSource.view === "work")
+                              workReport.comeBack();
                             if (reportSource.fromHome)
                               setHomeSource({
                                 siteId: site.id,
@@ -4536,7 +4547,7 @@ export function Shell({
             />
           ) : settings === "reports" && reportView === "work" ? (
             <WorkReportPage
-              key={site.id}
+              key={`${site.id}:${workReport.arrivals}`}
               report={workReport}
               timeZone={site.time_zone}
               choices={workChoices}

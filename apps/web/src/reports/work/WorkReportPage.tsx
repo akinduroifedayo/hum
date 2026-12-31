@@ -16,25 +16,27 @@ import {
   workFileRows,
   workJobsTitle,
 } from "@hum/session/work-report-words";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { Drawer } from "@/drawer.tsx";
 import { saveFile } from "../../audit/useAuditExport.ts";
 import { pmComplianceOfflineText } from "../../pm-compliance-copy.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../../shell/States.tsx";
 import { overviewCsv } from "../overview/overview-file.ts";
-import {
-  openerPlace,
-  recordPlace,
-  returnToOpener,
-  useRecordReturn,
-} from "../record-place.ts";
+import { openerPlace, returnToOpener } from "../record-place.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
 import { WorkAnswer, WorkRightNow, WorkTable } from "./WorkFigures.tsx";
-import { WorkJobs } from "./WorkJobs.tsx";
+import { focusIsLost, WorkJobs } from "./WorkJobs.tsx";
 import type { WorkPlace } from "./work-place.ts";
+import type { WorkReturn } from "./work-return.ts";
 import "../../pm-compliance.css";
 import "./work-report.css";
 
@@ -63,7 +65,6 @@ export function WorkReportPage({
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const fields = useRef<HTMLDivElement>(null);
-  useRecordReturn(page, heading, report.recordPlace);
   // Where an end is while it moves. Every figure waits until it is let go.
   const days = moving ?? workDays(place.dates, today);
   const chooseDay = (end: WorkEnd) =>
@@ -74,12 +75,12 @@ export function WorkReportPage({
         ?.click(),
     );
 
-  const opener = useRef<ReturnType<typeof openerPlace>>(null);
   const openJobs = (choice: Pick<WorkPlace, "kind" | "row">) => {
+    report.recordPlace.current = null;
     show({ ...place, ...choice });
     if (report.beside) return;
     const from = document.activeElement;
-    opener.current = openerPlace(
+    report.opener.current = openerPlace(
       page.current,
       `work-${[choice.row, choice.kind].filter(Boolean).join("-")}`,
       from instanceof HTMLElement ? from : null,
@@ -87,6 +88,27 @@ export function WorkReportPage({
     report.setDrawer(true);
   };
   const { beside, drawer, setDrawer } = report;
+  // The jobs put a person back on the row they left. Without one it starts here.
+  const start = useEffectEvent(() => {
+    if (drawer)
+      // Once the chart has its width, so the page behind is as tall as it was.
+      requestAnimationFrame(() =>
+        returnToOpener(page.current, report.opener.current),
+      );
+    else if (!document.activeElement?.closest("[data-record]"))
+      heading.current?.focus({ preventScroll: true });
+    if (!beside && !drawer) report.recordPlace.current = null;
+  });
+  useEffect(() => start(), []);
+  const { may } = report;
+  useEffect(() => {
+    // The row or drawer a person was in went with their access.
+    if (may) return;
+    const frame = requestAnimationFrame(() => {
+      if (focusIsLost()) heading.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [may]);
   useEffect(() => {
     if (beside) setDrawer(false);
   }, [beside, setDrawer]);
@@ -140,8 +162,8 @@ export function WorkReportPage({
 
   const openOrder =
     onOpenOrder &&
-    ((record: string, id: string) => {
-      report.recordPlace.current = recordPlace(page.current, record);
+    ((place: WorkReturn, id: string) => {
+      report.leave(place);
       onOpenOrder(id);
     });
   const jobs = (close?: ReactNode) =>
@@ -153,6 +175,7 @@ export function WorkReportPage({
         timeZone={timeZone}
         room={beside ? room : DRAWER_ROOM}
         close={close}
+        pageHeading={heading}
         onOpenOrder={openOrder}
       />
     ) : null;
@@ -273,12 +296,14 @@ export function WorkReportPage({
           isOpen={drawer}
           onOpenChange={(open) => {
             setDrawer(open);
-            if (!open)
-              requestAnimationFrame(() =>
-                returnToOpener(page.current, opener.current)?.focus({
-                  preventScroll: true,
-                }),
-              );
+            if (open) return;
+            report.recordPlace.current = null;
+            requestAnimationFrame(() =>
+              (
+                returnToOpener(page.current, report.opener.current) ??
+                heading.current
+              )?.focus({ preventScroll: true }),
+            );
           }}
           isDismissable
           aria-label={workJobsTitle(shown, report.row, size, at)}

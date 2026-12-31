@@ -41,11 +41,12 @@ On **Overview**, press **Work that came in and went out** under the trend. The p
 
 1. Read the headline, the sum, each table figure and the jobs list. Start plus new and returned, less finished and cancelled, is the end. Open every figure: the list's count is the figure. The table's last column has no list.
 2. Move an end by dragging, with the arrow keys, from its menu and by typing in **From** or **To**. All four give the same address and figures. While dragging, only the words by the grip and the date field change. Escape puts the date back.
-3. Reload, then use Back and Forward: the dates, filters and row return. Open a job, then go back: the row, scroll position and focus return.
-4. From 1200 px the jobs sit beside the report. Below that a figure opens a drawer, and closing it returns focus to the figure.
+3. Reload, then use Back and Forward: the dates, filters and row return. Open a job, then go back: the row, scroll position and focus return. Check a row past the first 10, one past the first 100 and one in the drawer. Closing the drawer after that returns focus to the figure that opened it. Go Forward and Back again, three times, and once after a reload on the job: the same row returns each time, and `navigation.currentEntry.index` and `history.length` don't change. Raise 110 jobs while the job is open: Back finds the same row further down, at the same place on screen. Delete the job while it is open: Back starts at the top with focus on the heading.
+4. From 1200 px the jobs sit beside the report. Below that a figure opens a drawer, and closing it returns focus to the figure. Pick, remove and clear filters by keyboard: focus never drops to the page.
 5. With an install's records starting inside the dates, expect **Not known** at the start, no signs in the sum and **No record** on the chart. A week that is part recorded says **Not known** where nothing of a kind was recorded.
-6. In a list longer than 100, change a job between two pages: the rows stay under **Work changed while loading.** and **Refresh list** reads the figures and the list again.
+6. In a list longer than 100, change a job between two pages, then press **Show more**: the rows stay, **Work changed while loading.** takes the button's place, and focus is on **Refresh list**. It reads the figures and the list again and puts focus on the list's heading.
 7. Open a link to a site the reader can't see: **You can’t see Work at this site**.
+8. Choose **Today** with the site's clock before 04:00, at 390 and 1440: no figure sits beyond the other end's line. At 320 no name, figure or **No record** touches a line. Then keep one chart on the page and change the period, drag an end, set and clear a filter and cross 560 px of chart width: each label is there once, no two overlap, and the console has no duplicate-key warning.
 
 ### Work for selected dates, by API
 

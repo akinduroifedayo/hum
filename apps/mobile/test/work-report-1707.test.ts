@@ -378,13 +378,48 @@ describe("back from a job", () => {
   const rows = ({ store }: Awaited<ReturnType<typeof returned>>) =>
     store.jobs()?.list?.rows.map(({ id, index }) => `${id}:${index}`) ?? [];
 
-  it("finds the row under 110 newer moves, across the pages", async () => {
-    const phone = await returned((query) => movesOf(query, 260, 110));
-    phone.store.follow(true);
+  for (const newer of [0, 1, 99, 100, 110, 350])
+    it(`finds the row under ${newer} newer moves, across the pages`, async () => {
+      const phone = await returned((query) =>
+        movesOf(query, 150 + newer, newer),
+      );
+      phone.store.follow(true);
+      await settle();
+      assert.equal(rows(phone).indexOf(keyOf(99)), 99 + newer);
+      assert.equal(phone.store.jobs()?.back, keyOf(99));
+      assert.equal(
+        phone.lists.length,
+        Math.ceil((100 + newer) / 100),
+        "no page after the one it is on",
+      );
+    });
+
+  it("shows nothing of it when access ends partway", async () => {
+    let away = false;
+    const { store, lists } = await opened({
+      report: (query) =>
+        away && lists.length > 1
+          ? refused("access_ended")
+          : ok(
+              sent(reportOf(asked(query), away ? { asOf: LATER } : undefined)),
+            ),
+      moves: (query) =>
+        away && query.includes("cursor")
+          ? refused("access_ended")
+          : ok(movesOf(query, away ? 260 : 150, away ? 110 : 0)),
+    });
+    store.openJobs(ROW);
     await settle();
-    assert.equal(rows(phone).indexOf(keyOf(99)), 209);
-    assert.equal(phone.store.jobs()?.back, keyOf(99));
-    assert.equal(phone.lists.length, 3, "no page after the one it is on");
+    store.leaveFor(keyOf(99));
+    store.follow(false);
+    away = true;
+    store.follow(true);
+    await settle();
+    assert.equal(store.status(), "gone");
+    assert.equal(store.jobs()?.list ?? null, null);
+    const asks = lists.length;
+    await settle();
+    assert.equal(lists.length, asks, "the search is over");
   });
 
   it("stops where a row that has gone would sort, at the next one", async () => {

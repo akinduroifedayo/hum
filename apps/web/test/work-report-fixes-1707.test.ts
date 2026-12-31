@@ -1,111 +1,18 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { addDays } from "@hum/session";
-import { workBucketDays } from "@hum/session/work-movement";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { openingWorkPlace } from "../src/reports/work/work-place.ts";
 // Before any screen, so it can hold React's hooks.
 import { type Drawn, elements, mount, nameOf, one } from "./drive-component.ts";
+import { page, report, SITE, TODAY } from "./work-report-answers.ts";
 
 const { useWorkReport } = await import("../src/reports/work/useWorkReport.ts");
 const { WorkReportPage } = await import(
   "../src/reports/work/WorkReportPage.tsx"
 );
 const { WorkRightNow } = await import("../src/reports/work/WorkFigures.tsx");
-const SITE = "0b8f6c1e-5a52-4d0c-9f3e-2f1f6f0a7c11";
 const ASSET = "3d0c9a52-77e1-4b8c-8c39-9b1f4a6e2d10";
-const TODAY = "2026-12-29";
-
-/** The answer Hum gives for a query: two moves a day, or no record at all. */
-function report(query: URLSearchParams, asOf: string, recorded = true) {
-  const from =
-    query.get("from") ??
-    (query.get("unit") === "year" ? "2026-01-01" : "2026-11-30");
-  const to = query.get("to") ?? TODAY;
-  const n = recorded ? 1 : null;
-  const bucket = (days: { from: string; to: string }) => ({
-    ...days,
-    version: `${asOf}:${days.from}`,
-    counted_at: asOf,
-    running: days.to === TODAY,
-    new: n,
-    returned: n,
-    finished: n,
-    cancelled: n,
-    closing: recorded ? 20 : null,
-    may_be_short: recorded ? [] : ["new", "returned", "finished", "cancelled"],
-    records: recorded ? "whole" : "none",
-  });
-  const seen = recorded ? 1 : 0;
-  return {
-    site_id: SITE,
-    as_of: asOf,
-    dates: {
-      state: "dated",
-      time_zone: "America/Chicago",
-      current: { from, to, ended: to < TODAY },
-    },
-    current: {
-      state: recorded ? "known" : "incomplete",
-      why: "before_history",
-      recorded_from: "2026-12-29T01:00:00.000Z",
-      opening: recorded ? 20 : null,
-      closing: recorded ? 20 : null,
-      new: seen,
-      returned: seen,
-      finished: seen,
-      cancelled: seen,
-      jobs: { moved: seen, finished: seen, unplaced: 0 },
-    },
-    series: {
-      version: asOf,
-      opening: recorded ? 20 : null,
-      sizes: (query.get("series") ?? "").split(",").map((size) => ({
-        size,
-        buckets: workBucketDays(from, to, size as "day").map(bucket),
-      })),
-      quiet: query.has("quiet_days")
-        ? {
-            opening: 20,
-            before: workBucketDays(
-              addDays(from, -7),
-              addDays(from, -1),
-              "day",
-            ).map(bucket),
-            after: [],
-          }
-        : null,
-    },
-    now: {
-      as_of: asOf,
-      unfinished: 28,
-      overdue: 2,
-      on_hold: 1,
-      awaiting_sign_off: 1,
-      backlog: 1,
-      locked_plan: null,
-    },
-  };
-}
-
-const page = (moves: number | null) => {
-  const each = { moves, jobs: moves, may_be_short: moves === null };
-  return {
-    totals: {
-      unfinished_before: moves,
-      unfinished_after: moves,
-      all: each,
-      new: each,
-      returned: each,
-      finished: each,
-      cancelled: each,
-    },
-    total: 0,
-    moves: [],
-    next_cursor: null,
-  };
-};
 
 const was = { fetch: globalThis.fetch, window: globalThis.window };
 let asked: string[] = [];
@@ -123,7 +30,14 @@ beforeEach(() => {
     now: Date.parse("2026-12-29T13:02:00.000Z"),
   });
   Object.assign(globalThis, {
+    document: {
+      createElement: () => ({
+        style: {},
+        getBoundingClientRect: () => ({ width: 17.5 }),
+      }),
+    },
     window: Object.assign(new EventTarget(), {
+      history: { state: null, replaceState() {} },
       matchMedia: () => ({
         matches: true,
         addEventListener() {},
@@ -204,7 +118,7 @@ function open(props: { siteId?: string; active?: boolean } = {}) {
     // A test gives no element a ref of its own, so the chart's room is said here.
     const ref = (box as Drawn & { props: { ref: (at: unknown) => void } }).props
       .ref;
-    ref({ clientWidth: 850 });
+    ref({ clientWidth: 850, appendChild() {}, removeChild() {} });
     return one(part("WorkChartPanel"), "ChartEnds").props;
   };
   /** The page after a change, and the chart in it while there is one. */
@@ -358,6 +272,61 @@ describe("Figures that keep changing (#1707)", () => {
     await at.settle();
     assert.equal(at.control.moves.notice, null);
     assert.equal(at.control.moves.current, true);
+  });
+
+  it("says so where Show more was pressed, and only there (F5)", async () => {
+    const job = (n: number) => ({
+      ...page(0),
+      total: 200,
+      moves: Array.from({ length: 100 }, (_, k) => ({
+        id: `job${n + k}`,
+        code: null,
+        title: "Tighten chain",
+        title_by: null,
+        status: "approved",
+        asset: null,
+        location: null,
+        scheduled_day: null,
+        scheduled_shift_id: null,
+        unfinished_at_start: false,
+        moves: [{ kind: "new", at: "2026-12-28T15:00:00.000Z" }],
+        kind: "new",
+        at: "2026-12-28T15:00:00.000Z",
+        index: 0,
+      })),
+      next_cursor: n === 0 ? "next" : null,
+    });
+    moves = (n) =>
+      n === 1
+        ? { status: 200, body: job(0) }
+        : { status: 409, body: { error: "records_changed", message: "x" } };
+    const at = open();
+    await at.settle();
+    const notices = () => {
+      const jobs = at.part("WorkJobs");
+      const all = elements(jobs).filter(
+        ({ props }) => props.className === "wkr-changed",
+      );
+      const foot = elements(jobs).filter(
+        ({ props }) => props.className === "wkr-foot",
+      );
+      const more = elements(jobs).filter(
+        ({ props }) => props.className === "wkr-more is-jobs",
+      );
+      return [all.length, foot.length, more.length];
+    };
+    assert.deepEqual(notices(), [0, 0, 1]);
+    at.control.moves.more();
+    await at.settle();
+    assert.equal(at.control.moves.notice, "changed");
+    assert.equal(at.control.moves.list?.rows.length, 100, "the rows stay");
+    assert.deepEqual(notices(), [1, 1, 0]);
+
+    // Found by a new reading instead, it is at the top as before.
+    at.control.show({ ...openingWorkPlace, kind: "new" });
+    await at.settle();
+    assert.equal(at.control.moves.notice, "changed");
+    assert.deepEqual(notices(), [1, 0, 0]);
   });
 
   it("stops too when the list is refused but the figures are not", async () => {

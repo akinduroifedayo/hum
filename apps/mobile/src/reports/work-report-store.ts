@@ -1,6 +1,9 @@
 import { type BacklogFilters, siteToday } from "@hum/session";
 import type { ReportDays } from "@hum/session/report-period";
-import type { WorkMovementKind } from "@hum/session/work-movement";
+import {
+  newestMoveFirst,
+  type WorkMovementKind,
+} from "@hum/session/work-movement";
 import {
   type DatedWorkReport,
   DEFAULT_WORK_PRESET,
@@ -45,16 +48,6 @@ export type WorkStatus = "idle" | "loading" | "failed" | "gone";
 /** A move's own name in its list, whatever comes before it. */
 export const moveKey = ({ id, index }: Pick<WorkMoveRead, "id" | "index">) =>
   `${id}:${index}`;
-
-/**
- * Whether a move comes after another in Hum's order: newest first, then by
- * work order, then its last move first. One with no day comes last.
- */
-function comesAfter(a: WorkMoveRead, b: WorkMoveRead): boolean {
-  if (a.at !== b.at) return (a.at ?? "") < (b.at ?? "");
-  if (a.id !== b.id) return a.id > b.id;
-  return a.index < b.index;
-}
 
 /** The jobs a sheet is opened on: a row's first day, or all the dates. */
 export interface JobsChoice {
@@ -335,7 +328,9 @@ export function workReportStore({
     const reached = (moves: readonly WorkMoveRead[]) =>
       !target ||
       moves.some(
-        (each) => moveKey(each) === moveKey(target) || comesAfter(each, target),
+        (each) =>
+          moveKey(each) === moveKey(target) ||
+          newestMoveFirst(each, target) > 0,
       );
     let far = false;
     changed();
@@ -373,7 +368,7 @@ export function workReportStore({
       const { rows } = next;
       const row =
         rows.find((each) => moveKey(each) === moveKey(target)) ??
-        rows.find((each) => comesAfter(each, target)) ??
+        rows.find((each) => newestMoveFirst(each, target) > 0) ??
         rows.at(-1);
       back = row ? moveKey(row) : null;
       left = null;

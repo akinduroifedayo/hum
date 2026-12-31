@@ -1,9 +1,11 @@
+import { newestMoveFirst } from "@hum/session/work-movement";
 import type {
   WorkMoveRead,
   WorkMovesRead,
   WorkMoveTotalsRead,
 } from "@hum/session/work-report";
 import type { Result } from "../../api-call.ts";
+import { moveKey, type WorkReturn } from "./work-return.ts";
 
 /** What a read shows: the last good answer stays until a newer one arrives. */
 export interface ReadState<T> {
@@ -43,6 +45,36 @@ export interface MovesList {
   rows: WorkMoveRead[];
   cursor: string | null;
 }
+
+/**
+ * Whether to read the next page before the list is shown. The same figures
+ * read again go as far down as before. Back from a job it goes on until the
+ * job's row is there with what was below it, or the pages are past where the
+ * row would be.
+ */
+export function readsOn(
+  list: MovesList,
+  was: { key: string; rows: readonly unknown[] } | null,
+  back: Pick<WorkReturn, "move" | "below"> | null,
+): boolean {
+  if (list.cursor === null || list.rows.length >= list.total) return false;
+  if (!back) return was?.key === list.key && list.rows.length < was.rows.length;
+  const wanted = moveKey(back.move);
+  const at = list.rows.findIndex((row) => moveKey(row) === wanted);
+  if (at >= 0) return list.rows.length - 1 - at < back.below;
+  const last = list.rows.at(-1);
+  return last !== undefined && newestMoveFirst(last, back.move) < 0;
+}
+
+/** A list whose next page was already read, or that brought no rows, ends there. */
+export const endedAt = (
+  list: MovesList,
+  asked: ReadonlySet<string>,
+  brought: number,
+): MovesList =>
+  list.cursor !== null && (brought === 0 || asked.has(list.cursor))
+    ? { ...list, cursor: null }
+    : list;
 
 export type MovesNotice = "changed" | "failed" | null;
 

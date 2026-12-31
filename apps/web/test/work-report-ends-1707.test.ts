@@ -30,6 +30,9 @@ import {
   withStatuses,
 } from "../src/work-orders-model.ts";
 
+/** A figure as wide as its digits. */
+const wide = (text: string) => text.length * 9;
+
 type CarriedField = CarriedRecord["field"];
 const TODAY = "2026-12-29";
 const AT = {
@@ -152,7 +155,12 @@ describe("The chart while an end moves (#1707, board D1)", () => {
 describe("The figures at the ends (#1707)", () => {
   const plot = workPlot(chart, 848);
   const placed = (from: string, to: string) =>
-    endFigures(plot, chartAtEnds(chart, inDays, { from, to }, TODAY), String);
+    endFigures(
+      plot,
+      chartAtEnds(chart, inDays, { from, to }, TODAY),
+      String,
+      wide,
+    );
 
   it("shows both when they have room", () => {
     const { start, end } = placed("2026-11-30", TODAY);
@@ -173,14 +181,14 @@ describe("The figures at the ends (#1707)", () => {
     const narrow = workPlot(alone, 848);
     const at = chartAtEnds(alone, today, today, TODAY);
     assert.ok(narrow.x(at.end) - narrow.x(at.start) < 30);
-    assert.deepEqual(endFigures(narrow, at, String), {
+    assert.deepEqual(endFigures(narrow, at, String, wide), {
       start: null,
       end: null,
     });
   });
 
-  it("keeps the newer figure when the two would touch", () => {
-    // Two weeks across a year are too close for both.
+  it("moves the older figure below when the two would touch", () => {
+    // Two weeks across a year are too close for both on one side.
     const year = report("2026-01-01", TODAY);
     const months = workChart(AT, year);
     const at = chartAtEnds(
@@ -190,9 +198,11 @@ describe("The figures at the ends (#1707)", () => {
       TODAY,
     );
     assert.ok(at.opening !== null && at.closing !== null);
-    const { start, end } = endFigures(workPlot(months, 600), at, String);
-    assert.equal(start, null);
-    assert.ok(end);
+    const plot = workPlot(months, 600);
+    const { start, end } = endFigures(plot, at, String, wide);
+    assert.ok(start && end);
+    assert.equal(end.top, plot.y(at.closing) - 27);
+    assert.equal(start.top, plot.y(at.opening) + 5);
   });
 });
 
