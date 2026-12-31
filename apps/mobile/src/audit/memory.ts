@@ -53,11 +53,14 @@ const KEEP = 24;
 export class AuditMemory {
   private scope: string | null = null;
   private readonly trails = new Map<string, Trail>();
+  /** Records Hum said aren't available, until it gives one of them again. */
+  private readonly gone = new Set<string>();
 
   private enter(scope: AuditScope): void {
     const key = scopeKey(scope);
     if (key === this.scope) return;
     this.trails.clear();
+    this.gone.clear();
     this.scope = key;
   }
 
@@ -83,16 +86,29 @@ export class AuditMemory {
     this.trails.delete(key);
   }
 
-  /** The record isn't available any more: every Kind held for it goes. */
+  /** The record isn't available any more: every Kind held for it goes, and it is remembered. */
   forgetRecord(scope: AuditScope, record: AuditFilter): void {
     this.enter(scope);
     const of = recordKey(record);
     for (const key of [...this.trails.keys()])
       if (anyKind(key) === of) this.trails.delete(key);
+    this.gone.add(of);
+  }
+
+  isGone(scope: AuditScope, record: AuditFilter): boolean {
+    this.enter(scope);
+    return this.gone.has(recordKey(record));
+  }
+
+  /** Hum gave the record's Activity again. */
+  isBack(scope: AuditScope, record: AuditFilter): void {
+    this.enter(scope);
+    this.gone.delete(recordKey(record));
   }
 
   clear(): void {
     this.trails.clear();
+    this.gone.clear();
     this.scope = null;
   }
 

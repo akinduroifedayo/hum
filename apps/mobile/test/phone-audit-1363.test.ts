@@ -1364,7 +1364,7 @@ describe("A record's Activity before its history loads", () => {
         ...over,
       },
       access: {
-        online: load === "failed" || load === "gone",
+        online: load === "failed",
         timeZone: ZONE,
         maySee: true,
       },
@@ -1410,7 +1410,8 @@ describe("A record's Activity before its history loads", () => {
 
   it("says a record is no longer available, with none of its history or comments (#1701)", () => {
     for (const look of looks) {
-      const drawn = shown(look, "gone", {
+      const drawn = shown(look, "failed", {
+        gone: true,
         thread: {
           ref: { table: "asset", id: "a1" },
           views: [],

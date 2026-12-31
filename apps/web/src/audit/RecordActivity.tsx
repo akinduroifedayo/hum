@@ -75,6 +75,7 @@ import {
 } from "../request-ways-in-model.ts";
 import type { ActivityOrigin } from "../shell/activity-history.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useAvailability } from "../useAvailability.ts";
 import { ActivityEntry, ChangeEntry } from "./AuditEntry.tsx";
 
 /** What a record's Activity needs from the shell; absent, rails keep their own lists. */
@@ -114,7 +115,7 @@ export interface RecordActivityState {
   state: TrailState;
   /** Hum said the record isn't available: nothing of it shows. */
   gone: boolean;
-  /** The settled read that said so (`pageRead`); null while one is out. */
+  /** Which refusal that was (`pageRead`); null while it is asked again. */
   goneRead: number | null;
   kind: string | null;
   kinds: readonly string[];
@@ -187,6 +188,12 @@ export function useRecordActivity(
     (table === "work_order" || table === "asset" || table === "request")
       ? { table, id: recordId }
       : null;
+  const scope = context?.scope ?? "";
+  const recordKey = requestKey(scope, activityFilter(table, recordId, null));
+  const available = useAvailability(recordKey, {
+    reads: commentRef ? ["history", "comments"] : ["history"],
+    together: table === "work_order",
+  });
   const thread = useCommentThread(
     commentRef,
     {
@@ -194,22 +201,19 @@ export function useRecordActivity(
       name: context?.session.person.name ?? "",
       roles: context?.session.rolesAt[context.session.currentSiteCode] ?? [],
     },
-    context?.scope ?? "",
+    scope,
     context?.online ?? false,
     writes,
+    available,
   );
   const api = context?.api;
-  const scope = context?.scope ?? "";
   const siteId = context?.siteId ?? "";
   const online = context?.online ?? false;
   const onSignedOut = context?.onSignedOut;
   const filter = activityFilter(table, recordId, kind);
   const key = requestKey(scope, filter);
   const ask = activityAsk(key, writes);
-  const recordAsk = activityAsk(
-    requestKey(scope, activityFilter(table, recordId, null)),
-    writes,
-  );
+  const recordAsk = activityAsk(recordKey, writes);
   const currentAsk = useRef(ask);
   currentAsk.current = ask;
   /** What the person last asked for, and the last of it Hum answered. */
@@ -221,8 +225,14 @@ export function useRecordActivity(
     setReloads((n) => ({ ...n, again: n.again + 1 }));
     if (latestThread.current?.gone) latestThread.current.reload();
   }, []);
-  /** Reads in the order asked, and the newest that settled what shows. */
-  const reads = useRef({ asked: 0, settled: 0 });
+  // A refusal takes every Kind, the count and any open entry with it.
+  const dropped = available.dropped("history");
+  const [cleared, setCleared] = useState(dropped);
+  if (cleared !== dropped) {
+    setCleared(dropped);
+    dispatch({ type: "gone", key });
+    setAllCount(null);
+  }
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
 
@@ -232,22 +242,19 @@ export function useRecordActivity(
       const asking = opened.current;
       const wanted = activityFilter(table, recordId, kind);
       if (append && cursor.current) wanted.cursor = cursor.current;
-      const read = ++reads.current.asked;
+      const read = available.ask();
       api.page(siteId, wanted, automatic).then((result) => {
+        // It is about the record, whatever Kind was asked for.
+        if (!result.ok && recordGone(result.error))
+          return available.refuse("history", read);
         if (currentAsk.current !== ask) return;
-        if (read < reads.current.settled) return;
+        if (available.overtaken("history", read)) return;
         if (result.ok) {
           answered.current = asking;
-          if (!append) reads.current.settled = read;
+          if (!append) available.confirm("history", read);
           dispatch({ type: "loaded", key, page: result.value, append });
           if (kind === null && !append)
             setAllCount({ key: recordAsk, total: result.value.total });
-          return;
-        }
-        if (recordGone(result.error)) {
-          reads.current.settled = read;
-          setAllCount(null);
-          dispatch({ type: "gone", key, read });
           return;
         }
         if (failureEffect(result.error) === "signed_out") onSignedOut?.();
@@ -264,6 +271,7 @@ export function useRecordActivity(
       key,
       ask,
       recordAsk,
+      available,
       onSignedOut,
     ],
   );
@@ -286,11 +294,7 @@ export function useRecordActivity(
   if (!context || !allowed) return null;
   const kinds = activityKinds(table);
   const mine = state.key === key ? state : { ...EMPTY_TRAIL, key };
-  // A work order's comments and history are readable together, so either read
-  // can find it gone. An asset's or a request's history can outlive its comments.
-  const gone =
-    mine.gone !== undefined ||
-    (table === "work_order" && thread?.gone === true);
+  const gone = available.gone("history");
   const shownTotal = gone
     ? null
     : allCount?.key === recordAsk
@@ -300,16 +304,13 @@ export function useRecordActivity(
         : null;
   const { onOpenTrail, onOpenRequest, onOpenRule, onReturned } = context;
   return {
-    thread:
-      gone && thread
-        ? { ...thread, rows: null, comments: [], failed: true, gone }
-        : thread,
+    thread,
     table,
     recordId,
     label,
     state: gone ? { ...EMPTY_TRAIL, key, status: "failed" } : mine,
     gone,
-    goneRead: gone && mine.status !== "loading" ? (mine.gone ?? 0) : null,
+    goneRead: gone && mine.status !== "loading" ? dropped : null,
     kind,
     kinds,
     total:
@@ -576,8 +577,12 @@ export function RecordActivity({
   const headRef = useRef<HTMLDivElement>(null);
   const thread = activity.thread;
   // When both reads fail, one failure shows, with one Try again for both.
+  // Comments Hum said aren't available say so, whatever failed beside them.
   const bothFailed =
-    state.status === "failed" && !!thread?.failed && !thread.rows;
+    state.status === "failed" &&
+    !!thread?.failed &&
+    !thread.rows &&
+    !thread.gone;
   const showComments =
     thread && !bothFailed && (kind === null || kind === "Comments");
   const combined = commentActivity(
@@ -776,10 +781,13 @@ export function RecordActivity({
     ) : null;
   // The helper sits under the composer, and the two pin together (#706).
   const composer =
-    thread && helper && thread.rows?.viewer.may_comment ? (
-      <div className="comment-foot">
+    thread && helper && (thread.rows?.viewer.may_comment || thread.gone) ? (
+      // Keyed, so the box and its caret stay when what is above it goes.
+      <div className="comment-foot" key="foot">
         {composerBox}
-        <p className="comment-meta comment-helper">{helper}</p>
+        {thread.gone ? null : (
+          <p className="comment-meta comment-helper">{helper}</p>
+        )}
       </div>
     ) : (
       composerBox
@@ -787,7 +795,12 @@ export function RecordActivity({
   if (activity.gone)
     return (
       <>
-        <div className="at-rail-failed" role="alert">
+        <div
+          className="at-rail-failed"
+          role="alert"
+          data-record-gone
+          tabIndex={-1}
+        >
           <p>{recordGoneText(activity.table)}</p>
           {activity.online ? (
             <button
@@ -824,6 +837,15 @@ export function RecordActivity({
             <span key={w} className="hum-skeleton" style={{ width: w }} />
           ))}
         </div>
+        {composer}
+      </>
+    );
+  // Hum's answer about the comments stands for what failed beside them.
+  if (entriesFailed && showComments && thread.gone)
+    return (
+      <>
+        {head}
+        <CommentThreadState thread={{ ...thread, reload: activity.retry }} />
         {composer}
       </>
     );

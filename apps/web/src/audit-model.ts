@@ -202,8 +202,6 @@ export interface TrailState {
   /** When the shown entries came from this browser's saved copy, when it was saved. */
   savedAt: string | null;
   loadedAt: string | null;
-  /** Which read said the record isn't available (`gone`); absent otherwise. */
-  gone?: number;
 }
 
 export const EMPTY_TRAIL: TrailState = {
@@ -232,7 +230,7 @@ export type TrailEvent =
     }
   | { type: "failed"; key: string; append: boolean }
   /** One record's Activity only: the site's trail never sends it. */
-  | { type: "gone"; key: string; read: number };
+  | { type: "gone"; key: string };
 
 export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
   switch (event.type) {
@@ -303,13 +301,7 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
       // A saved copy stays up when a refresh fails; nothing else to show is an error.
       return state.status === "loaded" ? state : { ...state, status: "failed" };
     case "gone":
-      if (event.key !== state.key) return state;
-      return {
-        ...EMPTY_TRAIL,
-        key: state.key,
-        status: "failed",
-        gone: event.read,
-      };
+      return { ...EMPTY_TRAIL, key: event.key, status: "failed" };
   }
 }
 
@@ -321,7 +313,7 @@ export function recordGone(failure: { error: string }): boolean {
 /**
  * Whether a record's page reads its record again, so its own words take over
  * once its Activity finds the record gone, and give way once it is back.
- * `asked` is the read of Activity it last asked for, null when none.
+ * `asked` is the refusal it last asked about, null when none.
  * Typing on the page holds it: those words would go with the page.
  */
 export function pageRead(

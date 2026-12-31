@@ -1,69 +1,15 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { beforeEach, describe, it } from "node:test";
 import type { AuditAnswer, AuditApi } from "../src/audit/api.ts";
 import { auditMemory } from "../src/audit/memory.ts";
 import { filterKey } from "../src/audit/model.ts";
 import { type Pages, useAuditPages } from "../src/audit/pages.ts";
 import type { AuditFilter, AuditPage } from "../src/audit/types.ts";
+import { running } from "./activity-unavailable-rig.ts";
 
 // A record that is no longer available takes its Activity off the phone
 // (#1701): every Kind held for it goes, and it isn't put down to the
 // connection. Invented data.
-
-type Slot = { value?: unknown; deps?: readonly unknown[]; stop?: unknown };
-const internals = createRequire(import.meta.url)(
-  "react",
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
-/** Runs a hook as React would, without a screen. */
-function running<Given>(hook: (given: Given) => void) {
-  const slots: Slot[] = [];
-  let at = 0;
-  let due: (() => void)[] = [];
-  const slot = (value: () => unknown): Slot => {
-    const i = at++;
-    slots[i] ??= { value: value() };
-    return slots[i];
-  };
-  const hooks = {
-    useRef: (value: unknown) => slot(() => ({ current: value })).value,
-    useState(initial: unknown) {
-      const s = slot(() => initial);
-      return [
-        s.value,
-        (next: unknown) => {
-          s.value = typeof next === "function" ? next(s.value) : next;
-        },
-      ];
-    },
-    useEffect(run: () => unknown, deps: readonly unknown[]) {
-      const s = slot(() => undefined);
-      if (s.deps?.every((dep, i) => Object.is(dep, deps[i]))) return;
-      s.deps = deps;
-      due.push(() => {
-        if (typeof s.stop === "function") s.stop();
-        s.stop = run();
-      });
-    },
-  };
-  return async (given: Given) => {
-    for (let turn = 0; turn < 4; turn++) {
-      at = 0;
-      due = [];
-      const was = internals.H;
-      internals.H = hooks;
-      try {
-        hook(given);
-      } finally {
-        internals.H = was;
-      }
-      for (const run of due) run();
-      await settle();
-      await settle();
-    }
-  };
-}
 
 const scope = {
   server: "https://hum.example.test",
@@ -131,11 +77,13 @@ function open(first: Partial<Given> = {}) {
     sees: () => ({
       entries: pages.trail?.entries.map((e) => e.id) ?? null,
       load: pages.load,
+      gone: pages.gone,
     }),
+    close: () => turn.close(),
   };
 }
-const LOADED = { entries: ["e1", "e2"], load: "answered" };
-const CLEARED = { entries: null, load: "gone" };
+const LOADED = { entries: ["e1", "e2"], load: "answered", gone: false };
+const CLEARED = { entries: null, load: "failed", gone: true };
 
 describe("a record's Activity once Hum says the record isn't available", () => {
   beforeEach(() => auditMemory.clear());
@@ -203,10 +151,11 @@ describe("a record's Activity once Hum says the record isn't available", () => {
     assert.deepEqual(a.sees(), {
       entries: ["e1", "e2"],
       load: "unreachable",
+      gone: false,
     });
     a.say({ kind: "refused", error: { error: "role_refused" } });
     await a.turn({ writes: 2 });
-    assert.deepEqual(a.sees(), { entries: null, load: "failed" });
+    assert.deepEqual(a.sees(), { entries: null, load: "failed", gone: false });
   });
 
   it("never calls a record Hum doesn't have yet unavailable", async () => {
@@ -214,14 +163,14 @@ describe("a record's Activity once Hum says the record isn't available", () => {
     const a = open({ record: { unsent: () => unsent } });
     a.say(GONE);
     await a.turn();
-    assert.equal(a.sees().load, "failed");
+    assert.equal(a.sees().gone, false);
     // Sent while the answer was on its way: that answer was about before.
     a.say(async () => {
       unsent = false;
       return GONE;
     });
     await a.turn({ writes: 1 });
-    assert.equal(a.sees().load, "failed");
+    assert.equal(a.sees().gone, false);
     a.say(page(["e1", "e2"]));
     await a.turn({ writes: 2 });
     assert.deepEqual(a.sees(), LOADED);
@@ -236,7 +185,7 @@ describe("a record's Activity once Hum says the record isn't available", () => {
     for (const writes of [1, 2, 3]) {
       await a.turn({ writes });
       assert.equal(syncs, 1);
-      assert.equal(a.sees().load, "gone");
+      assert.equal(a.sees().gone, true);
     }
     a.now().retry();
     await a.turn();
@@ -263,6 +212,74 @@ describe("a record's Activity once Hum says the record isn't available", () => {
     const again = open();
     await again.turn();
     assert.deepEqual(again.sees(), LOADED);
+  });
+
+  it("holds through Try again, a timeout, no connection, a 5xx and another Kind", async () => {
+    const down: AuditAnswer<AuditPage>[] = [
+      { kind: "unreachable" },
+      { kind: "refused", error: { error: "server_error" } } as never,
+    ];
+    for (const answer of down) {
+      auditMemory.clear();
+      const a = open();
+      await a.turn();
+      a.say(GONE);
+      await a.turn({ writes: 1 });
+      a.say(answer);
+      const steps: [string, () => Promise<void>][] = [
+        [
+          "Try again",
+          async () => {
+            a.now().retry();
+            await a.turn();
+          },
+        ],
+        ["a sync", () => a.turn({ writes: 2 })],
+        ["another Kind", () => a.turn({ filter: status })],
+        ["no connection", () => a.turn({ online: false })],
+        ["All, with no connection", () => a.turn({ filter: W1 })],
+        ["a connection", () => a.turn({ online: true })],
+      ];
+      for (const [name, step] of steps) {
+        await step();
+        const { entries, gone } = a.sees();
+        assert.deepEqual(
+          { entries, gone },
+          { entries: null, gone: true },
+          name,
+        );
+      }
+      a.say(page(["e1", "e2"]));
+      a.now().retry();
+      await a.turn();
+      assert.deepEqual(a.sees(), LOADED);
+    }
+  });
+
+  it("still knows it when the page is closed and opened before Hum answers", async () => {
+    const first = open();
+    await first.turn();
+    first.say(GONE);
+    await first.turn({ writes: 1 });
+    first.close();
+    const again = open({ online: false });
+    await again.turn();
+    assert.equal(again.sees().gone, true);
+    const other = open({ filter: { table: "work_order", record: "w10" } });
+    await other.turn();
+    assert.deepEqual(other.sees(), LOADED, "another record");
+    await again.turn({ online: true });
+    assert.deepEqual(again.sees(), LOADED);
+    // It goes with the scope, as the entries do.
+    first.say(GONE);
+    const third = open();
+    third.say(GONE);
+    await third.turn();
+    assert.equal(third.sees().gone, true);
+    auditMemory.read({ ...scope, access: "-|Technician" }, "any");
+    const after = open({ online: false });
+    await after.turn();
+    assert.equal(after.sees().gone, false);
   });
 
   it("ignores an answer to an older ask, either way", async () => {
@@ -292,6 +309,6 @@ describe("a record's Activity once Hum says the record isn't available", () => {
     await a.turn();
     a.say(GONE);
     await a.turn({ writes: 1 });
-    assert.deepEqual(a.sees(), { entries: null, load: "failed" });
+    assert.deepEqual(a.sees(), { entries: null, load: "failed", gone: false });
   });
 });

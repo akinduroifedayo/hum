@@ -4,6 +4,7 @@ import {
   type CommentRecordRef,
   type CommentRow,
   type CommentTarget,
+  type CommentVersionRow,
   type CommentView,
   type CommentViewer,
   can,
@@ -161,6 +162,8 @@ export function usePhoneComments(
     .map(commentVersionRowOf)
     .filter((row) => row !== null);
   const states = new Map<string, string>();
+  const made = new Set<string>();
+  const changes = new Map<string, CommentVersionRow>();
   const refused = store
     .notApplied()
     .filter(
@@ -223,6 +226,7 @@ export function usePhoneComments(
       const comment = commentRowOf(row);
       if (comment && isOn(comment)) {
         comments.push(comment);
+        made.add(comment.id);
         states.set(comment.id, label);
       }
     } else if (
@@ -236,6 +240,7 @@ export function usePhoneComments(
       });
       if (version) {
         versions.push(version);
+        changes.set(version.comment_id, version);
         states.set(version.comment_id, label);
       }
     }
@@ -273,6 +278,10 @@ export function usePhoneComments(
     views,
     states,
     photos,
+    made,
+    changes,
+    /** Hum said the record isn't available: `localOnly` left only this phone's. */
+    gone: false,
     requestOnly,
     mayWrite,
     mayMessage: ref.table === "request" && mayMessageRequester(viewer),
@@ -667,6 +676,14 @@ export function PhoneCommentComposer({
   label: string;
 }) {
   const { platform } = useShell();
+  const edit = controls.editing?.comment;
+  // An edit nobody typed in holds only the words Hum had.
+  const untyped =
+    thread.gone && !!edit && !commentDrafts.get(draftKeyOf(thread.ref, edit));
+  const { close } = controls;
+  useEffect(() => {
+    if (untyped) close();
+  }, [untyped, close]);
   if (!thread.mayWrite) return null;
   return (
     <>
@@ -681,7 +698,7 @@ export function PhoneCommentComposer({
           onPress={controls.start}
         />
       </View>
-      {controls.editing ? (
+      {controls.editing && !untyped ? (
         <ComposerSheet
           key={controls.editing.comment?.id ?? "new"}
           thread={thread}
@@ -699,6 +716,8 @@ const commentDrafts = sheetDrafts<{
   body: string;
   mentions: CommentMention[];
 }>();
+const draftKeyOf = (ref: CommentRecordRef, edit: CommentView | null) =>
+  `${ref.table} ${ref.id} ${edit?.id ?? "new"}`;
 
 /** Who can be mentioned with what is typed after an `@`. */
 export function MentionPicks({
@@ -792,7 +811,7 @@ function ComposerSheet({
 }) {
   const { colors } = useShell();
   const edit = active.comment;
-  const draftKey = `${thread.ref.table} ${thread.ref.id} ${edit?.id ?? "new"}`;
+  const draftKey = draftKeyOf(thread.ref, edit);
   const [kept] = useState(() => commentDrafts.get(draftKey));
   const [body, setBody] = useState(kept?.body ?? edit?.body ?? "");
   const [mentions, setMentions] = useState(

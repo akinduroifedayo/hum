@@ -33,6 +33,7 @@ import { WordsBy } from "../agents/WordsBy";
 import { OptionSheet, SearchEmpty } from "../asset-types/ui";
 import { TypeIconSvg } from "../assets/picture";
 import { TextButton } from "../auth/ui";
+import { localOnly } from "../comments/local-only.ts";
 import {
   PhoneCommentComposer,
   PhoneCommentRow,
@@ -935,16 +936,14 @@ export function useRecordActivity(
     filter,
     access?.writes ?? 0,
   );
-  // What Hum had goes with the record; words this phone hasn't sent stay.
+  // What Hum had goes with the record; what this phone hasn't sent stays.
   const thread =
     pages.gone && comments
-      ? {
-          ...comments,
-          views: comments.views.filter((v) => comments.states.has(v.id)),
-        }
+      ? { ...comments, ...localOnly(comments), people: [], gone: true }
       : comments;
   const allKey = filterKey({ table, record: recordId });
-  const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
+  const cachedAll =
+    scope && !pages.gone ? auditMemory.read(scope, allKey) : null;
   const all = recordActivityTotal(
     pages.trail,
     kind !== null,
@@ -1008,11 +1007,12 @@ export function ActivityPanel({
   const { colors } = useShell();
   const now = new Date();
   const [open, setOpen] = useState<AuditEntryView | null>(null);
-  const { trail: t, load, older, local, kind, thread } = activity;
+  const { trail: t, load, gone, older, local, thread } = activity;
+  // No Kind to choose while the record is gone, so none hides what waits here.
+  const kind = gone ? null : activity.kind;
   const controls = usePhoneCommentControls(thread?.ref.id);
   const zone = access?.timeZone ?? thread?.zone ?? "UTC";
   const online = access?.online ?? false;
-  const gone = load === "gone";
   useEffect(() => {
     if (gone) setOpen(null);
   }, [gone]);
@@ -1125,8 +1125,8 @@ export function ActivityPanel({
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
       ) : null}
-      {(kind !== "Comments" || gone) && t === null && access?.maySee ? (
-        load === "asking" ? (
+      {kind !== "Comments" && t === null && access?.maySee ? (
+        load === "asking" && !gone ? (
           showSkeleton && !thread ? (
             <StepBones label={trail.loadingOlder} rows={3} />
           ) : null
@@ -1151,10 +1151,7 @@ export function ActivityPanel({
           </View>
         )
       ) : null}
-      {merged.length === 0 &&
-      kind !== null &&
-      !gone &&
-      (t || kind === "Comments") ? (
+      {merged.length === 0 && kind !== null && (t || kind === "Comments") ? (
         <SearchEmpty
           title={activityCopy.noKindTitle}
           body={activityCopy.noKind(kind, name)}

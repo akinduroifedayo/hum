@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { AuditApi } from "./api.ts";
-import { type AuditScope, auditMemory, recordKey } from "./memory.ts";
+import { type AuditScope, auditMemory } from "./memory.ts";
 import {
   filterKey,
   nearEnd,
@@ -13,8 +13,7 @@ import {
 } from "./model.ts";
 import type { AuditFilter } from "./types.ts";
 
-/** `gone`: Hum said the record isn't available. Only a record's Activity has it. */
-export type Load = "asking" | "answered" | "unreachable" | "failed" | "gone";
+export type Load = "asking" | "answered" | "unreachable" | "failed";
 
 export interface PagesSource {
   api: AuditApi;
@@ -35,7 +34,10 @@ export interface Pages {
   key: string;
   trail: Trail | null;
   load: Load;
-  /** What Hum last said, kept while it is asked again. */
+  /**
+   * Hum said the record isn't available. It holds, whatever `load` says,
+   * until Hum gives the record again. Only a record's Activity has it.
+   */
   gone: boolean;
   older: Older;
   loadOlder: () => void;
@@ -66,7 +68,8 @@ export function useAuditPages(
   const [load, setLoad] = useState<Load>("asking");
   const [older, setOlder] = useState<Older>("idle");
   const [attempt, setAttempt] = useState(0);
-  const [goneFor, setGoneFor] = useState<string | null>(null);
+  /** `auditMemory` holds what is gone, and tells no one. */
+  const [, redraw] = useState(0);
   /** The ask Hum last answered with `gone`, so a sync it starts isn't a loop. */
   const goneAsk = useRef("");
   const request = useRef(0);
@@ -76,15 +79,18 @@ export function useAuditPages(
   latest.current = { source, filter };
   const lost = (error: string): error is "signed_out" | "session_ended" =>
     error === "signed_out" || error === "session_ended";
-  const trail =
-    scope && loaded?.scopeId === scopeId && loaded.trail.key === key
+  const gone =
+    scope !== null &&
+    source.record !== undefined &&
+    auditMemory.isGone(scope, filter);
+  const trail = gone
+    ? null
+    : scope && loaded?.scopeId === scopeId && loaded.trail.key === key
       ? loaded.trail
       : scope
         ? auditMemory.read(scope, key)
         : null;
 
-  const about = `${scopeId} ${recordKey(filter)}`;
-  const gone = scope !== null && goneFor === about;
   /** Takes Hum's answer that the record isn't available; false for any other. */
   const wentGone = (
     at: AuditScope,
@@ -98,8 +104,8 @@ export function useAuditPages(
     auditMemory.forgetRecord(at, f);
     setLoaded(null);
     setOlder("idle");
-    setGoneFor(about);
-    setLoad("gone");
+    setLoad("failed");
+    redraw((n) => n + 1);
     if (goneAsk.current !== ask) {
       goneAsk.current = ask;
       latest.current.source.record?.onGone?.();
@@ -129,7 +135,7 @@ export function useAuditPages(
         const next = trailFrom(key, answer.value, Date.now());
         auditMemory.write(at, next);
         goneAsk.current = "";
-        setGoneFor(null);
+        if (s.record) auditMemory.isBack(at, f);
         setLoaded({ scopeId, trail: next });
         setLoad("answered");
       } else if (answer.kind === "unreachable") setLoad("unreachable");
@@ -179,7 +185,7 @@ export function useAuditPages(
     key,
     trail,
     // For another record this is what the last one was told.
-    load: !scope ? "failed" : load === "gone" && !gone ? "asking" : load,
+    load: scope ? load : "failed",
     gone,
     older,
     loadOlder,

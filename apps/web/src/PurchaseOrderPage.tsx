@@ -213,7 +213,7 @@ export function PurchaseOrderPage({
                 {t("web.comments.writeFailed")}
               </p>
             ) : null}
-            {thread && !thread.failed && (
+            {thread && (!thread.failed || thread.gone) && (
               <CommentComposer
                 key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
                 thread={thread}
