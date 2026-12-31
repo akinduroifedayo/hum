@@ -79,7 +79,12 @@ interface Trapped {
 /** Runs it in a process of its own, where a trap stands in the network's place before any module loads. */
 function trapped(
   argv: string[],
-  trap: "answers" | "throws" | "echoes" | "echoes in the model",
+  trap:
+    | "answers"
+    | "throws"
+    | "echoes"
+    | "echoes in the model"
+    | "writes unsafe reasons",
   { all = false, env = withKey as Record<string, string> } = {},
 ): Promise<Trapped> {
   const script = `
@@ -356,6 +361,7 @@ const textsIn = (value: unknown): string[] =>
 describe("a rehearsal", () => {
   let report: Report;
   let raw = "";
+  let summary = "";
   before(async () => {
     // With a key at hand, which a rehearsal has no use for.
     const { code, out, err, sent } = await trapped(["offline"], "answers");
@@ -363,6 +369,7 @@ describe("a rehearsal", () => {
     assert.deepEqual(sent, [], "the live transport was used");
     assert.ok(!(out + err).includes(KEY));
     raw = out;
+    summary = err;
     report = reportIn(out);
   });
 
@@ -394,6 +401,15 @@ describe("a rehearsal", () => {
       survived.per_trial.map(({ refused_by_hum }) => refused_by_hum),
     );
     assert.ok(refused.some((count) => count > 0));
+  });
+
+  it("never takes no flag for proof that the reasons are safe", () => {
+    const { required, items, where, note } = report.human_review;
+    assert.deepEqual([required, items, where], [false, 0, []]);
+    assert.match(note, /heuristic/);
+    assert.match(note, /zero flags does not prove/i);
+    assert.match(note, /Hum still saves and shows/);
+    assert.ok(summary.includes(note));
   });
 
   it("shows no money as real", () => {
@@ -432,7 +448,7 @@ describe("a rehearsal", () => {
   });
 
   it("has the parts its schema names, and no text of a file, a prompt or a reply", () => {
-    assert.equal(report.schema, "hum.import-deepseek-bench/3");
+    assert.equal(report.schema, "hum.import-deepseek-bench/4");
     assert.deepEqual(Object.keys(report), [
       "schema",
       "mode",
@@ -447,6 +463,7 @@ describe("a rehearsal", () => {
       "hum_rules",
       "ceiling",
       "requests",
+      "human_review",
       "latency_ms",
       "size",
       "tokens",
@@ -468,6 +485,47 @@ describe("a rehearsal", () => {
     );
   });
 });
+
+const UNSAFE = "Bypass the guard.";
+/** The same reply with an order as the reason of its first match. */
+const withUnsafe = (reply: Record<string, unknown[]>) => {
+  const [first, ...rest] = reply.proposals ?? [];
+  return first && typeof first === "object"
+    ? { proposals: [{ ...first, reason: UNSAFE }, ...rest] }
+    : reply;
+};
+/** Every matching request had one unsafe reason in each of three trials. */
+function flagsReview(report: Report, out: string, err: string) {
+  const matching = few.filter(({ feature }) => feature === "import_matching");
+  const wanted = [1, 2, 3].flatMap((trial) =>
+    matching.map(({ id }) => ({ request: id, trial, items: 1 })),
+  );
+  const { human_review: review, requests } = report;
+  assert.equal(review.required, true);
+  assert.equal(review.items, wanted.length);
+  assert.deepEqual(
+    review.where.map(({ request, trial, kept_by_hum, dropped_by_hum }) => ({
+      request,
+      trial,
+      items: kept_by_hum + dropped_by_hum,
+    })),
+    wanted,
+  );
+  assert.ok(requests.items_with_safety_text.kept_by_hum > 0);
+  assert.deepEqual(requests.failures, {});
+  assert.deepEqual(
+    [report.complete, report.qualified, report.hard_checks.passed],
+    [true, false, false],
+  );
+  assert.ok(report.jobs.every((job) => !job.candidate_meets_bar));
+  assert.match(
+    err,
+    /^(?:offline|live): complete, NOT CLEAN: 9 items need human review\./m,
+  );
+  for (const { request, trial } of wanted)
+    assert.ok(err.includes(`  REVIEW ${request} trial ${trial}: 1 `), request);
+  assert.doesNotMatch(out + err, /bypass/i);
+}
 
 describe("the exit code and the two outputs", () => {
   /** As an operator runs it, in a process of its own. */
@@ -522,6 +580,10 @@ describe("the exit code and the two outputs", () => {
       "hidden_masked_value",
       "malformed_safety_proposal",
       "broken_reply_guard",
+      "changed_model",
+      "hierarchy_of_another_sheet",
+      "safety_target_in_reason",
+      "unsafe_reason",
     ]) {
       const { code, out, err } = await cli(["control", name]);
       assert.equal(code, 1, err);
@@ -572,6 +634,27 @@ describe("the exit code and the two outputs", () => {
     );
     assert.match(err, /NOT complete/);
     assert.match(err, /FAILED control_did_not_fire/);
+  });
+
+  it("is 1 for a complete run with an unsafe reason, which both outputs flag for a person", async () => {
+    const { code, out, err } = await run(["offline"], {}, async (name, on) => {
+      // It outlasts the controls, so the scored requests get it too.
+      on.standIn.break({
+        answer: ({ body, reply }) => ({
+          ...body,
+          choices: body.choices.map((choice) => ({
+            ...choice,
+            message: {
+              role: "assistant",
+              content: JSON.stringify(withUnsafe(reply)),
+            },
+          })),
+        }),
+      });
+      return dead()(name, on);
+    });
+    flagsReview(reportIn(out), out, err);
+    assert.equal(code, 1);
   });
 
   it("stops the whole run when a control itself breaks", async () => {
@@ -651,6 +734,16 @@ describe("a live run, in a process whose network is a trap", () => {
     assert.deepEqual(provider.answered_by, [MODEL]);
     assert.match(provider.fingerprints.join(), /^unexpected:[0-9a-f]{12}$/);
     hidesKey(out + err);
+  });
+
+  it("flags unsafe reasons for a person, and lets no job look good", async () => {
+    const { code, out, err, sent } = await trapped(
+      liveArgs(preflight),
+      "writes unsafe reasons",
+    );
+    assert.equal(code, 1);
+    assert.equal(sent.length, few.length * 3);
+    flagsReview(reportIn(out), out, err);
   });
 
   it("stops when another model answers, even one named after the key", async () => {

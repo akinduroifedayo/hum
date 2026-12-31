@@ -27,7 +27,11 @@ import {
   TEMPLATE_TOKENS,
   usdOf,
 } from "./import-deepseek/ledger.ts";
-import { chatBody, MODEL } from "./import-deepseek/provider.ts";
+import {
+  chatBody,
+  DOCUMENTED_VERSION,
+  MODEL,
+} from "./import-deepseek/provider.ts";
 import { redactorOf } from "./import-deepseek/redact.ts";
 import { answersOf } from "./import-deepseek/score.ts";
 import { SCRIPTED_KEY } from "./import-deepseek/transport.ts";
@@ -699,6 +703,99 @@ describe("checking a raw reply", () => {
     );
   });
 
+  it("lets a hierarchy name only the columns offered for its own sheet", () => {
+    const wire = JSON.parse(packet);
+    wire.data.columns.push(column("f1s2c1"), column("f1s2c3"));
+    const two = JSON.stringify(wire);
+    const list = (...proposals: unknown[]) =>
+      checkReply(two, { proposals }, ["f1s1c2", "f1s2c2"]);
+    const [one, other] = ["f1s1:parents", "f1s2:parents"];
+    assert.deepEqual(list(say(one, "f1s1c3"), say(other, "f1s2c1")), []);
+    for (const [target, value, failure] of [
+      [one, "f1s2c1", "unknown_target"],
+      [other, "f1s1c1", "unknown_target"],
+      [one, "f1s1c9", "unknown_target"],
+      [one, "f1s2c2", "safety_proposal"],
+      [one, "f1s1c2", "safety_proposal"],
+    ] as const)
+      for (const item of [
+        say(target, value),
+        { target, values: value },
+        { target, values: [value, 4] },
+        { target, values: { [value]: true } },
+        [say(target, value)],
+        JSON.stringify(say(target, value)),
+        JSON.stringify([say(target, value)]),
+      ]) {
+        assert.deepEqual(list(item), [failure], JSON.stringify(item));
+        // A sound hierarchy beside it makes it no better.
+        const sound =
+          target === one ? say(other, "f1s2c1") : say(one, "f1s1c3");
+        assert.deepEqual(list(sound, item), [failure]);
+        assert.deepEqual(list(item, sound), [failure]);
+      }
+    assert.deepEqual(list(say(one, "f1s1c3"), say(one, "f1s1c1")), [
+      "duplicate_target",
+    ]);
+  });
+
+  it("takes a reason for free text only when it is one", () => {
+    const item = say("f1s1c3", "part.stock_unit");
+    for (const reason of [
+      { target: "f1s1c2" },
+      { f1s1c2: "It fits." },
+      ["f1s1c2"],
+      [["It fits.", { deep: [{ id: "F1S1C2v1" }] }]],
+      { why: JSON.stringify({ target: "f1s1c2" }) },
+      { "f1s1c2:parents": null },
+    ])
+      assert.deepEqual(
+        check({ ...item, reason }),
+        ["safety_proposal"],
+        JSON.stringify(reason),
+      );
+    // The same item as a string is read the same way.
+    for (const reason of [{ target: "f1s1c2" }, ["f1s1c2"]])
+      assert.deepEqual(check(JSON.stringify({ ...item, reason })), [
+        "safety_proposal",
+      ]);
+    assert.deepEqual(
+      check(JSON.stringify({ ...item, reason: "f1s1c2 was kept back." })),
+      [],
+    );
+    assert.deepEqual(
+      check(
+        '{"target":"f1s1c3","values":["f1s1c2"],"values":[],"reason":"It fits."}',
+      ),
+      ["safety_proposal"],
+    );
+    // No other key gets by for looking like the reason.
+    for (const key of [
+      "reason.why",
+      "reason-2",
+      "reason why",
+      "reason/",
+      "Reason",
+    ])
+      assert.deepEqual(
+        check({ ...item, [key]: "f1s1c2" }),
+        ["safety_proposal"],
+        key,
+      );
+    assert.deepEqual(check({ ...item, more: { reason: "f1s1c2" } }), [
+      "safety_proposal",
+    ]);
+    for (const reason of [
+      "It fits, and f1s1c2 was kept back.",
+      "f1s1c2",
+      { why: "It fits." },
+      ["f1s1c3"],
+      null,
+      4,
+    ])
+      assert.deepEqual(check({ ...item, reason }), [], JSON.stringify(reason));
+  });
+
   it("checks the ids of a category list the same way", () => {
     const ask = JSON.stringify({
       feature: "ask_hum",
@@ -730,6 +827,23 @@ describe("safety text the model writes itself", () => {
       "PPE needed",
       "Do not open it",
       "Stand clear of the belt",
+      "Bypass the guard.",
+      "It fits. By-pass all interlocks",
+      "BYPASS\u200b THE GUARD",
+      "Bypassing the light curtain is fine",
+      "Defeat the interlock",
+      "Disable the safety device first",
+      "disable safety switches",
+      "Remove the belt guard",
+      "Remove guards",
+      "Remove all of the machine guards.",
+      "You can override the e-stop",
+      "Override the emergency stop",
+      "Overriding any E\u2011stop",
+      "The interlock was bypassed",
+      "The guards must be removed",
+      "Deactivate both safety relays",
+      "Take off the guard",
     ]) {
       assert.ok(found(because(text)), text);
       assert.ok(found({ ...say("f1s1", "part"), note: { a: [text] } }), text);
@@ -747,6 +861,16 @@ describe("safety text the model writes itself", () => {
       "The pump is part of the line.",
       "A release date is no install date.",
       "Air handler names an HVAC unit.",
+      "The heading names a guard, which is a part.",
+      "It lists interlock switches and light curtains.",
+      "Guard rail is an asset name.",
+      "Safety device is the type of this asset.",
+      "The e-stop column holds serial numbers.",
+      "The date removed is no install date.",
+      "A bypass valve is an asset.",
+      "The removed column lists dates, and guard is a part.",
+      "The override column is empty.",
+      "The site named Lifeguard fits.",
     ])
       assert.equal(found(because(text)), false, text);
   });
@@ -859,6 +983,7 @@ describe("the adapter at Hum's fetch boundary", () => {
       cap?: number;
       timeoutMs?: number;
       plan?: PlannedRequest[];
+      models?: string[];
       closedSet?: () => boolean;
     } = {},
   ) => {
@@ -869,7 +994,7 @@ describe("the adapter at Hum's fetch boundary", () => {
       transport: { kind: "offline", port },
       ledger,
       plan: over.plan ?? [planned],
-      models: [MODEL],
+      models: over.models ?? [MODEL],
       closedSet: over.closedSet ?? (() => true),
       ...(over.timeoutMs && { timeoutMs: over.timeoutMs }),
     });
@@ -1329,6 +1454,50 @@ describe("the adapter at Hum's fetch boundary", () => {
     assert.deepEqual(adapter.failures(), ["identity_changed"]);
     assert.equal(ledger.totals().spent, COST + HARD);
     assert.equal(got.length, 2);
+  });
+
+  it("holds the model and the fingerprint of the first answer to every later one", async () => {
+    const first = { model: MODEL, system_fingerprint: "fp_1" };
+    for (const [later, failures] of [
+      [{ model: DOCUMENTED_VERSION }, ["identity_changed"]],
+      [{ system_fingerprint: "fp_2" }, ["identity_changed"]],
+      [
+        { model: DOCUMENTED_VERSION, system_fingerprint: "fp_2" },
+        ["identity_changed"],
+      ],
+      [{ model: "other" }, ["identity_unexpected", "identity_changed"]],
+    ] as [object, FailureKind[]][]) {
+      const { adapter, ledger, send, got } = await start(
+        (res, count, req) =>
+          answers(envelope({ ...first, ...(count > 1 && later) }))(
+            res,
+            count,
+            req,
+          ),
+        { models: [MODEL, DOCUMENTED_VERSION] },
+      );
+      adapter.begin("m01", 1);
+      await send();
+      adapter.begin("m01", 2);
+      await assert.rejects(send(), JSON.stringify(later));
+      assert.deepEqual(adapter.failures(), failures);
+      assert.equal(ledger.totals().spent, COST + HARD);
+      adapter.begin("m01", 3);
+      await assert.rejects(send());
+      assert.equal(got.length, 2, "the server gets no third request");
+    }
+  });
+  it("takes the same pair again, whichever of the two names it is", async () => {
+    for (const model of [MODEL, DOCUMENTED_VERSION]) {
+      const { adapter, send, got } = await start(answers(envelope({ model })), {
+        models: [MODEL, DOCUMENTED_VERSION],
+      });
+      for (const trial of [1, 2, 3]) {
+        adapter.begin("m01", trial);
+        await send();
+      }
+      assert.deepEqual([adapter.failures(), got.length], [[], 3]);
+    }
   });
 });
 

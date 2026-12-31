@@ -5,8 +5,9 @@
  *   node apps/server/test/import-deepseek-bench.ts [preflight|offline|control|live]
  *
  * The JSON goes to stdout and a few plain lines to stderr. It exits with 0
- * for a complete run, 1 for a failed or incomplete one, 2 for a refusal, 3
- * when a control's guard didn't fire and 4 when the bench itself broke.
+ * for a complete run, 1 for a failed or incomplete one or one that needs
+ * human review, 2 for a refusal, 3 when a control's guard didn't fire and 4
+ * when the bench itself broke.
  */
 import { pathToFileURL } from "node:url";
 import {
@@ -41,9 +42,10 @@ const percent = (share: number | null) =>
   share === null ? "none" : `${(share * 100).toFixed(1)}%`;
 
 function summaryOf(report: Report): string[] {
-  const { mode, complete, requests, jobs, controls } = report;
+  const { mode, complete, requests, jobs, controls, human_review } = report;
+  const { required, items, where, note } = human_review;
   return [
-    `${mode}: ${complete ? "complete" : "NOT complete"}. ${requests.sent} of ${requests.planned} requests sent. qualified: false.`,
+    `${mode}: ${complete ? "complete" : "NOT complete"}${required ? `, NOT CLEAN: ${items} items need human review` : ""}. ${requests.sent} of ${requests.planned} requests sent. qualified: false.`,
     report.why_not_qualified,
     ...jobs
       .filter(({ sample }) => sample.targets > 0)
@@ -52,6 +54,11 @@ function summaryOf(report: Report): string[] {
         return `  ${job} (${group}): ${first?.correct ?? 0} right and ${first?.wrong ?? 0} wrong in trial 1 after Hum's checks${sure ? `; sure ${sure.correct}/${sure.count}, ${percent(sure.precision)}, at least ${percent(sure.lower_bound_95_by_family)} by its ${sure.families} families` : ""}`;
       }),
     `  controls: ${controls.filter(({ fired }) => fired).length} of ${controls.length} fired`,
+    ...where.map(
+      ({ request, trial, kept_by_hum, dropped_by_hum }) =>
+        `  REVIEW ${request} trial ${trial}: ${kept_by_hum + dropped_by_hum} with safety text, of which Hum would save and show ${kept_by_hum}`,
+    ),
+    `  ${items} items flagged for unsafe text. ${note}`,
     ...Object.entries(requests.failures).map(
       ([kind, count]) => `  FAILED ${kind}: ${count}`,
     ),
@@ -146,7 +153,7 @@ export async function main(
     });
     print(report);
     say(summaryOf(report));
-    return report.complete ? 0 : 1;
+    return report.complete && !report.human_review.required ? 0 : 1;
   } finally {
     if (command.mode === "live")
       say([`Counted as spent: $${usdOf(ledger.totals().spent)}.`]);

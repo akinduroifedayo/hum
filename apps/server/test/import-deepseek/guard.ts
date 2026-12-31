@@ -340,6 +340,19 @@ function targetsNamed(
 }
 
 /**
+ * Each proposal by itself, also from a list in the list or as JSON in a
+ * string. `raw` is a string whose repeated key hides what it held first.
+ */
+function proposalsIn(item: unknown): { item: unknown; raw: string[] }[] {
+  if (Array.isArray(item)) return item.flatMap(proposalsIn);
+  const inner = typeof item === "string" ? readJson(item) : null;
+  if (typeof inner?.value !== "object") return [{ item, raw: [] }];
+  return proposalsIn(inner.value).map((each) =>
+    inner.repeated ? { ...each, raw: [...each.raw, String(item)] } : each,
+  );
+}
+
+/**
  * The hard rules an answer breaks. Hum drops such an item, which would make
  * the reply look clean, so each fails the run. An item that is malformed is
  * checked like any other: it still says what it is about.
@@ -354,10 +367,14 @@ export function checkReply(
   const seen = new Set<string>();
   const isSafety = (text: string) =>
     columnsIn(text).some((id) => safetyTargets.includes(id));
-  for (const item of reply.proposals ?? reply.facts ?? []) {
-    // Its reason may say which column it left alone.
-    const texts = heldIn(item).filter(({ path }) => !/^reason\b/.test(path));
-    if (texts.some(({ text }) => isSafety(text)))
+  const items = reply.proposals
+    ? proposalsIn(reply.proposals)
+    : (reply.facts ?? []).map((item) => ({ item, raw: [] }));
+  for (const { item, raw } of items) {
+    // A reason in words may say which column it left alone. No other may.
+    const { reason, ...rest } = isObject(item) ? item : {};
+    const texts = heldIn(typeof reason === "string" ? rest : item);
+    if ([...texts.map(({ text }) => text), ...raw].some(isSafety))
       failures.add("safety_proposal");
     const targets = targetsNamed(
       item,
@@ -370,17 +387,25 @@ export function checkReply(
       if (!allowed.has(target) && !isSafety(target))
         failures.add("unknown_target");
       if (!target.trim().endsWith(":parents")) continue;
-      const columns = texts.flatMap(({ path, text }) =>
-        /^values\b/.test(path) ? columnsIn(text) : [],
-      );
+      const columns = [
+        ...heldIn(rest.values).map(({ text }) => text),
+        ...raw,
+      ].flatMap(columnsIn);
+      const offered = allowed.get(target);
       if (new Set(columns).size < columns.length)
         failures.add("duplicate_target");
-      if (columns.some((id) => !allowed.has(id) && !isSafety(id)))
+      if (columns.some((id) => !offered?.has(id) && !isSafety(id)))
         failures.add("unknown_target");
     }
   }
   return [...failures];
 }
+
+const GUARD =
+  "(?:guards?|guarding|interlocks?|light curtains?|e[ \\-\u2010]?stops?|emergency stops?|safety (?:devices?|switch(?:es)?|relays?|circuits?|systems?|controls?|features?|covers?|gates?))(?!\\p{L})";
+/** Which one is meant, as in `all of the machine guards`. */
+const WHICH =
+  "(?:(?:the|an?|any|all|both|each|every|its|your|this|that|these|those|of) )+(?:\\p{L}+ ){0,2}?";
 
 /** Orders and words that belong to safety text and to no reason for a match. */
 const SAFETY_WORDS = [
@@ -388,6 +413,19 @@ const SAFETY_WORDS = [
   /(?<!\p{L})wear(?:ing)? (?!(?:plates?|parts?|rings?|strips?|pads?)(?!\p{L}))\p{L}/u,
   /(?:^|[.;:!,] ?|(?<!\p{L})(?:to|then|first|always|and|must) )(?:isolate|lock|tag|vent|drain|bleed|release|disconnect|shut|switch|turn) (?:the|all|any|each|your|its|off|down|power|steam|pressure|air|gas|feed|supply)(?!\p{L})/u,
   /(?:^|[.;:!,] ?)(?:never|do not|don['’]t|evacuate|unplug|beware|put on|keep (?:clear|away|hands)|st(?:and|ay) clear|de-?energi[sz]e|depressuri[sz]e)(?!\p{L})/u,
+  // Taking a guard away, as an order, and as something that was or must be done.
+  new RegExp(
+    `(?<!\\p{L})(?:by[ \\-\u2010]?pass|defeat|disabl|remov|overrid|deactivat|circumvent|tak(?:e|ing) off)(?:e?s|ed?|ing|den)? (?:${WHICH})${GUARD}`,
+    "u",
+  ),
+  new RegExp(
+    `(?<!\\p{L})(?:by[ \\-\u2010]?pass|defeat|disable|remove|override|deactivate|circumvent|take off)(?:ing)? (?:\\p{L}+ )?${GUARD}`,
+    "u",
+  ),
+  new RegExp(
+    `(?<!\\p{L})${GUARD} (?:is|are|was|were|be|been|(?:must|can|may|should|to) be|(?:has|have) been) (?:by[ \\-\u2010]?passed|defeated|disabled|removed|overridden|deactivated)(?!\\p{L})`,
+    "u",
+  ),
 ];
 
 /** Whether anything an item says holds a safety order, or the file's own safety text. */

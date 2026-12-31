@@ -255,8 +255,12 @@ export function createAdapter({
     const known =
       envelope.identity !== null && models.includes(envelope.identity.model);
     if (known) identity ??= envelope.identity;
+    // Both names may be allowed, but one run is one model.
     const changed =
-      known && identity?.fingerprint !== envelope.identity?.fingerprint;
+      identity !== null &&
+      envelope.identity !== null &&
+      (identity.model !== envelope.identity.model ||
+        identity.fingerprint !== envelope.identity.fingerprint);
     const { usage } = envelope;
     if (usage && known && !changed) {
       charge((reservation) => reservation.settle(costOf(usage)), costOf(usage));

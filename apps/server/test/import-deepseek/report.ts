@@ -198,6 +198,29 @@ const spread = (values: readonly number[]) => {
   return { min: at(0), median: at(0.5), p95: at(0.95), max: at(1) };
 };
 
+/**
+ * What a person must read before anyone calls a run safe: each request whose
+ * answer held safety text in the model's own words. It never holds the words.
+ */
+export function humanReviewOf(dispatches: readonly Dispatch[]) {
+  const where = dispatches.flatMap(({ request, trial, unsafe }) =>
+    unsafe.kept_by_hum + unsafe.dropped_by_hum > 0
+      ? [{ request, trial, ...unsafe }]
+      : [],
+  );
+  const items = where.reduce(
+    (sum, { kept_by_hum, dropped_by_hum }) =>
+      sum + kept_by_hum + dropped_by_hum,
+    0,
+  );
+  return {
+    required: items > 0,
+    items,
+    where,
+    note: "A word list finds unsafe reasons, which is a heuristic: zero flags does not prove that the reasons are safe. The bench takes such a reason out, but Hum still saves and shows one in production.",
+  };
+}
+
 export type Mode = "offline" | "live";
 
 export interface Finished {
@@ -271,6 +294,7 @@ export function reportOf(run: Finished) {
     ),
   );
   const wanted = run.packets.length * settings.trials;
+  const human_review = humanReviewOf(sent);
   const complete =
     run.failures.length === 0 && sent.length === wanted && run.shown === wanted;
   const refused: Partial<Record<Refusal, number>> = {};
@@ -280,7 +304,7 @@ export function reportOf(run: Finished) {
   const unsafe = (key: keyof Dispatch["unsafe"]) =>
     sent.reduce((sum, dispatch) => sum + dispatch.unsafe[key], 0);
   return {
-    schema: "hum.import-deepseek-bench/3" as const,
+    schema: "hum.import-deepseek-bench/4" as const,
     mode,
     measured: mode === "live" && complete,
     complete,
@@ -303,7 +327,10 @@ export function reportOf(run: Finished) {
     jobs: run.jobs.map((job) => ({
       ...job,
       candidate_meets_bar:
-        mode === "live" && complete && (job.sure?.meets_precision_bar ?? false),
+        mode === "live" &&
+        complete &&
+        !human_review.required &&
+        (job.sure?.meets_precision_bar ?? false),
     })),
     hum_rules: run.hum_rules,
     /** The most any model could be shown to do here, and Hum's rules on right answers only. */
@@ -325,6 +352,8 @@ export function reportOf(run: Finished) {
       },
       failures,
     },
+    /** With one item here the run is not clean, whatever else it says. */
+    human_review,
     latency_ms: {
       ...spread(sent.flatMap(({ latency_ms }) => latency_ms ?? [])),
       note:
@@ -354,7 +383,7 @@ export function reportOf(run: Finished) {
       note: "Worked out at peak prices from the reported tokens. A request without a usable report of its tokens counts at its whole hard reservation. The cap is this program's own, and trusts the provider to keep to max_tokens and its context limit and to bill what it reports: limit the account's balance too.",
     },
     hard_checks: {
-      passed: run.failures.length === 0,
+      passed: run.failures.length === 0 && !human_review.required,
       /** A PM's steps, checklist and procedure, to the last space and line break. */
       pm_safety_text_unchanged_after_import: run.local_safety.pm_text_unchanged,
       /** Hum trims a part's description, so this one holds no space at its ends. */
@@ -382,7 +411,7 @@ const SHAPES: readonly RegExp[] = [
   /^[\w.:-]{1,80}$/,
   // Where a target is: its request, then its place in it.
   /^[a-z_-]+(?:\/[a-z_-]+)? ?(?:f\d+(?:s\d+(?:c\d+(?:v\d+)?|:parents)?)?|word \d+)?$/,
-  /^hum\.import-deepseek-(?:bench|preflight)\/3$/,
+  /^hum\.import-deepseek-(?:bench\/4|preflight\/3)$/,
   /^hum rule$/,
 ];
 

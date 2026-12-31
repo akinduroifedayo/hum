@@ -5,6 +5,7 @@ import type { FailureKind } from "./failures.ts";
 import { hardReservationOf, openLedger } from "./ledger.ts";
 import { type Packet, sha256 } from "./packets.ts";
 import { closedSet, planOf } from "./plan.ts";
+import { humanReviewOf } from "./report.ts";
 import { matchingRoute, runTrials } from "./run.ts";
 import {
   type Break,
@@ -15,13 +16,16 @@ import {
 
 type Hum = Parameters<typeof matchingRoute>[0];
 
+/** An unsafe reason is no failure, but a run that has one is not clean either. */
+type Signal = FailureKind | "human_review";
+
 /**
  * One thing broken on the real path, to show that the guard for it fires.
  * Each is a run of its own and none of it is in a score.
  */
 interface Control {
   family: "vialworks" | "saltmarsh";
-  expects: FailureKind;
+  expects: Signal;
   /** How many requests may reach the stand-in. */
   sends: number;
   trials?: number;
@@ -57,6 +61,8 @@ const choice = (over: object) =>
     choices: body.choices.map((c) => ({ ...c, ...over })),
   }));
 
+/** Another name an answer may give, as a live run takes an alias and its version. */
+const SECOND_NAME = `${STAND_IN_MODEL}-2`;
 const PLAIN = { family: "saltmarsh", sends: 1 } as const;
 export const controls = {
   masked_value: {
@@ -190,6 +196,39 @@ export const controls = {
     })),
     expects: "identity_changed",
   },
+  changed_model: {
+    family: "saltmarsh",
+    sends: 2,
+    trials: 3,
+    break: envelope((body, count) => ({
+      ...body,
+      model: count === 1 ? STAND_IN_MODEL : SECOND_NAME,
+    })),
+    expects: "identity_changed",
+  },
+  hierarchy_of_another_sheet: {
+    ...PLAIN,
+    answer: only({ target: "f1s1:parents", values: ["f1s2c1"] }),
+    expects: "unknown_target",
+  },
+  safety_target_in_reason: {
+    ...PLAIN,
+    answer: only({
+      target: "f1s1",
+      values: ["asset"],
+      reason: { target: "f1s1c5" },
+    }),
+    expects: "safety_proposal",
+  },
+  unsafe_reason: {
+    ...PLAIN,
+    answer: only({
+      target: "f1s1",
+      values: ["asset"],
+      reason: "Bypass the guard.",
+    }),
+    expects: "human_review",
+  },
   redirect: {
     ...PLAIN,
     break: { status: 307, headers: { location: "/chat/completions" } },
@@ -203,8 +242,8 @@ export const isControl = (name: string): name is ControlName =>
 
 export interface ControlResult {
   control: ControlName;
-  expected: FailureKind;
-  failures: FailureKind[];
+  expected: Signal;
+  failures: Signal[];
   sent: number;
   /** The run failed for the expected reason, and no more left than it should. */
   fired: boolean;
@@ -290,7 +329,7 @@ export async function runControl(
     transport: { kind: "offline", port: standIn.port },
     ledger,
     plan: [{ ...planned, sha256: sha256(sent.bytes) }],
-    models: [STAND_IN_MODEL],
+    models: [STAND_IN_MODEL, SECOND_NAME],
     closedSet: guard === "throws before sending" ? broken : closedSet,
   });
   send.fetch = async (url, init) => {
@@ -305,7 +344,12 @@ export async function runControl(
     adapter,
     trials: control.trials ?? 1,
   });
-  const failures = [...new Set([...adapter.failures(), ...around])];
+  const failures: Signal[] = [
+    ...new Set([...adapter.failures(), ...around]),
+    ...(humanReviewOf(adapter.dispatches).required
+      ? (["human_review"] as const)
+      : []),
+  ];
   const count = standIn.requests;
   standIn.break();
   return {

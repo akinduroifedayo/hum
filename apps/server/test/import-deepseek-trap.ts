@@ -54,6 +54,12 @@ globalThis.fetch = async (input, init = {}) => {
       proposal.reason = `The heading fits ${bare}`;
     choice.message.content = JSON.stringify(reply);
   }
+  if (process.env.TRAP === "writes unsafe reasons" && choice) {
+    const reply = JSON.parse(choice.message.content);
+    const [first] = reply.proposals ?? [];
+    if (first) first.reason = "Bypass the guard.";
+    choice.message.content = JSON.stringify(reply);
+  }
   if (process.env.TRAP === "echoes in the model") answer.model = bare;
   return Response.json({ ...answer, note: bare });
 };
