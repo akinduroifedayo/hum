@@ -1061,6 +1061,10 @@ button.sync-pill {
 .shell.is-narrow .shell-toast {
   align-items: flex-start;
 }
+/* Never seen: it says how much room the toast needs beside an open dialog. */
+.shell-toast-region.is-size {
+  visibility: hidden;
+}
 .shell-toast-text {
   flex: 1;
   min-width: 0;

@@ -162,6 +162,7 @@ const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
 ];
+const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
@@ -339,6 +340,8 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    // Uses 0169's guard.
+    MACHINE_FEEDS,
     EXCEPTIONS,
   ],
 };
@@ -382,6 +385,48 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       name: "main with the inspection findings, before the shortage fills, the stops and the coverage exceptions",
       missing: ["0256_part_shortage_fill.sql", STOPS, EXCEPTIONS],
+    },
+    {
+      // Main from before 0259 (#1735) never had 0256 either.
+      name: "main with everything but the shortage fills and the machine feeds",
+      missing: ["0256_part_shortage_fill.sql", MACHINE_FEEDS],
+    },
+    {
+      name: "main with the inspection findings and the coverage exceptions, before the shortage fills, the stops and the machine feeds",
+      missing: ["0256_part_shortage_fill.sql", STOPS, MACHINE_FEEDS],
+    },
+    {
+      name: "main with the inspection findings, before the shortage fills, the stops, the machine feeds and the coverage exceptions",
+      missing: [
+        "0256_part_shortage_fill.sql",
+        STOPS,
+        MACHINE_FEEDS,
+        EXCEPTIONS,
+      ],
+    },
+    {
+      name: "the inspection findings before the machine feeds",
+      missing: [MACHINE_FEEDS, EXCEPTIONS],
+    },
+    {
+      name: "the machine feeds before the inspection findings",
+      missing: [...FINDINGS],
+    },
+    {
+      name: "neither the inspection findings nor the machine feeds",
+      missing: [...FINDINGS, MACHINE_FEEDS].sort(),
+    },
+    {
+      name: "main's findings, stops and coverage exceptions before the machine feeds",
+      missing: [MACHINE_FEEDS],
+    },
+    {
+      name: "the machine feeds before main's findings, stops and coverage exceptions",
+      missing: [...FINDINGS_AND_STOPS, EXCEPTIONS],
+    },
+    {
+      name: "a Hum from before the findings, the stops, the machine feeds and the coverage exceptions",
+      missing: [...FINDINGS_AND_STOPS, MACHINE_FEEDS, EXCEPTIONS].sort(),
     },
     {
       name: "the coverage exceptions before the inspection findings",

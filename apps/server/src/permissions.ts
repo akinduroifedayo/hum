@@ -69,6 +69,7 @@ const people = { kind: "action", action: "managePeople" } as const;
 const agents = { kind: "action", action: "connectAgents" } as const;
 const imports = { kind: "action", action: "importRecords" } as const;
 const webhooks = { kind: "action", action: "setUpWebhooks" } as const;
+const machineFeeds = { kind: "action", action: "setUpMachineFeeds" } as const;
 const heldAmendment = {
   kind: "anyOf",
   actions: ["resolvePurchaseDelivery", "decidePurchases"],
@@ -961,6 +962,25 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/webhooks/:id/new-secret": webhooks,
   "POST /api/sites/:siteId/webhooks/:id/switch-on": webhooks,
   "DELETE /api/sites/:siteId/webhooks/:id": webhooks,
+  "GET /api/sites/:siteId/machine-feeds": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/senders": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id": machineFeeds,
+  "PUT /api/sites/:siteId/machine-feeds/:id": machineFeeds,
+  "DELETE /api/sites/:siteId/machine-feeds/:id": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/signals": machineFeeds,
+  "PUT /api/sites/:siteId/machine-feeds/:id/signals/:signalId": machineFeeds,
+  "DELETE /api/sites/:siteId/machine-feeds/:id/signals/:signalId": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/turn-on": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/turn-off": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id/events": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id/events/:eventId": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id/tests": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/tests": machineFeeds,
+  // A gateway's key alone sends here, and only to its own feed (`machine-ingest.ts`).
+  "POST /api/sites/:siteId/machine-events/:feedId": read,
+  "POST /api/sites/:siteId/machine-events/:feedId/test": read,
+  "GET /api/sites/:siteId/assets/:id/machine-signals": read,
   "GET /api/notifications": ownInbox,
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,

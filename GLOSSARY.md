@@ -512,6 +512,15 @@ A non-person user with a role, used by an agent, an integration or a webhook.
 An outside program that is not AI, connected through the API with an API key. It follows the same rules as an agent.
 _Avoid_: Connector (that word is for the ERP connectors)
 
+**Machine feed**:
+What one integration sends from machines at a site. An Admin at the site tests it, then turns it on. Nothing it sends changes a meter or records a stop.
+
+**Machine signal**:
+One named value in a machine feed: which machine it is from, what it means (state, fault, hours, cycles or condition) and its unit. A changed signal waits for an Admin to turn it on.
+
+**Machine event**:
+One value a machine feed sent, with when it happened and when it reached Hum. Hum accepts it, holds it when in doubt, or rejects it.
+
 **API key**:
 What an agent or an integration signs in with. It acts as a named user or service account, limited to that role and to the grants an admin gave it.
 

@@ -190,6 +190,9 @@ import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
 import { locationsCopy } from "../locations-copy.ts";
+import { MachineFeedsPage } from "../machine-feeds/MachineFeedsPage.tsx";
+import { MachineFeedsTrayContext } from "../machine-feeds/MachineFeedsTray.tsx";
+import { maySetUpMachineFeeds } from "../machine-feeds-model.ts";
 import { MailServicePage } from "../mail-service/MailServicePage.tsx";
 import { MailServiceTrayContext } from "../mail-service/MailServiceTray.tsx";
 import {
@@ -356,6 +359,16 @@ import {
 } from "./Toast.tsx";
 import { ToastRegion } from "./ToastRegion.tsx";
 import { Tray } from "./Tray.tsx";
+import {
+  eachToast,
+  nextToast,
+  noToasts,
+  retellToast,
+  sayToast,
+  settleToasts,
+  toastWaited,
+  visitNotices,
+} from "./toast-line.ts";
 import { WorkSheet } from "./WorkSheet.tsx";
 
 function subscribeWidth(query: string) {
@@ -711,7 +724,8 @@ export function Shell({
       });
     }
   }
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [toasts, setToasts] = useState(noToasts);
+  const keepsToasts = useRef(false);
   const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 
   const filterRef = useRef<HTMLInputElement>(null);
@@ -739,24 +753,29 @@ export function Shell({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
 
+  const say = useCallback((message: Omit<ToastMessage, "id">) => {
+    const waits = keepsToasts.current;
+    setToasts((line) => sayToast(line, message, waits));
+  }, []);
   const notify = useCallback(
-    (text: string, done = false, action?: ToastAction, access?: string) => {
-      setToast((last) => ({
-        id: (last?.id ?? 0) + 1,
-        text,
-        done,
-        action,
-        ...(access !== undefined && { access }),
-      }));
-    },
-    [],
+    (text: string, done = false, action?: ToastAction, access?: string) =>
+      say({ text, done, action, ...(access !== undefined && { access }) }),
+    [say],
   );
   useEffect(() => {
-    setToast((current) => toastFor(current, visitKey));
+    setToasts((line) => eachToast(line, (each) => toastFor(each, visitKey)));
   }, [visitKey]);
-  const clearToast = useCallback(() => setToast(null), []);
+  const clearToast = useCallback(() => setToasts(nextToast), []);
+  const settleStates = useCallback(
+    (at: string, still: (id: string, state: string) => boolean) =>
+      setToasts((line) => settleToasts(line, at, still)),
+    [],
+  );
+  const toastWaits = useCallback(() => setToasts(toastWaited), []);
   const clearExportToast = useCallback((text: string) => {
-    setToast((current) => (current?.text === text ? null : current));
+    setToasts((line) =>
+      eachToast(line, (each) => (each.text === text ? null : each)),
+    );
   }, []);
 
   useEffect(() => {
@@ -1104,6 +1123,31 @@ export function Shell({
     }
     webhooksSiteWas.current = site.id;
   }, [lostWebhooks, notify, page, session, site.id, site.name, setPage]);
+  // Settings › Machine feeds (#1735) too.
+  const mayMachineFeeds = maySetUpMachineFeeds(session);
+  const lostMachineFeeds = page === "machine-feeds" && !mayMachineFeeds;
+  const machineFeedsSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostMachineFeeds) {
+      if (machineFeedsSiteWas.current === site.id)
+        notify(
+          t("web.machineFeeds.onlyAdmin", { site: site.name }),
+          false,
+          undefined,
+          visitKey,
+        );
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    machineFeedsSiteWas.current = site.id;
+  }, [
+    lostMachineFeeds,
+    notify,
+    session,
+    site.id,
+    site.name,
+    setPage,
+    visitKey,
+  ]);
   const [webhookLog, setWebhookLog] = useState<{
     siteId: string;
     filters: WebhookLogFilters;
@@ -1374,6 +1418,7 @@ export function Shell({
                       (page === "import" && !mayImport) ||
                       ((page === "webhooks" || page === "webhook-log") &&
                         !mayWebhooks) ||
+                      (page === "machine-feeds" && !mayMachineFeeds) ||
                       (page === "full-export" && !mayFullExport) ||
                       (page === "priority" && !mayPriority) ||
                       (page === "hold-reasons" && !mayPriority) ||
@@ -1388,6 +1433,9 @@ export function Shell({
                       ? "sites"
                       : "assets"
                     : page;
+  // Here a toast waits for a dialog it would lie on (DESIGN.md, *Machine feeds*).
+  const toastsWait = settings === "machine-feeds";
+  keepsToasts.current = toastsWait;
   // The tray's Mail service meta (#413): read while a tray page shows; the
   // mail page itself reports every answer through onMailStatus, and a failed
   // load there (offline before the settings load) clears it: setup unknown.
@@ -1412,6 +1460,7 @@ export function Shell({
       settings === "request-links" ||
       settings === "import" ||
       settings === "webhooks" ||
+      settings === "machine-feeds" ||
       settings === "crews");
   useEffect(() => {
     if (!readsMailTray) return;
@@ -3499,16 +3548,27 @@ export function Shell({
   );
 
   // A late refusal names a record. Keep it in the visit that sent the choice,
-  // without displacing another viewer's toast.
+  // without displacing another viewer's toast. Machine feeds' messages too.
   const proposalVisit = useMemo(() => ({ access: visitKey }), [visitKey]);
   const currentVisit = useRef(proposalVisit);
   currentVisit.current = proposalVisit;
+  const machineFeedNotices = useMemo(
+    () => visitNotices(proposalVisit, () => currentVisit.current, say),
+    [proposalVisit, say],
+  );
   const notifyStaleProposal = useMemo(
     () =>
       proposalFeedback((id, text, order) => {
         if (currentVisit.current !== proposalVisit) return;
-        setToast((current) =>
-          staleProposalToast(current, proposalVisit.access, id, text, order),
+        const { access } = proposalVisit;
+        const waits = keepsToasts.current;
+        setToasts((line) =>
+          retellToast(
+            line,
+            (each) => each.staleProposal === id && each.access === access,
+            (each) => staleProposalToast(each, access, id, text, order),
+            waits,
+          ),
         );
       }),
     [proposalVisit],
@@ -3613,6 +3673,13 @@ export function Shell({
       mayWebhooks ? { onOpen: () => guard(() => setPage("webhooks")) } : null,
     [mayWebhooks, guard, setPage],
   );
+  const machineFeedsTrayRow = useMemo(
+    () =>
+      mayMachineFeeds
+        ? { onOpen: () => guard(() => setPage("machine-feeds")) }
+        : null,
+    [mayMachineFeeds, guard, setPage],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -3634,12 +3701,13 @@ export function Shell({
         review={reviewContext}
         mailTray={mailTrayRow}
         webhooksTray={webhooksTrayRow}
+        machineFeedsTray={machineFeedsTrayRow}
         agentsTray={agentsTrayRow}
         importTray={importTrayRow}
         fullExportTray={fullExportTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "webhooks" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" || settings === "automation-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "webhooks" || settings === "machine-feeds" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" || settings === "automation-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -4626,6 +4694,24 @@ export function Shell({
               onDirty={dirtyFor.webhooks}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "machine-feeds" ? (
+            <MachineFeedsPage
+              key={site.id}
+              site={site}
+              online={sites.online}
+              compact={layout === "compact"}
+              notices={machineFeedNotices}
+              settleStates={settleStates}
+              tray={{
+                ...settingsLinks,
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+              }}
+              onDirty={dirtyFor["machine-feeds"]}
+              onMachine={(id) => guard(() => reopenAsset(id))}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "webhook-log" ? (
             <WebhookDeliveryLogPage
               siteId={site.id}
@@ -5450,7 +5536,11 @@ export function Shell({
             />
           ) : null}
           <ToastRegion />
-          <Toast message={toastFor(toast, visitKey)} onDone={clearToast} />
+          <Toast
+            message={toastFor(toasts.now, visitKey)}
+            onWait={toastsWait ? toastWaits : undefined}
+            onDone={clearToast}
+          />
         </div>
       </ShellContexts>
     </AuditContext.Provider>
@@ -5463,6 +5553,7 @@ function ShellContexts({
   review,
   mailTray,
   webhooksTray,
+  machineFeedsTray,
   agentsTray,
   importTray,
   fullExportTray,
@@ -5476,6 +5567,7 @@ function ShellContexts({
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
   webhooksTray: ContextType<typeof WebhooksTrayContext>;
+  machineFeedsTray: ContextType<typeof MachineFeedsTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
   importTray: ContextType<typeof ImportTrayContext>;
   fullExportTray: ContextType<typeof FullExportTrayContext>;
@@ -5488,7 +5580,9 @@ function ShellContexts({
           <ImportTrayContext.Provider value={importTray}>
             <FullExportTrayContext.Provider value={fullExportTray}>
               <WebhooksTrayContext.Provider value={webhooksTray}>
-                <ProfileProvider {...account}>{children}</ProfileProvider>
+                <MachineFeedsTrayContext.Provider value={machineFeedsTray}>
+                  <ProfileProvider {...account}>{children}</ProfileProvider>
+                </MachineFeedsTrayContext.Provider>
               </WebhooksTrayContext.Provider>
             </FullExportTrayContext.Provider>
           </ImportTrayContext.Provider>

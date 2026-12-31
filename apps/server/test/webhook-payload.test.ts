@@ -45,6 +45,7 @@ import {
   webhookPayload,
 } from "../src/webhook-payload.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
+import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
 import { programComments } from "./program-comments.ts";
 import {
   callHeaders,
@@ -2303,6 +2304,61 @@ test("a proposal goes as the audit trail shows it, to whoever the trail shows it
   assert.ok(await attempt(about, admin));
   await as(h.admin, (tx) => removeRecord(tx, "asset", asset.id));
   assert.equal(await attempt(about, admin), null);
+});
+
+test("a proposal about a work order whose import is undone after the event is not sent", async () => {
+  const imports = importRunner(h, (await h.signIn(h.admin)).token, site);
+  const work = upload(
+    csv("old-work.csv", [
+      ["ID", "Title", "Place"],
+      ["W1", "Old bearing job", "L1"],
+    ]),
+    {
+      kind: "work_order",
+      heads: { Title: "name", Place: "location" },
+    },
+  );
+  const report = await imports.load(
+    upload(
+      csv("old-places.csv", [
+        ["ID", "Name"],
+        ["L1", "Old bay"],
+      ]),
+      {
+        kind: "location",
+        heads: { Name: "name" },
+      },
+    ),
+    {
+      ...work,
+      sources: work.sources.map((source) => ({
+        ...source,
+        mappings: source.mappings.map((mapping) => ({
+          ...mapping,
+          blanks: {
+            status: "approved",
+            priority: "normal",
+            work_type: "corrective",
+          },
+        })),
+      })),
+    },
+  );
+  const order = onlyId(report, "work_order");
+  const copilot = await proposer("Old Work Copilot");
+  const proposal = await copilot.propose("PATCH", `/api/work-orders/${order}`, {
+    estimated_hours: 9,
+  });
+  const reader = await account(["Admin"], "Old work feed");
+  const made = await last(proposal, "agent_proposal_made");
+  assert.ok(await attempt(made, reader));
+  await api("Planner", "POST", `/api/work-orders/${order}/cancel`, {
+    from: "approved",
+    reason: "Raised twice",
+  });
+  assert.ok(await attempt(made, reader), "Cancelled alone, it is still sent");
+  await imports.undo(report.id);
+  assert.equal(await attempt(made, reader), null);
 });
 
 test("a proposal to make a work order goes only to an account that plans work and may read the whole trail", async () => {
