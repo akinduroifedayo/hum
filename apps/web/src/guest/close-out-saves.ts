@@ -48,12 +48,24 @@ export function guestSaves() {
   const saves = new Map<string, Save>();
   const proposals = new Map<string, Pick<Editor, "proposal" | "edits">>();
   const editors = new Map<string, Editor>();
+  // The leave dialog belongs to the shell. A reply in the editor can
+  // change what Discard covers while that dialog is still open.
+  const listeners = new Set<() => void>();
+  function pendingChanged() {
+    for (const notify of listeners) notify();
+  }
   function clear(id: string) {
+    const pending = saves.get(id)?.pending;
     saves.delete(id);
     editors.delete(id);
     proposals.delete(id);
+    if (pending) pendingChanged();
   }
   return {
+    subscribePending(notify: () => void) {
+      listeners.add(notify);
+      return () => listeners.delete(notify);
+    },
     end: () => {
       saves.clear();
       editors.clear();
@@ -68,17 +80,19 @@ export function guestSaves() {
     ) {
       const visit = {};
       let original: CloseOutForm | undefined;
-      const canSubmit = () => open() && !saves.get(id)?.pending;
+      const pendingSave = () => !!saves.get(id)?.pending;
+      const canSubmit = () => open() && !pendingSave();
       const forget = () => {
         if (!open()) return;
         // Discard owns the unsent edits even while the submitted answers
         // still belong to a pending request.
         proposals.delete(id);
         editors.delete(id);
-        if (!saves.get(id)?.pending) saves.delete(id);
+        if (!pendingSave()) saves.delete(id);
       };
       return {
         canSubmit,
+        pendingSave,
         begin(form: CloseOutForm) {
           if (!canSubmit()) return;
           original = form;
@@ -190,6 +204,7 @@ export function guestSaves() {
           };
           original = undefined;
           saves.set(id, save);
+          if (saveForLater) pendingChanged();
           const got = await call;
           if (saves.get(id) !== save) return;
           delete save.pending;
@@ -202,6 +217,7 @@ export function guestSaves() {
             if (got.ok) saves.delete(id);
             else clear(id);
           } else save.failure = got.error;
+          if (saveForLater) pendingChanged();
           // Complete's failure notice already asks the reopened page to read.
           if (!open() && (saveForLater || got.ok))
             reread(saveForLater ? got : undefined);

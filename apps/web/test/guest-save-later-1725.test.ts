@@ -414,6 +414,12 @@ async function open(server: ReturnType<typeof hum>) {
       };
       return { key, id: props.id };
     },
+    // The mounted driver reads useSyncExternalStore snapshots without
+    // subscribing. Render again to read a reply received by the editor.
+    discardIntro: () => {
+      shell.update(signedIn);
+      return one(shell.tree(), "LeaveDialog").props.intro;
+    },
     discard: () => one(shell.tree(), "LeaveDialog").props.onLeave(),
     alert: () => {
       const alert = elements(usable()).find((e) => e.props.role === "alert");
@@ -5365,6 +5371,7 @@ describe("guest recovery across visits", () => {
     await answer(DOWN);
     await guest.reopen();
     guest.follow(OTHER);
+    assert.equal(guest.discardIntro(), ordinaryDiscard);
     guest.discard();
     guest.leave();
     await guest.reopen();
@@ -6752,8 +6759,45 @@ describe("guest recovery across visits", () => {
     };
   }
 
+  const ordinaryDiscard =
+    "What you entered in this close-out isn’t saved. Leaving discards it.";
+  for (const action of ["typing", "complete", "confirm"]) {
+    it(`keeps the ordinary Discard wording during ${action}`, async () => {
+      const server = hum();
+      if (action === "confirm") server.extra = independentProposal();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.queue = true;
+      if (action === "complete") await complete(guest);
+      if (action === "confirm") {
+        guest.draft("ConfirmAll");
+        await guest.settled();
+      }
+      if (action !== "typing")
+        assert.equal(server.requests[0]?.call, "editCloseOut");
+      guest.follow(OTHER);
+      assert.equal(guest.discardIntro(), ordinaryDiscard);
+    });
+  }
+
+  it("returns to ordinary Discard when the save fails with the dialog open", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.queue = true;
+    await guest.press(words.saveForLater);
+    guest.follow(OTHER);
+    assert.notEqual(guest.discardIntro(), ordinaryDiscard);
+    server.queue = false;
+    server.fail.edit = DOWN;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    assert.equal(guest.discardIntro(), ordinaryDiscard);
+    assert.equal(server.attempts.length, 1);
+  });
+
   for (const discard of [false, true])
-    for (const reply of ["failed", "success", "delayed"]) {
+    for (const reply of ["failed", "success", "delayed", "delayed failure"]) {
       it(`pending manual save with proposal omission, discard=${discard}, reply=${reply}`, async () => {
         const server = hum();
         server.extra = independentProposal();
@@ -6771,28 +6815,36 @@ describe("guest recovery across visits", () => {
         assert.equal(guest.proposal().edits.problem, null);
         if (discard) {
           guest.follow(OTHER);
+          assert.equal(
+            guest.discardIntro(),
+            "Discard removes only unsent changes. Your save may still go through. If it fails, reopen this job in this tab to recover the answers you sent.",
+          );
           guest.discard();
         }
         guest.leave();
         server.queue = false;
-        if (reply === "failed") server.fail.edit = DOWN;
-        if (reply === "delayed") {
+        const failed = reply === "failed" || reply === "delayed failure";
+        const delayed = reply.startsWith("delayed");
+        if (failed) server.fail.edit = DOWN;
+        if (delayed) {
           await guest.reopen();
           assert.equal(guest.control(words.draft.saving).disabled, true);
+          assert.equal(guest.shows.note, NOTE);
+          await guest.press(words.draft.saving);
+          assert.equal(server.attempts.length, 0);
         }
         await server.requests.shift()?.process();
         await guest.settled();
-        if (reply !== "delayed") await guest.reopen();
+        if (!delayed) await guest.reopen();
+        assert.equal(server.attempts.length, 1);
+        assert.equal(guest.control(words.saveForLater).disabled, false);
         assert.equal(guest.proposal().edits.cause, discard ? undefined : null);
         assert.equal(
           guest.proposal().edits.problem,
           discard ? undefined : null,
         );
         assert.equal(guest.shows.note, NOTE);
-        assert.equal(
-          server.stored?.note,
-          reply === "failed" ? undefined : NOTE,
-        );
+        assert.equal(server.stored?.note, failed ? undefined : NOTE);
       });
     }
 

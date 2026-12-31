@@ -448,6 +448,11 @@ export function GuestShell({
     };
   }, [visit, tick, saves, photos, notices, setOpen, follow]);
   const labels = { today: guestCopy.today, account: guestCopy.account };
+  const draft = leaving ? unsavedDraft() : null;
+  const pendingDiscard = useSyncExternalStore(
+    saves.subscribePending,
+    () => draft === "close-out" && given.saves.pendingSave(),
+  );
 
   const statusBar = (
     <StatusBar
@@ -516,7 +521,11 @@ export function GuestShell({
       {nav === "bar" ? null : statusBar}
       {leaving ? (
         <LeaveDialog
-          intro={draftLeaveIntro(unsavedDraft() ?? "close-out")}
+          intro={
+            pendingDiscard
+              ? t("web.guest.leavePendingSave")
+              : draftLeaveIntro(draft ?? "close-out")
+          }
           onStay={leaving.stay}
           onLeave={() => {
             given.saves.forget();

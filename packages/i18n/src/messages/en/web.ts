@@ -4068,6 +4068,8 @@ export const web = {
     "Your changes to the report layout at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.pms":
     "Your changes to this PM at {site} aren’t saved. Leaving discards them.",
+  "web.guest.leavePendingSave":
+    "Discard removes only unsent changes. Your save may still go through. If it fails, reopen this job in this tab to recover the answers you sent.",
   "web.leave-guard.draft.close-out":
     "What you entered in this close-out isn’t saved. Leaving discards it.",
   "web.leave-guard.draft.report":
