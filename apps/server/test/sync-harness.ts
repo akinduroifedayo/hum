@@ -99,6 +99,7 @@ import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createVendorsService } from "../src/vendors.ts";
 import { createWeekPmsService } from "../src/week-pms.ts";
+import { createWorkMovementService } from "../src/work-movement.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
 
 export const PASSWORD = "sample password for tests";
@@ -289,6 +290,7 @@ export function services(
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
     backlog,
+    workMovement: createWorkMovementService({ pool, now }),
     backlogViews: createBacklogViewsService({ pool }),
     homePins: createHomePinsService({ pool, now }),
     homeReportPins: createHomeReportPinsService({ pool }),

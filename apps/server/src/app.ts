@@ -409,6 +409,7 @@ import type { WebhookSetup } from "./webhook-setup.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import type { WeekPmsService } from "./week-pms.ts";
+import type { WorkMovementService } from "./work-movement.ts";
 import { createWorkOrderApprovalDecisionsService } from "./work-order-approval-decisions.ts";
 import { mountWorkOrderApprovalRoutes } from "./work-order-approval-routes.ts";
 import {
@@ -1231,6 +1232,7 @@ export function createApp({
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
+    workMovement?: WorkMovementService;
     backlogViews?: BacklogViewsService;
     firstWeek?: FirstWeekService;
     firstWeekSuggestions?: FirstWeekSuggestions;
@@ -1343,6 +1345,7 @@ export function createApp({
     weekDrafts,
     weekPms,
     backlog,
+    workMovement,
     backlogViews,
     homePins,
     firstWeek,
@@ -4362,6 +4365,21 @@ export function createApp({
       "/api/sites/:siteId/backlog/follow-up",
       reportRoute(async (person, site, c) =>
         backlog.followUp(person, site, await readBody(c)),
+      ),
+    );
+  }
+
+  if (workMovement) {
+    app.get(
+      "/api/sites/:siteId/work-movement",
+      reportRoute((person, site, c) =>
+        workMovement.summary(person, site, c.req.query()),
+      ),
+    );
+    app.get(
+      "/api/sites/:siteId/work-movement/jobs",
+      reportRoute((person, site, c) =>
+        workMovement.jobs(person, site, c.req.query()),
       ),
     );
   }

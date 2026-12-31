@@ -35,6 +35,15 @@ Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM complianc
 
 Read back `GET /api/sites/:siteId/backlog`, `/backlog/change` or `/pm-compliance` with the same filters and dates. Wiring: [ReportViews.tsx](../../../../apps/web/src/reports/ReportViews.tsx), [Shell.tsx](../../../../apps/web/src/shell/Shell.tsx).
 
+### Work for selected dates, API only
+
+No screen shows these figures yet. Read `GET /api/sites/:siteId/work-movement?from=…&to=…` as Priya, and `/work-movement/jobs` with the same query.
+
+1. In `current`, `opening` + `new` + `returned` − `finished` − `cancelled` is `closing`. `jobs.finished` counts a work order once, however often it finished.
+2. Start, complete, move back and complete one order through the real routes: two finishes, one return, one work order. Sign it off: nothing changes but `now.awaiting_sign_off`.
+3. A fresh fixture's records start today, so dates that start today or earlier answer `incomplete` with `opening` null. To see a known opening, backdate the disposable database's `audit_entry` and `work_order_event` rows as `on()` does in `apps/server/test/work-movement-1707.test.ts`, and say so in the verdict.
+4. As Owen, a Requester, both reads answer 404.
+
 ## Custom reports on web
 
 ### Build, publish and drill

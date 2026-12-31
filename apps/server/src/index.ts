@@ -140,6 +140,7 @@ import { createWebhookSetup } from "./webhook-setup.ts";
 import { startWebhookWorker } from "./webhook-worker.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
+import { createWorkMovementService } from "./work-movement.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -385,6 +386,7 @@ const backlog = createBacklogService({
   pool,
   gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
 });
+const workMovement = createWorkMovementService({ pool });
 const pmCompliance = createPmComplianceService({ pool });
 const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
 const reportBuilder = createReportBuilderService({ pool });
@@ -482,6 +484,7 @@ const services = databaseUrl
       }),
       weekPms: createWeekPmsService({ pool }),
       backlog,
+      workMovement,
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
       homeReportPins: createHomeReportPinsService({ pool }),

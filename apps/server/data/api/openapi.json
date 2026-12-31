@@ -28533,6 +28533,490 @@
     ]
    }
   },
+  "/api/sites/{siteId}/work-movement": {
+   "get": {
+    "operationId": "get-api-sites-siteid-work-movement",
+    "tags": [
+     "Planning and performance"
+    ],
+    "summary": "How unfinished work changed over a period, and what is unfinished now.",
+    "description": "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "The last so many days, ending today. Send one of `days`, `unit`, or `from` and `to`. With none, the last 30 days.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 3660
+      }
+     },
+     {
+      "name": "unit",
+      "in": "query",
+      "required": false,
+      "description": "The current week, month, quarter or year, up to now.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "week",
+        "month",
+        "quarter",
+        "year"
+       ]
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "description": "The first day counted, on the site's calendar.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "description": "The last day counted. Needed with `from`.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "compare",
+      "in": "query",
+      "required": false,
+      "description": "`none` leaves out the period before. `previous` when left out.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "previous",
+        "none"
+       ]
+      }
+     },
+     {
+      "name": "asset",
+      "in": "query",
+      "required": false,
+      "description": "Only this asset's work orders.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "location",
+      "in": "query",
+      "required": false,
+      "description": "Only work orders at this location or at one inside it.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "priority",
+      "in": "query",
+      "required": false,
+      "description": "Only this priority. 1 is the highest.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 4
+      }
+     },
+     {
+      "name": "assignee",
+      "in": "query",
+      "required": false,
+      "description": "Only work orders this person leads, is assigned to, or has through their crew.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkMovementAnswer"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request",
+        "fields": [
+         "field",
+         "problem"
+        ]
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    }
+   }
+  },
+  "/api/sites/{siteId}/work-movement/jobs": {
+   "get": {
+    "operationId": "get-api-sites-siteid-work-movement-jobs",
+    "tags": [
+     "Planning and performance"
+    ],
+    "summary": "The work orders behind a period's work figures, each once, with every move that counted.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "The last so many days, ending today. Send one of `days`, `unit`, or `from` and `to`. With none, the last 30 days.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 3660
+      }
+     },
+     {
+      "name": "unit",
+      "in": "query",
+      "required": false,
+      "description": "The current week, month, quarter or year, up to now.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "week",
+        "month",
+        "quarter",
+        "year"
+       ]
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "description": "The first day counted, on the site's calendar.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "description": "The last day counted. Needed with `from`.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "asset",
+      "in": "query",
+      "required": false,
+      "description": "Only this asset's work orders.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "location",
+      "in": "query",
+      "required": false,
+      "description": "Only work orders at this location or at one inside it.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "priority",
+      "in": "query",
+      "required": false,
+      "description": "Only this priority. 1 is the highest.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 4
+      }
+     },
+     {
+      "name": "assignee",
+      "in": "query",
+      "required": false,
+      "description": "Only work orders this person leads, is assigned to, or has through their crew.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/WorkMovementJobs"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request",
+        "fields": [
+         "field",
+         "problem"
+        ]
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    }
+   }
+  },
   "/api/sites/{siteId}/backlog": {
    "get": {
     "operationId": "get-api-sites-siteid-backlog",
@@ -58701,6 +59185,26 @@
      "may_edit"
     ]
    },
+   "LockedPlan": {
+    "description": "A locked week's plan and how much of it is done, as Schedule compliance counts it.",
+    "type": "object",
+    "properties": {
+     "week_start": {
+      "type": "string"
+     },
+     "planned": {
+      "type": "number"
+     },
+     "finished": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "week_start",
+     "planned",
+     "finished"
+    ]
+   },
    "MailDeliveryStatus": {
     "description": "What this setup last did, so the screen can say `On · last email sent 09:41`.",
     "type": "object",
@@ -66149,6 +66653,33 @@
      "trend"
     ]
    },
+   "ReportEffectivePeriod": {
+    "type": "object",
+    "properties": {
+     "start": {
+      "type": "string"
+     },
+     "end": {
+      "type": "string"
+     },
+     "ended": {
+      "type": "boolean"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "ended",
+     "from",
+     "to"
+    ]
+   },
    "ReportFigure": {
     "description": "Null values are unknown, never zero.",
     "type": "object",
@@ -66867,6 +67398,81 @@
        "kind",
        "from",
        "to"
+      ]
+     }
+    ]
+   },
+   "ReportPeriodDates": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "dated"
+        ]
+       },
+       "current": {
+        "$ref": "#/components/schemas/ReportEffectivePeriod"
+       },
+       "previous": {
+        "anyOf": [
+         {
+          "type": "null"
+         },
+         {
+          "$ref": "#/components/schemas/ReportEffectivePeriod"
+         }
+        ]
+       },
+       "time_zone": {
+        "type": "string"
+       },
+       "as_of": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "state",
+       "current",
+       "previous",
+       "time_zone",
+       "as_of"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "not_started"
+        ]
+       },
+       "which": {
+        "type": "string",
+        "enum": [
+         "comparison",
+         "period"
+        ]
+       },
+       "from": {
+        "type": "string"
+       },
+       "time_zone": {
+        "type": "string"
+       },
+       "as_of": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "state",
+       "which",
+       "from",
+       "time_zone",
+       "as_of"
       ]
      }
     ]
@@ -71816,6 +72422,503 @@
      "kind"
     ]
    },
+   "WorkMove": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "cancelled",
+       "finished",
+       "new",
+       "returned"
+      ]
+     },
+     "at": {
+      "description": "Null when it was in the period but its day isn't recorded.",
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "kind",
+     "at"
+    ]
+   },
+   "WorkMovementAnswer": {
+    "type": "object",
+    "properties": {
+     "current": {
+      "description": "Null when the period hasn't started.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "known"
+          ]
+         },
+         "opening": {
+          "type": "number"
+         },
+         "closing": {
+          "type": "number"
+         },
+         "new": {
+          "type": "number"
+         },
+         "returned": {
+          "type": "number"
+         },
+         "finished": {
+          "type": "number"
+         },
+         "cancelled": {
+          "type": "number"
+         },
+         "jobs": {
+          "description": "Work orders, each once, however often it moved.",
+          "type": "object",
+          "properties": {
+           "moved": {
+            "type": "number"
+           },
+           "finished": {
+            "type": "number"
+           },
+           "unplaced": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "moved",
+           "finished",
+           "unplaced"
+          ]
+         }
+        },
+        "required": [
+         "state",
+         "opening",
+         "closing",
+         "new",
+         "returned",
+         "finished",
+         "cancelled",
+         "jobs"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "incomplete"
+          ]
+         },
+         "why": {
+          "description": "`before_history`: the period starts before Hum's records do. `unknown_dates`: a work order has no date to place it by.",
+          "type": "string",
+          "enum": [
+           "before_history",
+           "unknown_dates"
+          ]
+         },
+         "recorded_from": {
+          "type": [
+           "null",
+           "string"
+          ]
+         },
+         "opening": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "closing": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "new": {
+          "type": "number"
+         },
+         "returned": {
+          "type": "number"
+         },
+         "finished": {
+          "type": "number"
+         },
+         "cancelled": {
+          "type": "number"
+         },
+         "jobs": {
+          "description": "Work orders, each once, however often it moved.",
+          "type": "object",
+          "properties": {
+           "moved": {
+            "type": "number"
+           },
+           "finished": {
+            "type": "number"
+           },
+           "unplaced": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "moved",
+           "finished",
+           "unplaced"
+          ]
+         }
+        },
+        "required": [
+         "state",
+         "why",
+         "recorded_from",
+         "opening",
+         "closing",
+         "new",
+         "returned",
+         "finished",
+         "cancelled",
+         "jobs"
+        ]
+       }
+      ]
+     },
+     "previous": {
+      "description": "Null with no comparison.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "known"
+          ]
+         },
+         "opening": {
+          "type": "number"
+         },
+         "closing": {
+          "type": "number"
+         },
+         "new": {
+          "type": "number"
+         },
+         "returned": {
+          "type": "number"
+         },
+         "finished": {
+          "type": "number"
+         },
+         "cancelled": {
+          "type": "number"
+         },
+         "jobs": {
+          "description": "Work orders, each once, however often it moved.",
+          "type": "object",
+          "properties": {
+           "moved": {
+            "type": "number"
+           },
+           "finished": {
+            "type": "number"
+           },
+           "unplaced": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "moved",
+           "finished",
+           "unplaced"
+          ]
+         }
+        },
+        "required": [
+         "state",
+         "opening",
+         "closing",
+         "new",
+         "returned",
+         "finished",
+         "cancelled",
+         "jobs"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "incomplete"
+          ]
+         },
+         "why": {
+          "description": "`before_history`: the period starts before Hum's records do. `unknown_dates`: a work order has no date to place it by.",
+          "type": "string",
+          "enum": [
+           "before_history",
+           "unknown_dates"
+          ]
+         },
+         "recorded_from": {
+          "type": [
+           "null",
+           "string"
+          ]
+         },
+         "opening": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "closing": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "new": {
+          "type": "number"
+         },
+         "returned": {
+          "type": "number"
+         },
+         "finished": {
+          "type": "number"
+         },
+         "cancelled": {
+          "type": "number"
+         },
+         "jobs": {
+          "description": "Work orders, each once, however often it moved.",
+          "type": "object",
+          "properties": {
+           "moved": {
+            "type": "number"
+           },
+           "finished": {
+            "type": "number"
+           },
+           "unplaced": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "moved",
+           "finished",
+           "unplaced"
+          ]
+         }
+        },
+        "required": [
+         "state",
+         "why",
+         "recorded_from",
+         "opening",
+         "closing",
+         "new",
+         "returned",
+         "finished",
+         "cancelled",
+         "jobs"
+        ]
+       }
+      ]
+     },
+     "now": {
+      "$ref": "#/components/schemas/WorkNow"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "as_of": {
+      "type": "string"
+     },
+     "scope": {
+      "description": "Whether filters leave out part of the site.",
+      "type": "string",
+      "enum": [
+       "site",
+       "subset"
+      ]
+     },
+     "definition": {
+      "type": "string"
+     },
+     "dates": {
+      "$ref": "#/components/schemas/ReportPeriodDates"
+     }
+    },
+    "required": [
+     "current",
+     "previous",
+     "now",
+     "site_id",
+     "as_of",
+     "scope",
+     "definition",
+     "dates"
+    ]
+   },
+   "WorkMovementJob": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "cancelled",
+       "closed",
+       "complete",
+       "in_progress",
+       "on_hold",
+       "planned",
+       "requested",
+       "scheduled",
+       "to_plan"
+      ]
+     },
+     "priority": {
+      "type": "number",
+      "enum": [
+       1,
+       2,
+       3,
+       4
+      ]
+     },
+     "asset": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "code": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "code",
+       "name"
+      ]
+     },
+     "unfinished_at_start": {
+      "description": "Null when Hum can't tell.",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "unfinished_at_end": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "moves": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/WorkMove"
+      }
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
+     }
+    },
+    "required": [
+     "id",
+     "code",
+     "title",
+     "status",
+     "priority",
+     "asset",
+     "unfinished_at_start",
+     "unfinished_at_end",
+     "moves"
+    ]
+   },
+   "WorkMovementJobs": {
+    "type": "object",
+    "properties": {
+     "jobs": {
+      "description": "Every work order behind the period's figures, each once.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/WorkMovementJob"
+      }
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "as_of": {
+      "type": "string"
+     },
+     "scope": {
+      "description": "Whether filters leave out part of the site.",
+      "type": "string",
+      "enum": [
+       "site",
+       "subset"
+      ]
+     },
+     "definition": {
+      "type": "string"
+     },
+     "dates": {
+      "$ref": "#/components/schemas/ReportPeriodDates"
+     }
+    },
+    "required": [
+     "jobs",
+     "site_id",
+     "as_of",
+     "scope",
+     "definition",
+     "dates"
+    ]
+   },
    "WorkName": {
     "type": "object",
     "properties": {
@@ -71843,6 +72946,53 @@
      "code",
      "title",
      "lead"
+    ]
+   },
+   "WorkNow": {
+    "description": "What is true now, whatever dates are chosen.",
+    "type": "object",
+    "properties": {
+     "as_of": {
+      "type": "string"
+     },
+     "unfinished": {
+      "type": "number"
+     },
+     "overdue": {
+      "description": "Unfinished, and past its finish time.",
+      "type": "number"
+     },
+     "on_hold": {
+      "type": "number"
+     },
+     "awaiting_sign_off": {
+      "description": "Complete and waiting for sign-off, so no longer unfinished.",
+      "type": "number"
+     },
+     "backlog": {
+      "description": "Unfinished work still to plan or schedule, as Backlog counts it.",
+      "type": "number"
+     },
+     "locked_plan": {
+      "description": "This week's locked plan. Null when the week isn't locked.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/LockedPlan"
+       }
+      ]
+     }
+    },
+    "required": [
+     "as_of",
+     "unfinished",
+     "overdue",
+     "on_hold",
+     "awaiting_sign_off",
+     "backlog",
+     "locked_plan"
     ]
    },
    "WorkOrder": {
@@ -80319,7 +81469,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "The automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

@@ -61,6 +61,8 @@ export const server = {
   "server.audit.partKit.readyBy": "Kit marked ready by",
   "server.backlog.definitionToPlan":
     "Backlog counts To plan and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
+  "server.workMovement.definition":
+    "Unfinished work is To plan, Planned, Scheduled, In progress and On hold. A work order finishes when it moves to Complete, at the time on the device that moved it, so signing it off later changes nothing. Work that is reopened or moved back can finish again, and each finish counts. A request counts once it becomes a work order. Filters use each work order's details as they are now.",
   "server.backlog.countLimit": "Backlog limit, work orders",
   "server.backlog.countLimitValue": "At most {value}",
   "server.backlog.hoursLimit": "Backlog limit, labour hours",

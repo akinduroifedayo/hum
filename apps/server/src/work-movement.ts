@@ -1,0 +1,468 @@
+import { t } from "@hum/i18n/server";
+import {
+  isBacklogOrder,
+  isPriority,
+  type Priority,
+  siteToday,
+  type TitleBy,
+  type WorkOrderStatus,
+  weekStartOf,
+} from "@hum/session";
+import {
+  DEFAULT_REPORT_COMPARISON,
+  parseReportPeriod,
+  type ReportEffectivePeriod,
+  type ReportPeriod,
+  type ReportPeriodDates,
+  resolveReportDates,
+} from "@hum/session/report-period";
+import {
+  importedWorkEvents,
+  isUnfinished,
+  type PlacedWorkJob,
+  placeWorkJob,
+  unfinishedStatuses,
+  type WorkJob,
+  type WorkMovement,
+  type WorkPeriod,
+  workMovement,
+} from "@hum/session/work-movement";
+import type { Pool, PoolClient } from "pg";
+import { withTitleBy } from "./agent-fields.ts";
+import { readSnapshot } from "./backlog.ts";
+import { pmShared } from "./pms.ts";
+import { type LockedPlan, lockedPlanOf } from "./week-lock.ts";
+
+const { readablePmSite } = pmShared;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LAST_30_DAYS: ReportPeriod = { kind: "rolling", days: 30 };
+
+export type WorkMovementService = ReturnType<typeof createWorkMovementService>;
+
+type Query = Record<string, string | undefined>;
+type Refused =
+  | { error: "not_found" }
+  | { error: "bad_request"; field: string; problem: "not_allowed" };
+
+interface Scope {
+  asset: string | null;
+  location: string | null;
+  priority: Priority | null;
+  assignee: string | null;
+}
+
+/** What is true now, whatever dates are chosen. */
+export interface WorkNow {
+  as_of: string;
+  unfinished: number;
+  /** Unfinished, and past its finish time. */
+  overdue: number;
+  on_hold: number;
+  /** Complete and waiting for sign-off, so no longer unfinished. */
+  awaiting_sign_off: number;
+  /** Unfinished work still to plan or schedule, as Backlog counts it. */
+  backlog: number;
+  /** This week's locked plan. Null when the week isn't locked. */
+  locked_plan: LockedPlan | null;
+}
+
+interface WorkScope {
+  site_id: string;
+  as_of: string;
+  /** Whether filters leave out part of the site. */
+  scope: "site" | "subset";
+  definition: string;
+  dates: ReportPeriodDates;
+}
+
+export interface WorkMovementAnswer extends WorkScope {
+  /** Null when the period hasn't started. */
+  current: WorkMovement | null;
+  /** Null with no comparison. */
+  previous: WorkMovement | null;
+  now: WorkNow;
+}
+
+export interface WorkMovementJob
+  extends Omit<PlacedWorkJob, "unplaced">,
+    TitleBy {
+  id: string;
+  code: string | null;
+  title: string;
+  status: WorkOrderStatus;
+  priority: Priority;
+  asset: { id: string; code: string | null; name: string } | null;
+}
+
+export interface WorkMovementJobs extends WorkScope {
+  /** Every work order behind the period's figures, each once. */
+  jobs: WorkMovementJob[];
+}
+
+const bad = (field: string) =>
+  ({ error: "bad_request", field, problem: "not_allowed" }) as const;
+
+function periodOf(query: Query): ReportPeriod | ReturnType<typeof bad> {
+  const { days, unit, from, to } = query;
+  const dated = from !== undefined || to !== undefined;
+  if (
+    [days !== undefined, unit !== undefined, dated].filter(Boolean).length > 1
+  )
+    return bad("period");
+  try {
+    if (days !== undefined)
+      return parseReportPeriod({
+        kind: "rolling",
+        days: /^\d+$/.test(days) ? Number(days) : days,
+      });
+    if (unit !== undefined) return parseReportPeriod({ kind: "to_date", unit });
+    return dated
+      ? parseReportPeriod({ kind: "fixed", from, to })
+      : LAST_30_DAYS;
+  } catch {
+    return bad(
+      days !== undefined ? "days" : unit !== undefined ? "unit" : "from",
+    );
+  }
+}
+
+function scopeOf(query: Query): Scope | ReturnType<typeof bad> {
+  const scope: Scope = {
+    asset: null,
+    location: null,
+    priority: null,
+    assignee: null,
+  };
+  for (const field of ["asset", "location", "assignee"] as const) {
+    const id = query[field];
+    if (id === undefined) continue;
+    if (!UUID.test(id)) return bad(field);
+    scope[field] = id.toLowerCase();
+  }
+  if (query.priority !== undefined) {
+    const level = Number(query.priority);
+    if (!isPriority(level)) return bad("priority");
+    scope.priority = level;
+  }
+  return scope;
+}
+
+/** The site's work orders the filters keep, as each one is now ($1 to $5). */
+const SCOPED = `WITH RECURSIVE place (id) AS (
+    SELECT $3::uuid
+    UNION SELECT l.id FROM location l JOIN place ON l.parent_id = place.id
+      WHERE l.site_id = $1
+  ), scoped AS (
+    SELECT w.* FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id
+    WHERE w.site_id = $1 AND w.undone_at IS NULL
+      AND ($2::uuid IS NULL OR w.asset_id = $2)
+      AND ($3::uuid IS NULL
+        OR (CASE WHEN w.asset_id IS NULL THEN w.location_id ELSE a.location_id END)
+          IN (SELECT id FROM place))
+      AND ($4::int IS NULL OR w.priority = $4)
+      AND ($5::uuid IS NULL OR w.lead_id = $5
+        OR w.assignee_ids @> jsonb_build_array($5::text)
+        OR EXISTS (SELECT 1 FROM site_crew c
+          WHERE c.id = w.crew_id AND c.member_ids @> jsonb_build_array($5::text)))
+  )`;
+
+const scopeValues = (site: string, scope: Scope) => [
+  site,
+  scope.asset,
+  scope.location,
+  scope.priority,
+  scope.assignee,
+];
+
+interface MoveRow {
+  id: string;
+  status: WorkOrderStatus;
+  kind: string | null;
+  from_status: WorkOrderStatus | null;
+  to_status: WorkOrderStatus;
+  at: Date;
+  recorded_at: Date;
+  imported_status: WorkOrderStatus | null;
+  created_on: string | null;
+  finished_on: string | null;
+}
+
+/**
+ * The work orders that can matter from `since` on, each with its moves in and
+ * out of unfinished work. One done and untouched since then is left out: it
+ * adds nothing to any figure.
+ */
+async function jobsSince(
+  db: PoolClient,
+  site: string,
+  scope: Scope,
+  since: string,
+  timeZone: string,
+): Promise<WorkJob[]> {
+  const { rows } = await db.query<MoveRow>(
+    `${SCOPED}
+     SELECT w.id, w.status, e.kind, e.from_status, e.to_status,
+       least(e.made_at, e.created_at) AS at, e.created_at AS recorded_at,
+       i.status AS imported_status, i.created_on::text AS created_on,
+       coalesce(i.completed_on, i.closed_on)::text AS finished_on
+     FROM scoped w
+     LEFT JOIN work_order_event e ON e.work_order_id = w.id
+       AND e.kind <> 'priority_changed'
+       AND (e.kind = 'created'
+         OR (e.from_status = ANY ($6)) <> (e.to_status = ANY ($6)))
+     LEFT JOIN work_order_import i ON i.work_order_id = w.id
+     WHERE w.status = ANY ($6) OR EXISTS (
+       SELECT 1 FROM work_order_event late
+       WHERE late.work_order_id = w.id AND late.created_at >= $7)
+     ORDER BY w.id, e.created_at, e.sync_seq`,
+    [...scopeValues(site, scope), unfinishedStatuses, since],
+  );
+  const jobs = new Map<
+    string,
+    WorkJob & { events: WorkJob["events"][number][] }
+  >();
+  for (const row of rows) {
+    const job = jobs.get(row.id) ?? {
+      id: row.id,
+      status: row.status,
+      events: [],
+    };
+    jobs.set(row.id, job);
+    if (row.kind === null) continue;
+    const recorded_at = row.recorded_at.toISOString();
+    if (row.kind === "created" && row.imported_status !== null)
+      job.events.push(
+        ...importedWorkEvents(
+          {
+            status: row.imported_status,
+            created_on: row.created_on,
+            finished_on: row.finished_on,
+            imported_at: recorded_at,
+          },
+          timeZone,
+        ),
+      );
+    else
+      job.events.push({
+        from_status: row.from_status,
+        to_status: row.to_status,
+        at: row.at.toISOString(),
+        recorded_at,
+      });
+  }
+  return [...jobs.values()];
+}
+
+async function workNow(
+  db: PoolClient,
+  site: string,
+  scope: Scope,
+  clock: { now: Date; today: string; time_zone: string },
+): Promise<WorkNow> {
+  const { rows } = await db.query<{
+    status: WorkOrderStatus;
+    scheduled_day: string | null;
+    scheduled_shift_id: string | null;
+    finish_by: Date;
+  }>(
+    `${SCOPED}
+     SELECT status, scheduled_day::text AS scheduled_day, scheduled_shift_id, finish_by
+     FROM scoped WHERE status NOT IN ('closed', 'cancelled')`,
+    scopeValues(site, scope),
+  );
+  const unfinished = rows.filter(({ status }) => isUnfinished(status));
+  const kept = async (ids: readonly string[]) =>
+    (
+      await db.query<{ id: string }>(
+        `${SCOPED} SELECT id FROM scoped WHERE id = ANY ($6::uuid[])`,
+        [...scopeValues(site, scope), ids],
+      )
+    ).rows.map(({ id }) => id);
+  return {
+    as_of: clock.now.toISOString(),
+    unfinished: unfinished.length,
+    overdue: unfinished.filter(({ finish_by }) => finish_by < clock.now).length,
+    on_hold: rows.filter(({ status }) => status === "on_hold").length,
+    awaiting_sign_off: rows.filter(({ status }) => status === "complete")
+      .length,
+    backlog: rows.filter(isBacklogOrder).length,
+    locked_plan: await lockedPlanOf(
+      db,
+      site,
+      weekStartOf(clock.today),
+      clock.time_zone,
+      isWhole(scope) ? null : kept,
+    ),
+  };
+}
+
+const isWhole = (scope: Scope) =>
+  Object.values(scope).every((value) => value === null);
+
+/** A period still running counts everything Hum has, so it closes on the work there is now. */
+const windowOf = ({
+  start,
+  end,
+  ended,
+}: ReportEffectivePeriod): WorkPeriod => ({
+  start,
+  end: ended ? end : null,
+});
+
+export function createWorkMovementService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}) {
+  async function reading<T>(
+    person: string,
+    site: string,
+    query: Query,
+    compare: boolean,
+    run: (
+      client: PoolClient,
+      read: { scope: Scope; answer: WorkScope; recorded: string | null },
+    ) => Promise<T>,
+  ): Promise<T | Refused> {
+    return readSnapshot<T | Refused>(pool, async (client) => {
+      if (!(await readablePmSite(client, person, site)))
+        return { error: "not_found" };
+      const period = periodOf(query);
+      if ("error" in period) return period;
+      const scope = scopeOf(query);
+      if ("error" in scope) return scope;
+      const { rows } = await client.query<{
+        time_zone: string;
+        recorded_from: Date | null;
+      }>(
+        `SELECT s.time_zone, (SELECT a.created_at FROM audit_entry a
+           WHERE a.site_id = s.id ORDER BY a.id LIMIT 1) AS recorded_from
+         FROM site s WHERE s.id = $1`,
+        [site],
+      );
+      const found = rows[0];
+      if (!found) return { error: "not_found" };
+      const dates = resolveReportDates(
+        {
+          period,
+          comparison: compare ? DEFAULT_REPORT_COMPARISON : { kind: "none" },
+        },
+        { time_zone: found.time_zone, now: new Date(now()) },
+      );
+      return run(client, {
+        scope,
+        recorded: found.recorded_from?.toISOString() ?? null,
+        answer: {
+          site_id: site,
+          as_of: dates.as_of,
+          scope: isWhole(scope) ? "site" : "subset",
+          definition: t("server.workMovement.definition"),
+          dates,
+        },
+      });
+    });
+  }
+
+  return {
+    /** How unfinished work changed over the dates, beside what is true now. */
+    async summary(
+      person: string,
+      site: string,
+      query: Query,
+    ): Promise<WorkMovementAnswer | Refused> {
+      const { compare } = query;
+      if (compare !== undefined && compare !== "previous" && compare !== "none")
+        return (await readablePmSite(pool, person, site))
+          ? bad("compare")
+          : { error: "not_found" };
+      return reading(
+        person,
+        site,
+        query,
+        compare !== "none",
+        async (client, { scope, answer, recorded }) => {
+          const { dates } = answer;
+          const periods =
+            dates.state === "dated" ? [dates.current, dates.previous] : [];
+          const starts = periods.flatMap((each) => (each ? [each.start] : []));
+          const since = starts.sort()[0];
+          const jobs =
+            since === undefined
+              ? []
+              : await jobsSince(client, site, scope, since, dates.time_zone);
+          const [current = null, previous = null] = periods.map(
+            (each) => each && workMovement(jobs, windowOf(each), recorded),
+          );
+          return {
+            ...answer,
+            current,
+            previous,
+            now: await workNow(client, site, scope, {
+              now: new Date(dates.as_of),
+              today: siteToday(new Date(dates.as_of), dates.time_zone),
+              time_zone: dates.time_zone,
+            }),
+          };
+        },
+      );
+    },
+
+    /** The work orders behind those figures: there at the start, moved, or there at the end. */
+    async jobs(
+      person: string,
+      site: string,
+      query: Query,
+    ): Promise<WorkMovementJobs | Refused> {
+      return reading(
+        person,
+        site,
+        query,
+        false,
+        async (client, { scope, answer }) => {
+          const { dates } = answer;
+          if (dates.state !== "dated") return { ...answer, jobs: [] };
+          const window = windowOf(dates.current);
+          const placed = new Map(
+            (
+              await jobsSince(
+                client,
+                site,
+                scope,
+                window.start,
+                dates.time_zone,
+              )
+            ).flatMap((job) => {
+              const { unplaced: _, ...place } = placeWorkJob(job, window);
+              return place.unfinished_at_start === false &&
+                place.unfinished_at_end === false &&
+                place.moves.length === 0
+                ? []
+                : [[job.id, place] as const];
+            }),
+          );
+          const { rows } = await client.query<
+            Omit<WorkMovementJob, keyof PlacedWorkJob | keyof TitleBy>
+          >(
+            `SELECT w.id, w.code, w.title, w.status, w.priority,
+               CASE WHEN a.id IS NOT NULL THEN jsonb_build_object(
+                 'id', a.id, 'code', a.code, 'name', a.name) END AS asset
+             FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id
+             WHERE w.site_id = $1 AND w.id = ANY ($2::uuid[])
+             ORDER BY w.priority, w.code, w.id`,
+            [site, [...placed.keys()]],
+          );
+          const named = await withTitleBy(client, rows, ({ id }) => id);
+          return {
+            ...answer,
+            jobs: named.flatMap((row) => {
+              const place = placed.get(row.id);
+              return place ? [{ ...row, ...place }] : [];
+            }),
+          };
+        },
+      );
+    },
+  };
+}

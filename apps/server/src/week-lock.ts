@@ -167,6 +167,59 @@ async function readReportInputs(
   return { events, times, holds };
 }
 
+/** A locked week's plan and how much of it is done, as Schedule compliance counts it. */
+export interface LockedPlan {
+  week_start: string;
+  planned: number;
+  finished: number;
+}
+
+/**
+ * The week's plan as it was locked, or null when the week isn't locked. With
+ * `keep`, only the work orders it returns.
+ */
+export async function lockedPlanOf(
+  db: Db,
+  siteId: string,
+  weekStart: string,
+  timeZone: string,
+  keep: ((ids: string[]) => Promise<string[]>) | null,
+): Promise<LockedPlan | null> {
+  const { rows } = await db.query(
+    `SELECT b.*, b.week_start::text AS week_start
+     FROM planner_week w
+     JOIN planner_week_baseline b ON b.id = w.baseline_id AND b.site_id = w.site_id
+     WHERE w.site_id = $1 AND w.week_start = $2 AND w.locked`,
+    [siteId, weekStart],
+  );
+  const locked = weekBaselineOf(rows[0]);
+  if (!locked) return null;
+  const all = locked.entries.map((entry) => entry.work_order_id);
+  const planned = new Set(keep ? await keep(all) : all);
+  const report = weekReport({
+    ...(await readReportInputs(
+      db,
+      siteId,
+      siteWeekBounds(weekStart, timeZone),
+      [...planned],
+    )),
+    weekStart,
+    timeZone,
+    baseline: {
+      ...locked,
+      entries: locked.entries.filter((e) => planned.has(e.work_order_id)),
+    },
+    orders: [],
+  });
+  return (
+    report && {
+      week_start: weekStart,
+      planned: report.baselineCount,
+      finished: report.completedCount,
+    }
+  );
+}
+
 /** Union of the authoritative report markers for the site's currently locked weeks. */
 export async function breakInWorkOrderIds(
   db: Db,

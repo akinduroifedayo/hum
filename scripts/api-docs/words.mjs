@@ -20,6 +20,10 @@ import {
   PM_OUTCOMES,
   pictureEdges,
 } from "../../packages/session/src/index.ts";
+import {
+  MAX_REPORT_PERIOD_DAYS,
+  reportCalendarUnits,
+} from "../../packages/session/src/report-period.ts";
 import { SITE_MEASURES } from "../../packages/session/src/site-performance.ts";
 
 const id = { type: "string", format: "uuid" };
@@ -59,6 +63,30 @@ const sizes = may(
 const period = {
   from: must(day, "The first day counted, on the site's calendar."),
   to: must(day, "The last day counted. The period is at most 366 days."),
+};
+const workDates = {
+  days: may(
+    { type: "integer", minimum: 1, maximum: MAX_REPORT_PERIOD_DAYS },
+    "The last so many days, ending today. Send one of `days`, `unit`, or `from` and `to`. With none, the last 30 days.",
+  ),
+  unit: may(
+    oneOf(reportCalendarUnits),
+    "The current week, month, quarter or year, up to now.",
+  ),
+  from: may(day, "The first day counted, on the site's calendar."),
+  to: may(day, "The last day counted. Needed with `from`."),
+};
+const workFilters = {
+  asset: may(id, "Only this asset's work orders."),
+  location: may(id, "Only work orders at this location or at one inside it."),
+  priority: may(
+    { type: "integer", minimum: 1, maximum: 4 },
+    "Only this priority. 1 is the highest.",
+  ),
+  assignee: may(
+    id,
+    "Only work orders this person leads, is assigned to, or has through their crew.",
+  ),
 };
 const range = {
   days: may(
@@ -713,6 +741,22 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/weeks/:weekStart/recovery-plan": {
       is: "Suggested days for the overdue PM work, highest priority first.",
+    },
+    "GET /api/sites/:siteId/work-movement": {
+      is: "How unfinished work changed over a period, and what is unfinished now.",
+      more: "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess.",
+      query: {
+        ...workDates,
+        compare: may(
+          oneOf(["previous", "none"]),
+          "`none` leaves out the period before. `previous` when left out.",
+        ),
+        ...workFilters,
+      },
+    },
+    "GET /api/sites/:siteId/work-movement/jobs": {
+      is: "The work orders behind a period's work figures, each once, with every move that counted.",
+      query: { ...workDates, ...workFilters },
     },
     "GET /api/sites/:siteId/backlog": {
       is: "The work waiting to be done, now or at a time in the past.",

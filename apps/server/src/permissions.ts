@@ -256,6 +256,8 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editSites",
   },
+  "GET /api/sites/:siteId/work-movement": read,
+  "GET /api/sites/:siteId/work-movement/jobs": read,
   "GET /api/sites/:siteId/backlog": read,
   "POST /api/sites/:siteId/backlog/history": read,
   "GET /api/sites/:siteId/backlog-limits": read,
