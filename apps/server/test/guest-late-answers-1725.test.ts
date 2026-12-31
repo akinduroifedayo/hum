@@ -274,6 +274,38 @@ describe("what Hum answers a guest's late press (#1725)", () => {
     );
   });
 
+  it("guards a guest PATCH against the whole review, including an absent row", async () => {
+    const job = await f.inProgress();
+    await assign(job, true);
+    const path = `/api/work-orders/${job}/close-out`;
+    const seal = (quantity: number) => ({ name: "Seal", quantity });
+    const patch = (seen: unknown, changes: object) =>
+      noor("PATCH", path, { ...changes, seen });
+    const note = "Alignment checked";
+    assert.equal((await patch({ note: null }, { note })).status, 400);
+    await ok(patch(NOTHING_TYPED, { parts_used: [seal(2)] }));
+    const staff = await ok(
+      f.call("Dana", "PATCH", path, { parts_used: [seal(5)] }),
+    );
+    for (const seen of [
+      NOTHING_TYPED,
+      { ...NOTHING_TYPED, parts_used: [seal(2)] },
+    ]) {
+      for (const changes of [{ note }, { note, parts_used: [] }]) {
+        assert.deepEqual(await refusal(patch(seen, changes)), [
+          409,
+          "work_order_closeout_changed",
+        ]);
+      }
+    }
+    const detail = await ok(noor("GET", `/api/work-orders/${job}`));
+    assert.deepEqual(detail.closeout, staff.closeout);
+    const saved = await ok(
+      patch({ ...NOTHING_TYPED, parts_used: [seal(5)] }, { note }),
+    );
+    assert.equal(saved.closeout.note, note);
+  });
+
   it("refuses every close-out press on a completed job taken away", async () => {
     for (const state of ["ready", "failed"] as const) {
       const job = await drafted(state);

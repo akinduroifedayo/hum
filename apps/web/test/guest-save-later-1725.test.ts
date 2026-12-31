@@ -74,6 +74,7 @@ function hum() {
     fail: {} as Record<string, Answer | undefined>,
     /** Runs while a PATCH is on its way. */
     during: null as null | (() => void),
+    reviews: [] as unknown[],
     attempts: [] as Props[],
     patches: [] as Props[],
     get stored() {
@@ -174,7 +175,8 @@ function hum() {
           )
         : answer;
     },
-    async editCloseOut(_: string, changes: Props) {
+    async editCloseOut(_: string, changes: Props, reviewed?: unknown) {
+      at.reviews.push(reviewed);
       at.attempts.push(structuredClone(changes));
       const no = failed("edit");
       if (no) return no;
@@ -355,6 +357,7 @@ async function open(server: ReturnType<typeof hum>) {
       await settled();
     },
     tap: (text: string) => button(text).props.onClick(),
+    proposal: () => one(usable(), "CloseOutProposal").props,
     /** Confirm all, Dismiss or Try again, on Hum's draft of the close-out. */
     draft: (press: "ConfirmAll" | "Dismiss" | "Retry") =>
       one(usable(), "CloseOutProposal").props[`on${press}`](),
@@ -3077,6 +3080,66 @@ describe("a failure after the guest left", () => {
         follow_up: null,
       },
     },
+  });
+
+  for (const action of ["save", "complete", "draft"]) {
+    it(`sends the reviewed values before ${action} and stops on a stale PATCH`, async () => {
+      const server = hum();
+      const parts_used =
+        action === "draft" ? null : [{ name: "Seal", quantity: 2 }];
+      if (parts_used) server.write({ parts_used });
+      if (action === "draft") server.extra = drafted("ready");
+      const guest = await open(server);
+      guest.note(NOTE);
+      const edits = {
+        cause: { key: "other", text: "Inspect bearing face" },
+        parts_used: [{ name: "Seal", quantity: 9 }],
+      };
+      if (action === "draft") guest.proposal().onEdits(edits);
+      if (action === "save") guest.part(words.quantityLabel(1), "7");
+      server.write({ parts_used: [{ name: "Seal", quantity: 5 }] });
+      server.fail.edit = no("work_order_closeout_changed");
+      if (action === "complete") await complete(guest);
+      else if (action === "draft") guest.draft("ConfirmAll");
+      else await guest.press(words.saveForLater);
+      await guest.settled();
+      assert.deepEqual(server.reviews, [
+        {
+          problem: null,
+          cause: null,
+          remedy: null,
+          parts_used,
+          note: null,
+        },
+      ]);
+      assert.equal(server.status, "in_progress");
+      assert.equal(server.stored?.confirmed_at, null);
+      assert.equal(guest.shows.note, NOTE);
+      if (action === "draft") assert.deepEqual(guest.proposal().edits, edits);
+      if (action === "save") {
+        assert.deepEqual(guest.partNames(), ["Seal", "Seal"]);
+        assert.equal(guest.partValue(words.quantityLabel(1)), "5");
+        assert.equal(guest.partValue(words.quantityLabel(2)), "7");
+      }
+      assert.equal(unsavedDraft(), "close-out");
+    });
+  }
+
+  it("never confirms unseen parts returned by a note PATCH", async () => {
+    const { server, guest } = await at("draft");
+    guest.note(NOTE);
+    const edit = server.works.editCloseOut;
+    server.works.editCloseOut = async (...args) => {
+      await edit(...args);
+      server.write({ parts_used: [{ name: "Gasket", quantity: 1 }] });
+      return server.now();
+    };
+    guest.draft("ConfirmAll");
+    await guest.settled();
+    assert.equal(server.stored?.confirmed_at, null);
+    assert.equal(server.attempts.length, 1);
+    assert.equal(guest.shows.note, NOTE);
+    assert.deepEqual(guest.partNames(), ["Gasket"]);
   });
 
   /** One press on its way from the job page; `answer` lets Hum say `got`. */

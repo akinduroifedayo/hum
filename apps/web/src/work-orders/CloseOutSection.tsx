@@ -20,11 +20,13 @@ import {
   isLocked,
   madeFromPm,
   moveFrom,
+  normaliseCloseOutChanges,
   OTHER_KEY,
   type PickList,
   pickLists,
   type RouteProgress,
   type SitePerson,
+  seenMatches,
   type WorkOrderDetail,
 } from "@hum/session";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -174,6 +176,7 @@ export function CloseOutEditor({
   mayDecideDraft,
   recovery,
   saveForLater = false,
+  guest = saveForLater,
   catalogueParts = false,
   onPress,
   ...shared
@@ -183,6 +186,7 @@ export function CloseOutEditor({
    * confirming or completing (a guest's web, #152 board 13).
    */
   saveForLater?: boolean;
+  guest?: boolean;
   recovery?: CloseOutRecovery | undefined;
   catalogueParts?: boolean;
   onCancel: () => void;
@@ -383,6 +387,31 @@ export function CloseOutEditor({
     if (refusalReloads(failure)) onRefused();
   };
 
+  const reviewed = guest ? seenOf(held) : undefined;
+  const changes = closeOutChanges(held, values);
+  const saveBeforeConfirm = async () => {
+    if (Object.keys(changes).length === 0)
+      return { current: detail, seen: reviewed ?? seenOf(detail.closeout) };
+    const edited = await works.editCloseOut(order.id, changes, reviewed);
+    if (!edited.ok) return fail(edited.error);
+    const current = edited.value;
+    // A guest only reviewed the original fields plus their own normalized
+    // changes. A detail response cannot grant consent to any other values.
+    const seen = reviewed
+      ? {
+          ...reviewed,
+          ...normaliseCloseOutChanges(
+            changes,
+            lists ?? defaultCloseOutSetting.lists[order.work_type],
+          ),
+        }
+      : seenOf(current.closeout);
+    if (reviewed && !seenMatches(seen, current.closeout))
+      return fail({ error: "work_order_closeout_changed" });
+    settle(current.closeout);
+    return { current, seen };
+  };
+
   const complete = async () => {
     if (!online || busy || !lists || !check || !checklistReady) return;
     setShowErrors(true);
@@ -396,14 +425,9 @@ export function CloseOutEditor({
     onPress?.("complete", partOrigins(form));
     setBusy(true);
     setProblem(null);
-    let current = detail;
-    const changes = closeOutChanges(held, values);
-    if (Object.keys(changes).length > 0) {
-      const edited = await works.editCloseOut(order.id, changes);
-      if (!edited.ok) return fail(edited.error);
-      settle(edited.value.closeout);
-      current = edited.value;
-    }
+    const saved = await saveBeforeConfirm();
+    if (!saved) return;
+    let { current } = saved;
     const state = closeOutMissing({
       closeOut: current.closeout,
       rule,
@@ -414,7 +438,7 @@ export function CloseOutEditor({
     if (confirmBeforeComplete(state)) {
       const confirmed = await works.confirmCloseOut(order.id, {
         kind: "confirm",
-        seen: seenOf(current.closeout),
+        seen: saved.seen,
       });
       if (!confirmed.ok) return fail(confirmed.error);
       current = confirmed.value;
@@ -437,14 +461,13 @@ export function CloseOutEditor({
 
   const saveLater = async () => {
     if (!online || busy) return;
-    const changes = closeOutChanges(held, values);
     const incomplete = quantityWaits(draft);
     if (Object.keys(changes).length === 0)
       return incomplete ? setProblem(words.partBlank) : onCancel();
     onPress?.("save", partOrigins(form));
     setBusy(true);
     setProblem(null);
-    const edited = await works.editCloseOut(order.id, changes);
+    const edited = await works.editCloseOut(order.id, changes, reviewed);
     if (!edited.ok) return fail(edited.error);
     settle(edited.value.closeout);
     setBusy(false);
@@ -464,17 +487,11 @@ export function CloseOutEditor({
     onPress?.("confirm_draft", partOrigins(form));
     setDraftBusy("confirm");
     setProblem(null);
-    let current = detail;
-    const changes = closeOutChanges(held, values);
-    if (Object.keys(changes).length > 0) {
-      const edited = await works.editCloseOut(order.id, changes);
-      if (!edited.ok) return fail(edited.error);
-      settle(edited.value.closeout);
-      current = edited.value;
-    }
+    const saved = await saveBeforeConfirm();
+    if (!saved) return;
     const result = await works.confirmCloseOut(
       order.id,
-      confirmDraftCommand(proposal.proposal, seenOf(current.closeout), edits),
+      confirmDraftCommand(proposal.proposal, saved.seen, edits),
     );
     if (!result.ok) return fail(result.error);
     setDraftBusy(null);

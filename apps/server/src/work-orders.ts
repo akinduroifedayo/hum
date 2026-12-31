@@ -18,6 +18,7 @@ import {
   type CloseOutSetting,
   type CloseOutSettingError,
   type CloseOutSettingInput,
+  type CloseOutValues,
   checkWorkOrderStart,
   criticalityOf,
   defaultPrioritySetting,
@@ -316,6 +317,7 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
     changes: CloseOutChanges,
+    seen?: CloseOutValues,
   ): Promise<{ closeout: CloseOut; detail: WorkOrderDetail } | WorkOrderError>;
   /** Confirming the close-out, by the technician or in their place (Q8). */
   confirmCloseOut(
@@ -1943,9 +1945,9 @@ export function createWorkOrdersService({
             | WorkOrderError);
     },
 
-    async editCloseOut(personId, id, changes) {
+    async editCloseOut(personId, id, changes, seen) {
       const result = await write(personId, async (tx) => {
-        const edited = await applyCloseOutEdit(tx, personId, id, changes);
+        const edited = await applyCloseOutEdit(tx, personId, id, changes, seen);
         return "error" in edited
           ? edited
           : { ...edited, detail: await readDetailFor(tx, id, personId) };

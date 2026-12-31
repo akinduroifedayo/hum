@@ -1208,7 +1208,7 @@ export const closeOutCommandAction = {
   Action | readonly [Action, ...Action[]]
 >;
 
-function valuesOf(value: unknown): CloseOutValues | null {
+export function parseCloseOutValues(value: unknown): CloseOutValues | null {
   // An older phone sends no component, which reads as having seen none.
   if (
     !isObject(value) ||
@@ -1241,7 +1241,7 @@ export function parseCloseOutCommand(value: unknown): CloseOutCommand | null {
   if (!isObject(value)) return null;
   if (value.kind === "dismiss_draft")
     return exactKeys(value, ["kind"]) ? { kind: "dismiss_draft" } : null;
-  const seen = valuesOf(value.seen);
+  const seen = parseCloseOutValues(value.seen);
   if (!seen) return null;
   if (value.kind === "confirm")
     return exactKeys(value, ["kind", "seen"])

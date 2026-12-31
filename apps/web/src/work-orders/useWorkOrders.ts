@@ -1,5 +1,4 @@
 import type {
-  CloseOutChanges,
   CloseOutCommand,
   PlanChanges,
   ReadinessCheckName,
@@ -99,10 +98,7 @@ export interface WorkOrders {
     note: string | null,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   /** #162: close-out by hand. */
-  editCloseOut: (
-    id: string,
-    changes: CloseOutChanges,
-  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  editCloseOut: WorkOrdersApi["editCloseOut"];
   confirmCloseOut: (
     id: string,
     command: CloseOutCommand,
@@ -328,7 +324,8 @@ export function useWorkOrders({
       answer(id, api.setReadinessApplies(id, check, applies)),
     markReadiness: (id, check, met, note) =>
       answer(id, api.markReadiness(id, check, met, note)),
-    editCloseOut: (id, changes) => answer(id, api.editCloseOut(id, changes)),
+    editCloseOut: (id, changes, seen) =>
+      answer(id, api.editCloseOut(id, changes, seen)),
     confirmCloseOut: (id, command) =>
       answer(id, api.confirmCloseOut(id, command)),
     retryDraft: (id) => answer(id, api.retryDraft(id)),

@@ -77,6 +77,7 @@ import {
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
+  parseCloseOutValues,
   parseConfirmRequest,
   parseCostLinesQuery,
   parseDowntimeCommand,
@@ -3345,12 +3346,19 @@ export function createApp({
     app.patch("/api/work-orders/:id/close-out", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const changes = parseCloseOutChanges(await readBody(c));
+      const body = await readBody(c);
+      if (!isObject(body)) return workOrderError(c, { error: "bad_request" });
+      const { seen, ...fields } = body;
+      const reviewed =
+        seen === undefined ? undefined : parseCloseOutValues(seen);
+      if (reviewed === null) return workOrderError(c, { error: "bad_request" });
+      const changes = parseCloseOutChanges(fields);
       if (!changes) return workOrderError(c, { error: "bad_request" });
       const result = await workOrders.editCloseOut(
         req.personId,
         req.id,
         changes,
+        reviewed,
       );
       return "error" in result
         ? workOrderError(c, result)

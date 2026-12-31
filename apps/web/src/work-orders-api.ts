@@ -12,6 +12,7 @@ import {
   type CloseOutSetting,
   type CloseOutSettingError,
   type CloseOutSettingInput,
+  type CloseOutValues,
   type EstimatedCostSuggestion,
   type FindingResponseInput,
   type HoldableStatus,
@@ -232,6 +233,7 @@ export interface WorkOrdersApi {
   editCloseOut(
     id: string,
     changes: CloseOutChanges,
+    seen?: CloseOutValues,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   /** #162: confirming the close-out, by the technician or in their place (Q8); #165: confirming or dismissing Hum's draft. */
   confirmCloseOut(
@@ -716,8 +718,12 @@ export function createWorkOrdersApi(
         { method: "POST", body: { met, note } },
         detail,
       ),
-    editCloseOut: (id, body) =>
-      call(`${orderPath(id)}/close-out`, { method: "PATCH", body }, detail),
+    editCloseOut: (id, changes, seen) =>
+      call(
+        `${orderPath(id)}/close-out`,
+        { method: "PATCH", body: seen ? { ...changes, seen } : changes },
+        detail,
+      ),
     confirmCloseOut: (id, { kind, ...body }) =>
       call(
         `${orderPath(id)}/close-out/${CLOSE_OUT_COMMAND_PATHS[kind]}`,

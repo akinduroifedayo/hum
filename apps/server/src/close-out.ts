@@ -324,10 +324,14 @@ export async function applyCloseOutEdit(
   personId: string,
   workOrderId: string,
   changes: CloseOutChanges,
+  seen?: CloseOutValues,
 ): Promise<{ closeout: CloseOut } | CloseOutError> {
   const checked = await checkCloseOutEdit(tx, personId, workOrderId, changes);
   if ("error" in checked) return checked;
   const current = await readCloseOut(tx.client, workOrderId);
+  // checkCloseOutEdit holds the order lock even when no close-out exists.
+  if (seen && !seenMatches(seen, current))
+    return { error: "work_order_closeout_changed" };
   const next = Object.fromEntries(
     Object.entries(checked.values).filter(
       ([field, value]) =>

@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   type CloseOutChanges,
   type CloseOutCommand,
+  type CloseOutValues,
   creditedWords,
   currentSite,
   dayWithYear,
@@ -1214,9 +1215,13 @@ function Work({
         ok: true as const,
         value: [] as string[],
       }),
-      editCloseOut: (id: string, changes: CloseOutChanges) =>
+      editCloseOut: (
+        id: string,
+        changes: CloseOutChanges,
+        seen?: CloseOutValues,
+      ) =>
         step((act) => {
-          const call = works.editCloseOut(id, changes);
+          const call = works.editCloseOut(id, changes, seen);
           if (order.status === "in_progress")
             void saves.track(
               value.closeout,
@@ -1262,6 +1267,7 @@ function Work({
       key={`${order.id}-${cancels}`}
       {...shared}
       recovery={recovery}
+      guest
       saveForLater={order.status === "in_progress"}
       mayDecideDraft
       checklistReady
