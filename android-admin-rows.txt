@@ -1,0 +1,85 @@
+Admin. Add an asset from a flag, or dismiss a flag. Allowed
+Admin. Add an other cost to a work order. Not allowed
+Admin. Add and edit assets and locations. Allowed
+Admin. Add and edit parts, storerooms, bins, placements and stock targets. Allowed
+Admin. Add and edit shared catalogue parts. Company level only. Allowed
+Admin. Add and edit shared vendors. Company level only. Allowed
+Admin. Add and edit vendors and part vendor links. Allowed
+Admin. Add or remove parts on an asset's spare parts list. Allowed
+Admin. Add people and give roles. Allowed
+Admin. Add, replace and archive documents and work instructions. Allowed
+Admin. Approve a safety procedure. Allowed
+Admin. Approve or reject purchase requests and orders. Not allowed
+Admin. Assign and revoke guest bin counts. Allowed
+Admin. Book opening stock balances. Allowed
+Admin. Build checklists and save checklist templates. Not allowed
+Admin. Build, change and switch PMs and routes on or off; approve an AI-drafted PM. Allowed
+Admin. Build, switch on and pause automation rules. Allowed
+Admin. Choose which readiness checks a work order needs. Not allowed
+Admin. Close a work order, and reopen a Closed one with a reason. Allowed
+Admin. Comment on a record and mention people. Allowed
+Admin. Confirm a close-out for a technician who cannot. Allowed
+Admin. Confirm a flagged reading, record a meter rollover or replacement, void a reading. Not allowed
+Admin. Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only. Allowed
+Admin. Correct a time entry’s category, with a reason. Not allowed
+Admin. Correct an other cost, with a reason, before Close. Not allowed
+Admin. Correct downtime with a reason. Not allowed
+Admin. Create and change asset types. Company level only. Allowed
+Admin. Create and edit sites. Creating a site requires company-level Admin. Allowed
+Admin. Create, assign and schedule work orders. Not allowed
+Admin. Decide a work order approval a rule names you for. Allowed
+Admin. Dispatch stock transfers. Not allowed
+Admin. Edit a work order’s title, work type, sub-type, description and estimate. Not allowed
+Admin. Export the audit trail. Allowed
+Admin. Flag equipment that is not in Hum. Allowed
+Admin. Import records and undo an import batch. Allowed
+Admin. Inspect serialised spares. Not allowed
+Admin. Invite a contractor guest. Allowed
+Admin. Issue parts. Not allowed
+Admin. Link downtime to a work order. Not allowed
+Admin. Lock or unlock the week, with a reason to unlock. Not allowed
+Admin. Make and download a full export. Company level only. Allowed
+Admin. Mark a document “Needs update”. Allowed
+Admin. Mark the machine available or tools or contractor booked check met or not met. Not allowed
+Admin. Mark the parts kitted check met or not met. Not allowed
+Admin. Mark the permit or lockout check met or not met. Not allowed
+Admin. Move a part reservation to another work order. Not allowed
+Admin. Move a work order back one status, or cancel it, with a reason. Not allowed
+Admin. Move an asset, change its state. Allowed
+Admin. Override a work order’s priority with a reason. Not allowed
+Admin. Pick and stage reserved parts, and mark a kit ready. Not allowed
+Admin. Post a message to a requester on their request. Not allowed
+Admin. Prepare and amend purchase requests and orders. Not allowed
+Admin. Print QR labels. Allowed
+Admin. Read the site’s records. Allowed
+Admin. Receive stock transfers. Not allowed
+Admin. Record a meter reading. Not allowed
+Admin. Record a purchase order dispatch. Not allowed
+Admin. Record a purchase order receipt. Not allowed
+Admin. Record a shipment exchange rate. Allowed
+Admin. Record an asset stop and restart on assigned work. Not allowed
+Admin. Record bin counts. Allowed
+Admin. Record downtime without a work order. Set for each person at a site, not by role. Not allowed
+Admin. Record the vendor date for a bought service. Not allowed
+Admin. Release inspected serialised spares. Managers and Admins can release only at sites without a storekeeper.. Allowed
+Admin. Reserve parts for a work order. Not allowed
+Admin. Resolve purchase delivery exceptions. Not allowed
+Admin. Retire an asset. Allowed
+Admin. Return parts. Not allowed
+Admin. Score criticality. Allowed
+Admin. See labour rates and labour cost; export time sheets. Allowed
+Admin. See the audit trail on a record. Allowed
+Admin. Send a request from the app. A Requester only where the site requires sign-in. Allowed
+Admin. Set labour rates, guest rates and time categories. Allowed
+Admin. Set site purchasing limits and escalation. Allowed
+Admin. Set the site’s notification defaults. Allowed
+Admin. Set up approval rules and reassign a waiting approval. Allowed
+Admin. Set up crews, shifts and rotations. Allowed
+Admin. Set up machine feeds: test one, turn it on or off, approve a changed signal, see what arrived. Allowed
+Admin. Set up webhooks. Allowed
+Admin. Settle a conflict on their own edit. Allowed
+Admin. Settle anyone’s conflict; work the review queue. Allowed
+Admin. Skip a PM cycle, with a reason. Not allowed
+Admin. Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors. Not allowed
+Admin. Triage requests and pick their urgency. Not allowed
+Admin. View purchase requests and orders. Not allowed

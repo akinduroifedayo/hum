@@ -1,0 +1,85 @@
+Planner. Add an asset from a flag, or dismiss a flag. Allowed
+Planner. Add an other cost to a work order. Allowed
+Planner. Add and edit assets and locations. Allowed
+Planner. Add and edit parts, storerooms, bins, placements and stock targets. Allowed
+Planner. Add and edit shared catalogue parts. Company level only. Not allowed
+Planner. Add and edit shared vendors. Company level only. Not allowed
+Planner. Add and edit vendors and part vendor links. Allowed
+Planner. Add or remove parts on an asset's spare parts list. Allowed
+Planner. Add people and give roles. Not allowed
+Planner. Add, replace and archive documents and work instructions. Allowed
+Planner. Approve a safety procedure. Not allowed
+Planner. Approve or reject purchase requests and orders. Not allowed
+Planner. Assign and revoke guest bin counts. Not allowed
+Planner. Book opening stock balances. Not allowed
+Planner. Build checklists and save checklist templates. Allowed
+Planner. Build, change and switch PMs and routes on or off; approve an AI-drafted PM. Allowed
+Planner. Build, switch on and pause automation rules. Allowed
+Planner. Choose which readiness checks a work order needs. Allowed
+Planner. Close a work order, and reopen a Closed one with a reason. Not allowed
+Planner. Comment on a record and mention people. Allowed
+Planner. Confirm a close-out for a technician who cannot. Allowed
+Planner. Confirm a flagged reading, record a meter rollover or replacement, void a reading. Allowed
+Planner. Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only. Not allowed
+Planner. Correct a time entry’s category, with a reason. Not allowed
+Planner. Correct an other cost, with a reason, before Close. Not allowed
+Planner. Correct downtime with a reason. Not allowed
+Planner. Create and change asset types. Company level only. Not allowed
+Planner. Create and edit sites. Creating a site requires company-level Admin. Not allowed
+Planner. Create, assign and schedule work orders. Allowed
+Planner. Decide a work order approval a rule names you for. Allowed
+Planner. Dispatch stock transfers. Not allowed
+Planner. Edit a work order’s title, work type, sub-type, description and estimate. Allowed
+Planner. Export the audit trail. Not allowed
+Planner. Flag equipment that is not in Hum. Allowed
+Planner. Import records and undo an import batch. Not allowed
+Planner. Inspect serialised spares. Not allowed
+Planner. Invite a contractor guest. Allowed
+Planner. Issue parts. Not allowed
+Planner. Link downtime to a work order. Allowed
+Planner. Lock or unlock the week, with a reason to unlock. Allowed
+Planner. Make and download a full export. Company level only. Not allowed
+Planner. Mark a document “Needs update”. Allowed
+Planner. Mark the machine available or tools or contractor booked check met or not met. Allowed
+Planner. Mark the parts kitted check met or not met. Allowed
+Planner. Mark the permit or lockout check met or not met. Allowed
+Planner. Move a part reservation to another work order. Allowed
+Planner. Move a work order back one status, or cancel it, with a reason. Allowed
+Planner. Move an asset, change its state. Allowed
+Planner. Override a work order’s priority with a reason. Allowed
+Planner. Pick and stage reserved parts, and mark a kit ready. Not allowed
+Planner. Post a message to a requester on their request. Allowed
+Planner. Prepare and amend purchase requests and orders. Not allowed
+Planner. Print QR labels. Allowed
+Planner. Read the site’s records. Allowed
+Planner. Receive stock transfers. Not allowed
+Planner. Record a meter reading. Allowed
+Planner. Record a purchase order dispatch. Not allowed
+Planner. Record a purchase order receipt. Not allowed
+Planner. Record a shipment exchange rate. Not allowed
+Planner. Record an asset stop and restart on assigned work. Not allowed
+Planner. Record bin counts. Allowed
+Planner. Record downtime without a work order. Set for each person at a site, not by role. Not allowed
+Planner. Record the vendor date for a bought service. Not allowed
+Planner. Release inspected serialised spares. Managers and Admins can release only at sites without a storekeeper.. Not allowed
+Planner. Reserve parts for a work order. Allowed
+Planner. Resolve purchase delivery exceptions. Not allowed
+Planner. Retire an asset. Not allowed
+Planner. Return parts. Not allowed
+Planner. Score criticality. Allowed
+Planner. See labour rates and labour cost; export time sheets. Not allowed
+Planner. See the audit trail on a record. Allowed
+Planner. Send a request from the app. A Requester only where the site requires sign-in. Allowed
+Planner. Set labour rates, guest rates and time categories. Not allowed
+Planner. Set site purchasing limits and escalation. Not allowed
+Planner. Set the site’s notification defaults. Not allowed
+Planner. Set up approval rules and reassign a waiting approval. Not allowed
+Planner. Set up crews, shifts and rotations. Allowed
+Planner. Set up machine feeds: test one, turn it on or off, approve a changed signal, see what arrived. Not allowed
+Planner. Set up webhooks. Not allowed
+Planner. Settle a conflict on their own edit. Allowed
+Planner. Settle anyone’s conflict; work the review queue. Not allowed
+Planner. Skip a PM cycle, with a reason. Allowed
+Planner. Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors. Allowed
+Planner. Triage requests and pick their urgency. Allowed
+Planner. View purchase requests and orders. Not allowed
