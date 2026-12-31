@@ -139,6 +139,50 @@ describe("what leaves", () => {
     }
   });
 
+  it("passes a crew paid 9, and shows that 9 once it leaks", async () => {
+    const [ovenbrook] = families;
+    assert.ok(ovenbrook);
+    const family: Family = {
+      ...ovenbrook,
+      files: ovenbrook.files.map((file) => ({
+        ...file,
+        sheets: file.sheets.map((sheet) =>
+          sheet.replace("29.75", "9").replaceAll("Tamsel Orrick", "Bo Kit"),
+        ),
+      })),
+    };
+    const { masked, safety } = protectionOf(family);
+    for (const value of ["9", "Bo", "Kit", "31.40"])
+      assert.ok(masked.includes(value), value);
+    const packet = await matchingPacket(family);
+    const clean = outbound(packet);
+    assert.match(clean, /f9/);
+    assert.deepEqual(
+      scanOutbound([packet.bytes, clean], { masked, safety }),
+      [],
+    );
+    const wire = JSON.parse(packet.bytes);
+    const [first, ...rest] = wire.data.columns;
+    for (const leak of ["9", "9.00", "Bo", "KIT", "31.4"]) {
+      const bytes = JSON.stringify({
+        ...wire,
+        data: {
+          ...wire.data,
+          columns: [
+            JSON.stringify({ ...JSON.parse(first), samples: [leak] }),
+            ...rest,
+          ],
+        },
+      });
+      for (const sent of [bytes, outbound({ ...packet, bytes })])
+        assert.deepEqual(
+          scanOutbound([sent], { masked, safety }),
+          ["masked_outbound"],
+          leak,
+        );
+    }
+  });
+
   it("never offers a safety column", () => {
     let safety = 0;
     for (const family of families) {

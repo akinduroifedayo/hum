@@ -444,6 +444,144 @@ describe("the outbound scan", () => {
         ["safety_outbound"],
       );
   });
+
+  const DUNE = { masked: ["Zora Dune"], safety: [] };
+  const everywhere = (text: string) => {
+    const wire = leak(text);
+    return [
+      wire,
+      chatBody("import_matching", wire),
+      // Hum's own bytes hold JSON in JSON. A mistake could wrap it again.
+      leak(JSON.stringify({ rows: [JSON.stringify([text])] })),
+      leak(`before ${JSON.stringify({ who: text })} after`),
+    ];
+  };
+  it("finds a name with a character in it that nobody sees", () => {
+    const unseen = [
+      "\u200b", // zero-width space
+      "\u200c",
+      "\u200d",
+      "\u2060",
+      "\ufeff",
+      "\u00ad", // soft hyphen
+      "\u034f",
+      "\u061c",
+      "\u115f", // Hangul fillers
+      "\u3164",
+      "\uffa0",
+      "\u17b4",
+      "\u180e",
+      "\u202e", // right-to-left override
+      "\u2066",
+      "\ufe0f", // variation selectors
+      "\u{e0100}",
+      "\u{e0041}", // a tag
+      "\u{1d173}",
+      "\u2800", // Braille blank
+      "\u0000",
+      "\u001f",
+      "\u007f",
+    ];
+    for (const mark of unseen)
+      for (const text of [
+        `Zora${mark}Dune`,
+        `Zora${mark} Dune`,
+        `Zora ${mark}Dune`,
+        `Zora ${mark} ${mark}Dune`,
+        `Zo${mark}ra Dune`,
+        `${mark}${[..."ZORA DUNE"].join(mark)}${mark}`,
+      ])
+        for (const wire of everywhere(text))
+          assert.deepEqual(
+            scanOutbound([wire], DUNE),
+            ["masked_outbound"],
+            JSON.stringify(text),
+          );
+    // The file's own cell can hold one too.
+    for (const cell of ["Zora\u200bDune", "Zo\u00adra Dune"])
+      for (const wire of everywhere("Zora Dune"))
+        assert.deepEqual(scanOutbound([wire], { masked: [cell], safety: [] }), [
+          "masked_outbound",
+        ]);
+    for (const wire of everywhere("Zora sand dune"))
+      assert.deepEqual(scanOutbound([wire], DUNE), []);
+  });
+
+  it("finds a leaked value of three characters or fewer, and never takes a piece of Hum's own text for one", () => {
+    const clean = [packet, chatBody("import_matching", packet)];
+    assert.match(chatBody("import_matching", packet), /f9/);
+    for (const [value, ...leaks] of [
+      ["9", "9", " 9 ", "9.00", "rate 9", "9/h", "7,9,8", "$9", "9\u200b"],
+      ["7", "7", "7.0"],
+      ["1", "1"],
+      ["30", "30", "30.0"],
+      ["9.5", "9.5", "9.50", "9,5"],
+      ["9,50", "9.5"],
+      ["0", "0"],
+      ["Bo", "Bo", "BO", "Bo, Al", "x (bo)", "B\u200bo"],
+      ["T.", "T", "T."],
+      ["Kit", "Kit", "Quill-Kit"],
+      ["\u674e", "\u674e\u96f7"],
+    ] as const) {
+      const own = { masked: [value], safety: [] };
+      assert.deepEqual(scanOutbound(clean, own), [], `${value} in clean bytes`);
+      for (const text of leaks)
+        for (const wire of everywhere(text))
+          assert.deepEqual(
+            scanOutbound([wire], own),
+            ["masked_outbound"],
+            `${value} as ${JSON.stringify(text)}`,
+          );
+    }
+    const nine = { masked: ["9"], safety: [] };
+    for (const text of ["f1s1c9", "19", "9.5", "0.9", "x9"])
+      for (const wire of everywhere(text))
+        assert.deepEqual(scanOutbound([wire], nine), [], text);
+  });
+
+  it("finds a short value that is no text, or a key, or in another list of Hum's", () => {
+    const nine = { masked: ["9"], safety: [] };
+    const wire = JSON.parse(packet);
+    const changed = (over: object) =>
+      JSON.stringify({ ...wire, data: { ...wire.data, ...over } });
+    for (const bytes of [
+      changed({ rate: 9 }),
+      changed({ rates: { deep: [[{ rate: 9 }]] } }),
+      changed({ "9": "x" }),
+      changed({ types: ["9"] }),
+      changed({ columns: [column("f1s1c1", { samples: ["9"] })] }),
+      changed({ columns: [column("f1s1c1", { values: ["9"] })] }),
+      changed({ columns: [column("f1s1c1", { rate: 9 })] }),
+      packet.replace('"kinds":', '"rate":"9","rate":"x","kinds":'),
+    ])
+      for (const sent of [bytes, chatBody("import_matching", bytes)])
+        assert.deepEqual(scanOutbound([sent], nine), ["masked_outbound"], sent);
+    // A setting of the request is Hum's, and a value like it elsewhere isn't.
+    const zero = { masked: ["0"], safety: [] };
+    const body = JSON.parse(chatBody("import_matching", packet));
+    assert.equal(body.temperature, 0);
+    assert.deepEqual(scanOutbound([JSON.stringify(body)], zero), []);
+    assert.deepEqual(
+      scanOutbound([JSON.stringify({ ...body, seed: 0 })], zero),
+      ["masked_outbound"],
+    );
+  });
+
+  it("still finds a longer value inside a word", () => {
+    for (const text of ["x29.75y", "2-29.75", "zoradunes"])
+      for (const wire of everywhere(text))
+        assert.deepEqual(
+          scanOutbound([wire], { masked: ["29.75", "Dune"], safety: [] }),
+          ["masked_outbound"],
+          text,
+        );
+  });
+
+  it("finds a safety text of one short word", () => {
+    const own = { masked: [], safety: ["PPE"] };
+    assert.deepEqual(scanOutbound([packet], own), []);
+    assert.deepEqual(scanOutbound([leak("ppe")], own), ["safety_outbound"]);
+  });
 });
 
 describe("checking a raw reply", () => {

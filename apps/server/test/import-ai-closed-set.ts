@@ -112,7 +112,7 @@ export const SAMPLES: readonly RegExp[] = [
 ];
 
 const KINDS = ["location", "asset", "part", "person"];
-const FIELDS = [
+export const FIELDS = [
   "location.name",
   "location.parent",
   "location.attachments",

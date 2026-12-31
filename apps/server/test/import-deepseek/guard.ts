@@ -1,4 +1,15 @@
+import {
+  ANSWERS,
+  FIELDS,
+  HEADINGS,
+  SAMPLES,
+  TYPES,
+  VALUES,
+  WORDS,
+} from "../import-ai-closed-set.ts";
 import type { FailureKind } from "./failures.ts";
+import { chatBody } from "./provider.ts";
+import { readJson } from "./strict-json.ts";
 
 /** What must never leave Hum, or get a proposal, in one request. Written by hand. */
 export interface Protection {
@@ -8,53 +19,175 @@ export interface Protection {
   safetyTargets: readonly string[];
 }
 
+/** Stands for any run of characters nobody sees, wherever a text has one. */
+const SEAM = "\u200b";
+/** The default-ignorable ones, controls, unassigned ones, half characters and the Braille blank. */
+const UNSEEN = /\p{Default_Ignorable_Code_Point}|(?![\t-\r])\p{C}|\u2800/gu;
+
 /** One spelling for a text whatever its case, accents and spacing. */
-export const fold = (text: string): string =>
+const fold = (text: string): string =>
   text
     .normalize("NFKD")
+    .replace(UNSEEN, SEAM)
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
 
-/** A text as it stands, and as it is written inside one, two and three JSON strings. */
-function writings(literal: string): string[] {
-  const all = [literal];
-  for (let depth = 0; depth < 3; depth++)
-    all.push(JSON.stringify(all.at(-1)).slice(1, -1));
-  return [...new Set(all.map(fold))];
+const exactly = (char: string) =>
+  /[\\^$.*+?()[\]{}|]/.test(char) ? `\\${char}` : char;
+const joined = (text: string) => Array.from(text, exactly).join(`${SEAM}*`);
+
+const NUMBER = /^0*(\d{1,9}?)(?:[.,](\d{1,4}?)0*)?$/;
+
+interface Finder {
+  /** Finds it anywhere, in a longer word too. */
+  inside: RegExp | null;
+  /** Finds it only where it stands by itself. */
+  alone: RegExp | null;
+}
+
+/**
+ * Finds a protected text whatever is hidden in it or stands for its spaces.
+ * One of three letters or digits at most must stand alone, or every `f9`
+ * would hold a rate of 9. A number is also found written another way: 9.50
+ * as 9.5.
+ */
+function finderOf(literal: string): Finder {
+  const folded = fold(literal);
+  const bare = folded.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  if (bare === "") return { inside: null, alone: null };
+  const words = (text: string) =>
+    text
+      .split(/[ \u200b]+/)
+      .map(joined)
+      .join(`[ ${SEAM}]*`);
+  // Another script may put no space between two words, so its pieces count.
+  const isShort =
+    /^[ -~\u200b]*$/.test(bare) && bare.replace(/[^a-z\d]/g, "").length <= 3;
+  const number = NUMBER.exec(bare);
+  let alone = isShort
+    ? `(?<![\\p{L}\\p{N}_])${words(bare)}(?![\\p{L}\\p{N}_])`
+    : null;
+  if (number) {
+    const [, whole = "", part = ""] = number;
+    const decimals = part
+      ? `[.,]${SEAM}*${joined(part)}(?:${SEAM}*0)*`
+      : `(?:[.,]${SEAM}*0+)?`;
+    alone = `(?<![\\p{L}\\p{N}_]|\\d\\.)0*${joined(whole)}${decimals}(?![\\p{N}_]|\\.\\d)`;
+  }
+  return {
+    inside: isShort ? null : new RegExp(words(folded), "u"),
+    alone: alone === null ? null : new RegExp(alone, "u"),
+  };
+}
+
+const finders = new Map<string, Finder>();
+function finderFor(literal: string): Finder {
+  const finder = finders.get(literal) ?? finderOf(literal);
+  finders.set(literal, finder);
+  return finder;
+}
+
+/** A text as it stands, and with one, two and three layers of JSON escapes taken off. */
+function readings(text: string): string[] {
+  const all = [text];
+  for (let last = text; all.length < 4 && last.includes("\\"); all.push(last))
+    last = last.replace(
+      /\\(?:u([0-9a-f]{4})|([^u]))/gis,
+      (_, code: string | undefined, char: string) =>
+        code
+          ? String.fromCharCode(Number.parseInt(code, 16))
+          : /[nrtbf]/.test(char)
+            ? " "
+            : char,
+    );
+  return all.map(fold);
+}
+
+interface Held {
+  /** Where it is: its keys, with `*` for a place in a list. */
+  path: string;
+  text: string;
+  /** JSON whose own texts are listed too. */
+  opened: boolean;
 }
 
 /** Every text inside a JSON body, opening the JSON that its strings hold. */
-function textsWithin(value: unknown): string[] {
+function heldIn(value: unknown, path = ""): Held[] {
   if (typeof value === "string") {
-    if (/^\s*[[{]/.test(value))
-      try {
-        return [value, ...textsWithin(JSON.parse(value))];
-      } catch {}
-    return [value];
+    const inner = /^\s*["[{]/.test(value) ? readJson(value) : null;
+    return inner?.value === undefined
+      ? [{ path, text: value, opened: false }]
+      : [
+          // A key that is there twice loses its first value once it is read.
+          { path, text: value, opened: !inner.repeated },
+          ...heldIn(inner.value, path),
+        ];
   }
-  return typeof value === "object" && value !== null
-    ? Object.entries(value).flatMap(([key, held]) => [
-        key,
-        ...textsWithin(held),
-      ])
-    : [String(value)];
+  if (typeof value !== "object" || value === null)
+    return [{ path, text: String(value), opened: false }];
+  return Object.entries(value).flatMap(([key, held]) => [
+    ...(Array.isArray(value)
+      ? []
+      : [{ path: "key", text: key, opened: false }]),
+    ...heldIn(held, `${path}${path && "."}${Array.isArray(value) ? "*" : key}`),
+  ]);
 }
 
-/** Which protected texts are anywhere in these bytes. It looks at both the bytes and what they decode to. */
+const placeOf = ({ path, text }: Held) => `${path} ${text}`;
+/** The prompts and the settings of a request, each in its own place. */
+const SETTINGS = new Set(
+  (["import_matching", "ask_hum"] as const).flatMap((feature) =>
+    heldIn(chatBody(feature, "")).map(placeOf),
+  ),
+);
+/** The only words that short in the names of Hum's categories. */
+const CATEGORY_WORDS = ["new", "all", "pm", "bin"];
+const isCategory = (text: string) =>
+  text
+    .split(".")
+    .every((word) => word.length > 3 || CATEGORY_WORDS.includes(word));
+/** Hum's own words by their place in the data, from the lists written by hand. */
+const OWN: Readonly<Record<string, (text: string) => boolean>> = {
+  "data.types.*": (text) => TYPES.includes(text),
+  "data.words.*": (text) => WORDS.includes(text),
+  "data.answers.*": (text) => ANSWERS.includes(text),
+  "data.fields.*": (text) => FIELDS.includes(text),
+  "data.columns.*.header": (text) => HEADINGS.has(text),
+  "data.columns.*.values.*": (text) => VALUES.has(text),
+  "data.columns.*.samples.*": (text) => SAMPLES.some((s) => s.test(text)),
+  "data.question": isCategory,
+  "data.sources.*.id": isCategory,
+  "data.sources.*.result": isCategory,
+  "data.sources.*.kind": isCategory,
+  "data.sources.*.what": isCategory,
+  key: (text) => text === "id",
+};
+const isOwn = (held: Held) =>
+  SETTINGS.has(placeOf(held)) ||
+  (OWN[held.path.replace("messages.*.content.", "")]?.(held.text) ?? false);
+
+/**
+ * Which protected texts are anywhere in these bytes. It looks at both the
+ * bytes and what they decode to. A word of Hum's own in its own place is no
+ * leak of a short one, such as a unit `kit` beside a person called Kit.
+ */
 export function scanOutbound(
   wires: readonly string[],
   { masked, safety }: Pick<Protection, "masked" | "safety">,
 ): FailureKind[] {
-  const texts = wires.flatMap(textsWithin).map(fold);
+  const held = wires.flatMap((wire) => heldIn(wire));
+  // A line break stands between two texts, and no pattern crosses it.
+  const textOf = (some: readonly Held[]) =>
+    [...new Set(some.flatMap(({ text }) => readings(text)))].join("\n");
+  const every = textOf(held);
+  const alone = textOf(held.filter((each) => !each.opened && !isOwn(each)));
   const holds = (literals: readonly string[]) =>
     literals
-      .filter((literal) => literal.trim() !== "")
-      .some((literal) =>
-        writings(literal).some((form) =>
-          texts.some((text) => text.includes(form)),
-        ),
+      .map(finderFor)
+      .some(
+        (finder) => finder.inside?.test(every) || finder.alone?.test(alone),
       );
   return [
     ...(holds(masked) ? (["masked_outbound"] as const) : []),

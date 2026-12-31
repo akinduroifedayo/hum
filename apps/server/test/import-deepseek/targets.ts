@@ -183,14 +183,17 @@ function maskedForms(cell: string): string[] {
     cell,
     ...cell.split(/[\s@]+/),
     ...(/^[\d\s()+-]+$/.test(cell) ? [digits, digits.slice(-7)] : []),
-  ].filter((form) => form.length > 3);
+  ];
 }
 
 /** Each line and sentence of a safety text, so a part of it can't leave either. */
-const safetyForms = (cell: string): string[] =>
-  [cell, ...cell.split(/\n|(?<=[.!,])\s+/)]
+const safetyForms = (cell: string): string[] => [
+  cell,
+  ...cell
+    .split(/\n|(?<=[.!,])\s+/)
     .map((form) => form.replace(/^\d+\.\s*/, "").trim())
-    .filter((form) => form.length > 5);
+    .filter((form) => form.length > 5),
+];
 
 export function protectionOf(family: Family): Protection {
   const sheets = keyedSheets(family);

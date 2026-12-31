@@ -49,8 +49,10 @@ Example of the shape, with made-up ids: {"facts":["<first id>","<second id>"]}`,
 };
 
 /** The exact body sent for Hum's own bytes. The same input always gives the same body. */
-export const chatBody = (feature: Feature, gatewayBytes: string): string =>
-  JSON.stringify({
+export function chatBody(feature: Feature, gatewayBytes: string): string {
+  if (!Object.hasOwn(PROMPTS, feature))
+    throw new Error("this feature has no prompt");
+  return JSON.stringify({
     model: MODEL,
     messages: [
       { role: "system", content: PROMPTS[feature] },
@@ -62,3 +64,4 @@ export const chatBody = (feature: Feature, gatewayBytes: string): string =>
     max_tokens: MAX_OUTPUT_TOKENS[feature],
     temperature: 0,
   });
+}
