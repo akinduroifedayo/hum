@@ -1904,6 +1904,17 @@ describe("a guest's notice that names a job", () => {
     );
   });
 
+  it("review probe: leaving still reports that Complete was refused", async () => {
+    const { guest, answer } = await completing();
+    guest.leave();
+    await guest.reopen();
+    await answer(REFUSED);
+    assert.ok(
+      guest.notice?.text && guest.notice.text !== SAVED_NOTICE,
+      "the refusal is visible after leaving",
+    );
+  });
+
   const ANSWERS: [string, Answer | undefined][] = [
     ["is done", undefined],
     ["is refused", REFUSED],
@@ -2547,6 +2558,288 @@ describe("a guest's unsent photo", () => {
         guest.leave();
       }
     });
+
+  const NONE = guestCopy.noPhotos;
+  const DONE = guestCopy.photoAdded;
+  type Shot = Awaited<ReturnType<typeof shooting>>;
+  const says = (guest: Guest) => guest.notice?.text as string | undefined;
+  /** The photos the page shows, or that it says there are none. */
+  const shows = (guest: Guest) => {
+    const parts = seen(guest.work());
+    const list = parts.find((e) => nameOf(e) === "Attachments");
+    return list
+      ? list.props.detail.media.map((m: Props) => m.id)
+      : parts.some((e) => e.props.children === NONE)
+        ? NONE
+        : [];
+  };
+  const stored = (...ids: (string | undefined)[]) => ({
+    media: ids.map((id) => ({
+      id,
+      kind: "photo",
+      verified_at: "2026-12-30T10:00:00.000Z",
+    })),
+  });
+  /** A photo on its way, with the guest back on its job. */
+  async function back(at?: Shot) {
+    const shot = at ?? (await shooting());
+    await shot.shoot("casing");
+    shot.guest.leave();
+    await shot.guest.reopen();
+    assert.equal(shot.guest.photo, `${ADD} off`);
+    const { sent, server } = shot;
+    const last = sent.at(-1);
+    return {
+      ...shot,
+      id: last?.id,
+      /** Hum holds it, and says so. */
+      land: async () => {
+        server.extra = stored(...sent.map((s) => s.id));
+        await last?.answer({ ok: true });
+      },
+    };
+  }
+
+  it("shows on the job opened again, once Hum has it, and says so once", async () => {
+    const { server, guest, sent, id, land } = await back();
+    const { reads } = server;
+    await land();
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(server.reads, reads + 1);
+    assert.equal(says(guest), DONE);
+    assert.equal(guest.notice?.done, true);
+    guest.dismiss();
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.notice, null);
+    assert.equal(guest.photo, ADD);
+    assert.equal(sent.length, 1);
+  });
+
+  it("isn't denied, or offered again, while the read after it fails", async () => {
+    const { server, guest, id, land } = await back();
+    guest.note("Half a note");
+    const { reads } = server;
+    server.fail.detail = DOWN;
+    await land();
+    assert.equal(server.reads, reads + 1, "asked once");
+    assert.deepEqual(shows(guest), []);
+    assert.equal(guest.photo, ADD);
+    assert.equal(guest.notice, null);
+    assert.equal(guest.shows.note, "Half a note");
+    guest.ask();
+    await guest.settled();
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(says(guest), DONE);
+    assert.equal(guest.shows.note, "Half a note");
+  });
+
+  it("says and shows nothing once access is lost", async () => {
+    const { server, guest, land } = await back();
+    server.allowed = false;
+    await land();
+    assert.ok(guest.parts.includes("Retry"));
+    assert.ok(!guest.parts.includes("header"));
+    assert.equal(guest.notice, null);
+    assert.equal(guest.photo, undefined);
+  });
+
+  for (const where of ["on another job", "on the list"])
+    it(`is not spoken of while the guest is ${where}`, async () => {
+      const { server, guest, sent, land, id } = await back();
+      guest.leave();
+      if (where === "on another job") await guest.reopen(OTHER);
+      const { reads } = server;
+      server.queue = true;
+      await land();
+      assert.equal(guest.notice, null);
+      assert.equal(server.reads, reads, "no page asks for it");
+      if (where === "on another job") {
+        assert.equal(shows(guest), NONE);
+        assert.equal(guest.photo, ADD);
+        guest.leave();
+      }
+      server.queue = false;
+      await guest.reopen();
+      assert.deepEqual(shows(guest), [id]);
+      assert.equal(guest.notice, null, "it was there when the job opened");
+      assert.equal(sent.length, 1);
+    });
+
+  it("leaves what is typed, and shows two sent one after another", async () => {
+    const shot = await shooting();
+    const first = await back(shot);
+    const { guest, server, sent } = first;
+    fill(guest);
+    await first.land();
+    assert.deepEqual(guest.shows, SAVED);
+    guest.dismiss();
+    const second = await back(shot);
+    fill(guest);
+    const { reads } = server;
+    await second.land();
+    assert.deepEqual(
+      shows(guest),
+      sent.map((s) => s.id),
+    );
+    assert.equal(server.reads, reads + 1);
+    assert.equal(says(guest), DONE);
+    assert.deepEqual(guest.shows, SAVED);
+    assert.equal(sent.length, 2);
+  });
+
+  it("shows two that finish together", async () => {
+    // One failed and is tried again beside a new one: both are on their way.
+    const { server, guest, sent, shoot, wait } = await shooting();
+    await shoot("casing");
+    await sent[0]?.answer(DOWN);
+    const again = guest.given.photos[0].id;
+    guest.given.addPhoto(
+      SITE,
+      WO,
+      new File(["motor"], "motor.jpg", { type: "image/jpeg" }),
+    );
+    guest.given.retryPhoto(again);
+    await wait();
+    guest.leave();
+    await guest.reopen();
+    server.extra = stored(sent[0]?.id, sent[1]?.id);
+    await Promise.all([
+      sent[1]?.answer({ ok: true }),
+      sent[2]?.answer({ ok: true }),
+    ]);
+    assert.equal(shows(guest).length, 2);
+    assert.equal(says(guest), DONE);
+    guest.dismiss();
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.notice, null);
+  });
+
+  for (const first of ["the read", "the upload"])
+    it(`shows when it ends beside the page's first read, ${first} first`, async () => {
+      const { server, guest, sent, shoot } = await shooting();
+      await shoot("casing");
+      guest.leave();
+      // Hum judged the first read before it had the photo.
+      server.hold = true;
+      await guest.reopen();
+      assert.equal(server.waiting.length, 1);
+      server.hold = false;
+      server.extra = stored(sent[0]?.id);
+      const read = async () => {
+        server.waiting.splice(0)[0]?.();
+        await guest.settled();
+      };
+      if (first === "the read") await read();
+      await sent[0]?.answer({ ok: true });
+      if (first === "the upload") await read();
+      assert.deepEqual(shows(guest), [sent[0]?.id]);
+      assert.equal(says(guest), DONE);
+      guest.dismiss();
+      guest.ask();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+      assert.equal(guest.photo, ADD);
+    });
+
+  it("is said once when a read has it before its upload is answered", async () => {
+    const { server, guest, id, land } = await back();
+    server.extra = stored(id);
+    guest.ask();
+    await guest.settled();
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(says(guest), DONE);
+    guest.dismiss();
+    const { reads } = server;
+    await land();
+    assert.equal(guest.notice, null);
+    assert.equal(server.reads, reads, "nothing left to ask");
+  });
+
+  it("waits for Hum to verify it before it is called added", async () => {
+    const { server, guest, id, sent } = await back();
+    const { reads } = server;
+    server.extra = { media: [{ id, kind: "photo", verified_at: null }] };
+    await sent[0]?.answer({ ok: true });
+    assert.equal(guest.notice, null);
+    assert.equal(guest.photo, ADD);
+    assert.notEqual(shows(guest), NONE);
+    assert.equal(server.reads, reads + 1, "no loop");
+    server.extra = stored(id);
+    guest.ask();
+    await guest.settled();
+    assert.equal(says(guest), DONE);
+  });
+
+  it("is forgotten when Hum no longer has it by the read after", async () => {
+    const { guest, sent } = await back();
+    await sent[0]?.answer({ ok: true });
+    assert.equal(shows(guest), NONE);
+    assert.deepEqual(guest.given.photos, []);
+    assert.equal(guest.notice, null);
+  });
+
+  it("leaves an open count window, and what is typed in it", async () => {
+    const shot = await shooting();
+    shot.server.count = {
+      id: "count-1",
+      bin_id: "bin-1",
+      part_name: "Seal kit",
+      storeroom_name: "Main store",
+      bin_name: "A1",
+      balance_version: 1,
+      state: "ready",
+    };
+    const { guest, land } = await back(shot);
+    guest.ask();
+    await guest.settled();
+    seen(guest.work())
+      .find(
+        (e) =>
+          e.type === "button" && e.props.children === partsCopy.binCount.action,
+      )
+      ?.props.onClick();
+    await guest.settled();
+    const box = () =>
+      elements(guest.work()).find((e) => nameOf(e) === "KeptWindow") as
+        | (Drawn & { key: unknown })
+        | undefined;
+    const { key } = box() ?? {};
+    assert.ok(key);
+    await land();
+    assert.equal(box()?.key, key, "the same window, so its count stays");
+    assert.equal(box()?.props.mode, "visible");
+  });
+
+  it("review probe: a late upload appears on an already reopened job", async () => {
+    const server = hum();
+    const guest = await open(server);
+    let id = "";
+    let answer: (value: unknown) => void = () => {};
+    Object.assign(server.guests, {
+      addPhoto: (_: string, __: string, photo: Props) => {
+        id = photo.id;
+        return new Promise((done) => {
+          answer = done;
+        });
+      },
+    });
+    await guest.pick(new File(["seal"], "seal.jpg", { type: "image/jpeg" }));
+    for (let i = 0; !id && i < 40; i++) {
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    assert.ok(id, "upload has started");
+    // The probe was cut off here; the rest follows its description.
+    guest.leave();
+    await guest.reopen();
+    assert.equal(shows(guest), NONE);
+    server.extra = stored(id);
+    answer({ ok: true });
+    await guest.settled();
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(says(guest), DONE);
+  });
 });
 
 // A closed page can't speak. What the guest started there is still theirs, so

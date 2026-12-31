@@ -39,7 +39,7 @@ function store() {
   const names = () =>
     shown.map(
       (p) =>
-        `${p.file.name}${p.busy ? " busy" : ""}${p.failed ? " failed" : ""}`,
+        `${p.file.name}${p.busy ? " busy" : ""}${p.failed ? " failed" : ""}${p.sent ? " sent" : ""}`,
     );
   return { photos, sent, pick, names };
 }
@@ -54,11 +54,16 @@ describe("a guest's unsent photos", () => {
     await sent[0]?.answer(DOWN);
     assert.deepEqual(names(), ["old failed", "new busy"]);
     await sent[1]?.answer({ ok: true });
-    assert.deepEqual(names(), ["old failed"]);
+    assert.deepEqual(names(), ["old failed", "new sent"]);
     photos.retry(old);
     await settle();
     await sent[2]?.answer({ ok: true });
-    assert.deepEqual(names(), []);
+    assert.deepEqual(names(), ["old sent", "new sent"]);
+    // Both wait for a read, and can't be sent again.
+    assert.equal(await photos.retry(old).outcome, null);
+    assert.equal(sent.length, 3);
+    assert.deepEqual(photos.standing("a", [sent[0]?.id ?? ""]), [old]);
+    assert.deepEqual(names(), ["new sent"]);
   });
 
   it("clears an older photo that is stored and leaves the newer one", async () => {
@@ -67,7 +72,7 @@ describe("a guest's unsent photos", () => {
     await pick("new");
     await sent[1]?.answer(DOWN);
     await sent[0]?.answer({ ok: true });
-    assert.deepEqual(names(), ["new failed"]);
+    assert.deepEqual(names(), ["old sent", "new failed"]);
   });
 
   it("doesn't bring back a photo that is gone, or send one twice", async () => {

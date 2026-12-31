@@ -621,9 +621,12 @@ function Work({
   onFollow,
 }: {
   id: string;
-  /** This job's photos that Hum doesn't hold yet. */
+  /** This job's photos that no read has shown yet. */
   photos: readonly UnsentPhoto[];
-  onStanding: (id: string, held: readonly string[] | null) => void;
+  onStanding: (
+    id: string,
+    held: readonly string[] | null,
+  ) => readonly string[] | undefined;
   /** Where the shell finds how to read this job again. */
   reader: { current: { job: string; read: () => Promise<unknown> } | null };
   now: LateFailures["now"];
@@ -679,6 +682,9 @@ function Work({
     [notify, id],
   );
   const countKey = useRef(0);
+  /** Uploads seen under way: this page's own, and any it found when it opened. */
+  const uploads = useRef(new Map<string, { own: boolean; asked: boolean }>());
+  const latestPhotos = useRef(photos);
   /** What the job's close-out said while it was out of sight, said once it is back. */
   const unsaid = useRef<{ text: string; done?: boolean } | null>(null);
   /** Says what may name the job, so only while it is known to be theirs. */
@@ -730,15 +736,18 @@ function Work({
             ...(opens || !was.value ? unsure : differs(was.value, value)),
           ];
       show({ access: "open", held: true, value: next, doubt });
-      onStanding(
+      const landed = onStanding(
         id,
-        value.media.flatMap((media) => (media.verified_at ? media.id : [])),
+        next.media.flatMap((media) => (media.verified_at ? media.id : [])),
       );
+      // One this page sent was said when its answer came.
+      if (landed?.some((photo) => uploads.current.get(photo)?.own === false))
+        notify(guestCopy.photoAdded, true);
       if (unsaid.current) tell(unsaid.current.text, unsaid.current.done);
       unsaid.current = null;
       return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
-    [show, tell, onStanding, id],
+    [show, tell, notify, onStanding, id],
   );
   /**
    * Reads the work order, and answers with what the page now stands on, or
@@ -753,6 +762,7 @@ function Work({
       const asking = now.current.page.access !== "open";
       const flight = send();
       const since = sentAt();
+      const sent = latestPhotos.current.filter((photo) => photo.sent);
       const got = await works.detail(id);
       if (settles) now.current.settling = null;
       const stale = land(flight, got);
@@ -786,7 +796,12 @@ function Work({
           },
           since,
         );
-        return join(got.value, flight) ? settle() : got;
+        const again = join(got.value, flight);
+        // Hum took these before it was asked. One it doesn't list is gone.
+        const listed = got.value.media.map((media) => media.id);
+        for (const { id, photo } of sent)
+          if (photo && !listed.includes(photo.id)) dropPhoto(id);
+        return again ? settle() : got;
       }
       if (got.error.error === "not_found") {
         if (open && flight.met.length > 0) return askAgain();
@@ -811,11 +826,27 @@ function Work({
       onStanding,
       onRead,
       sentAt,
+      dropPhoto,
       send,
       land,
       join,
     ],
   );
+  // An upload that ends well while this page is open is read back once.
+  useLayoutEffect(() => {
+    latestPhotos.current = photos;
+    let ended = false;
+    for (const photo of photos) {
+      const seen = uploads.current.get(photo.id);
+      if (photo.busy && !seen)
+        uploads.current.set(photo.id, { own: false, asked: false });
+      else if (photo.sent && seen && !seen.asked) {
+        seen.asked = true;
+        ended = true;
+      }
+    }
+    if (ended) void load();
+  }, [photos, load]);
   useLayoutEffect(() => {
     const mine = { job: id, read: () => load() };
     reader.current = mine;
@@ -991,6 +1022,7 @@ function Work({
     if (!online || busy || sendingPhoto) return;
     setBusy(true);
     const sending = start();
+    if (sending) uploads.current.set(sending.id, { own: true, asked: false });
     const outcome = await sending?.outcome;
     setBusy(false);
     if (!sending || !outcome) return;
@@ -1008,7 +1040,7 @@ function Work({
     // Told while the job is open: a photo that can't be used ends here.
     if (["unreadable", "too_large", "refused"].includes(outcome))
       dropPhoto(sending.id);
-    if (outcome !== "unreadable") void load();
+    if (outcome !== "unreadable" && outcome !== "sent") void load();
   };
   const label = (action: GuestAction) =>
     action.kind === "timer"
@@ -1234,7 +1266,9 @@ function Work({
           {value.media.length === 0 ? (
             <>
               <h2 className="guest-group-title">{guestCopy.photos}</h2>
-              <p className="guest-note">{guestCopy.noPhotos}</p>
+              {photos.some((photo) => photo.sent) ? null : (
+                <p className="guest-note">{guestCopy.noPhotos}</p>
+              )}
             </>
           ) : (
             <Attachments
