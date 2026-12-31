@@ -405,7 +405,7 @@ function recoverParts(
     !before.length &&
     current.length === 1 &&
     additions.length === 1 &&
-    current[0]?.name === additions[0]?.name &&
+    current[0]?.name.trim() === additions[0]?.name.trim() &&
     current[0]?.quantity !== additions[0]?.quantity;
   if (!quantityCorrection) {
     for (const row of additions) {
@@ -452,6 +452,23 @@ export function recoverCloseOut(
   };
 }
 
+/** Rebase the full held list, including locally removed rows. A retained
+ * draft may already be shorter or contain additions. Only the server lists
+ * can tell us which unchanged occurrences shifted on a refresh. */
+function refreshedPartBaseline(form: CloseOutForm, saved: PartRow[]) {
+  const submitted = form.recovered?.parts?.submitted;
+  if (submitted && sameValue(submitted.map(partValue), saved.map(partValue)))
+    return submitted;
+
+  const previous = namedParts(form.beforeParts ?? form.draft.parts);
+  return saved.map((row) => {
+    const index = previous.findIndex(
+      (old) => old.name === row.name && old.quantity === row.quantity,
+    );
+    return index < 0 ? row : (previous.splice(index, 1)[0] ?? row);
+  });
+}
+
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
 export const savedSince = (
   was: CloseOut | null,
@@ -492,15 +509,12 @@ export function withSaved(
     draft.noParts = saved.noParts;
   }
   if (sent !== undefined) return { held, draft };
-  // Acknowledging a removal shifts the positions for the next submission.
-  // Keep the local IDs even if typing has continued since the failed save.
   if (!sameValue(form.held?.parts_used, held?.parts_used)) {
-    const submitted = form.recovered?.parts?.submitted;
-    const confirmed =
-      draft.parts !== saved.parts &&
-      submitted &&
-      sameValue(submitted.map(partValue), held?.parts_used);
-    form = { ...form, beforeParts: confirmed ? submitted : undefined };
+    const beforeParts =
+      draft.parts === saved.parts
+        ? undefined
+        : refreshedPartBaseline(form, saved.parts);
+    form = { ...form, beforeParts };
   }
   if (!form.recovered) return { ...form, held, draft };
   // A changed server field confirms or supersedes the failed answer.

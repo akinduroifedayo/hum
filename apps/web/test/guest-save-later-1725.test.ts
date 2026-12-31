@@ -5149,6 +5149,48 @@ describe("guest recovery across visits", () => {
     const name = words.partNameLabel(1);
     const qty = words.quantityLabel(1);
 
+    // Invariant: a retained row keeps its origin in the held list across
+    // reads. Its position in a draft shortened by removals is not its origin.
+    for (const where of ["appends", "prepends"] as const)
+      it(`retains the surviving row origin after another actor ${where} a part`, async () => {
+        const pin = { name: "Pin", quantity: 1 };
+        const seal = { name: "Seal", quantity: 2 };
+        const gasket = { name: "Gasket", quantity: 1 };
+        const server = hum();
+        server.write({ parts_used: [pin, seal] });
+        const guest = await open(server);
+        guest.removePart("Pin", 1);
+        server.write({
+          parts_used:
+            where === "appends" ? [pin, seal, gasket] : [gasket, pin, seal],
+        });
+        for (let read = 0; read < 2; read++) {
+          guest.ask();
+          await guest.settled();
+          assert.equal(guest.partValue(name), "Seal");
+        }
+        const { answer } = await submitAndLeave(server, guest);
+        await guest.reopen();
+        guest.part(words.quantityLabel(where === "appends" ? 2 : 3), "7");
+        await answer(DOWN);
+        await guest.press(words.saveForLater);
+        assert.deepEqual(server.patches, [
+          { parts_used: [{ name: "Seal", quantity: 7 }] },
+        ]);
+      });
+
+    it("keeps a newer single quantity when the same part has trailing space", async () => {
+      const { server, guest, answer } = await overlap();
+      await guest.press(words.addPart);
+      guest.part(name, "Seal ");
+      guest.part(qty, "7");
+      await answer(DOWN);
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.patches, [
+        { parts_used: [{ name: "Seal ", quantity: 7 }] },
+      ]);
+    });
+
     // Premise under test: a trimmed name identifies a row. The retry must
     // distinguish additions, survivors and removals even with identical names.
     describe("duplicate part origins", () => {
