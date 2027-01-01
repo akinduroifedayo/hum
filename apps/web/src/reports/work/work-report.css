@@ -488,12 +488,19 @@
   line-height: 20px;
 }
 .wkr-list {
+  position: relative;
   padding: 0;
   list-style: none;
 }
-.wkr-list[data-old] > [data-record] {
-  opacity: 0.6;
+/* A row to come: as wide as it will be, and in nobody's sight or way. Nothing
+   here is inherited, so letting it in lays out no more than its place. */
+.wkr-row[data-unseen] {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  clip-path: inset(50%);
 }
+
 /* Over the rows at an edge of the page, and as high as nothing, so none moves.
    Both edges are set, so it is there wherever its own row is. An edge counts
    from inside the page's own padding, which it reaches past. */
@@ -540,14 +547,18 @@
   .wkr-held .hum-key {
     display: none;
   }
+  /* The button fills the strip here, so its ring goes inside its edge. */
+  .wkr-held .hum-btn:focus-visible {
+    outline-offset: -2px;
+  }
 }
-.wkr-jobs[data-keeps] :is(.wkr-list [data-record] > button, .wkr-more) {
+.wkr-jobs[data-keeps] :is(.wkr-row > button, .wkr-more) {
   scroll-margin-block: 52px;
 }
-.wkr-list > [data-record] {
+.wkr-row {
   border-bottom: 1px solid var(--border-hairline);
 }
-.wkr-list [data-record] > button {
+.wkr-row > button {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -562,8 +573,12 @@
   font-variant-numeric: tabular-nums;
   text-align: start;
 }
-.wkr-list [data-record] > button:disabled {
+.wkr-row > button:disabled {
   color: var(--text-primary);
+}
+/* Rows from before are quiet all through, and as easy to read. */
+.wkr-list[data-old] > .wkr-row > button {
+  color: var(--text-secondary);
 }
 .wkr-job {
   display: flex;
@@ -689,16 +704,11 @@
     .wkr-table button:not([aria-pressed="true"]),
     .wkr-more,
     .wkr-plain,
-    .wkr-list [data-record] > button,
+    .wkr-row > button,
     .wkr-now > button
   ):enabled,
 .wkr-drawer-body
-  :is(
-    .wkr-more,
-    .wkr-plain,
-    .wkr-close,
-    .wkr-list [data-record] > button
-  ):enabled {
+  :is(.wkr-more, .wkr-plain, .wkr-close, .wkr-row > button):enabled {
   cursor: pointer;
 }
 :is(
@@ -707,7 +717,7 @@
   .wkr-more,
   .wkr-plain,
   .wkr-close,
-  .wkr-list [data-record] > button,
+  .wkr-row > button,
   .wkr-now > button
 ):focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
@@ -726,7 +736,7 @@
     .wkr-table button:not([aria-pressed="true"]),
     .wkr-more,
     .wkr-plain,
-    .wkr-list [data-record] > button:enabled
+    .wkr-row > button:enabled
   ):hover {
     background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   }

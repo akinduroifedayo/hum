@@ -18,6 +18,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  startTransition,
   useEffect,
   useId,
   useLayoutEffect,
@@ -84,6 +85,40 @@ function startAt(heading: HTMLElement | null) {
 const NOTICE = 48;
 /** On a job, this key goes to `Refresh list`. */
 const REFRESH_KEY = "R";
+
+/** The rows on the page with those to come, each where it will be. */
+function among(
+  shown: readonly WorkMoveRead[],
+  coming: readonly WorkMoveRead[],
+): WorkMoveRead[] {
+  const there = new Set(shown.map(moveKey));
+  const at = new Map(coming.map((row, n) => [moveKey(row), n]));
+  const all: WorkMoveRead[] = [];
+  let next = 0;
+  const upTo = (end: number) => {
+    for (; next < end; next++) {
+      const row = coming[next];
+      if (row && !there.has(moveKey(row))) all.push(row);
+    }
+  };
+  for (const row of shown) {
+    upTo(at.get(moveKey(row)) ?? next);
+    all.push(row);
+  }
+  upTo(coming.length);
+  return all;
+}
+
+/** Those rows as they are now, with any that weren't among them at the end. */
+function withRows(
+  order: readonly WorkMoveRead[],
+  shown: readonly WorkMoveRead[],
+): WorkMoveRead[] {
+  const now = new Map(shown.map((row) => [moveKey(row), row]));
+  const all = order.map((row) => now.get(moveKey(row)) ?? row);
+  const there = new Set(order.map(moveKey));
+  return [...all, ...shown.filter((row) => !there.has(moveKey(row)))];
+}
 
 /** What had focus has gone from the page. */
 export const focusIsLost = () =>
@@ -175,26 +210,27 @@ export function WorkJobs({
     if (focused.current) focused.current.scroll += by;
   };
   const old = !current || (left !== null && !readSince);
-  const fits = jobsDrawn(
-    keys,
-    jobsThatFit(room),
-    open !== null && open === listed,
-    left,
-  );
-  // What they are on can be further down the new list. It is drawn at once, as
-  // a row that goes for one drawing takes focus with it.
-  const needs = left && stay.current ? rowsToDraw(stay.current, keys) : 0;
   /** As many rows as were drawn last. In a return none leaves by itself. */
   const had = useRef(0);
   /** They scrolled in this return, and their list is still the one shown. */
   const scrolled = useRef(false);
-  const drawn =
-    needs > fits
-      ? rows.length
-      : Math.max(
-          fits,
-          left || keepsRows.current ? Math.min(had.current, rows.length) : 0,
-        );
+  const toDraw = (keys: readonly string[]) => {
+    const fits = jobsDrawn(
+      keys,
+      jobsThatFit(room),
+      open !== null && open === listed,
+      left,
+    );
+    // What they are on can be further down the new list. It is drawn at once,
+    // as a row that goes for one drawing takes focus with it.
+    const needs = left && stay.current ? rowsToDraw(stay.current, keys) : 0;
+    const least = left || keepsRows.current ? had.current : 0;
+    return needs > fits
+      ? keys.length
+      : Math.max(fits, Math.min(least, keys.length));
+  };
+  const drawn = toDraw(keys);
+  const { swap } = moves;
   /**
    * A person scrolls before the new rows are in, or the page has moved and
    * nothing says why, which can be the same. They keep the rows they have,
@@ -237,22 +273,33 @@ export function WorkJobs({
       lookAtPage.current = () => {};
     };
   }, [lookAtPage]);
-  useLayoutEffect(
-    () =>
-      onPersonScroll(
-        () => section.current,
-        () => scrolls.current(),
-      ),
-    [],
-  );
+  const waits = left !== null && !readSince;
+  useLayoutEffect(() => {
+    if (!waits) return;
+    const stop = onPersonScroll(
+      () => section.current,
+      () => {
+        scrolls.current();
+        if (keepsRows.current) stop();
+      },
+    );
+    return stop;
+  }, [waits, keepsRows]);
+  useLayoutEffect(() => {
+    // Laid out now, while the person can still be heard before they are shown.
+    if (swap) pageTop(section.current);
+  }, [swap]);
   useLayoutEffect(() => {
     had.current = drawn;
     if (!left) return;
     const forget = () => {
       report.recordPlace.current = null;
-      if (drawn > jobsThatFit(room)) setOpen(listed);
       stay.current = null;
-      setLeft(null);
+      // Nothing that shows depends on it, so the new rows don't wait for it.
+      startTransition(() => {
+        if (drawn > jobsThatFit(room)) setOpen(listed);
+        setLeft(null);
+      });
     };
     // Another choice has its own list, which starts where the person is.
     if (report.where !== left.where) return forget();
@@ -397,7 +444,9 @@ export function WorkJobs({
     setNoticeAt({ row: noticeAfter(section.current) });
     look();
     const all = { capture: true, passive: true };
-    const heard = ["scroll", "focusin", "focusout", "resize"];
+    // Not when focus leaves: a press on the notice itself does that first, and
+    // the button would go from under it.
+    const heard = ["scroll", "focusin", "resize"];
     for (const type of heard) window.addEventListener(type, look, all);
     return () => {
       for (const type of heard) window.removeEventListener(type, look, all);
@@ -471,6 +520,15 @@ export function WorkJobs({
   };
 
   const shown = rows.slice(0, drawn);
+  const seen = new Set(shown.map(moveKey));
+  // One order for both lists, so that no row moves when the new ones are let in.
+  const both = useRef<{ of: typeof swap; rows: readonly WorkMoveRead[] }>(null);
+  if (both.current?.of !== swap)
+    both.current = {
+      of: swap,
+      rows: swap ? among(shown, swap.slice(0, toDraw(swap.map(moveKey)))) : [],
+    };
+  const inOrder = swap ? withRows(both.current.rows, shown) : shown;
   // Its row can go later. It stays in the list then, at the end.
   const last = shown.at(-1);
   const after =
@@ -518,8 +576,9 @@ export function WorkJobs({
                   { ...list, moves: list.rows, next_cursor: list.cursor },
                   kind,
                   now,
-                ).map((line) => (
-                  <span key={`${old}:${line}`} data-old={old || undefined}>
+                ).map((line, n) => (
+                  // By its place: a new element has the whole page styled again.
+                  <span key={n} data-old={old || undefined}>
                     {line}
                   </span>
                 ))
@@ -568,57 +627,69 @@ export function WorkJobs({
       {list && !old && list.total === 0 ? (
         <p className="wkr-none">{workJobsEmpty(list.totals, kind)}</p>
       ) : null}
-      <ul className="wkr-list" data-old={old || undefined}>
+      {/* The rows let in look new once they are there: that takes longer. */}
+      <ul className="wkr-list" data-old={old || swap !== null || undefined}>
         {bar(null)}
-        {shown.flatMap((row, n) => [
-          <li key={moveKey(row)} data-record={moveKey(row)}>
-            <button
-              type="button"
-              disabled={!onOpenOrder}
-              onKeyDown={toRefresh}
-              onClick={() =>
-                onOpenOrder?.(
-                  {
-                    ...recordPlace(section.current, moveKey(row)),
-                    all: drawn > jobsThatFit(room),
-                    where: report.where,
-                    move: { id: row.id, at: row.at, index: row.index },
-                    below: rows.length - 1 - n,
-                    opener: close ? report.opener.current : null,
-                  },
-                  row.id,
-                )
-              }
+        {inOrder.flatMap((row) => {
+          const key = moveKey(row);
+          const unseen = !seen.has(key);
+          return [
+            <li
+              key={key}
+              className="wkr-row"
+              data-record={unseen ? undefined : key}
+              data-unseen={unseen || undefined}
+              aria-hidden={unseen || undefined}
             >
-              <span className="wkr-job">
-                <span className="wkr-job-title">
-                  <span>{row.title}</span>
-                  <WordsBy by={row.title_by} />
+              <button
+                type="button"
+                tabIndex={unseen ? -1 : undefined}
+                disabled={!onOpenOrder}
+                onKeyDown={toRefresh}
+                onClick={() =>
+                  onOpenOrder?.(
+                    {
+                      ...recordPlace(section.current, key),
+                      all: drawn > jobsThatFit(room),
+                      where: report.where,
+                      move: { id: row.id, at: row.at, index: row.index },
+                      below: rows.length - 1 - rows.indexOf(row),
+                      opener: close ? report.opener.current : null,
+                    },
+                    row.id,
+                  )
+                }
+              >
+                <span className="wkr-job">
+                  <span className="wkr-job-title">
+                    <span>{row.title}</span>
+                    <WordsBy by={row.title_by} />
+                  </span>
+                  <span className="wkr-job-move">
+                    <b>{workKindText(row.kind)}</b>{" "}
+                    {workMoveTime(row.at, timeZone, today)}
+                  </span>
                 </span>
-                <span className="wkr-job-move">
-                  <b>{workKindText(row.kind)}</b>{" "}
-                  {workMoveTime(row.at, timeZone, today)}
+                <span className="wkr-job is-quiet">
+                  <span className="wkr-job-place">
+                    {(row.asset ?? row.location)?.name}
+                  </span>
+                  <span className="wkr-job-now">
+                    {t("session.work-report.now")}
+                    <Icon id={statusIcon(row)} size={14} />
+                    {workStatusText(row)}
+                  </span>
                 </span>
-              </span>
-              <span className="wkr-job is-quiet">
-                <span className="wkr-job-place">
-                  {(row.asset ?? row.location)?.name}
-                </span>
-                <span className="wkr-job-now">
-                  {t("session.work-report.now")}
-                  <Icon id={statusIcon(row)} size={14} />
-                  {workStatusText(row)}
-                </span>
-              </span>
-              {kind === "returned" ? (
-                <span className="wkr-job-path">
-                  {workPath(row, timeZone, today)}
-                </span>
-              ) : null}
-            </button>
-          </li>,
-          bar(moveKey(row)),
-        ])}
+                {kind === "returned" ? (
+                  <span className="wkr-job-path">
+                    {workPath(row, timeZone, today)}
+                  </span>
+                ) : null}
+              </button>
+            </li>,
+            unseen ? null : bar(key),
+          ];
+        })}
       </ul>
       {notice === "failed" ? (
         <div className="wkr-list-failed" role="alert" ref={failure}>

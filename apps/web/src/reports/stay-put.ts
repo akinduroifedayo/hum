@@ -334,6 +334,8 @@ function goesTo(area: Element, target: EventTarget | null, way: number) {
  * Hears when a person starts to scroll the page, with a wheel, a finger or a
  * key, before it has moved. It never says how far, or where that ends. Only
  * `hasMoved` tells of a scroll the page hasn't heard of.
+ *
+ * While it listens each scroll waits for the page, so stop it once it's told.
  */
 export function onPersonScroll(
   section: () => HTMLElement | null,
@@ -361,7 +363,9 @@ export function onPersonScroll(
       if (Math.abs(y) > Math.abs(x)) acts(-Math.sign(y), event);
     },
   };
-  const all = { capture: true, passive: true };
+  // Not passive: the browser then asks before it scrolls, so the page can't
+  // move before this has heard. It never says no.
+  const all = { capture: true, passive: false };
   for (const type in hear)
     window.addEventListener(type, hear[type] as EventListener, all);
   return () => {

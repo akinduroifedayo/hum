@@ -73,7 +73,7 @@ function dropReturn() {
 
 /** The start of the browser's next frame, once it has told of any scroll. */
 const nextFrame = () =>
-  new Promise((done) => requestAnimationFrame(() => done(undefined)));
+  new Promise<number>((done) => requestAnimationFrame(done));
 
 /** The Work report's place, figures and jobs, kept while a work order is open. */
 export function useWorkReport({
@@ -413,6 +413,11 @@ function useMoves({
   const [list, setList] = useState<(MovesList & { visit: string }) | null>(
     null,
   );
+  /**
+   * The rows just read, built unseen among those from before. Letting them in
+   * then adds and removes nothing, so little time is left to scroll unheard.
+   */
+  const [swap, setSwap] = useState<MovesList["rows"] | null>(null);
   const [notice, setNotice] = useState<MovesNotice>(null);
   /** The list has been read again and differs from the rows that stay. */
   const [differs, setDiffers] = useState(false);
@@ -469,6 +474,7 @@ function useMoves({
   const refused = useCallback(
     (error: string, by: "more" | "back" | null = null) => {
       setBusy(false);
+      setSwap(null);
       const gone = readSignedOut(error) || readRefused(error);
       if (gone) {
         keepsRows.current = false;
@@ -529,10 +535,20 @@ function useMoves({
           : firstMoves(key, now.asOf, result.value);
         next = endedAt(next, asked, result.value.moves.length);
         if (goesOn(next) || !was || !(place || keepsRows.current)) continue;
+        // The new rows are built and laid out first, which is the slow part. A
+        // person can start to scroll meanwhile and be heard.
+        const built = next;
+        if (!keepsRows.current) flushSync(() => setSwap(built.rows));
+        // A frame tells only what came before it began, and one can have begun
+        // before those were built. So this takes one that began since.
+        const since = performance.now();
+        let began: number;
+        do {
+          began = await nextFrame();
+          if (turn.current !== mine) return;
+        } while (!keepsRows.current && began < since);
         // In one turn from here to the new rows: an input can be told of late,
         // so it is the page itself that says whether it has moved.
-        await nextFrame();
-        if (turn.current !== mine) return;
         lookAtPage.current();
       } while (goesOn(next));
       const fresh = { ...next, visit };
@@ -540,16 +556,19 @@ function useMoves({
         const rows = keepsRows.current ? latest.current.list : null;
         const keeps = rows !== null && !sameRows(rows.rows, fresh.rows);
         if (!keeps) keepsRows.current = false;
-        setBusy(false);
         setNotice(null);
         setEnded((n) => n + 1);
         setDiffers(keeps);
         setList(keeps ? stillThere(rows, fresh.rows) : fresh);
       });
+      // Drawn after that: each of these has the whole page styled again.
+      setBusy(false);
+      setSwap(null);
     })();
     return () => {
       turn.current += 1;
       setBusy(false);
+      setSwap(null);
     };
   }, [
     api,
@@ -585,6 +604,7 @@ function useMoves({
 
   return {
     list: list?.visit === visit ? list : null,
+    swap,
     /** The rows shown answer what is chosen now. */
     current: list !== null && list.key === key && !differs,
     /** These rows stay because the person scrolled them. Newer ones are in. */

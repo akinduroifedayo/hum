@@ -2283,6 +2283,103 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
             assert.deepEqual(topsOf(still.map(([row]) => String(row))), still);
           });
 
+  for (const wide of [true, false])
+    for (const [shape, next] of changes)
+      it(`builds the new rows unseen before the frame that lets them in, ${shape}, ${wide ? "beside" : "drawer"}`, async () => {
+        const count = 3;
+        const { at, finish } = await loading(count, {
+          wide,
+          next: next(count),
+        });
+        const was = [...drawnRows];
+        const rows = () =>
+          elements(list(at).props.children).filter(({ type }) => type === "li");
+        const keyOf = (each: unknown) => String((each as { key: string }).key);
+        const keys: string[] = [];
+        const ran = movesInTheFrame(() => {
+          const unseen = rows().filter(({ props }) => props["data-unseen"]);
+          const gone = shape.startsWith("one gone") ? 1 : 0;
+          assert.ok(unseen.length >= count, "they are there already");
+          assert.deepEqual(drawnRows, was, "and every row they had");
+          assert.equal(list(at).props["data-old"], true);
+          for (const { props } of unseen) {
+            assert.equal(props["aria-hidden"], true);
+            assert.equal(props["data-record"], undefined);
+            assert.equal(one(props.children, "button").props.tabIndex, -1);
+          }
+          keys.push(...rows().map(keyOf));
+          assert.equal(new Set(keys).size, keys.length, "each is there once");
+          assert.ok(keys.length >= was.length + count - gone);
+        });
+        await finish();
+        ran();
+        const after = rows();
+        assert.ok(after.every(({ props }) => !props["data-unseen"]));
+        assert.ok(drawnRows.includes("new001:0"));
+        const left = after.map(keyOf);
+        assert.deepEqual(
+          keys.filter((each) => left.includes(each)),
+          left.filter((each) => keys.includes(each)),
+          "none of them changed places",
+        );
+      });
+
+  it("waits for a frame that began after the new rows were built", async () => {
+    const { at, from, finish } = await loading(3);
+    const was = now();
+    const real = globalThis.requestAnimationFrame;
+    let frames = 0;
+    globalThis.requestAnimationFrame = (call) =>
+      real((time) => {
+        frames += 1;
+        // The wheel turned while they were built, and the next frame tells it.
+        if (frames === 2) {
+          wheelUp();
+          scroll = from - 12;
+          heard();
+        }
+        call(frames === 1 ? 0 : time);
+      });
+    await finish();
+    assert.ok(frames >= 2);
+    stays(at, { ...was, scroll: from - 12 });
+  });
+
+  it("has the browser ask before it scrolls, only while the rows are awaited", async () => {
+    const asks = new Set<string>();
+    const { addEventListener: add, removeEventListener: remove } = window;
+    const blocks = (type: string, how: unknown) =>
+      (how as { passive?: boolean } | undefined)?.passive === false &&
+      /^(wheel|touch)/.test(type);
+    window.addEventListener = ((type: string, call: never, how: never) => {
+      if (blocks(type, how)) asks.add(type);
+      add.call(window, type, call, how);
+    }) as never;
+    window.removeEventListener = ((type: string, call: never, how: never) => {
+      if (blocks(type, how)) asks.delete(type);
+      remove.call(window, type, call, how);
+    }) as never;
+    for (const scrolls of [false, true]) {
+      const { at, finish } = await loading(3);
+      assert.deepEqual([...asks].sort(), ["touchmove", "touchstart", "wheel"]);
+      let refused = false;
+      const preventDefault = () => {
+        refused = true;
+      };
+      if (scrolls) {
+        input("wheel", { deltaY: -12, preventDefault });
+        await at.settle(3);
+        assert.equal(asks.size, 0, "they have been heard");
+      }
+      await finish();
+      assert.equal(asks.size, 0, "the return has ended");
+      assert.equal(at.control.moves.differs, scrolls);
+      assert.equal(refused, false, "the scroll is never stopped");
+      unmountAll();
+      pages = [];
+    }
+  });
+
   // At the draw a script's scroll and a wheel that is still to be told of are
   // the same: the page moved, and it was heard. So the rows stay for both.
   it("stays for a page that a script scrolled before the draw, and never goes to the top", async () => {
@@ -2579,6 +2676,12 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       rowNode("job050:0").focus();
       await put("job050:0", view - foot - ROW);
       assert.equal(edge(), "top");
+      // A press on it takes focus from the job before the button has it.
+      focus = BODY;
+      input("focusout");
+      await at.settle(5);
+      assert.equal(edge(), "top");
+      rowNode("job050:0").focus();
       // `R` and back again moves nothing.
       presses(at, "job050:0");
       heard();
