@@ -2173,6 +2173,10 @@ export const web = {
     "Hum didn’t answer. Some or all of it may be saved.",
   "web.guestChoice.checkBody":
     "What you typed is still here. Checking shows what Hum has now and sends nothing.",
+  "web.guestChoice.moveUnanswered":
+    "Hum didn’t answer. The work order may be complete.",
+  "web.guestChoice.moveCheck":
+    "Check again before editing. Checking won’t send your answers again.",
   "web.guestChoice.check": "Check again",
   "web.guestChoice.first": "Check again first.",
   "web.guestChoice.pending": "Not chosen",

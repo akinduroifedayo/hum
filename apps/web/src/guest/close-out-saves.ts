@@ -11,12 +11,19 @@ import {
   closeOutChanges,
   type PartOrigins,
   seenOf,
+  unansweredSave,
 } from "../close-out-model.ts";
 import type { WorkOrdersApi, WorkOrdersFailure } from "../work-orders-api.ts";
 
 export interface PriorSubmission {
   expected: CloseOutValues;
   origins: PartOrigins;
+}
+
+interface Completion {
+  values: CloseOutValues;
+  origins: PartOrigins;
+  state: "preparing" | "pending" | "check";
 }
 
 interface Save {
@@ -46,11 +53,16 @@ interface Editor {
 
 /** A request owns its reply. A verified visit owns the latest local edits. */
 export function guestSaves() {
+  const completions = new Map<string, Completion>();
   const saves = new Map<string, Save>();
   const proposals = new Map<string, Pick<Editor, "proposal" | "edits">>();
   const editors = new Map<string, Editor>();
   // A reply can change the open dialog’s status, never its scope.
   const listeners = new Set<() => void>();
+  function subscribe(notify: () => void) {
+    listeners.add(notify);
+    return () => listeners.delete(notify);
+  }
   function pendingChanged() {
     for (const notify of listeners) notify();
   }
@@ -59,14 +71,12 @@ export function guestSaves() {
     saves.delete(id);
     editors.delete(id);
     proposals.delete(id);
-    if (pending) pendingChanged();
+    if (completions.delete(id) || pending) pendingChanged();
   }
   return {
-    subscribePending(notify: () => void) {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
-    },
+    subscribePending: subscribe,
     end: () => {
+      completions.clear();
       saves.clear();
       editors.clear();
       proposals.clear();
@@ -81,7 +91,11 @@ export function guestSaves() {
       const visit = {};
       let original: CloseOutForm | undefined;
       const pendingSave = () => !!saves.get(id)?.pending;
-      const canSubmit = () => open() && !pendingSave();
+      const completion = () => {
+        const move = completions.get(id);
+        return move?.state === "preparing" ? undefined : move;
+      };
+      const canSubmit = () => open() && !pendingSave() && !completion();
       const forget = (keep?: Save) => {
         if (!open()) return;
         // Discard owns the unsent edits even while the submitted answers
@@ -109,8 +123,59 @@ export function guestSaves() {
             discard: () => forget(keep),
           };
         },
-        begin(form: CloseOutForm) {
+        completion,
+        subscribe,
+        // Only a GET begun after this particular loss can release the editor.
+        checked(move: Completion | undefined) {
+          if (!open() || move?.state !== "check" || completion() !== move)
+            return;
+          completions.delete(id);
+          pendingChanged();
+        },
+        async move(
+          values: CloseOutValues | undefined,
+          send: () => ReturnType<WorkOrdersApi["move"]>,
+        ) {
+          const press = completions.get(id);
+          // Retry may have cleared memory before Hum accepted the preceding
+          // steps. Only the same visit can then start tracking the final move.
+          // A response arriving after withdrawal cannot recreate this entry.
+          if (
+            !values ||
+            (press
+              ? press.state !== "preparing" || press.values !== values
+              : !open())
+          )
+            return {
+              ok: false,
+              error: { error: "work_order_status_changed" },
+            } as const;
+          const pending: Completion = {
+            values,
+            origins: press?.origins ?? [],
+            state: "pending",
+          };
+          completions.set(id, pending);
+          pendingChanged();
+          const answer = await send();
+          if (completions.get(id) !== pending) return answer;
+          if (answer.ok && open()) return answer;
+          if (answer.ok || unansweredSave(answer.error)) {
+            // The open page joins its own success immediately. A different
+            // visit needs its own authorized read even after a late success.
+            completions.set(id, { ...pending, state: "check" });
+            if (answer.ok && !open()) reread();
+          } else completions.delete(id);
+          pendingChanged();
+          return answer;
+        },
+        begin(
+          form: CloseOutForm,
+          move?: Pick<Completion, "values" | "origins">,
+        ) {
           if (!canSubmit()) return;
+          if (move) completions.set(id, { ...move, state: "preparing" });
+          else completions.delete(id);
           original = form;
           editors.delete(id);
           saves.delete(id);

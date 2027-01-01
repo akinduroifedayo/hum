@@ -97,6 +97,8 @@ const unanswered = (): DetailAnswer => ({
   ok: false,
   error: { error: "no_connection" },
 });
+const accessDenied = (error: string) =>
+  ["not_found", "work_order_not_assigned", "role_refused"].includes(error);
 type JobReader = {
   job: string;
   read: (saved?: DetailAnswer) => Promise<unknown>;
@@ -751,6 +753,19 @@ function Work({
   });
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
+  const completion = useSyncExternalStore(saves.subscribe, saves.completion);
+  const completeStatus = useRef<HTMLParagraphElement>(null);
+  const focusComplete = useRef(false);
+  useLayoutEffect(() => {
+    if (
+      page.access === "open" &&
+      focusComplete.current &&
+      completeStatus.current
+    ) {
+      focusComplete.current = false;
+      completeStatus.current.focus();
+    }
+  }, [page]);
   const [recovery, setRecovery] = useState<ReturnType<GuestSaves["recover"]>>();
   const [cancels, setCancels] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -823,7 +838,7 @@ function Work({
     const stale = flight.refusals !== refusals;
     if (got.ok)
       for (const other of flights) other.met.push({ value: got.value, stale });
-    else if (got.error.error === "not_found") now.current.refusals += 1;
+    else if (accessDenied(got.error.error)) now.current.refusals += 1;
     return stale;
   }, []);
   /**
@@ -853,6 +868,8 @@ function Work({
             ...was.doubt,
             ...(opens || !was.value ? unsure : differs(was.value, value)),
           ];
+      if (next.work_order.status === "complete" && saves.completion())
+        focusComplete.current = true;
       setRecovery(saves.recover(next));
       show({ access: "open", held: true, value: next, doubt, readAfterPatch });
       const landed = onStanding(
@@ -898,6 +915,7 @@ function Work({
       // An unchanged list can also precede the commit. Keep its row origins.
       const readAfterPatch =
         mode === "observeParts" ? undefined : now.current.lastFailedPatch;
+      const move = saves.completion();
       const got = await works.detail(id).catch(unanswered);
       if (settles) now.current.settling = null;
       const stale = land(flight, got);
@@ -933,13 +951,14 @@ function Work({
           since,
         );
         const again = join(got.value, flight, readAfterPatch);
+        saves.checked(move);
         // Hum took these before it was asked. One it doesn't list is gone.
         const listed = got.value.media.map((media) => media.id);
         for (const { id, photo } of sent)
           if (photo && !listed.includes(photo.id)) dropPhoto(id);
         return again ? settle() : got;
       }
-      if (got.error.error === "not_found") {
+      if (accessDenied(got.error.error)) {
         if (open && flight.met.length > 0) return askAgain();
         if (!open && !asking) return null;
         setTyping(false);
@@ -1004,12 +1023,7 @@ function Work({
               show({ value: { ...value, closeout: saved.value.closeout } });
             setRecovery(undefined);
           }
-        } else if (
-          saved &&
-          ["not_found", "work_order_not_assigned", "role_refused"].includes(
-            saved.error.error,
-          )
-        ) {
+        } else if (saved && accessDenied(saved.error.error)) {
           now.current.refusals++;
           setRecovery(undefined);
           conceal();
@@ -1333,7 +1347,15 @@ function Work({
         }),
       // The close-out moves the job only to Complete.
       move: (id: string, move: WorkOrderMove) =>
-        step((act) => pressed("complete", act, works.move(id, move))),
+        step((act) =>
+          pressed(
+            "complete",
+            act,
+            saves.move(act.expected, () =>
+              works.move(id, move).catch(unanswered),
+            ),
+          ),
+        ),
       // The one press that can be under way beside another.
       retryDraft: (id: string) =>
         step((act) => pressed("retry", act, works.retryDraft(id)), true),
@@ -1361,8 +1383,19 @@ function Work({
         return got?.ok && current.access === "open" ? current.value : null;
       }}
       recovery={recovery?.failure ? recovery : undefined}
-      pendingSave={recovery?.pending}
-      canSubmit={() => saves.canSubmit() && now.current.page.access === "open"}
+      pendingSave={completion ?? recovery?.pending}
+      finalMove={
+        completion?.state === "pending"
+          ? "pending"
+          : completion
+            ? "check"
+            : undefined
+      }
+      canSubmit={() =>
+        saves.canSubmit() &&
+        now.current.page.access === "open" &&
+        now.current.page.value?.work_order.status === order.status
+      }
       guest
       saveForLater={order.status === "in_progress"}
       mayDecideDraft
@@ -1375,7 +1408,10 @@ function Work({
       }}
       onCompleted={afterSave}
       onPress={(press, origins, expected, form, prior) => {
-        saves.begin(form);
+        saves.begin(
+          form,
+          press === "complete" ? { values: expected, origins } : undefined,
+        );
         setRecovery(undefined);
         closing.current = {
           origins,
@@ -1433,7 +1469,9 @@ function Work({
           <StatusPill status={order.status} />
         </header>
         {order.status === "complete" ? (
-          <p className="guest-note">{guestCopy.waiting}</p>
+          <p className="guest-note" tabIndex={-1} ref={completeStatus}>
+            {guestCopy.waiting}
+          </p>
         ) : null}
         {value.guest_rejections?.length ? (
           <details className="wo-note is-redline">

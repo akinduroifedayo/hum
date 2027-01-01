@@ -202,6 +202,7 @@ export function CloseOutEditor({
   mayDecideDraft,
   recovery,
   pendingSave,
+  finalMove,
   memory,
   canSubmit,
   saveForLater = false,
@@ -220,6 +221,7 @@ export function CloseOutEditor({
   guest?: boolean;
   recovery?: CloseOutRecovery | undefined;
   memory?: import("../guest/close-out-saves.ts").GuestSaves | undefined;
+  finalMove?: "pending" | "check" | undefined;
   pendingSave?: { values: CloseOutValues; origins: PartOrigins } | undefined;
   canSubmit?: () => boolean;
   catalogueParts?: boolean;
@@ -401,9 +403,13 @@ export function CloseOutEditor({
     problem ??
     (failed ? refusalText(failed, codeOf(order), null, checklistFor) : null);
   const [savingLater, setSavingLater] = useState(false);
-  const savingGuest = !!submitted || savingLater;
+  const savingGuest = (!!submitted && !finalMove) || savingLater;
   const busy =
-    savingGuest || saving || draftBusy === "confirm" || draftBusy === "dismiss";
+    !!finalMove ||
+    savingGuest ||
+    saving ||
+    draftBusy === "confirm" ||
+    draftBusy === "dismiss";
   // Disabling a focused native button can leave focus on the document.
   // Return only to the pressed control, never away from a newer target.
   const pressedControl = useRef<Element | null>(null);
@@ -415,6 +421,16 @@ export function CloseOutEditor({
       (control as HTMLElement).focus();
   }, [busy, problem]);
   const [checking, setChecking] = useState(false);
+  const checkMove = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (
+      finalMove === "check" &&
+      !checking &&
+      typeof document !== "undefined" &&
+      document.activeElement === document.body
+    )
+      checkMove.current?.focus();
+  }, [finalMove, checking]);
   // A matching read proves the earlier answers. Only the reconciled
   // editor can say whether there is still work to save.
   const [receipt, setReceipt] = useState<{
@@ -437,6 +453,10 @@ export function CloseOutEditor({
   }, [receipt, dirty, notify]);
   const checkReturn = useRef<string | null>(null);
   useEffect(() => {
+    if (finalMove === "check") {
+      checkReturn.current = `${base}-complete`;
+      return;
+    }
     if (checking || !checkReturn.current) return;
     const target = checkReturn.current;
     checkReturn.current = null;
@@ -448,7 +468,7 @@ export function CloseOutEditor({
       document.activeElement === document.body
     )
       document.getElementById?.(target)?.focus();
-  }, [checking, review]);
+  }, [checking, review, finalMove, base]);
   const choices =
     review &&
     choiceControls(
@@ -884,11 +904,21 @@ export function CloseOutEditor({
       onCompleted();
       return;
     }
+    // Keeping every saved answer needs no PATCH. Retire the unselected
+    // draft too, so a dropped move restores exactly what was submitted.
+    if (review && Object.keys(changes).length === 0) settle(current.closeout);
     const moved = await works.move(
       order.id,
       moveFrom(current.work_order.status, "complete"),
     );
-    if (!moved.ok) return fail(moved.error);
+    if (!moved.ok) {
+      if (!memory || !unansweredSave(moved.error)) return fail(moved.error);
+      // The final step has its own read-only check across visits. A lost
+      // move says nothing about the already accepted close-out choices.
+      sending.current = false;
+      setBusy(false);
+      return;
+    }
     sending.current = false;
     setBusy(false);
     notify(words.completed(codeOf(moved.value.work_order)), true);
@@ -1099,7 +1129,7 @@ export function CloseOutEditor({
         <p className="co-needs">{layout.needs}</p>
       </div>
 
-      {proposal ? (
+      {proposal && !finalMove ? (
         <CloseOutProposal
           view={proposal}
           moved={moved}
@@ -1368,13 +1398,36 @@ export function CloseOutEditor({
         {errors.note ? <p className="co-error">{errors.note}</p> : null}
       </div>
 
-      {inline && (!review || (!choices?.locked && problem)) ? (
+      {!finalMove && inline && (!review || (!choices?.locked && problem)) ? (
         <div className="wo-note is-redline" role="alert">
           <Icon id="alert" size={16} />
           <p>{inline}</p>
         </div>
       ) : null}
 
+      {finalMove === "check" ? (
+        <div className="co-choice-summary" role="alert">
+          <strong className="co-choice-line">
+            <Icon id="warning" size={18} />
+            {t("web.guestChoice.moveUnanswered")}
+          </strong>
+          <p>{t("web.guestChoice.moveCheck")}</p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            ref={checkMove}
+            disabled={!online || checking}
+            onClick={async () => {
+              if (!online || checking || !onCheck) return;
+              setChecking(true);
+              await onCheck();
+              setChecking(false);
+            }}
+          >
+            {t("web.guestChoice.check")}
+          </button>
+        </div>
+      ) : null}
       {choices && !choices.inProposal ? choices.summary : null}
       <div className="co-actions">
         <button
@@ -1397,7 +1450,7 @@ export function CloseOutEditor({
             ? saving
               ? words.draft.saving
               : words.draft.saveAndConfirm
-            : saving
+            : saving || finalMove === "pending"
               ? words.completing
               : words.complete}
         </button>
@@ -1424,7 +1477,8 @@ export function CloseOutEditor({
           {words.cancel}
         </button>
         {choices?.link}
-        {online && pending && !completed && choices?.locked ? null : (
+        {finalMove ||
+        (online && pending && !completed && choices?.locked) ? null : (
           <p className="co-after">
             {!online
               ? words.needsConnection

@@ -3501,6 +3501,14 @@ describe("a failure after the guest left", () => {
         if (press === "confirm") {
           confirmOwn(guest);
           await guest.settled();
+        } else if (press === "complete" && order === "after") {
+          // A second guest move is blocked while the first is pending.
+          // Another authorized person can still complete the job.
+          assert.equal(guest.control(words.completing).disabled, true);
+          server.become("complete");
+          guest.ask();
+          await guest.settled();
+          assert.ok(guest.parts.includes("CloseOutSummary"));
         } else if (press === "complete") await guest.press(words.complete);
         else {
           if (press === "work") {
@@ -4694,7 +4702,12 @@ describe("two notices at once", () => {
   const RUNS = { S: "stop", E: "start" } as const;
 
   /** Presses it, and answers with what lets Hum answer. */
-  async function press(kind: string, server: Server, guest: Guest) {
+  async function press(
+    kind: string,
+    server: Server,
+    guest: Guest,
+    holdConfirmation = false,
+  ) {
     const slow = (call: string, got: Answer): Land => {
       const works = server.works as Record<string, unknown>;
       const real = works[call];
@@ -4757,7 +4770,11 @@ describe("two notices at once", () => {
         }
         case "C": {
           const land = slow(
-            how === "!" ? "editCloseOut" : "move",
+            how === "!"
+              ? "editCloseOut"
+              : holdConfirmation
+                ? "confirmCloseOut"
+                : "move",
             how === "?" ? DOWN : no("work_order_closeout_draft_changed"),
           );
           guest.note(`${NOTE}, ${server.patches.length}`);
@@ -4967,7 +4984,15 @@ describe("two notices at once", () => {
       const server = hum();
       await prepare(server, a, ...(where === "apart" ? [] : [b]));
       const guest = await open(server);
-      const first = await press(a, server, guest);
+      // A final move now locks the guest editor across visits. For two
+      // close-out notices on this job, overlap at confirmation instead:
+      // the PATCH has succeeded and the same partial failure is possible.
+      const first = await press(
+        a,
+        server,
+        guest,
+        where !== "apart" && /^[CDR]/.test(b),
+      );
       if (where !== "open") guest.leave();
       if (where === "apart") await prepare(server, b);
       if (where !== "open") await guest.reopen(where === "apart" ? OTHER : WO);
@@ -6531,6 +6556,211 @@ describe("guest recovery across visits", () => {
     await guest.press(words.saveForLater);
     assert.deepEqual(groupNames(), before);
   });
+  describe("guest final Complete reply", () => {
+    const locked = (guest: Guest) => {
+      assert.equal(guest.shows.note, NOTE);
+      assert.equal(
+        guest.rows().find((e) => e.type === "textarea")?.props.disabled,
+        true,
+      );
+      assert.equal(guest.control(words.saveForLater).disabled, true);
+    };
+
+    for (const conflict of [false, true])
+      for (const committed of [false, true])
+        it(`checks without writing after a lost move, conflict=${conflict}, committed=${committed}`, async () => {
+          const server = hum();
+          const guest = await open(server);
+          guest.note(NOTE);
+          if (conflict) {
+            server.write({ note: "Staff note" });
+            guest.ask();
+            await guest.settled();
+            guest.choice("note").onChange();
+          }
+          const move = server.works.move;
+          let moves = 0;
+          server.works.move = async () => {
+            moves++;
+            if (committed) await move();
+            return DOWN;
+          };
+          const save = guest.control(words.saveForLater).onClick;
+          await complete(guest);
+          assert.equal(moves, 1);
+          locked(guest);
+          const reads = server.reads;
+          server.fail.detail = DOWN;
+          await guest.press("Check again");
+          locked(guest);
+          guest.note("New typing");
+          save();
+          await guest.press(words.complete);
+          assert.equal(guest.shows.note, NOTE);
+          await guest.press("Check again");
+          assert.equal(server.reads, reads + 2);
+          assert.equal(server.attempts.length, 1);
+          assert.equal(moves, 1);
+          if (committed) assert.ok(guest.parts.includes("CloseOutSummary"));
+          else {
+            assert.equal(guest.control(words.complete).disabled, false);
+            assert.equal(guest.shows.note, NOTE);
+            guest.note("Now editable");
+            assert.equal(guest.shows.note, "Now editable");
+          }
+        });
+
+    it("does not revive an unselected note after checking a dropped final move", async () => {
+      const server = hum();
+      server.write({
+        problem: leaking,
+        cause: wear,
+        remedy: replaced,
+        parts_used: [],
+      });
+      const guest = await open(server);
+      guest.note("Not chosen");
+      server.write({ note: NOTE });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note", "saved").onChange();
+      server.fail.move = DOWN;
+      await guest.press(words.complete);
+      locked(guest);
+      assert.equal(unsavedDraft(), null);
+      await guest.press("Check again");
+      assert.equal(guest.shows.note, NOTE);
+      assert.equal(server.attempts.length, 0);
+    });
+
+    it("a failed check cannot reveal submitted answers after revocation", async () => {
+      const server = hum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.fail.move = DOWN;
+      await complete(guest);
+      server.fail.detail = { ok: false, error: { error: "role_refused" } };
+      await guest.press("Check again");
+      assert.ok(guest.parts.includes("Retry"));
+      assert.ok(!guest.parts.includes("CloseOutEditor"));
+      server.blank();
+      await guest.retry();
+      assert.equal(guest.shows.note, "");
+    });
+
+    it("a delayed check from another visit cannot resolve a later move", async () => {
+      const server = hum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.fail.move = DOWN;
+      await complete(guest);
+      server.hold = true;
+      guest.tap("Check again");
+      await guest.settled();
+      guest.leave();
+      server.hold = false;
+      await guest.reopen();
+      server.fail.move = DOWN;
+      await guest.press(words.complete);
+      server.waiting.shift()?.();
+      await guest.settled();
+      locked(guest);
+      await guest.press("Check again");
+      assert.equal(guest.control(words.complete).disabled, false);
+      assert.equal(server.attempts.length, 1);
+    });
+
+    it("locks a lost move after Retry accepts the preliminary save", async () => {
+      const server = hum();
+      const guest = await open(server);
+      const edit = server.works.editCloseOut;
+      let release!: () => void;
+      server.works.editCloseOut = async (...args) => {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return edit(...args);
+      };
+      guest.note(NOTE);
+      await complete(guest);
+      server.fail.detail = GONE;
+      guest.ask();
+      await guest.settled();
+      await guest.retry();
+      server.fail.move = DOWN;
+      release();
+      await guest.settled();
+      locked(guest);
+      await guest.press("Check again");
+      assert.equal(guest.control(words.complete).disabled, false);
+      assert.equal(server.patches.length, 1);
+    });
+
+    it("a detail read started before the move cannot unlock a lost Complete", async () => {
+      const server = hum();
+      const guest = await open(server);
+      server.hold = true;
+      guest.ask();
+      await guest.settled();
+      guest.note(NOTE);
+      server.fail.move = DOWN;
+      await complete(guest);
+      server.waiting.shift()?.();
+      await guest.settled();
+      locked(guest);
+      server.hold = false;
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.control(words.complete).disabled, false);
+      assert.equal(guest.shows.note, NOTE);
+    });
+
+    for (const end of ["lost", "success", "revoked"])
+      it(`keeps a pending move read-only across visits until ${end}`, async () => {
+        const server = hum();
+        const guest = await open(server);
+        let answer!: (got: Answer) => void;
+        const move = server.works.move;
+        server.works.move = () =>
+          new Promise<Answer>((resolve) => {
+            answer = resolve;
+          });
+        guest.note(NOTE);
+        await complete(guest);
+        guest.leave();
+        await guest.reopen();
+        locked(guest);
+        if (end === "revoked") {
+          server.allowed = false;
+          guest.ask();
+          await guest.settled();
+          assert.ok(guest.parts.includes("Retry"));
+          answer(DOWN);
+          await guest.settled();
+          assert.ok(!guest.parts.includes("CloseOutEditor"));
+          server.allowed = true;
+          await guest.retry();
+          assert.equal(guest.control(words.complete).disabled, false);
+        } else {
+          server.hold = true;
+          guest.ask();
+          await guest.settled();
+          answer(end === "success" ? await move() : DOWN);
+          await guest.settled();
+          server.waiting.shift()?.();
+          await guest.settled();
+          if (!guest.parts.includes("CloseOutSummary")) locked(guest);
+          server.hold = false;
+          while (server.waiting.length) server.waiting.shift()?.();
+          await guest.settled();
+          if (end === "success")
+            assert.ok(guest.parts.includes("CloseOutSummary"));
+          else assert.equal(guest.control(words.complete).disabled, false);
+        }
+        assert.equal(server.patches.length, 1);
+      });
+  });
+
   it("reports a confirmed close-out separately from an unfinished job after Check again", async () => {
     const server = hum();
     const guest = await open(server);
