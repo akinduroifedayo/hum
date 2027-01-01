@@ -9053,13 +9053,11 @@ export const web = {
       "The template will leave out {count} cards under Combined records, because they use this site’s own fields.",
   },
   "web.pm-compliance.title": "PM compliance",
-  "web.pm-compliance.filter.title": "Filter PM compliance",
   "web.pm-compliance.filter.allCrews": "All crews",
   "web.pm-compliance.filter.allAssets": "All assets",
   "web.pm-compliance.filter.allLocations": "All locations",
   "web.pm-compliance.filter.allPms": "All PMs",
   "web.pm-compliance.filter.gone": "Not in these dates",
-  "web.pm-compliance.filter.clear": "Clear filters",
   "web.pm-compliance.filter.failed":
     "Nothing was changed. The filters and dates stay as they were.",
   "web.pm-compliance.filter.recovery":
@@ -9070,20 +9068,10 @@ export const web = {
   "web.pm-compliance.part.target": "Targets apply to the whole site",
   "web.pm-compliance.part.total": "Total for these filters",
   "web.pm-compliance.part.range": "{range}, part of the site",
-  "web.pm-compliance.part.spoken":
-    "PM compliance for part of the site is {rate}%. Targets apply to the whole site.",
-  "web.pm-compliance.part.eyebrowDays":
-    "PM compliance · part of the site · last {count} days",
-  "web.pm-compliance.part.eyebrowDates":
-    "PM compliance · part of the site · {dates}",
-  "web.pm-compliance.headFacts": "{site} · {group} · {dates}",
   "web.pm-compliance.dates": "{from} to {to}",
   "web.pm-compliance.lastDays": "Last {count} days",
   "web.pm-compliance.chooseDates": "Choose dates",
   "web.pm-compliance.rangeLabel": "Range: {range}",
-  "web.pm-compliance.eyebrowDays":
-    "PM compliance · whole site · last {count} days",
-  "web.pm-compliance.eyebrowDates": "PM compliance · whole site · {dates}",
   "web.pm-compliance.wholeSite": "Whole site",
   "web.pm-compliance.wholeSiteInline": "whole site",
   "web.pm-compliance.noCrew": "No crew",
@@ -9092,18 +9080,10 @@ export const web = {
   "web.pm-compliance.onTarget": "On target",
   "web.pm-compliance.noTargetSet": "No target set",
   "web.pm-compliance.rate": "{rate}%",
-  "web.pm-compliance.doneOnTimeOne":
-    "{onTime} of {due} due cycle was done on time.",
-  "web.pm-compliance.doneOnTimeMany":
-    "{onTime} of {due} due cycles were done on time.",
   "web.pm-compliance.moreOne":
     "1 more on-time cycle would have met the target.",
   "web.pm-compliance.moreMany":
     "{count} more on-time cycles would have met the target.",
-  "web.pm-compliance.spokenWithState":
-    "PM compliance for the whole site is {rate}%, target at least {target}%: {state}.",
-  "web.pm-compliance.spokenNoTarget":
-    "PM compliance for the whole site is {rate}%. No target set.",
   "web.pm-compliance.howCounted": "How this is counted",
   "web.pm-compliance.nothingDueTitle": "No PM cycles fell due",
   "web.pm-compliance.nothingDueBody":
@@ -9118,7 +9098,6 @@ export const web = {
     "{count} cycles were left out because their PMs were switched off.",
   "web.pm-compliance.leftBoth":
     "{count} cycles were left out because their PMs were paused or switched off.",
-  "web.pm-compliance.changeRange": "Change range",
   "web.pm-compliance.cyclesOne": "1 cycle",
   "web.pm-compliance.cyclesMany": "{count} cycles",
   "web.pm-compliance.inRange": "Cycles in range",

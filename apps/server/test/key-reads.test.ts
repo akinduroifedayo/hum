@@ -100,6 +100,7 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_performance: ["as_of"],
   get_performance_measure: ["as_of"],
   get_pm_coverage: ["as_of.at"],
+  list_repeat_breakdowns: ["as_of"],
   get_stock_target_suggestion: ["observed_at"],
   get_report_numbers: ["combined.*.as_of"],
   get_agent: ["keys.*.last_used_at"],
@@ -961,6 +962,12 @@ describe("every read a key is offered is open to it (#1467)", () => {
       [sources.status, sources.body.error],
       [403, "person_only"],
     );
+    const fits = await call(
+      key,
+      "GET",
+      `/api/sites/${data.site.id}/weeks/2027-01-04/ready-alternatives`,
+    );
+    assert.deepEqual([fits.status, fits.body.error], [403, "person_only"]);
   });
 
   it("shows a key a site's approval rules in order, and what an Admin picks from only to an Admin", async () => {

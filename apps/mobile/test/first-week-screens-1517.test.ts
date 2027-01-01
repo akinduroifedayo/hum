@@ -1165,7 +1165,12 @@ describe("the first week in the shell (#1517)", () => {
         'assets.openAsset(id); selectTab("assets"); setLinkedAsset({ siteId: site.id, id, back: weekBack });',
       ),
     );
-    assert.ok(shell.includes("? { ...linkedAsset, onBack: leaveTab }"));
+    // Only a machine opened from PM compliance goes back elsewhere (#1709).
+    assert.ok(
+      shell.includes(
+        "{ ...linkedAsset, onBack: linkedAsset.report ? backToReport : leaveTab, }",
+      ),
+    );
     assert.ok(shell.includes("useBack(leaveTab,"));
   });
 

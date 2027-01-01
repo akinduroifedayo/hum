@@ -103,6 +103,16 @@ function spanOf(
   return { job, certain: { start, end: certain }, from: start, to: end };
 }
 
+/** The widest time planned work can take, or null when it names no day and shift. */
+export function plannedSpan(
+  job: PlannedJob,
+  shifts: readonly SiteShift[],
+  timeZone: string,
+): { from: number; to: number } | null {
+  const shift = shifts.find((s) => s.id === job.scheduled_shift_id);
+  return shift ? spanOf(job, shift, timeZone) : null;
+}
+
 function certainOverlap(a: Span, b: Span) {
   if (!a.certain || !b.certain) return null;
   const from = Math.max(a.certain.start, b.certain.start);

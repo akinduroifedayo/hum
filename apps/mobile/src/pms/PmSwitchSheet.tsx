@@ -7,10 +7,16 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import {
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { largeTextScale } from "../shell/layout.ts";
 import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, useShell } from "../shell/ui";
 import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
@@ -58,11 +64,13 @@ export function usePmControl<T, F>(
 
 export function PmControlSheet({
   title,
+  action = title,
   heading,
   named,
   body,
   ready = true,
   footer = false,
+  scrolls = false,
   changed = false,
   editing = null,
   busy,
@@ -74,12 +82,20 @@ export function PmControlSheet({
   children,
 }: {
   title: string;
+  /** What the button says, when that isn't the title. */
+  action?: string;
   heading: string;
   named: string;
   body: readonly string[];
   ready?: boolean;
   /** Buttons under the text: the action is too long for an iPhone sheet bar. */
   footer?: boolean;
+  /**
+   * With `footer`: from large text up the buttons come after the text in its
+   * scroll, or a keyboard would leave what is typed no room. At every size a
+   * refusal is scrolled into view.
+   */
+  scrolls?: boolean;
   /** Something was typed in `children`. */
   changed?: boolean;
   /** What `changed` is an edit to, as in `leaveForm`. */
@@ -92,7 +108,22 @@ export function PmControlSheet({
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale, reduceMotion } = useShell();
+  const inText = footer && scrolls && fontScale >= largeTextScale;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const said = useRef<ViewInstance>(null);
+  // Once for each refusal, by its words: typing after it moves nothing.
+  const refused = scrolls ? notice?.text : undefined;
+  useEffect(() => {
+    const content = scroll.current?.getInnerViewRef();
+    if (!refused || !content) return;
+    said.current?.measureLayout(content, (_x, top) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, top - spacing.lg),
+        animated: !reduceMotion,
+      }),
+    );
+  }, [refused, reduceMotion]);
   const order = notice?.order ?? null;
   const leave = useLeaveForm(changed && !notice?.closeOnly, editing);
   const motion = useSheetMotion();
@@ -100,29 +131,50 @@ export function PmControlSheet({
   const confirm = notice?.closeOnly
     ? undefined
     : {
-        label: title,
+        label: action,
         disabled: !ready || offline !== null,
         busy,
         onPress: onConfirm,
       };
+  const buttons = footer ? (
+    <>
+      {confirm ? <ActionButton {...confirm} /> : null}
+      <TextButton
+        label={confirm ? pmControlText.cancel() : pmCopy.close}
+        align="stretch"
+        disabled={busy}
+        onPress={close}
+      />
+    </>
+  ) : undefined;
+  const refusal = notice ? (
+    <Note
+      tone={notice.closeOnly ? "neutral" : "redline"}
+      icon="alert"
+      body={notice.text}
+      action={
+        order ? (
+          <TextButton
+            align="start"
+            label={pmControlText.openOrder(order.code)}
+            onPress={() =>
+              leave(() => {
+                onClose();
+                onOpenWorkOrder(order);
+              })
+            }
+          />
+        ) : undefined
+      }
+    />
+  ) : null;
   return (
     <FormSheet
       title={title}
       bottom={footer ? motion : undefined}
       confirm={footer ? undefined : confirm}
-      footer={
-        footer ? (
-          <>
-            {confirm ? <ActionButton {...confirm} /> : null}
-            <TextButton
-              label={confirm ? pmControlText.cancel() : pmCopy.close}
-              align="stretch"
-              disabled={busy}
-              onPress={close}
-            />
-          </>
-        ) : undefined
-      }
+      footer={inText ? undefined : buttons}
+      scroll={scrolls ? scroll : undefined}
       onClose={busy ? () => {} : close}
     >
       <View style={styles.body}>
@@ -149,27 +201,14 @@ export function PmControlSheet({
         {offline && !notice?.closeOnly ? (
           <Note tone="neutral" icon="no-connection" body={offline} />
         ) : null}
-        {notice ? (
-          <Note
-            tone={notice.closeOnly ? "neutral" : "redline"}
-            icon="alert"
-            body={notice.text}
-            action={
-              order ? (
-                <TextButton
-                  align="start"
-                  label={pmControlText.openOrder(order.code)}
-                  onPress={() =>
-                    leave(() => {
-                      onClose();
-                      onOpenWorkOrder(order);
-                    })
-                  }
-                />
-              ) : undefined
-            }
-          />
-        ) : null}
+        {scrolls && refusal ? (
+          <View ref={said} collapsable={false}>
+            {refusal}
+          </View>
+        ) : (
+          refusal
+        )}
+        {inText ? <View style={styles.buttons}>{buttons}</View> : null}
       </View>
     </FormSheet>
   );
@@ -259,4 +298,5 @@ export function PmSwitchSheet({
 const styles = StyleSheet.create({
   body: { gap: spacing.lg },
   head: { gap: spacing.unit },
+  buttons: { gap: spacing.sm },
 });
