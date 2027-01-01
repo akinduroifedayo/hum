@@ -1154,8 +1154,8 @@ function ReportPage({
             coverage={coverage}
             online={online}
             onDone={(said) => {
-              setExcepting(null);
-              onMessage?.(said);
+              setExcepting((was) => (was === excepting ? null : was));
+              if (said !== null) onMessage?.(said);
             }}
             onClose={() => setExcepting(null)}
           />

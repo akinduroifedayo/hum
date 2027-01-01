@@ -11,7 +11,8 @@ import type { CoverageApi, CoverageError } from "./coverage-api.ts";
 import type { LoadStatus } from "./model.ts";
 
 export type ExceptionResult =
-  | { ok: true }
+  /** `lost`: access ended while it was out, and its form with it. */
+  | { ok: true; lost?: true }
   | {
       ok: false;
       error: PmExceptionFailure;
@@ -48,8 +49,10 @@ export function coverageStore({
   let view: PmCoverageAnswer | null = null;
   let status: LoadStatus = "idle";
   let version = 0;
-  /** Replaced when what was read stops being now: nothing from before counts. */
+  /** Replaced by `end` alone: nothing asked for before then counts. */
   let life = {};
+  /** Replaced with it when access is what was lost. */
+  let access = {};
   /** Loads and saves in the order they were sent. */
   let sent = 0;
   let newest = 0;
@@ -58,9 +61,19 @@ export function coverageStore({
   /** The last save's own view, to check a load that was out at the time. */
   let landed: PmCoverageAnswer | null = null;
   let closed = false;
+  /**
+   * The view stops being valid, for any reason: every answer still out was
+   * asked for before, so none of them may bring a view back.
+   */
+  const end = (as: LoadStatus, lostAccess = false) => {
+    life = {};
+    if (lostAccess) access = {};
+    set(null, as);
+  };
   const set = (next: PmCoverageAnswer | null, as: LoadStatus) => {
     view = next;
     status = as;
+    if (closed) return;
     version += 1;
     for (const listener of listeners) listener();
   };
@@ -83,13 +96,17 @@ export function coverageStore({
     for (;;) {
       const before = landed;
       const answer = await api.read();
-      if (closed || at !== life || turn !== newest) return null;
+      if (closed || at !== life) return null;
       if (answer.kind !== "ok") {
+        const said = readStatus(answer);
+        // A newer read speaks for one that failed, but not for lost access.
+        if (said === "failed" && turn !== newest) return null;
         signedOut(answer);
         // `gone`: this person may not read it any more.
-        set(null, readStatus(answer) === "gone" ? "gone" : "failed");
+        end(said === "gone" ? "gone" : "failed", said !== "failed");
         return null;
       }
+      if (turn !== newest) return null;
       // A save landed while this was out, and it may have been read before it.
       if (landed && landed !== before && !pmCoverageHolds(answer.value, landed))
         continue;
@@ -105,24 +122,23 @@ export function coverageStore({
       await read();
       return status;
     },
-    forget: () => {
-      life = {};
-      set(null, "idle");
-    },
+    forget: () => end("idle"),
     write: async (request) => {
       const at = life;
+      const may = access;
       sent += 1;
       const turn = sent;
       const answer = await api.write(request);
       if (answer.kind === "ok") {
-        if (closed) return { ok: true };
+        // Access since then starts from its own read, and owes this nothing.
+        if (may !== access) return { ok: true, lost: true };
         landed = answer.value;
         if (at === life && shown < turn) {
           shown = turn;
           set(answer.value, "ok");
         } else if (view && !pmCoverageHolds(view, answer.value)) {
           // The newer load on show is from before this save, so it is repeated.
-          set(null, "loading");
+          end("loading");
           void read();
         }
         return { ok: true };
@@ -130,11 +146,13 @@ export function coverageStore({
       const error: PmExceptionFailure =
         answer.kind === "refused" ? answer.error : { error: "no_connection" };
       const refused = { ok: false as const, error, now: null };
-      if (closed || signedOut(answer) || !pmExceptionRereads(error))
-        return refused;
+      if (closed) return refused;
+      const out = signedOut(answer);
       // The view it was about is gone, and the way back reads its own.
       if (at !== life) return refused;
-      if (error.error === "role_refused") set(null, "loading");
+      if (out) end("failed", true);
+      if (out || !pmExceptionRereads(error)) return refused;
+      if (error.error === "role_refused") end("loading");
       return { ...refused, now: await read() };
     },
     subscribe: (listener) => {
@@ -147,6 +165,7 @@ export function coverageStore({
     close: () => {
       closed = true;
       listeners.clear();
+      end("idle", true);
     },
   };
 }
