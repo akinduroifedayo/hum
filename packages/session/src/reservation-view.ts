@@ -1,4 +1,7 @@
-import { parsePartReservationCommand } from "./part-reservation-command.ts";
+import {
+  parsePartReservationCommand,
+  type ReviewedShortageFill,
+} from "./part-reservation-command.ts";
 import type { PartBinView, PartSummary } from "./parts.ts";
 import {
   isLinkedPlannedPart,
@@ -242,4 +245,60 @@ export function moveReview(
     to,
     losesReadiness: from.before.ready && !from.after.ready,
   };
+}
+
+const millis = (units: number) => Math.round(units * 1000);
+
+/**
+ * What a fill does to both jobs, or null when the answer isn't that fill: the
+ * same needs before and after, and only the held units moved (#1704).
+ */
+export function fillReview(
+  preview: (Snapshot & { before: Snapshot }) | null,
+  part: CatalogPart,
+  demandId: string,
+  command: ReviewedShortageFill,
+) {
+  if (!preview || demandId === command.source_work_order_id) return null;
+  const bins = new Set(
+    part.storerooms.flatMap((room) => room.bins.map((b) => b.id)),
+  );
+  const side = (jobId: string, lineId: string, change: number) => {
+    const before = preview.before.work_orders.find((j) => j.id === jobId);
+    const after = preview.work_orders.find((j) => j.id === jobId);
+    const was = before?.reservations.find((r) => r.id === lineId);
+    const is = after?.reservations.find((r) => r.id === lineId);
+    if (
+      !before ||
+      !after ||
+      !was ||
+      !is ||
+      !bins.has(was.part_bin_id) ||
+      before.reservations.length !== after.reservations.length ||
+      is.part_bin_id !== was.part_bin_id ||
+      is.requested !== was.requested ||
+      is.picked !== was.picked ||
+      millis(is.reserved) - millis(was.reserved) !== millis(change)
+    )
+      return null;
+    return {
+      id: jobId,
+      before: state(before, bins),
+      after: state(after, bins),
+    };
+  };
+  const from = side(
+    command.source_work_order_id,
+    command.source_id,
+    -command.quantity,
+  );
+  const to = side(demandId, command.demand_id, command.quantity);
+  return from && to
+    ? {
+        command,
+        from,
+        to,
+        losesReadiness: from.before.ready && !from.after.ready,
+      }
+    : null;
 }

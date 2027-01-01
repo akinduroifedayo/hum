@@ -23,12 +23,17 @@ import {
 import type { PullResponse, PushResponse } from "@hum/sync";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createAiService, parseAiConfig } from "../src/ai.ts";
+import { EXPORT_RECORDS, LEFT_OUT } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
+import {
+  dropStopPermission,
+  standInStopPermission,
+} from "./before-stop-permission.ts";
 import { asked, csv, disclosureAt } from "./import-ai-harness.ts";
 import { idIn, wideSheet } from "./import-runner.ts";
 import { files as sixKinds } from "./import-six-kinds.ts";
@@ -39,6 +44,7 @@ import {
   editArchive,
   exported,
   limits,
+  MACHINE_TABLES,
   omitEmpty,
   readArchive,
   replace,
@@ -1365,8 +1371,10 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     "checklist_finding_response",
     "import_proposal_decision",
     "import_proposal_set",
+    ...[...MACHINE_TABLES].sort(),
     "pm_coverage_exception",
     "stop_observation",
+    "work_order_part_fill",
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {
@@ -2177,3 +2185,172 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
   assert.deepEqual(await receipt(back), expected);
   assert.equal(sent.length, 1);
 });
+
+// Each package comes from a database those migrations built, not from today's
+// with names taken off its list.
+const FILLS = "work_order_part_fill";
+const FINDINGS = "checklist_finding_response";
+const EXCEPTIONS = "pm_coverage_exception";
+const STOPS = "stop_observation";
+for (const [made, before, missing] of [
+  [
+    "before import proposals",
+    "0230_",
+    [
+      "import_proposal_decision",
+      "import_proposal_set",
+      FILLS,
+      FINDINGS,
+      STOPS,
+      ...MACHINE_TABLES,
+      EXCEPTIONS,
+    ],
+  ],
+  [
+    "before the failed component",
+    "0245_",
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  [
+    "before the shortage fills",
+    "0256_",
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  [
+    "before the inspection findings",
+    "0257_",
+    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  [
+    "before the stops with no work order",
+    "0258_",
+    [STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  ["before the machine feeds", "0259_", [...MACHINE_TABLES, EXCEPTIONS]],
+  ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
+  ["today", "9999_", []],
+] as const)
+  test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "hum-component-zip-"));
+    for (const name of migrationFiles())
+      if (name < before)
+        await copyFile(join(migrationsDir, name), join(dir, name));
+    const source = await restoreDatabase(dir);
+    t.after(() => source.close());
+    if (before < "0259_") await standInStopPermission(source.owner);
+    const { admin, site } = await startImports(source.app);
+    if (before < "0259_") await dropStopPermission(source.owner);
+    // Its database holds a failed component and the site's list.
+    const current = before > "0245_";
+    const wear = { key: "wear", text: "Wear" };
+    const list = [
+      { key: "casing", name: "Casing", retired_at: null, retired_by: null },
+    ];
+    const jobs = await withActor(source.app, admin, async (tx) => {
+      const bay = await createRecord(tx, "location", {
+        site_id: site,
+        name: "Bay",
+      });
+      const asset = (name: string, parent_id: string | null) =>
+        createRecord(tx, "asset", {
+          site_id: site,
+          name,
+          location_id: bay.id,
+          parent_id,
+        });
+      const pump = await asset("Pump", null);
+      const seal = await asset("Seal", pump.id);
+      if (current) {
+        const { rows } = await tx.client.query(
+          "SELECT id FROM site_closeout_setting",
+        );
+        await updateRecord(tx, "site_closeout_setting", rows[0].id, {
+          components: JSON.stringify(list),
+        });
+      }
+      const job = async (values: Row) => {
+        const order = await createRecord(tx, "work_order", {
+          site_id: site,
+          asset_id: pump.id,
+          location_id: bay.id,
+          title: "Leaking at the seal",
+          work_type: "corrective",
+          urgency: "normal",
+          priority: 3,
+          target_from: "2026-12-01T00:00:00Z",
+          finish_by: "2026-12-31T00:00:00Z",
+        });
+        await createRecord(tx, "work_order_closeout", {
+          id: order.id,
+          site_id: site,
+          ...values,
+        });
+        await createRecord(tx, "asset_downtime", {
+          site_id: site,
+          asset_id: pump.id,
+          work_order_id: order.id,
+          stopped_at: "2026-12-02T08:00:00Z",
+          restarted_at: "2026-12-02T09:00:00Z",
+        });
+        return { id: order.id, ...values };
+      };
+      if (!current) return [await job({ cause: wear })];
+      return [
+        await job({ cause: wear }),
+        await job({
+          cause: { key: "unknown", text: "Cause unknown" },
+          component: { kind: "asset", asset_id: seal.id, text: "Seal" },
+        }),
+        await job({
+          cause: wear,
+          component: { kind: "entry", key: "casing", text: "Casing" },
+        }),
+      ];
+    });
+
+    const absent = [
+      ...missing.map((name) => [EXPORT_RECORDS, name] as const),
+      ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
+    ].map(([list, name]) => {
+      const entry = Object.getOwnPropertyDescriptor(list, name);
+      assert.ok(entry);
+      Reflect.deleteProperty(list, name);
+      return () => Object.defineProperty(list, name, entry);
+    });
+    let zip: Awaited<ReturnType<typeof exported>>;
+    try {
+      zip = await exported(source.app, admin, join(dir, "made.zip"));
+    } finally {
+      for (const back of absent) back();
+    }
+    const h = await load(t, zip, admin);
+    const { rows } = await h.app.query(
+      "SELECT id, cause, component FROM work_order_closeout",
+    );
+    const byId = (a: { id: string }, b: { id: string }) =>
+      a.id.localeCompare(b.id);
+    assert.deepEqual(
+      rows.sort(byId),
+      jobs.map((job) => ({ component: null, ...job })).sort(byId),
+    );
+    assert.deepEqual(
+      (await h.app.query("SELECT components FROM site_closeout_setting")).rows,
+      [{ components: current ? list : [] }],
+    );
+    // A stop from before 0258 says neither how it was planned nor any doubt.
+    assert.deepEqual(
+      (
+        await h.app.query(
+          `SELECT work_order_id AS id, planned, start_uncertain
+           FROM asset_downtime`,
+        )
+      ).rows.sort(byId),
+      jobs
+        .map(({ id }) => ({ id, planned: "unknown", start_uncertain: false }))
+        .sort(byId),
+    );
+    const { rows: members } = await h.app.query(
+      "SELECT may_record_stops FROM site_member",
+    );
+    assert.ok(members.every((m) => m.may_record_stops === false));
+  });

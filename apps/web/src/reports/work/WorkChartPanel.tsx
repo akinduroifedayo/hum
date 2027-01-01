@@ -16,6 +16,7 @@ import {
 import {
   chosenRoom,
   labelsThatFit,
+  type WorkAxisLabel,
   workChart,
 } from "@hum/session/work-report-chart";
 import {
@@ -32,9 +33,11 @@ import {
   memo,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { ChartEnds } from "@/chart-ends.tsx";
 import { MenuItem } from "@/menu.tsx";
 import { useWordWidths, type Words } from "./useWordWidths.ts";
@@ -47,7 +50,7 @@ import {
   figureBoxes,
   gapWords,
 } from "./work-ends.ts";
-import { SCALE, tipRoom, workPlot } from "./work-plot.ts";
+import { lineNameTop, SCALE, tipRoom, workPlot } from "./work-plot.ts";
 
 const NoMarks = (_: WorkMarksProps) => <></>;
 const Marks = memo(
@@ -66,15 +69,21 @@ const ARROWS = {
 
 /** How long after the last key the figures are asked for. */
 const KEY_WAIT = 400;
+/** Between one date under the chart and the next. */
+const LABEL_GAP = 8;
+/** How far the newest can reach into the empty margin beside the chart. */
+const BESIDE = 14;
 
 function useRoom() {
   const [box, setBox] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(0);
-  useEffect(() => {
+  // In the same turn as it is drawn, so its first width is its own.
+  useLayoutEffect(() => {
     if (!box) return;
     const measure = () => setWidth(box.clientWidth);
     measure();
-    const watch = new ResizeObserver(measure);
+    // Before the new width shows, so nothing under the chart moves after it.
+    const watch = new ResizeObserver(() => flushSync(measure));
     watch.observe(box);
     return () => watch.disconnect();
   }, [box]);
@@ -172,20 +181,52 @@ export function WorkChartPanel({
     };
   };
 
-  const labels = labelsThatFit(
-    chart.labels,
-    slot,
-    chart.labels[0]?.size === "month" ? 34 : 52,
-  );
   const chosen = row && chosenRoom(chart, row);
   const noRecord = t("session.work-report.noRecord");
+  const names = {
+    line: t("session.work-report.unfinished"),
+    came: t("session.work-report.cameIn"),
+    went: t("session.work-report.wentOut"),
+  };
+  const axisWords = ({ day, size, latest }: WorkAxisLabel): Words => [
+    latest || day === row?.from ? "wkr-label is-strong" : "wkr-label",
+    workAxisText(day, size, at.today),
+  ];
   const wide = useWordWidths(room, [
     ["wkr-gap", noRecord],
+    ["wkr-key", names.line],
+    ...chart.lineTicks.map((tick): Words => ["wkr-label", workFigure(tick)]),
+    ...chart.labels.map(axisWords),
     ...[ends.opening, ends.closing].flatMap((value): Words[] =>
       value === null ? [] : [["wkr-word", workFigure(value)]],
     ),
   ]);
   const figureWide = (text: string) => wide("wkr-word", text);
+  const least = chart.labels[0]?.size === "month" ? 34 : 52;
+  // A day in another year has its year too, which takes twice the room. Days
+  // of one year all take the widest one's, so they stay evenly apart.
+  const newest = chart.labels.at(-1);
+  // The newest always shows. With no room at its own day it ends where the
+  // chart does, and any other it would run into is left out, never moved.
+  const labelLeft = (label: WorkAxisLabel) => {
+    const own = x(label.at) + 2;
+    const words = wide(...axisWords(label));
+    return label === newest && own + words > width + BESIDE
+      ? Math.max(0, width - words)
+      : own;
+  };
+  const labels = labelsThatFit(
+    chart.labels,
+    slot,
+    ({ day }) =>
+      Math.max(
+        least,
+        ...chart.labels
+          .filter((other) => other.day.slice(0, 4) === day.slice(0, 4))
+          .map((other) => wide(...axisWords(other)) + LABEL_GAP),
+      ),
+    newest && newest.at + (labelLeft(newest) - x(newest.at) - 2) / slot,
+  );
   const placed = endFigures(plot, ends, workFigure, figureWide);
   const figures = besideTip(placed, tip, figureWide);
   const gap = gapWords(
@@ -196,11 +237,6 @@ export function WorkChartPanel({
     placed,
     figureWide,
   );
-  const names = {
-    line: t("session.work-report.unfinished"),
-    came: t("session.work-report.cameIn"),
-    went: t("session.work-report.wentOut"),
-  };
   const name = (of: keyof typeof names, top?: number) => (
     <p key={`name-${of}`} className="wkr-key" data-of={of} style={{ top }}>
       <i />
@@ -233,7 +269,13 @@ export function WorkChartPanel({
           {name("went")}
         </div>
       ) : (
-        name("line", 97)
+        name(
+          "line",
+          lineNameTop(plot, chart.lineTicks, {
+            name: wide("wkr-key", names.line),
+            tick: (value) => wide("wkr-label", workFigure(value)),
+          }),
+        )
       )}
       <div
         className="wkr-plot"
@@ -284,13 +326,10 @@ export function WorkChartPanel({
             {labels.map((label) => (
               <span
                 key={`day-${label.day}`}
-                className="wkr-label"
-                data-strong={
-                  label.latest || label.day === row?.from || undefined
-                }
-                style={{ left: x(label.at) + 2, top: foot + 5 }}
+                className={axisWords(label)[0]}
+                style={{ left: labelLeft(label), top: foot + 5 }}
               >
-                {workAxisText(label.day, label.size, at.today)}
+                {axisWords(label)[1]}
               </span>
             ))}
             <ChartEnds

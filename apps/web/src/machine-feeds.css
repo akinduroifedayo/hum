@@ -1,0 +1,383 @@
+/* Settings › Machine feeds and an asset's Machine signals (#1735, DESIGN.md › Machine feeds). */
+.settings-page.mf-page {
+  max-width: calc(930px + 2 * var(--space-2xl));
+  container-type: inline-size;
+}
+.sites-body > .mf-page:first-child {
+  padding-block-start: var(--space-lg);
+}
+/* One line: a long name gives way, never the way back to the list. A narrow
+   window drops the site alone, as `.at-manage` does on Asset types (#1494). */
+.mf-crumbs > li:not(:last-child) {
+  flex-shrink: 0;
+}
+.mf-crumbs > li:first-child {
+  max-width: 40%;
+}
+.sheet-crumbs.at-crumbs.mf-crumbs > .mf-back {
+  display: flex;
+}
+.sheet-crumbs.at-crumbs.mf-crumbs > li:last-child::before {
+  display: inline;
+}
+@media (max-width: 640px) {
+  .sheet-crumbs.at-crumbs.mf-crumbs > .mf-back::before {
+    display: none;
+  }
+}
+.mf-page h1:focus,
+.mf-page h2:focus {
+  outline: none;
+}
+.mf-page p {
+  margin: 0;
+}
+.mf-quiet {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.mf-good {
+  color: var(--signal-clear-text);
+}
+.mf-amber {
+  color: var(--signal-amber-text);
+}
+.mf-table small,
+.mf-facts small,
+small.mf-meaning,
+.dlog-outcome-text > small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+.mf-feed,
+.mf-feed-text {
+  display: grid;
+  min-width: 0;
+}
+.mf-feed {
+  gap: var(--space-md);
+  padding-block-start: var(--space-lg);
+}
+.mf-feed-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md) var(--space-lg);
+}
+.mf-feed-text {
+  flex: 1 1 320px;
+  gap: var(--space-unit);
+  overflow-wrap: anywhere;
+}
+.mf-feed .webhook-actions {
+  flex-wrap: wrap;
+}
+.mf-sender,
+.mf-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+}
+.mf-key {
+  font-size: 12px;
+}
+.mf-address code {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.settings-page .form-panel > .mf-head:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+}
+.mf-table {
+  font-size: 14px;
+  line-height: 20px;
+}
+.mf-table :is(th, td):first-child {
+  padding-inline-start: var(--space-lg);
+}
+.mf-table :is(th, td):last-child {
+  padding-inline-end: var(--space-lg);
+}
+.mf-test-body .mf-table :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.mf-signal-table :is(th:nth-child(1), th:nth-child(2)) {
+  width: 20%;
+}
+.mf-signal-table th:nth-child(3) {
+  width: 25%;
+}
+.mf-signal-table th:nth-child(4) {
+  width: 90px;
+}
+.mf-signal-table th:nth-child(6) {
+  width: 64px;
+}
+.mf-event-table :is(th:nth-child(1), th:nth-child(2)) {
+  width: 118px;
+}
+.mf-event-table th:nth-child(4) {
+  width: 14%;
+}
+.mf-table :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+}
+.mf-table td {
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+}
+.mf-table .mf-more {
+  text-align: end;
+}
+.mf-event-table td:nth-child(-n + 2) {
+  font-variant-numeric: tabular-nums;
+}
+.mf-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.mf-open:hover {
+  text-decoration-color: currentColor;
+}
+.mf-open:focus-visible {
+  border-radius: var(--radius-xs);
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.mf-again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+.mf-older {
+  margin-block-start: var(--space-md);
+}
+
+/* The signal form. */
+.mf-meanings,
+.mf-codes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mf-meanings > legend,
+.mf-codes > legend {
+  padding-block-end: 6px;
+}
+:is(.mf-pair, .mf-code) > *,
+:is(.mf-pair, .mf-code) .hum-input {
+  box-sizing: border-box;
+  min-width: 0;
+}
+:is(.mf-pair, .mf-code) .hum-input {
+  width: 100%;
+}
+.mf-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--space-md);
+}
+.mf-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: start;
+  gap: var(--space-sm);
+  margin-block-end: var(--space-sm);
+}
+.mf-code > .site-form-close {
+  margin-block-start: 26px;
+}
+
+/* Testing. */
+.at-dialog.mf-test {
+  width: 720px;
+}
+.mf-test-body {
+  display: grid;
+  gap: var(--space-md);
+}
+.mf-event {
+  field-sizing: fixed;
+  height: auto;
+  min-height: 184px;
+  padding-block: var(--space-sm);
+  font-size: 13px;
+  line-height: 20px;
+  resize: vertical;
+}
+.mf-start {
+  display: grid;
+  gap: var(--space-sm);
+}
+.mf-ask .at-dialog-body {
+  display: grid;
+  gap: var(--space-sm);
+}
+.mf-ask .at-dialog-body p {
+  margin: 0;
+}
+.mf-ask .webhook-callers small {
+  display: block;
+}
+
+/* One event. */
+.mf-facts {
+  margin: 0;
+}
+.mf-facts > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) minmax(0, 2fr);
+  gap: var(--space-md);
+  padding-block: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.mf-facts > div + div {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.mf-facts dt {
+  color: var(--text-secondary);
+}
+.mf-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mf-facts .at-link {
+  text-align: start;
+}
+.mf-asset {
+  container-type: inline-size;
+}
+.mf-test-body {
+  container-type: inline-size;
+}
+.form-panel > .mf-table {
+  width: calc(100% + 2 * var(--space-lg));
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  border-block-start: 0;
+}
+.form-panel > .mf-table:last-child {
+  margin-block-end: calc(-1 * var(--space-lg));
+}
+.form-panel > .mf-table:last-child tbody tr:last-child td {
+  border-block-end: 0;
+}
+.asset-page .mf-asset > .mf-table {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  border-block-start: 0;
+}
+.asset-page .mf-asset > .mf-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+/* Between the two, the columns give their room to the words that would break. */
+@container (max-width: 780px) {
+  .mf-signal-table th:nth-child(1) {
+    width: 18%;
+  }
+  .mf-signal-table th:nth-child(3) {
+    width: 20%;
+  }
+  .mf-signal-table th:nth-child(4) {
+    width: 72px;
+  }
+  .mf-event-table :is(th:nth-child(1), th:nth-child(2)) {
+    width: 92px;
+  }
+  .mf-event-table th:nth-child(3) {
+    width: 18%;
+  }
+  .mf-event-table th:nth-child(6) {
+    width: 124px;
+  }
+}
+
+/* A narrow panel stacks each row under its first cell, with each value's own name. */
+@container (max-width: 640px) {
+  .mf-table :is(tbody, tr, td) {
+    display: block;
+  }
+  .mf-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mf-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    gap: 2px;
+    padding-block: var(--space-md);
+  }
+  .mf-table tbody tr + tr {
+    border-block-start: 1px solid var(--border-hairline);
+  }
+  .form-panel > .mf-table tbody tr {
+    padding-inline: var(--space-lg);
+  }
+  .asset-page .mf-asset > .mf-table tbody tr {
+    padding-inline: var(--record-pad);
+  }
+  .mf-table tbody td,
+  .mf-table tbody td:is(:first-child, :last-child) {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .mf-table .mf-lead {
+    order: -1;
+    font-weight: 600;
+  }
+  .mf-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+  }
+  .mf-table td:has(> .dlog-outcome) {
+    display: flex;
+    gap: var(--space-unit);
+  }
+  .mf-table .mf-more {
+    position: absolute;
+    inset-block-start: var(--space-sm);
+    inset-inline-end: var(--space-lg);
+    width: auto;
+  }
+  .mf-signal-table tbody td.mf-lead {
+    padding-inline-end: 48px;
+  }
+}
+@media (pointer: coarse) {
+  .mf-open,
+  .mf-facts .at-link {
+    min-height: 44px;
+  }
+}

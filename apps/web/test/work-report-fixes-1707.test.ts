@@ -346,6 +346,111 @@ describe("Figures that keep changing (#1707)", () => {
   });
 });
 
+// A press that began before an answer showed counts only on what means the
+// same (`whole-press.ts`), and `data-of` on or around it says what that is.
+describe("What a press on each control is for (#1786)", () => {
+  const job = (n: number) => ({
+    id: `0b8f6c1e-5a52-4d0c-9f3e-0000000000${10 + n}`,
+    code: `WO-00${10 + n}`,
+    title: `Check invented seal ${n}`,
+    title_by: null,
+    status: "approved",
+    asset: null,
+    location: null,
+    scheduled_day: null,
+    scheduled_shift_id: null,
+    unfinished_at_start: false,
+    moves: [{ kind: "new", at: "2026-12-28T15:00:00.000Z" }],
+    kind: "new",
+    at: "2026-12-28T15:00:00.000Z",
+    index: 0,
+  });
+  /** Each button and the kinds, by its name, with what it is for. */
+  const controls = (tree: unknown, around = ""): [string, string][] => {
+    if (Array.isArray(tree))
+      return tree.flatMap((each) => controls(each, around));
+    const [element] = elements(tree);
+    if (!element) return [];
+    const { props } = element;
+    const of = String(props["data-of"] ?? around);
+    const is = nameOf(element);
+    const own: [string, string][] =
+      is === "button" || is === "SegmentedControl" || is === "TryAgain"
+        ? [[String(props["data-opens"] ?? props.className ?? is), of]]
+        : [];
+    return [...own, ...controls(props.children, of)];
+  };
+  const forDates = async (from: string, list = [job(1), job(2)]) => {
+    moves = () => ({
+      status: 200,
+      body: { ...page(300), total: 300, moves: list, next_cursor: "next" },
+    });
+    const at = open();
+    await at.settle();
+    at.control.chooseDates({ from, to: TODAY });
+    await at.settle();
+    const all = (name: string) => controls(at.part(name));
+    return {
+      answer: all("WorkAnswer"),
+      table: all("WorkTable"),
+      jobs: all("WorkJobs"),
+      key: (one(at.whole.tree(), "WorkTable") as { key?: unknown }).key,
+    };
+  };
+  const [month, weeks] = ["2026-11-30", "2026-10-12"];
+
+  it("is a job's own record, whatever dates the list is for", async () => {
+    const jobs = ({ jobs }: Awaited<ReturnType<typeof forDates>>) =>
+      jobs.filter(([name]) => name === "button").map(([, of]) => of);
+    const was = jobs(await forDates(month));
+    assert.deepEqual(was, [job(1).id, job(2).id]);
+    assert.deepEqual(jobs(await forDates(weeks)), was);
+  });
+
+  it("is the list's dates for its kinds and Show more", async () => {
+    const list = ({ jobs }: Awaited<ReturnType<typeof forDates>>) =>
+      jobs.filter(([name]) => name !== "button");
+    const [was, now] = [
+      list(await forDates(month)),
+      list(await forDates(weeks)),
+    ];
+    assert.deepEqual(
+      was.map(([name]) => name),
+      ["wkr-kinds", "wkr-more is-jobs"],
+    );
+    for (const [n, [, of]] of was.entries()) assert.notEqual(of, now[n]?.[1]);
+  });
+
+  it("is the report's dates for its totals", async () => {
+    const [was, now] = [await forDates(month), await forDates(weeks)];
+    assert.equal(was.answer.length, 4);
+    for (const [n, [, of]] of was.answer.entries())
+      assert.notEqual(of, now.answer[n]?.[1]);
+  });
+
+  it("is a row's own days in the table", async () => {
+    const [was, now] = [await forDates(month), await forDates(weeks)];
+    const rows = (of: typeof was) =>
+      new Map(of.table.filter(([name]) => name.startsWith("work-")));
+    // Both have this week, whole.
+    for (const name of ["work-2026-12-21", "work-2026-12-21-new"]) {
+      assert.equal(rows(was).get(name), "2026-12-21:2026-12-27");
+      assert.equal(rows(now).get(name), "2026-12-21:2026-12-27");
+    }
+    assert.notEqual(
+      rows(was).get("work-2026-12-14"),
+      rows(was).get("work-2026-12-21"),
+    );
+    // The row stays the same one on the page, as a press has to find it.
+    assert.equal(was.key, now.key);
+    // `Show all` is for the report it is in.
+    const more = async (from: string) =>
+      new Map((await forDates(from)).table).get("wkr-more");
+    assert.equal(await more("2026-12-16"), "2026-12-16:2026-12-29");
+    assert.equal(await more("2026-12-17"), "2026-12-17:2026-12-29");
+  });
+});
+
 describe("Figures Hum can't know (#1707)", () => {
   const said = async (known: boolean) => {
     recorded = known;

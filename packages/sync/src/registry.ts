@@ -333,7 +333,7 @@ const REGISTRY = [
     table: "work_order_closeout",
     scope: "site_id",
     ops: ["create", "update", "command"],
-    writable: ["problem", "cause", "remedy", "parts_used", "note"],
+    writable: ["problem", "cause", "remedy", "parts_used", "note", "component"],
     needs: "startAndCompleteWork",
     commands: closeOutCommandAction,
   },

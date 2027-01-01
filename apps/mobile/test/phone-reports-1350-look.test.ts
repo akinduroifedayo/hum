@@ -72,15 +72,33 @@ const screens: Record<string, Screen> = {
     compliance: pmSite([], { down: true }),
   })),
   "PM compliance": compliance(),
-  "PM compliance, one crew": compliance({}, "Crew", "Packaging crew"),
+  "PM compliance, one crew": compliance(
+    {},
+    "Crew and PM",
+    "Crew, All",
+    "Packaging crew",
+  ),
   "PM compliance, nothing due": compliance({ cycles: [], off: false }),
   "PM compliance, its own dates": compliance(
     {},
     "Range: Last 30 days",
     "Choose dates",
   ),
-  "PM compliance, the PMs behind it": compliance({}, "Due cycles, 10"),
-  "PM recovery": compliance({}, "PM work needing attention"),
+  "PM compliance, the PMs behind it": compliance(
+    {},
+    "Cycles in range",
+    "Due cycles, 10",
+  ),
+  // The largest text has no weeks: it lists by date.
+  "PM compliance, by week": (look) =>
+    compliance({}, ...(look.fontScale === 1 ? ["By week"] : []))(look),
+  "PM compliance, cycles in range": compliance({}, "Cycles in range"),
+  "PM compliance, its scope": compliance({}, "Scope"),
+  "PM compliance, an exception": compliance(
+    {},
+    "Document exception for Palletizer PZ-2",
+  ),
+  "PM recovery": compliance({}, "More", "PM work needing attention"),
   "A report": custom(),
   "A report, its second page": custom(undefined, "Every chart"),
   "A report, one priority": custom(undefined, "Priority", "P1"),
@@ -225,13 +243,11 @@ describe("a measure’s figure", () => {
     async (look) => {
       const colors = humTheme[look.scheme ?? "light"];
       const page = await screens.Reports?.(look);
-      const pm = await screens["PM compliance"]?.(look);
-      assert.ok(page && pm);
+      assert.ok(page);
       for (const [drawn, name, value, below] of [
         [page, "Open backlog", "12", "Up from 9"],
         [page, "PM compliance", "60%", "3 of 5 on time"],
         [page, "Labour to clear", "77.5 h", "Up from 43.0 h"],
-        [pm, "On time", "60%", "6 of 10 due cycles were done on time."],
       ] as const) {
         const figure = lines(drawn, value).find(
           (p) => (p.props.text as { fontSize?: number })?.fontSize === 24,
@@ -276,8 +292,7 @@ describe("the filters", () => {
   };
   everyLook("are one row that wraps, Clear filters last", async (look) => {
     const one = await screens["Reports, one priority"]?.(look);
-    const pm = await screens["PM compliance, one crew"]?.(look);
-    assert.ok(one && pm);
+    assert.ok(one);
     const mine = row(one, "Priority: P2");
     assert.deepEqual(mine.labels, [
       "Priority: P2",
@@ -286,21 +301,12 @@ describe("the filters", () => {
       "Anyone or no one",
       "Clear filters",
     ]);
-    const theirs = row(pm, "Crew, Packaging crew");
-    assert.deepEqual(theirs.labels, [
-      "Crew, Packaging crew",
-      "Asset, All assets",
-      "Location, All locations",
-      "PM, All PMs",
-      "Clear filters",
-    ]);
     if (look.fontScale === 1)
-      for (const { box } of [mine, theirs])
-        assert.ok(
-          Math.round(frame(box.node).height) <=
-            3 * phoneSizes.target[look.platform ?? "ios"] + 2 * 8,
-          `the filters are ${frame(box.node).height} high`,
-        );
+      assert.ok(
+        Math.round(frame(mine.box.node).height) <=
+          3 * phoneSizes.target[look.platform ?? "ios"] + 2 * 8,
+        `the filters are ${frame(mine.box.node).height} high`,
+      );
   });
   everyLook("say nothing of clearing while none is on", async (look) => {
     const drawn = await screens.Reports?.(look);
@@ -379,7 +385,7 @@ describe("the charts", () => {
 
     it(`the two PM compliance charts name the last period by the same day, ${on}`, async () => {
       const last = async (view: string) => {
-        const drawn = await compliance({}, view)(look);
+        const drawn = await compliance({}, "Cycles in range", view)(look);
         return texts(drawn)
           .map(said)
           .filter((words) => /^\d+ \w+ so far$/.test(words));
@@ -458,7 +464,7 @@ describe("a date", () => {
           "pm-compliance/PmComplianceScreens.tsx",
           "PmComplianceReport",
           { ...complianceProps(), planning },
-          ["PM work needing attention", "Select all", "Change"],
+          ["More", "PM work needing attention", "Select all", "Change"],
           look,
         ),
       field: "Day, Leave as it is",

@@ -248,4 +248,77 @@ describe("close-out in the database (#162)", () => {
       /closeout_entry_kept/,
     );
   });
+
+  it("keeps a failed component whole, at the site, and part of what a confirm covers (#1725)", async () => {
+    const write = (component: unknown) =>
+      asDana((tx) =>
+        updateRecord<CloseOutRow>(tx, "work_order_closeout", order.id, {
+          component: component === null ? null : JSON.stringify(component),
+        }),
+      );
+    const uuid = "0190a000-0000-7000-8000-000000000001";
+    for (const bad of [
+      { kind: "asset", text: "Seal jaw" },
+      { kind: "asset", asset_id: "CP-04-S", text: "Seal jaw" },
+      { kind: "asset", asset_id: uuid, text: "Seal jaw", key: "casing" },
+      { kind: "entry", key: "casing", text: "" },
+      { kind: "entry", key: "casing", text: " Casing " },
+      { kind: "part", key: "casing", text: "Casing" },
+      { text: "Casing" },
+      ["casing"],
+      {},
+    ])
+      await assert.rejects(write(bad), /violates check constraint/);
+    await assert.rejects(
+      write({ kind: "asset", asset_id: uuid, text: "Seal jaw" }),
+      /work_order_closeout_invalid/,
+    );
+
+    const confirm = () =>
+      asDana((tx) =>
+        updateRecord<CloseOutRow>(tx, "work_order_closeout", order.id, {
+          confirmed_at: new Date(),
+          confirmed_for: null,
+          confirm_reason: null,
+          confirm_note: null,
+        }),
+      );
+    assert.ok((await confirm()).confirmed_at);
+    const named = await write({ kind: "entry", key: "casing", text: "Casing" });
+    assert.equal(named.confirmed_at, null, "an edit needs a new confirm");
+    assert.ok((await confirm()).confirmed_at);
+    assert.equal((await write(null)).confirmed_at, null);
+  });
+
+  it("never removes a name from the component list (#1725)", async () => {
+    const save = (components: unknown) =>
+      withActor(pool, "system:migration", async (tx) => {
+        const row = await tx.client.query<{ id: string }>(
+          "SELECT id FROM site_closeout_setting WHERE site_id = $1",
+          [site.id],
+        );
+        return updateRecord(
+          tx,
+          "site_closeout_setting",
+          row.rows[0]?.id as string,
+          { components: JSON.stringify(components) },
+        );
+      });
+    const casing = {
+      key: "casing",
+      name: "Casing",
+      retired_at: null,
+      retired_by: null,
+    };
+    await save([casing]);
+    await assert.rejects(save([]), /closeout_entry_kept/);
+    await assert.rejects(save([casing, casing]), /violates check constraint/);
+    await assert.rejects(
+      save([casing, { key: "seal", name: "Seal" }]),
+      /violates check constraint/,
+    );
+    await save([
+      { ...casing, retired_at: new Date().toISOString(), retired_by: dana },
+    ]);
+  });
 });

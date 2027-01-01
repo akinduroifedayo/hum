@@ -23,6 +23,9 @@ export const readRefused = (error: string | undefined): boolean =>
   error !== undefined && REFUSED.includes(error);
 export const readSignedOut = (error: string): boolean =>
   SIGNED_OUT.includes(error);
+/** The reader may see none of this any more. */
+export const accessLost = (error: string): boolean =>
+  readRefused(error) || readSignedOut(error);
 
 /** Old figures stay after a failure, but never after access has gone. */
 export function settleRead<T>(
@@ -32,7 +35,7 @@ export function settleRead<T>(
 ): ReadState<T> {
   if (result.ok) return { key, value: result.value, failed: null };
   const { error } = result.error;
-  return readRefused(error) || readSignedOut(error)
+  return accessLost(error)
     ? { ...nothingRead, failed: { key, error } }
     : { ...was, failed: { key, error } };
 }
@@ -49,8 +52,8 @@ export interface MovesList {
 /**
  * Whether to read the next page before the list is shown. The same figures
  * read again go as far down as before. Back from a job it goes on until the
- * job's row is there with what was below it, or the pages are past where the
- * row would be.
+ * job's row, or the place it had if it has gone, is there with what was below
+ * it: the person can be on any of those rows by now.
  */
 export function readsOn(
   list: MovesList,
@@ -62,8 +65,10 @@ export function readsOn(
   const wanted = moveKey(back.move);
   const at = list.rows.findIndex((row) => moveKey(row) === wanted);
   if (at >= 0) return list.rows.length - 1 - at < back.below;
-  const last = list.rows.at(-1);
-  return last !== undefined && newestMoveFirst(last, back.move) < 0;
+  const next = list.rows.findIndex(
+    (row) => newestMoveFirst(row, back.move) > 0,
+  );
+  return next < 0 || list.rows.length - next < back.below;
 }
 
 /** A list whose next page was already read, or that brought no rows, ends there. */
@@ -75,6 +80,25 @@ export const endedAt = (
   list.cursor !== null && (brought === 0 || asked.has(list.cursor))
     ? { ...list, cursor: null }
     : list;
+
+type Read = Pick<MovesList, "rows" | "cursor">;
+
+/**
+ * Whether a list read again is what the rows from before already show. Where
+ * those were all there are, one more at the end is a change.
+ */
+export const sameRows = (was: Read, next: Read): boolean =>
+  (was.rows.length > 0 || next.rows.length === 0) &&
+  JSON.stringify(was.rows) ===
+    JSON.stringify(next.rows.slice(0, was.rows.length)) &&
+  (was.cursor !== null ||
+    (next.cursor === null && next.rows.length === was.rows.length));
+
+/** Whether rows that stay can't yet be told from the list read so far. */
+export const mayBeSame = (was: Read, next: Read): boolean =>
+  next.cursor !== null &&
+  next.rows.length < was.rows.length &&
+  sameRows({ ...next, rows: was.rows.slice(0, next.rows.length) }, next);
 
 export type MovesNotice = "changed" | "failed" | null;
 

@@ -1,0 +1,4933 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { defaultCloseOutSetting } from "@hum/session";
+import {
+  type Drawn,
+  elements,
+  type Mounted,
+  mount,
+  nameOf,
+  one,
+  type Props,
+  unmountAll,
+} from "./drive-component.ts";
+import { fakeTab } from "./fake-tab.ts";
+
+fakeTab();
+Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
+Object.assign(globalThis, {
+  requestAnimationFrame: (run: () => void) => setImmediate(run),
+});
+const { GuestShell } = await import("../src/guest/GuestShell.tsx");
+const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
+const { closeOutRefusal } = await import("../src/close-out-model.ts");
+const { guestCopy } = await import("../src/guest-copy.ts");
+const { createNotices } = await import("../src/guest/notices.ts");
+const { clockFor } = await import("../src/shell/Toast.tsx");
+const { partsCopy } = await import("../src/parts-copy.ts");
+const { unsavedDraft } = await import("../src/unsaved-draft.ts");
+
+// A contractor guest's `Save for later`, then Complete or a later visit, on a
+// Breakdown (#1725). Sample: a casing that leaks.
+
+const WO = "a0000000-0000-4000-8000-00000000000a";
+const SITE = "50000000-0000-4000-8000-000000000001";
+const land = () => new Promise((done) => setImmediate(done));
+const leaking = { key: "leaking", text: "Leaking" };
+const wear = { key: "wear", text: "Wear" };
+const replaced = { key: "replaced_part", text: "Replaced part" };
+const casing = { kind: "entry", key: "casing", text: "Casing" };
+const NOTE = "Seal weeps when hot";
+
+type Answer = { ok: boolean; value?: Props; error?: { error: string } };
+const DOWN: Answer = { ok: false, error: { error: "no_connection" } };
+const GONE: Answer = { ok: false, error: { error: "not_found" } };
+
+const entry = (kind: string, at: string) => ({
+  id: at,
+  person_id: "g1",
+  person_name: "Noor Haddad",
+  kind,
+  work_order_id: WO,
+  started_at: kind === "start" ? at : null,
+  ended_at: kind === "stop" ? at : null,
+  hold_id: null,
+  stop_reason: null,
+  created_at: at,
+});
+
+/** Hum with one Breakdown under way, holding the close-out as the server does. */
+function hum() {
+  let status = "in_progress";
+  /** Counts each change to the work order itself, which a timer isn't. */
+  let version = 1;
+  const time = [
+    entry("start", "2026-12-30T08:00:00.000Z"),
+    entry("stop", "2026-12-30T09:00:00.000Z"),
+  ];
+  let closeout: Props | null = null;
+  /** Detail reads wait here while `hold` is on. */
+  const waiting: ((answer?: Answer) => void)[] = [];
+  const at = {
+    hold: false,
+    /** The next call of this name gets this answer, and Hum does nothing. */
+    fail: {} as Record<string, Answer | undefined>,
+    /** Runs while a PATCH is on its way. */
+    during: null as null | (() => void),
+    patches: [] as Props[],
+    get stored() {
+      return closeout;
+    },
+    get status() {
+      return status;
+    },
+    waiting,
+    /** Whether the guest is on the work order: each request is judged as it is processed. */
+    allowed: true,
+    /** Requests not processed yet, in the order asked, while `queue` is on. */
+    queue: false,
+    requests: [] as { call: string; process: () => Promise<void> }[],
+    /** Detail reads asked for. */
+    reads: 0,
+    /** A bin the planner asked this guest to count. */
+    count: null as Props | null,
+    /** Parts of the answer that no version counts, by name. */
+    extra: {} as Props,
+    /** Whether an approval holds the work, which its version doesn't count. */
+    approval: null as Props | null,
+    /** Who wrote the title, which the version doesn't count either. */
+    credit: null as Props | null,
+    /** A supervisor sends the work back, or the guest completes it. */
+    become(next: string) {
+      status = next;
+      version += 1;
+    },
+    /** Nothing is on the close-out, as on another job. */
+    blank() {
+      closeout = null;
+    },
+    /** Someone else types on the same close-out. */
+    write(changes: Props) {
+      closeout = {
+        id: WO,
+        site_id: SITE,
+        problem: null,
+        cause: null,
+        remedy: null,
+        parts_used: null,
+        note: null,
+        component: null,
+        confirmed_at: null,
+        ...closeout,
+        ...structuredClone(changes),
+        version: (closeout?.version ?? 0) + 1,
+      };
+    },
+    now: (): Answer => ({
+      ok: true,
+      value: structuredClone({
+        work_order: {
+          id: WO,
+          site_id: SITE,
+          asset_id: "c14",
+          code: "WO-0008",
+          title: "Pump casing leaks",
+          work_type: "breakdown",
+          status,
+          version,
+          description: null,
+          approval: at.approval,
+          title_by: at.credit,
+        },
+        media: [],
+        time,
+        holds: [],
+        late_closeout: [],
+        closeout,
+        ...(at.count && { assigned_bin_count: at.count }),
+        ...at.extra,
+      }),
+    }),
+  };
+  const failed = (call: string) => {
+    const answer = at.fail[call];
+    at.fail[call] = undefined;
+    return answer;
+  };
+  const list = (...picks: { key: string; text: string }[]) =>
+    picks.map(({ key, text }) => ({
+      key,
+      name: text,
+      retired_at: null,
+      retired_by: null,
+    }));
+  const works = {
+    async detail() {
+      const answer = failed("detail") ?? at.now();
+      // A read takes longer than a redraw.
+      await land();
+      await land();
+      return at.hold
+        ? new Promise<Answer>((done) =>
+            waiting.push((later = answer) => done(later)),
+          )
+        : answer;
+    },
+    async editCloseOut(_: string, changes: Props) {
+      const no = failed("edit");
+      if (no) return no;
+      at.patches.push(structuredClone(changes));
+      // Hum trims a note, as the server does.
+      at.write(
+        typeof changes.note === "string"
+          ? { ...changes, note: changes.note.trim() }
+          : changes,
+      );
+      const answer = at.now();
+      at.during?.();
+      return answer;
+    },
+    async confirmCloseOut() {
+      const no = failed("confirm");
+      if (no) return no;
+      at.write({ confirmed_at: "2026-12-30T09:05:00.000Z" });
+      return at.now();
+    },
+    async retryDraft() {
+      return failed("retryDraft") ?? at.now();
+    },
+    async move(_ = "", { kind } = { kind: "complete" }) {
+      const no = failed("move");
+      if (no) return no;
+      at.become(kind === "start" ? "in_progress" : "complete");
+      return at.now();
+    },
+    async logTime(_: string, { kind }: { kind: string }): Promise<Answer> {
+      const no = failed("logTime");
+      if (no) return no;
+      time.push(entry(kind, `2026-12-30T10:0${time.length}:00.000Z`));
+      return at.now();
+    },
+  };
+  const guests = {
+    work: async () => ({ ok: true, value: { work_orders: [] } }),
+    closeOutSetting: async () => ({
+      ok: true,
+      value: {
+        ...defaultCloseOutSetting,
+        lists: {
+          ...defaultCloseOutSetting.lists,
+          breakdown: {
+            problem: list(leaking, { key: "noisy", text: "Noisy" }),
+            cause: list(wear),
+            remedy: list(replaced),
+          },
+        },
+        components: list(casing),
+      },
+    }),
+  };
+  /** Each call waits its turn, then is judged and answered in one step. */
+  for (const [call, run] of Object.entries(works)) {
+    const doIt = run as (...args: unknown[]) => Promise<Answer>;
+    const judged = async (...args: unknown[]) =>
+      at.allowed || at.fail[call] ? doIt(...args) : GONE;
+    Object.assign(works, {
+      [call]: (...args: unknown[]) => {
+        if (call === "detail") at.reads += 1;
+        return at.queue
+          ? new Promise<Answer>((done) =>
+              at.requests.push({
+                call,
+                process: async () => done(await judged(...args)),
+              }),
+            )
+          : judged(...args);
+      },
+    });
+  }
+  return Object.assign(at, { works, guests });
+}
+
+/** What a person can see and press: a hidden `Activity` keeps its parts, unseen. */
+function seen(tree: unknown): Drawn[] {
+  const hidden = new Set(
+    elements(tree)
+      .filter((e) => e.props.mode === "hidden")
+      .flatMap((e) => elements(e.props.children)),
+  );
+  return elements(tree).filter((e) => !hidden.has(e));
+}
+
+/** The guest's work order page as the browser keeps it: one editor per key. */
+async function open(server: ReturnType<typeof hum>) {
+  // A link another test followed stays in the address.
+  history.replaceState(null, "", "/");
+  const signedIn = {
+    session: {
+      guest: { ends_on: "2027-01-15" },
+      person: { id: "g1", name: "Noor Haddad", email: "noor@example.test" },
+      sites: [{ id: SITE, code: "D02", name: "Plant", time_zone: "UTC" }],
+      rolesAt: {},
+      currentSiteCode: "D02",
+    },
+    personId: "g1",
+    guests: server.guests,
+    works: server.works,
+    onSignOut: () => {},
+  };
+  let shell = mount(GuestShell as Drawn["type"], signedIn);
+  one(shell.tree(), "Today").props.onOpen(WO);
+  const drawWork = () => {
+    const { type, props } = one(shell.tree(), "Work");
+    return mount(type, props);
+  };
+  let work = drawWork();
+  let editor: { key: unknown; at: Mounted } | null = null;
+  const drawn = () => {
+    const given = elements(shell.tree()).find((e) => nameOf(e) === "Work");
+    if (given) work.update(given.props);
+    const found = elements(work.tree()).find(
+      (e) => nameOf(e) === "CloseOutEditor",
+    ) as (Drawn & { key: unknown }) | undefined;
+    if (!found) {
+      editor = null;
+      return null;
+    }
+    const same = editor?.key === found.key ? editor : null;
+    same?.at.update(found.props);
+    editor = same ?? { key: found.key, at: mount(found.type, found.props) };
+    return editor.at.tree();
+  };
+  /** A form the guest can use now, not one kept out of sight. */
+  const usable = () => {
+    const tree = drawn();
+    return seen(work.tree()).some((e) => nameOf(e) === "CloseOutEditor")
+      ? tree
+      : null;
+  };
+  const settled = async () => {
+    for (let i = 0; i < 12; i++) {
+      drawn();
+      await land();
+    }
+    return drawn();
+  };
+  const field = (label: string) => {
+    const tree = usable();
+    assert.ok(tree, "the form is on screen");
+    const id = elements(tree).find(
+      (e) => e.type === "label" && [e.props.children].flat().join("") === label,
+    )?.props.htmlFor;
+    const found = elements(tree).find(
+      (e) => e.props.id === id && e.type !== "label",
+    );
+    assert.ok(found, `no ${label}`);
+    return found;
+  };
+  const set = (label: string, value: string) => {
+    field(label).props.onChange({ target: { value } });
+    drawn();
+  };
+  const COMPONENT = words.optionalLabel("Failed component");
+  const NOTES = words.optionalLabel(words.note);
+  const button = (text: string) => {
+    const found = elements(usable()).find(
+      (e) => e.type === "button" && [e.props.children].flat().includes(text),
+    );
+    assert.ok(found, `no ${text} button`);
+    return found;
+  };
+  await settled();
+  return {
+    settled,
+    press: async (text: string) => {
+      button(text).props.onClick();
+      await settled();
+    },
+    tap: (text: string) => button(text).props.onClick(),
+    /** Confirm all, Dismiss or Try again, on Hum's draft of the close-out. */
+    draft: (press: "ConfirmAll" | "Dismiss" | "Retry") =>
+      one(usable(), "CloseOutProposal").props[`on${press}`](),
+    /** What a completed job shows in place of the form. */
+    summary: () => {
+      const { type, props } = one(work.tree(), "CloseOutSummary");
+      return mount(type, props).tree();
+    },
+    /** Presses the page's own timer button. */
+    timer: (text: string) => {
+      const found = seen(work.tree()).find(
+        (e) => e.type === "button" && e.props.children === text,
+      );
+      assert.ok(found, `no ${text} button`);
+      found.props.onClick();
+    },
+    /** What the page offers to press: the form, and Start or the timer. */
+    get offers() {
+      return seen(work.tree())
+        .filter(
+          (e) =>
+            nameOf(e) === "CloseOutEditor" ||
+            (e.type === "button" &&
+              /^Start work$|my timer$/.test(e.props.children)),
+        )
+        .map((e) => (e.type === "button" ? e.props.children : words.heading));
+    },
+    /** The page reads the work order again, as a refusal makes it. */
+    reload: async () => {
+      one(work.tree(), "CloseOutSummary").props.onRefused();
+      await settled();
+    },
+    /** The key and id the shell gives the open work order's page. */
+    get page() {
+      const { key, props } = one(shell.tree(), "Work") as Drawn & {
+        key: unknown;
+      };
+      return { key, id: props.id };
+    },
+    follow: (id: string) => one(shell.tree(), "Work").props.onFollow(id),
+    /** The notice up now, if any: the page has one, outside the job. */
+    get notice(): Props | null {
+      return one(shell.tree(), "Toast").props.message;
+    },
+    /** The notice's time runs out, or the guest dismisses it. */
+    dismiss: () => one(shell.tree(), "Toast").props.onDone(),
+    /** Today reads its list, as it does each time it opens. */
+    list: () => {
+      const { type, props } = one(shell.tree(), "Today");
+      mount(type, props).tree();
+    },
+    /** Raises a notice as the job's page would, or as another one's. */
+    raise: (text: string, job?: string) =>
+      one(shell.tree(), "Work").props.notify(text, true, job),
+    /** What the shell gives the job page open now. */
+    get given(): Props {
+      return one(shell.tree(), "Work").props;
+    },
+    /** Picks a photo, as from the file window. */
+    pick: async (file: File) => {
+      // Observe completion even when preparation must end without a send.
+      const { props } = one(shell.tree(), "Work");
+      let outcome: Promise<unknown> | undefined;
+      work.update({
+        ...props,
+        addPhoto: (site: string, job: string, picked: File) => {
+          const sending = props.addPhoto(site, job, picked);
+          outcome = sending?.outcome;
+          return sending;
+        },
+      });
+      const input = seen(work.tree()).find((e) => e.props.type === "file");
+      assert.ok(input, "a photo can be picked");
+      input.props.onChange({ target: { files: [file], value: "" } });
+      await settled();
+      return { outcome };
+    },
+    /** The photo button: its words, `off` while it can't be pressed. */
+    get photo() {
+      const found = seen(work.tree()).find(
+        (e) =>
+          e.type === "button" &&
+          [guestCopy.addPhoto, guestCopy.retryPhoto].includes(e.props.children),
+      );
+      return (
+        found && `${found.props.children}${found.props.disabled ? " off" : ""}`
+      );
+    },
+    again: async () => {
+      const found = seen(work.tree()).find(
+        (e) => e.props.children === guestCopy.retryPhoto,
+      );
+      assert.ok(found && !found.props.disabled, "Try again is offered");
+      found.props.onClick();
+      await settled();
+    },
+    /** Signs out, then someone signs in on the same page. */
+    signIn: (personId: string) => {
+      const props = { ...signedIn, personId };
+      shell.unmount();
+      editor = null;
+      work = mount(() => null, {});
+      history.replaceState(null, "", "/");
+      shell = mount(GuestShell as Drawn["type"], props);
+    },
+    /** Another tab changed who is signed in, and this page follows. */
+    become: async (personId: string) => {
+      shell.update({ ...signedIn, personId });
+      await settled();
+    },
+    /** Back to Today. What the closed page sent is still on its way. */
+    leave: () => {
+      one(shell.tree(), "Work").props.onBack();
+      one(shell.tree(), "Today");
+      editor?.at.unmount();
+      editor = null;
+      work.unmount();
+      work = mount(() => null, {});
+    },
+    /** Opens a job from Today, and says what a person sees there. */
+    reopen: async (id = WO) => {
+      one(shell.tree(), "Today").props.onOpen(id);
+      work = drawWork();
+      await settled();
+      return seen(work.tree()).map(nameOf);
+    },
+    /** One more read, asked for as a refused press does. */
+    ask: () => one(work.tree(), "CloseOutEditor").props.onRefused(),
+    retry: async () => {
+      one(work.tree(), "Retry").props.onRetry();
+      await settled();
+    },
+    /** Names of the parts a person can see on the page. */
+    get parts() {
+      return seen(work.tree()).map(nameOf);
+    },
+    work: () => work.tree(),
+    problem: (v: string) => set("Problem", v),
+    cause: (v: string) => set("Cause", v),
+    remedy: (v: string) => set("Remedy", v),
+    component: (v: string) => set(COMPONENT, v),
+    note: (v: string) => set(NOTES, v),
+    get shows() {
+      return {
+        problem: field("Problem").props.value,
+        cause: field("Cause").props.value,
+        component: field(COMPONENT).props.value,
+        note: field(NOTES).props.value,
+      };
+    },
+  };
+}
+type Guest = Awaited<ReturnType<typeof open>>;
+
+const CASING = "entry:casing";
+const SAVED = {
+  problem: "leaking",
+  cause: "wear",
+  component: CASING,
+  note: NOTE,
+};
+function fill(guest: Guest) {
+  guest.problem("leaking");
+  guest.cause("wear");
+  guest.component(CASING);
+  guest.note(NOTE);
+}
+async function saved(server: ReturnType<typeof hum>) {
+  const guest = await open(server);
+  fill(guest);
+  await guest.press(words.saveForLater);
+  return guest;
+}
+/** What is still required after `fill`, then Complete. */
+async function complete(guest: Guest) {
+  guest.problem("leaking");
+  guest.cause("wear");
+  guest.remedy("replaced_part");
+  guest.tap(words.noPartsUsed);
+  await guest.press(words.complete);
+}
+/** The job out of sight while Hum is asked again; `check` answers that. */
+async function checking(guest: Guest, server: ReturnType<typeof hum>) {
+  server.queue = true;
+  for (let i = 0; i < 2; i++)
+    one(guest.work(), "CloseOutEditor").props.onRefused();
+  await guest.settled();
+  const [older, newer] = server.requests.splice(0);
+  await newer?.process();
+  await guest.settled();
+  server.allowed = false;
+  await older?.process();
+  await guest.settled();
+  assert.ok(!guest.parts.includes("header"));
+  assert.ok(!guest.parts.includes("Retry"));
+  return async (allowed: boolean) => {
+    server.allowed = allowed;
+    await server.requests.shift()?.process();
+    await guest.settled();
+  };
+}
+function kept(server: ReturnType<typeof hum>, over: Props = {}) {
+  const { problem, cause, remedy, component, note } = server.stored ?? {};
+  assert.deepEqual(
+    { status: server.status, problem, cause, remedy, component, note },
+    {
+      status: "complete",
+      problem: leaking,
+      cause: wear,
+      remedy: replaced,
+      component: casing,
+      note: NOTE,
+      ...over,
+    },
+  );
+}
+
+describe("a guest's Save for later", () => {
+  afterEach(unmountAll);
+
+  it("shows the saved answers, with nothing left to save", async () => {
+    const guest = await saved(hum());
+    assert.deepEqual(guest.shows, SAVED);
+    assert.equal(unsavedDraft(), null);
+  });
+
+  it("isn't erased by Complete, which sends only what is new", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    await complete(guest);
+    kept(server);
+    assert.deepEqual(Object.keys(server.patches[1] ?? {}).sort(), [
+      "parts_used",
+      "remedy",
+    ]);
+  });
+
+  it("shows them again when the work order is reopened", async () => {
+    const server = hum();
+    await saved(server);
+    unmountAll();
+    const again = await open(server);
+    assert.deepEqual(again.shows, SAVED);
+    await complete(again);
+    kept(server);
+  });
+
+  it("still sends a field emptied on purpose as cleared", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.note("");
+    guest.component("");
+    await complete(guest);
+    kept(server, { note: null, component: null });
+    const again = hum();
+    const second = await saved(again);
+    second.note("");
+    await second.press(words.saveForLater);
+    assert.deepEqual(again.patches[1], { note: null });
+    assert.equal(second.shows.note, "");
+    assert.equal(again.stored?.note, null);
+    assert.deepEqual(again.stored?.component, casing);
+  });
+
+  it("keeps the form and its answers when the reload fails", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    server.fail.detail = DOWN;
+    await guest.press(words.saveForLater);
+    assert.deepEqual(guest.shows, SAVED);
+    await complete(guest);
+    kept(server);
+  });
+
+  it("keeps the answers while the reload is late, and Complete doesn't wait for it", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    server.hold = true;
+    await guest.press(words.saveForLater);
+    assert.deepEqual(guest.shows, SAVED);
+    guest.note("Seal replaced");
+    server.hold = false;
+    for (const answer of server.waiting.splice(0)) answer();
+    await guest.settled();
+    assert.deepEqual(guest.shows, { ...SAVED, note: "Seal replaced" });
+    await complete(guest);
+    kept(server, { note: "Seal replaced" });
+  });
+
+  it("ignores a read made before the save that lands after it", async () => {
+    const server = hum();
+    const guest = await open(server);
+    const before = server.now();
+    fill(guest);
+    server.hold = true;
+    await guest.press(words.saveForLater);
+    server.hold = false;
+    for (const answer of server.waiting.splice(0)) answer(before);
+    await guest.settled();
+    assert.deepEqual(guest.shows, SAVED);
+    await complete(guest);
+    kept(server);
+  });
+
+  it("ignores a timer's answer from before the save", async () => {
+    const server = hum();
+    const guest = await open(server);
+    const before = server.now();
+    let answer = (_: Answer) => {};
+    server.works.logTime = () =>
+      new Promise((done) => {
+        answer = done;
+      });
+    guest.timer("Start my timer");
+    fill(guest);
+    await guest.press(words.saveForLater);
+    answer(before);
+    await guest.settled();
+    assert.deepEqual(guest.shows, SAVED);
+    await complete(guest);
+    kept(server);
+  });
+
+  it("keeps what is typed while the save is on its way", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    server.during = () => guest.note("Seal weeps, casing cracked");
+    await guest.press(words.saveForLater);
+    server.during = null;
+    assert.equal(server.stored?.note, NOTE);
+    assert.deepEqual(guest.shows, {
+      ...SAVED,
+      note: "Seal weeps, casing cracked",
+    });
+    assert.equal(unsavedDraft(), "close-out");
+    await complete(guest);
+    kept(server, { note: "Seal weeps, casing cracked" });
+  });
+
+  it("takes the note as Hum stored it, so nothing looks unsaved", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    guest.note(`${NOTE}  `);
+    await guest.press(words.saveForLater);
+    assert.deepEqual(guest.shows, SAVED);
+    assert.equal(unsavedDraft(), null);
+  });
+
+  it("keeps everything typed when the save itself fails", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    server.fail.edit = DOWN;
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored, null);
+    assert.deepEqual(guest.shows, SAVED);
+    await complete(guest);
+    kept(server);
+  });
+});
+
+describe("a guest's close-out form under other reloads", () => {
+  afterEach(unmountAll);
+
+  it("doesn't erase or undo what someone else saved in a field left alone", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.component("");
+    server.write({ note: "Isolated at the pump", component: casing });
+    // The count dialog, a photo and a refusal all read the work order again.
+    server.fail.edit = {
+      ok: false,
+      error: { error: "work_order_closeout_changed" },
+    };
+    await guest.press(words.saveForLater);
+    assert.deepEqual(guest.shows, {
+      ...SAVED,
+      component: "",
+      note: "Isolated at the pump",
+    });
+    await complete(guest);
+    kept(server, { note: "Isolated at the pump", component: null });
+  });
+
+  it("clears a field emptied after Complete saved it and then couldn't confirm", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    server.fail.confirm = DOWN;
+    await complete(guest);
+    assert.equal(server.stored?.note, NOTE);
+    assert.equal(server.status, "in_progress");
+    guest.note("");
+    await guest.press(words.complete);
+    kept(server, { note: null });
+  });
+
+  it("goes when the work order is no longer theirs", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.note("");
+    server.fail.edit = {
+      ok: false,
+      error: { error: "work_order_not_assigned" },
+    };
+    server.fail.detail = GONE;
+    await guest.press(words.saveForLater).catch(() => {});
+    assert.ok(elements(guest.work()).some((e) => nameOf(e) === "Retry"));
+  });
+});
+
+describe("a guest's timer answer that comes late", () => {
+  afterEach(unmountAll);
+
+  /** The guest presses the timer while Complete is on its way; its answer waits. */
+  async function completed(press: string) {
+    const server = hum();
+    const guest = await open(server);
+    if (press === "Stop my timer") {
+      guest.timer("Start my timer");
+      await guest.settled();
+    }
+    fill(guest);
+    const { logTime, move } = server.works;
+    let late = () => {};
+    server.works.logTime = async (id, input) => {
+      const answer = await logTime(id, input);
+      return new Promise((done) => {
+        late = () => done(answer);
+      });
+    };
+    server.works.move = async () => {
+      guest.timer(press);
+      await land();
+      return move();
+    };
+    await complete(guest);
+    server.works.logTime = logTime;
+    assert.deepEqual(guest.offers, []);
+    return {
+      server,
+      guest,
+      land: async () => {
+        late();
+        await guest.settled();
+      },
+    };
+  }
+
+  for (const press of ["Stop my timer", "Start my timer"])
+    it(`doesn't bring back the form or the timer after Complete (${press})`, async () => {
+      const { server, guest, land } = await completed(press);
+      await land();
+      assert.deepEqual(guest.offers, []);
+      kept(server);
+    });
+
+  it("leaves the form to come back when the work is reopened", async () => {
+    const { server, guest, land } = await completed("Stop my timer");
+    await land();
+    server.become("in_progress");
+    await guest.reload();
+    assert.deepEqual(guest.offers, ["Start my timer", words.heading]);
+    assert.deepEqual(guest.shows, SAVED);
+  });
+
+  it("leaves the load error when the work is no longer theirs", async () => {
+    const { server, guest, land } = await completed("Stop my timer");
+    server.fail.detail = GONE;
+    await guest.reload();
+    await land();
+    assert.ok(elements(guest.work()).some((e) => nameOf(e) === "Retry"));
+    assert.deepEqual(guest.offers, []);
+  });
+
+  it("keeps the timer as pressed when an older read lands, and what is typed", async () => {
+    const server = hum();
+    const guest = await open(server);
+    fill(guest);
+    server.hold = true;
+    await guest.press(words.saveForLater);
+    server.hold = false;
+    guest.timer("Start my timer");
+    await guest.settled();
+    guest.note("Seal replaced");
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+    for (const answer of server.waiting.splice(0)) answer();
+    await guest.settled();
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+    assert.deepEqual(guest.shows, { ...SAVED, note: "Seal replaced" });
+  });
+});
+
+describe("a guest's reads that answer out of order", () => {
+  afterEach(unmountAll);
+
+  /** A page with `n` reads asked for and none answered; `answers[0]` is the oldest. */
+  async function reading(n: number, server = hum()) {
+    const guest = await saved(server);
+    server.hold = true;
+    for (let i = 0; i < n; i++) guest.ask();
+    await guest.settled();
+    const answers = server.waiting.splice(0);
+    assert.equal(answers.length, n);
+    server.hold = false;
+    const land = async (at: number, answer?: Answer) => {
+      answers[at]?.(answer);
+      await guest.settled();
+    };
+    return { server, guest, land };
+  }
+  const gone = (guest: Guest) => {
+    assert.ok(guest.parts.includes("Retry"), "the load error shows");
+    assert.ok(!guest.parts.includes("header"), "the job is off the page");
+    assert.deepEqual(guest.offers, []);
+  };
+  const there = (guest: Guest) => {
+    assert.ok(!guest.parts.includes("Retry"));
+    assert.deepEqual(guest.shows, SAVED);
+  };
+
+  it("keeps the load error when an older read succeeds after access is lost", async () => {
+    const { guest, land } = await reading(2);
+    await land(1, GONE);
+    gone(guest);
+    await land(0);
+    gone(guest);
+  });
+
+  it("keeps it over every read under way, one asked for later too", async () => {
+    const { guest, land } = await reading(3);
+    await land(1, GONE);
+    await land(2);
+    gone(guest);
+    await land(0);
+    gone(guest);
+  });
+
+  it("loads the job on a Retry once access is back, and no older answer undoes it", async () => {
+    const { guest, land } = await reading(3);
+    await land(1, GONE);
+    await guest.retry();
+    there(guest);
+    await land(0, GONE);
+    there(guest);
+    await land(2);
+    there(guest);
+  });
+
+  it("doesn't take an older read for a Retry still on its way", async () => {
+    const { server, guest, land } = await reading(2);
+    await land(1, GONE);
+    server.hold = true;
+    await guest.retry();
+    await land(0);
+    gone(guest);
+    server.hold = false;
+    for (const answer of server.waiting.splice(0)) answer();
+    await guest.settled();
+    there(guest);
+  });
+
+  it("keeps the job when an older refusal lands after a newer read", async () => {
+    const { guest, land } = await reading(2);
+    guest.note("Seal replaced");
+    await land(1);
+    await land(0, GONE);
+    assert.ok(!guest.parts.includes("Retry"));
+    assert.deepEqual(guest.shows, { ...SAVED, note: "Seal replaced" });
+  });
+
+  it("keeps the job when an older refusal lands after a newer timer press", async () => {
+    const { guest, land } = await reading(1);
+    guest.timer("Start my timer");
+    await guest.settled();
+    await land(0, GONE);
+    there(guest);
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+  });
+
+  it("goes when a read asked for after a press is refused, though the press answers last", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    const { logTime } = server.works;
+    let late = () => {};
+    server.works.logTime = async (id, input) => {
+      const answer = await logTime(id, input);
+      return new Promise((done) => {
+        late = () => done(answer);
+      });
+    };
+    guest.timer("Start my timer");
+    server.fail.detail = GONE;
+    guest.ask();
+    await guest.settled();
+    gone(guest);
+    late();
+    await guest.settled();
+    gone(guest);
+  });
+
+  it("takes a Retry's answer though a Complete under way went on after it was asked for", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    const { editCloseOut } = server.works;
+    let late = () => {};
+    server.works.editCloseOut = async (id, changes) => {
+      await new Promise<void>((done) => {
+        late = done;
+      });
+      return editCloseOut(id, changes);
+    };
+    const under = complete(guest);
+    await land();
+    server.fail.detail = GONE;
+    guest.ask();
+    await under;
+    gone(guest);
+    server.hold = true;
+    await guest.retry();
+    late();
+    await guest.settled();
+    assert.equal(server.status, "complete");
+    gone(guest);
+    server.waiting[0]?.();
+    await guest.settled();
+    assert.ok(!guest.parts.includes("Retry"), "the job is back");
+  });
+
+  it("takes an older read when the newer one couldn't be made", async () => {
+    const { server, guest, land } = await reading(2);
+    await land(1, DOWN);
+    there(guest);
+    server.write({ note: "Isolated at the pump" });
+    await land(0, server.now());
+    assert.equal(guest.shows.note, "Isolated at the pump");
+  });
+
+  const bin = {
+    id: "count-1",
+    bin_id: "bin-1",
+    part_name: "Seal kit",
+    storeroom_name: "Main store",
+    bin_name: "A1",
+    balance_version: 1,
+    state: "ready",
+  };
+  const pressCount = (guest: Guest) => {
+    const found = elements(guest.work()).find(
+      (e) =>
+        e.type === "button" && e.props.children === partsCopy.binCount.action,
+    );
+    assert.ok(found, "the count button");
+    found.props.onClick();
+  };
+
+  it("opens no count from a read that access was lost under", async () => {
+    const server = hum();
+    server.count = bin;
+    const guest = await saved(server);
+    server.hold = true;
+    pressCount(guest);
+    guest.ask();
+    await guest.settled();
+    const [count, newer] = server.waiting.splice(0);
+    server.hold = false;
+    newer?.(GONE);
+    await guest.settled();
+    count?.();
+    await guest.settled();
+    gone(guest);
+    await guest.retry();
+    there(guest);
+    assert.ok(!guest.parts.includes("BinCountDialog"));
+    pressCount(guest);
+    await guest.settled();
+    assert.ok(guest.parts.includes("BinCountDialog"));
+  });
+
+  it("gives each work order a page of its own, which another's read can't reach", async () => {
+    const { guest, land } = await reading(1);
+    const other = "b0000000-0000-4000-8000-00000000000b";
+    assert.deepEqual(guest.page, { key: WO, id: WO });
+    guest.follow(other);
+    assert.deepEqual(guest.page, { key: other, id: other });
+    await land(0, GONE);
+    assert.deepEqual(guest.page, { key: other, id: other });
+  });
+});
+
+// The order requests are sent in says nothing of the order Hum processes them.
+// So these process each request by hand, in either order, and Hum judges
+// access and reads the work order at that moment.
+describe("a guest's requests that Hum processes in any order", () => {
+  afterEach(unmountAll);
+
+  const TYPED = { ...SAVED, note: "Seal replaced" };
+  const gone = (guest: Guest) => {
+    assert.ok(guest.parts.includes("Retry"), "the load error shows");
+    assert.ok(!guest.parts.includes("header"), "the job is off the page");
+    assert.deepEqual(guest.offers, []);
+  };
+  const checking = (guest: Guest) => {
+    assert.ok(!guest.parts.includes("Retry"), "it says it is loading");
+    assert.ok(!guest.parts.includes("header"), "the job is out of sight");
+    assert.deepEqual(guest.offers, []);
+  };
+  const there = (guest: Guest, shows: Props = TYPED) => {
+    assert.ok(guest.parts.includes("header"), "the job shows");
+    assert.ok(!guest.parts.includes("Retry"));
+    assert.deepEqual(guest.shows, shows);
+  };
+  const completed = (guest: Guest) => {
+    assert.ok(guest.parts.includes("CloseOutSummary"), "it shows as complete");
+    assert.ok(!guest.parts.includes("CloseOutEditor"), "the editor is gone");
+  };
+
+  /** A page with an edit typed, and `sent` asked for in order, none processed. */
+  async function sending(...sent: ("read" | "timer")[]) {
+    const server = hum();
+    const guest = await saved(server);
+    guest.note(TYPED.note);
+    server.queue = true;
+    for (const press of sent)
+      if (press === "read") guest.ask();
+      else guest.timer("Start my timer");
+    await guest.settled();
+    const asked = server.requests.splice(0);
+    assert.equal(asked.length, sent.length);
+    const process = async (at: number) => {
+      await asked[at]?.process();
+      await guest.settled();
+    };
+    /** Processes everything asked for since, one at a time. */
+    const rest = async () => {
+      let count = 0;
+      for (let next = server.requests.shift(); next; count++) {
+        assert.ok(count < 20, "it stops asking");
+        await next.process();
+        await guest.settled();
+        next = server.requests.shift();
+      }
+      return count;
+    };
+    server.reads = 0;
+    return { server, guest, process, rest };
+  }
+
+  const PAIRS = [
+    ["read", "read"],
+    ["read", "timer"],
+    ["timer", "read"],
+  ] as const;
+  for (const pair of PAIRS)
+    for (const [first, second] of [
+      [0, 1],
+      [1, 0],
+    ] as const) {
+      const name = `${pair.join(" then ")}, ${first ? "the second" : "the first"} processed first`;
+
+      it(`takes the job away when access is lost between: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        await process(first);
+        there(guest);
+        server.allowed = false;
+        await process(second);
+        checking(guest);
+        assert.equal(await rest(), 1, "one fresh read");
+        gone(guest);
+        // Access lost for good drops what was typed.
+        server.allowed = true;
+        server.queue = false;
+        await guest.retry();
+        there(guest, SAVED);
+      });
+
+      it(`brings the job and the typing back when access is restored: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        await process(first);
+        server.allowed = false;
+        await process(second);
+        checking(guest);
+        server.allowed = true;
+        assert.equal(await rest(), 1, "one fresh read");
+        there(guest);
+      });
+
+      it(`shows it complete when it is completed between: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        await process(first);
+        there(guest);
+        server.become("complete");
+        await process(second);
+        completed(guest);
+        assert.equal(await rest(), 0, "no fresh read");
+      });
+
+      it(`takes no restored job from a request already sent: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        server.allowed = false;
+        await process(first);
+        server.allowed = true;
+        const wrote = pair[first] === "timer";
+        await process(second);
+        // A refused write asks once itself; a refused read is final.
+        if (wrote) checking(guest);
+        else gone(guest);
+        assert.equal(await rest(), wrote ? 1 : 0);
+        if (!wrote) {
+          server.queue = false;
+          await guest.retry();
+        }
+        there(guest, wrote ? TYPED : SAVED);
+      });
+    }
+
+  it("takes the newest of each part when two reads each hold one", async () => {
+    // Hum reads the order first and the time after it, so reads can cross.
+    const { server, guest } = await sending();
+    server.queue = false;
+    server.hold = true;
+    const crossed = server.now();
+    guest.ask();
+    guest.ask();
+    await guest.settled();
+    const [early, late] = server.waiting.splice(0);
+    server.hold = false;
+    crossed.value?.time.push(entry("start", "2026-12-30T11:00:00.000Z"));
+    early?.(crossed);
+    await guest.settled();
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+    server.become("complete");
+    late?.(server.now());
+    await guest.settled();
+    completed(guest);
+    assert.equal(
+      one(guest.work(), "CloseOutSummary").props.detail.time.length,
+      crossed.value?.time.length,
+    );
+  });
+
+  it("keeps the job and typing out of sight, not lost, when the check can't be made", async () => {
+    const { server, guest, process } = await sending("read", "read");
+    await process(1);
+    server.allowed = false;
+    await process(0);
+    server.fail.detail = DOWN;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    gone(guest);
+    // Retry fails the same way, then access is confirmed.
+    server.queue = false;
+    server.fail.detail = DOWN;
+    await guest.retry();
+    gone(guest);
+    server.allowed = true;
+    await guest.retry();
+    there(guest);
+  });
+
+  it("drops the typing when a Retry after a failed check is refused", async () => {
+    const { server, guest, process } = await sending("read", "read");
+    await process(1);
+    server.allowed = false;
+    await process(0);
+    server.fail.detail = DOWN;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    server.queue = false;
+    await guest.retry();
+    gone(guest);
+    server.allowed = true;
+    await guest.retry();
+    there(guest, SAVED);
+  });
+
+  it("asks again when another refusal lands during the check", async () => {
+    const { server, guest, process, rest } = await sending(
+      "read",
+      "read",
+      "read",
+    );
+    await process(2);
+    server.allowed = false;
+    await process(1);
+    checking(guest);
+    await process(0);
+    checking(guest);
+    assert.equal(server.reads, 1, "one check at a time");
+    server.allowed = true;
+    // The first check was sent before the second refusal landed.
+    assert.equal(await rest(), 2);
+    there(guest);
+  });
+
+  it("stops asking after a run of refusals", async () => {
+    const { server, guest, process, rest } = await sending(
+      "read",
+      "read",
+      "read",
+      "read",
+      "read",
+      "read",
+    );
+    await process(5);
+    server.allowed = false;
+    for (const at of [4, 3, 2, 1, 0]) await process(at);
+    assert.equal(server.reads, 1, "one check for them all");
+    assert.equal(await rest(), 1, "its refusal is the last word");
+    gone(guest);
+    await guest.settled();
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("asks at most once for each refusal when access flickers", async () => {
+    const { server, guest, process } = await sending(
+      "read",
+      "read",
+      "read",
+      "read",
+    );
+    await process(3);
+    for (const at of [2, 1, 0]) {
+      server.allowed = false;
+      await process(at);
+      checking(guest);
+      server.allowed = true;
+      await server.requests.shift()?.process();
+      await guest.settled();
+      there(guest);
+    }
+    assert.equal(server.reads, 3);
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("takes a Retry's word again after an old refusal lands on it", async () => {
+    const { server, guest, process, rest } = await sending("read", "read");
+    server.allowed = false;
+    await process(0);
+    gone(guest);
+    await guest.retry();
+    await process(1);
+    server.allowed = true;
+    assert.equal(await rest(), 2, "the Retry, then one read after the refusal");
+    there(guest, SAVED);
+  });
+
+  it("keeps the first load off the page until Hum answers for it", async () => {
+    const server = hum();
+    server.queue = true;
+    const guest = await open(server);
+    checking(guest);
+    server.allowed = false;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    gone(guest);
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("closes a window left open over the job, so Retry can be pressed", async () => {
+    const { server, guest, process } = await sending("read", "read");
+    await process(1);
+    let shut = 0;
+    const { querySelectorAll } = document;
+    document.querySelectorAll = ((what: string) => {
+      assert.equal(what, ".guest-main dialog[open]");
+      return [{ close: () => shut++ }];
+    }) as unknown as typeof querySelectorAll;
+    server.allowed = false;
+    await process(0);
+    checking(guest);
+    document.querySelectorAll = querySelectorAll;
+    assert.equal(shut, 1);
+  });
+
+  it("opens the count only from a read sent after the refusal", async () => {
+    const { server, guest, rest } = await sending();
+    server.count = {
+      id: "count-1",
+      bin_id: "bin-1",
+      part_name: "Seal kit",
+      storeroom_name: "Main store",
+      bin_name: "A1",
+      balance_version: 1,
+      state: "ready",
+    };
+    guest.ask();
+    await guest.settled();
+    await rest();
+    const press = () => {
+      const found = seen(guest.work()).find(
+        (e) =>
+          e.type === "button" && e.props.children === partsCopy.binCount.action,
+      );
+      assert.ok(found, "the count button");
+      found.props.onClick();
+    };
+    press();
+    guest.ask();
+    await guest.settled();
+    const [count, newer] = server.requests.splice(0);
+    await newer?.process();
+    await guest.settled();
+    server.allowed = false;
+    await count?.process();
+    await guest.settled();
+    checking(guest);
+    await rest();
+    gone(guest);
+    server.allowed = true;
+    server.queue = false;
+    await guest.retry();
+    assert.ok(!guest.parts.includes("BinCountDialog"));
+    press();
+    await guest.settled();
+    assert.ok(guest.parts.includes("BinCountDialog"));
+  });
+});
+
+// Hum's versions count the order's own row, the close-out and the timer. The
+// rest of the answer comes from other tables: a planner can take a count away
+// and none of the three moves. Two overlapping answers can't settle those.
+describe("a guest's answers that differ where no version counts", () => {
+  afterEach(unmountAll);
+
+  const BIN = {
+    id: "count-1",
+    bin_id: "bin-1",
+    part_name: "Seal kit",
+    storeroom_name: "Main store",
+    bin_name: "A1",
+    balance_version: 1,
+    state: "ready",
+  };
+  const TYPED = { ...SAVED, note: "Seal replaced" };
+  const countButton = (guest: Guest) =>
+    seen(guest.work()).find(
+      (e) =>
+        e.type === "button" && e.props.children === partsCopy.binCount.action,
+    );
+  const offered = (guest: Guest) => Boolean(countButton(guest));
+  const windowOpen = (guest: Guest) => guest.parts.includes("BinCountDialog");
+  /** What the page itself holds, seen or not. */
+  const held = (guest: Guest): Props =>
+    one(guest.work(), "CloseOutEditor").props.detail;
+
+  /** An edit typed, then these asked for. Hum has answered none of them. */
+  async function sending(
+    setup: (server: ReturnType<typeof hum>) => void,
+    ...sent: ("read" | "timer")[]
+  ) {
+    const server = hum();
+    setup(server);
+    const guest = await saved(server);
+    guest.note(TYPED.note);
+    server.queue = true;
+    server.reads = 0;
+    const answers: (() => Promise<void>)[] = [];
+    /** Asks, and lets Hum judge it at once or later. Its answer waits. */
+    const ask = async (what: "read" | "timer") => {
+      if (what === "read") guest.ask();
+      else guest.timer("Start my timer");
+      await guest.settled();
+      const asked = server.requests.pop();
+      assert.ok(asked);
+      return async () => {
+        await asked.process();
+        await guest.settled();
+      };
+    };
+    for (const what of sent) answers.push(await ask(what));
+    /** Processes what was asked for since, and says how many there were. */
+    const rest = async () => {
+      let count = 0;
+      for (let next = server.requests.shift(); next; count++) {
+        assert.ok(count < 20, "it stops asking");
+        await next.process();
+        await guest.settled();
+        next = server.requests.shift();
+      }
+      return count;
+    };
+    return { server, guest, answers, ask, rest };
+  }
+
+  /** Holds `n` reads judged now, each answered when its turn is called. */
+  async function judged(server: ReturnType<typeof hum>, guest: Guest, n = 1) {
+    const queue = server.queue;
+    server.queue = false;
+    server.hold = true;
+    for (let i = 0; i < n; i++) guest.ask();
+    await guest.settled();
+    const answers = server.waiting.splice(0);
+    assert.equal(answers.length, n);
+    server.hold = false;
+    server.queue = queue;
+    return answers.map((answer) => async () => {
+      answer();
+      await guest.settled();
+    });
+  }
+
+  it("review probe: a delayed old GET does not restore a revoked count", async () => {
+    const server = hum();
+    server.count = BIN;
+    const guest = await saved(server);
+    assert.ok(offered(guest));
+    const [stale] = await judged(server, guest);
+    server.count = null;
+    guest.ask();
+    await guest.settled();
+    assert.ok(!offered(guest), "the fresh GET removes the count");
+    await stale?.();
+    assert.ok(!offered(guest), "the old GET must not revive it");
+  });
+
+  it("review probe: a GET from before access was lost does not restore it after Retry", async () => {
+    const server = hum();
+    server.count = BIN;
+    const guest = await saved(server);
+    const [stale] = await judged(server, guest);
+    server.allowed = false;
+    guest.ask();
+    await guest.settled();
+    assert.ok(guest.parts.includes("Retry"));
+    server.count = null;
+    server.allowed = true;
+    await guest.retry();
+    assert.ok(!offered(guest));
+    server.reads = 0;
+    await stale?.();
+    assert.ok(!offered(guest));
+    assert.equal(server.reads, 0, "it isn't even worth asking about");
+  });
+
+  const FIELDS: [string, Props, Props][] = [
+    ["assigned_bin_count", {}, { assigned_bin_count: BIN }],
+    [
+      "assigned_bin_count state",
+      { assigned_bin_count: BIN },
+      { assigned_bin_count: { ...BIN, state: "review" } },
+    ],
+    ["media", { media: [] }, { media: [{ id: "m1", kind: "photo" }] }],
+    [
+      "guest_rejections",
+      { guest_rejections: [] },
+      { guest_rejections: [{ id: "r1", reason: "Wrong bin" }] },
+    ],
+    [
+      "late_closeout",
+      { late_closeout: [] },
+      { late_closeout: [{ review_id: "l1", kind: "edit" }] },
+    ],
+    [
+      "late_time",
+      { late_time: [] },
+      { late_time: [{ review_id: "l2", kind: "start" }] },
+    ],
+    [
+      "closeout_draft",
+      { closeout_draft: null },
+      { closeout_draft: null, closeout_ai_fields: [{ field: "note" }] },
+    ],
+  ];
+  for (const [name, less, more] of FIELDS)
+    for (const [change, before, after] of [
+      ["added", less, more],
+      ["taken away", more, less],
+    ] as const)
+      for (const [order, newestLast] of [
+        ["the newer answer last", true],
+        ["the older answer last", false],
+      ] as const)
+        it(`settles ${name} ${change} with one fresh read: ${order}`, async () => {
+          const { server, guest, rest } = await sending((s) => {
+            s.extra = before;
+          });
+          const [old] = await judged(server, guest);
+          server.extra = after;
+          const [fresh] = await judged(server, guest);
+          const [first, last] = newestLast ? [old, fresh] : [fresh, old];
+          await first?.();
+          const stood = structuredClone(held(guest));
+          server.reads = 0;
+          await last?.();
+          const kept = structuredClone(held(guest));
+          assert.deepEqual(kept, stood, "nothing changes on its word alone");
+          assert.ok(guest.parts.includes("header"), "the job stays");
+          assert.deepEqual(guest.shows, TYPED);
+          if ("assigned_bin_count" in more) assert.ok(!offered(guest));
+          assert.equal(await rest(), 1, "one fresh read");
+          assert.deepEqual(held(guest), server.now().value);
+          assert.deepEqual(guest.shows, TYPED);
+        });
+
+  it("takes a change from a read asked for after the last answer, with no other read", async () => {
+    const { server, guest, ask, rest } = await sending(() => {});
+    server.count = BIN;
+    await (await ask("read"))();
+    assert.ok(offered(guest));
+    server.count = null;
+    await (await ask("read"))();
+    assert.ok(!offered(guest));
+    assert.equal(await rest(), 0);
+  });
+
+  for (const pair of [
+    ["read", "timer"],
+    ["timer", "read"],
+  ] as const)
+    for (const [first, second] of [
+      [0, 1],
+      [1, 0],
+    ] as const)
+      for (const revoked of [true, false])
+        it(`settles a count ${revoked ? "taken away" : "assigned"} between ${pair.join(" and ")}, ${first ? "the second" : "the first"} processed first`, async () => {
+          const { server, guest, answers, rest } = await sending(
+            (s) => {
+              s.count = revoked ? BIN : null;
+            },
+            ...pair,
+          );
+          await answers[first]?.();
+          server.count = revoked ? null : BIN;
+          server.reads = 0;
+          await answers[second]?.();
+          assert.ok(!offered(guest), "not offered while in doubt");
+          assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+          assert.deepEqual(guest.shows, TYPED);
+          assert.equal(await rest(), 1);
+          assert.equal(offered(guest), !revoked);
+        });
+
+  it("takes a newer order's own fields, and still asks about the rest", async () => {
+    const { server, guest, answers, rest } = await sending(
+      (s) => {
+        s.count = BIN;
+      },
+      "read",
+      "read",
+    );
+    await answers[1]?.();
+    server.become("complete");
+    server.count = null;
+    await answers[0]?.();
+    assert.ok(guest.parts.includes("CloseOutSummary"));
+    assert.ok(!offered(guest));
+    assert.equal(await rest(), 1);
+    assert.ok(!offered(guest));
+  });
+
+  it("won't have the work started while its approval is in doubt", async () => {
+    const server = hum();
+    server.count = BIN;
+    server.become("scheduled");
+    const guest = await open(server);
+    const start = () =>
+      seen(guest.work()).find(
+        (e) => e.type === "button" && e.props.children === "Start work",
+      )?.props.disabled;
+    assert.equal(start(), false);
+    server.queue = true;
+    // The count button reads the work order again.
+    countButton(guest)?.props.onClick();
+    countButton(guest)?.props.onClick();
+    await guest.settled();
+    const [older, newer] = server.requests.splice(0);
+    await newer?.process();
+    await guest.settled();
+    server.approval = { state: "held" };
+    await older?.process();
+    await guest.settled();
+    assert.equal(start(), true);
+    server.approval = null;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    assert.equal(start(), false);
+    assert.equal(server.requests.length, 0);
+  });
+
+  for (const moved of [false, true])
+    it(`settles who wrote the title ${moved ? "on a newer order" : "on the same order"} with one fresh read`, async () => {
+      const { server, guest, answers, rest } = await sending(
+        () => {},
+        "read",
+        "read",
+      );
+      await answers[1]?.();
+      server.credit = { kind: "agent", name: "Line helper" };
+      if (moved) server.become("in_progress");
+      await answers[0]?.();
+      const { version, title_by } = held(guest).work_order;
+      assert.equal(version, moved ? 2 : 1, "the row is the newest");
+      assert.equal(title_by, null, "the credit waits");
+      assert.equal(await rest(), 1);
+      assert.deepEqual(held(guest), server.now().value);
+    });
+
+  it("asks once for a run of answers that differ, and again only if one lands on the check", async () => {
+    const { server, guest, rest } = await sending((s) => {
+      s.count = BIN;
+    });
+    const old = await judged(server, guest, 5);
+    server.count = null;
+    const [fresh] = await judged(server, guest);
+    await fresh?.();
+    server.reads = 0;
+    for (const answer of old) await answer();
+    assert.equal(server.reads, 1, "one check at a time");
+    assert.ok(!offered(guest));
+    // Four of them landed while the check was out, so it can't settle it alone.
+    assert.equal(await rest(), 2);
+    assert.ok(!offered(guest));
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("keeps the count back, and the job there, when the check can't be made", async () => {
+    const { server, guest, answers, rest } = await sending(
+      (s) => {
+        s.count = BIN;
+      },
+      "read",
+      "read",
+    );
+    await answers[1]?.();
+    server.count = null;
+    await answers[0]?.();
+    server.fail.detail = DOWN;
+    server.reads = 0;
+    assert.equal(await rest(), 1);
+    assert.equal(server.reads, 0, "it doesn't keep trying");
+    assert.ok(!offered(guest));
+    assert.deepEqual(guest.shows, TYPED);
+    server.count = BIN;
+    guest.ask();
+    await guest.settled();
+    assert.equal(await rest(), 1);
+    assert.ok(offered(guest));
+  });
+
+  it("goes when the check finds access lost", async () => {
+    const { server, guest, answers, rest } = await sending(
+      (s) => {
+        s.count = BIN;
+      },
+      "read",
+      "read",
+    );
+    await answers[1]?.();
+    server.count = null;
+    await answers[0]?.();
+    server.allowed = false;
+    assert.equal(await rest(), 1);
+    assert.ok(guest.parts.includes("Retry"));
+    assert.ok(!guest.parts.includes("header"));
+  });
+
+  it("takes nothing at all from a read sent before access was lost", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    const [stale] = await judged(server, guest);
+    server.allowed = false;
+    guest.ask();
+    await guest.settled();
+    server.allowed = true;
+    server.count = BIN;
+    server.extra = { media: [{ id: "m1", kind: "photo" }] };
+    server.write({ note: "Isolated at the pump" });
+    await guest.retry();
+    const stood = structuredClone(held(guest));
+    await stale?.();
+    assert.deepEqual(held(guest), stood);
+    assert.ok(offered(guest));
+  });
+
+  it("asks Hum when a Complete from before access was lost lands after Retry", async () => {
+    const { server, guest, rest } = await sending(() => {});
+    server.queue = false;
+    const { editCloseOut } = server.works;
+    let late = () => {};
+    server.works.editCloseOut = async (id, changes) => {
+      await new Promise<void>((done) => {
+        late = done;
+      });
+      return editCloseOut(id, changes);
+    };
+    const under = complete(guest);
+    await land();
+    server.allowed = false;
+    guest.ask();
+    await under;
+    server.allowed = true;
+    await guest.retry();
+    late();
+    await guest.settled();
+    await rest();
+    assert.equal(server.status, "complete");
+    assert.ok(guest.parts.includes("CloseOutSummary"));
+    assert.ok(!guest.parts.includes("CloseOutEditor"));
+  });
+
+  async function counting() {
+    const at = await sending((s) => {
+      s.count = BIN;
+    });
+    countButton(at.guest)?.props.onClick();
+    await at.guest.settled();
+    await at.rest();
+    assert.ok(windowOpen(at.guest));
+    const [old] = await judged(at.server, at.guest);
+    return { ...at, old };
+  }
+
+  it("keeps an open count window, out of sight, until the count is confirmed", async () => {
+    const { server, guest, ask, old, rest } = await counting();
+    const { count } = server;
+    server.count = null;
+    const odd = await judged(server, guest);
+    server.count = count;
+    await old?.();
+    await odd[0]?.();
+    assert.ok(!windowOpen(guest), "out of sight");
+    assert.ok(
+      elements(guest.work()).some((e) => nameOf(e) === "BinCountDialog"),
+      "but kept, with what is typed",
+    );
+    assert.equal(await rest(), 1);
+    assert.ok(windowOpen(guest));
+    assert.ok(ask);
+  });
+
+  it("closes it for good when the count is taken away", async () => {
+    const { server, guest, ask, old, rest } = await counting();
+    server.count = null;
+    await (await ask("read"))();
+    assert.ok(!windowOpen(guest));
+    await old?.();
+    await rest();
+    assert.ok(!windowOpen(guest));
+    server.count = BIN;
+    await (await ask("read"))();
+    assert.ok(offered(guest));
+    assert.ok(!windowOpen(guest), "it doesn't open by itself");
+  });
+});
+
+// The notice sits outside the job's page, so it outlives it: hovered, it
+// stayed for good, with the job's code, after the job was taken away.
+describe("a guest's notice that names a job", () => {
+  afterEach(unmountAll);
+  const DONE = words.completed("WO-0008");
+
+  /** Complete pressed and done by Hum, which `answer` lets it say. */
+  async function completing() {
+    const server = hum();
+    const guest = await saved(server);
+    const { move } = server.works;
+    let answer: (instead?: Answer) => void = () => {};
+    server.works.move = async () => {
+      const got = await move();
+      return new Promise((done) => {
+        answer = (instead) => done(instead ?? got);
+      });
+    };
+    const pressed = complete(guest);
+    await pressed;
+    assert.equal(guest.notice?.text, SAVED_NOTICE);
+    return {
+      server,
+      guest,
+      answer: async (instead?: Answer) => {
+        answer(instead);
+        await guest.settled();
+      },
+    };
+  }
+  const SAVED_NOTICE = words.savedForLater;
+
+  it("says a job is Complete once, and leaves it up, while it is still theirs", async () => {
+    const { guest, answer } = await completing();
+    await answer();
+    const first = guest.notice;
+    assert.equal(first?.text, DONE);
+    assert.equal(first?.done, true);
+    await guest.reload();
+    // The same message, so it is said once and its time runs on.
+    assert.equal(guest.notice, first);
+  });
+
+  it("goes when the next read finds the job taken away", async () => {
+    const { server, guest, answer } = await completing();
+    const read = server.works.detail;
+    server.works.detail = async (...args) => {
+      // The planner acts between the Complete and this read.
+      assert.equal(guest.notice?.text, DONE);
+      server.allowed = false;
+      return read(...args);
+    };
+    await answer();
+    assert.ok(guest.parts.includes("Retry"), "the load error shows");
+    assert.equal(guest.notice, null);
+  });
+
+  it("isn't raised by a Complete that answers after the job was taken away", async () => {
+    const { server, guest, answer } = await completing();
+    server.allowed = false;
+    guest.ask();
+    await guest.settled();
+    assert.ok(guest.parts.includes("Retry"));
+    // A later notice than the one it would have cleared.
+    guest.raise("Something else");
+    await answer();
+    assert.equal(server.status, "complete");
+    assert.equal(guest.notice?.text, "Something else");
+    server.allowed = true;
+    await guest.retry();
+    assert.equal(guest.notice?.text, "Something else", "nor by a Retry later");
+  });
+
+  it("goes as soon as access is in doubt, and isn't said twice once confirmed", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.raise(DONE, WO);
+    const check = await checking(guest, server);
+    assert.equal(guest.notice, null);
+    await check(true);
+    assert.ok(guest.parts.includes("header"));
+    assert.equal(guest.notice, null);
+  });
+
+  for (const theirs of [true, false])
+    it(`waits when raised during the check, then ${theirs ? "is said once" : "goes with the job"}`, async () => {
+      const { server, guest, answer } = await completing();
+      const check = await checking(guest, server);
+      await answer();
+      assert.equal(guest.notice, null);
+      await check(theirs);
+      const said = guest.notice as Props | null;
+      assert.equal(said?.text, theirs ? DONE : undefined);
+    });
+
+  it("leaves another job's notice, and one that names no job", async () => {
+    for (const job of ["b0000000-0000-4000-8000-00000000000b", undefined]) {
+      const server = hum();
+      const guest = await saved(server);
+      guest.raise("Something else", job);
+      server.fail.detail = GONE;
+      guest.ask();
+      await guest.settled();
+      assert.ok(guest.parts.includes("Retry"));
+      assert.equal(guest.notice?.text, "Something else");
+      unmountAll();
+    }
+  });
+
+  // A closed page can't judge what may show: it knows nothing of what the page
+  // open now has learned. So it has no say, whatever it is answered.
+  const OTHER = "b0000000-0000-4000-8000-00000000000b";
+  const REFUSED: Answer = {
+    ok: false,
+    error: { error: "work_order_closeout_draft_changed" },
+  };
+
+  it("independent: late Complete after leaving and reopening a revoked job is silent", async () => {
+    const { server, guest, answer } = await completing();
+    guest.leave();
+    server.allowed = false;
+    assert.ok((await guest.reopen()).includes("Retry"));
+    assert.equal(guest.notice, null);
+    server.queue = true;
+    await answer();
+    const lateNotice = guest.notice;
+    assert.equal(server.requests.length, 1, "the old instance asked again");
+    await server.requests.shift()?.process();
+    await guest.settled();
+    assert.equal(
+      lateNotice,
+      null,
+      "the closed Work must not post to the live shell after access was denied",
+    );
+  });
+
+  it("review probe: leaving still reports that Complete was refused", async () => {
+    const { server, guest, answer } = await completing();
+    // `completing` has Hum do it. A refusal leaves the job as it was, or the
+    // next read would show it Complete and there would be nothing to report.
+    server.become("in_progress");
+    guest.leave();
+    await guest.reopen();
+    await answer(REFUSED);
+    assert.ok(
+      guest.notice?.text && guest.notice.text !== SAVED_NOTICE,
+      "the refusal is visible after leaving",
+    );
+  });
+
+  const ANSWERS: [string, Answer | undefined][] = [
+    ["is done", undefined],
+    ["is refused", REFUSED],
+    ["finds the job taken away", GONE],
+    ["never got through", DOWN],
+  ];
+  for (const [how, got] of ANSWERS) {
+    it(`names no job when a closed page's Complete ${how} and access was lost`, async () => {
+      const { server, guest, answer } = await completing();
+      guest.leave();
+      server.allowed = false;
+      await guest.reopen();
+      server.queue = true;
+      await answer(got);
+      assert.notEqual(
+        guest.notice?.text,
+        DONE,
+        "not even until it reads again",
+      );
+      server.queue = false;
+      for (const { process } of server.requests.splice(0)) await process();
+      await guest.settled();
+      // The shell's own notice names no job, so it is safe to say.
+      // Its answers were saved before it was refused.
+      const late =
+        got === undefined
+          ? undefined
+          : got === DOWN
+            ? guestCopy.closeOutUnanswered
+            : guestCopy.closeOutPartly;
+      assert.equal(guest.notice?.text, late);
+      assert.ok(guest.parts.includes("Retry"));
+      guest.dismiss();
+      server.allowed = true;
+      await guest.retry();
+      assert.equal(guest.notice, null, "nor by a Retry later");
+    });
+
+    it(`is left to the page open now when a closed page's Complete ${how}`, async () => {
+      for (const path of [[WO], [OTHER], [OTHER, WO]]) {
+        const { guest, answer } = await completing();
+        for (const job of path) {
+          guest.leave();
+          await guest.reopen(job);
+        }
+        const job = path.at(-1);
+        guest.raise("From the open page", job);
+        const { notice } = guest;
+        await answer(got);
+        assert.equal(guest.notice, notice, path.join());
+        assert.equal(guest.page.id, job);
+        assert.ok(guest.parts.includes("header"), "the job still shows");
+        unmountAll();
+      }
+    });
+  }
+
+  it("goes when the guest leaves the job, but one that names no job stays", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.raise(DONE, WO);
+    guest.leave();
+    assert.equal(guest.notice, null);
+    await guest.reopen();
+    guest.raise("Something else");
+    guest.leave();
+    const left = guest.notice as Props | null;
+    assert.equal(left?.text, "Something else");
+  });
+
+  it("works as usual on a job left and opened again", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.leave();
+    await guest.reopen(OTHER);
+    guest.leave();
+    await guest.reopen();
+    await complete(guest);
+    assert.equal(guest.notice?.text, DONE);
+    server.allowed = false;
+    await guest.reload();
+    assert.equal(guest.notice, null, "and goes with the job");
+  });
+
+  it("can't be touched by anything a closed page was given", async () => {
+    const guest = await open(hum());
+    const { given } = guest;
+    guest.leave();
+    await guest.reopen();
+    guest.raise(DONE, WO);
+    const { notice } = guest;
+    const { photos } = guest.given;
+    const calls: Record<string, unknown[]> = {
+      notify: ["Too late", true, WO],
+      hide: [WO],
+      reveal: [WO],
+      retract: [WO],
+      settled: [WO, "timer", 0],
+      onStanding: [WO, null],
+      addPhoto: [SITE, WO, new File(["x"], "a.jpg", { type: "image/jpeg" })],
+      retryPhoto: ["p1"],
+      dropPhoto: ["p1"],
+      onBack: [],
+      onFollow: [OTHER],
+      onRead: [WO, { status: "complete" }, 0],
+      // These two outlive the page, and say nothing of themselves.
+      begin: [WO, "start", { at: 0 }],
+      now: [],
+    };
+    assert.deepEqual(
+      Object.keys(given)
+        .filter((name) => typeof given[name] === "function")
+        .sort(),
+      Object.keys(calls).sort(),
+      "every callback the job page gets is tried here",
+    );
+    for (const [name, args] of Object.entries(calls)) {
+      given[name](...args);
+      assert.equal(guest.notice, notice, name);
+      assert.equal(guest.page.id, WO, name);
+      assert.deepEqual(guest.given.photos, photos, name);
+    }
+    guest.given.retract(WO);
+    assert.equal(guest.notice, null);
+  });
+
+  it("isn't raised in a closed page's words by its timer or count", async () => {
+    for (const press of ["timer", "count"]) {
+      const server = hum();
+      server.count = {
+        id: "count-1",
+        bin_id: "bin-1",
+        part_name: "Seal kit",
+        storeroom_name: "Main store",
+        bin_name: "A1",
+        balance_version: 1,
+        state: "ready",
+      };
+      const guest = await open(server);
+      server.queue = true;
+      if (press === "timer") guest.timer("Start my timer");
+      else
+        seen(guest.work())
+          .find((e) => e.props.children === partsCopy.binCount.action)
+          ?.props.onClick();
+      const [late] = server.requests.splice(0);
+      assert.ok(late);
+      server.queue = false;
+      guest.leave();
+      await guest.reopen();
+      server.fail[press === "timer" ? "logTime" : "detail"] = DOWN;
+      await late.process();
+      await guest.settled();
+      // The timer's failure is the shell's to say, in its own words.
+      assert.equal(
+        guest.notice?.text,
+        press === "timer" ? guestCopy.timerUnanswered : undefined,
+      );
+      assert.ok(!guest.parts.includes("BinCountDialog"));
+      unmountAll();
+    }
+  });
+});
+
+// An assignment's id says which count a window was opened for, never whether it
+// can still be made: another tab can record it under the same id.
+describe("a guest's bin count window", () => {
+  const real = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = real;
+    unmountAll();
+  });
+
+  const BIN = {
+    id: "count-1",
+    bin_id: "bin-1",
+    part_name: "Seal kit",
+    storeroom_name: "Main store",
+    bin_name: "A1",
+    balance_version: 1,
+    state: "ready",
+  };
+  const POSTED = { status: 200, body: { outcome: "posted", id: "count-1" } };
+  const TAKEN = { status: 409, body: { error: "id_taken" } };
+  const offered = (guest: Guest) =>
+    seen(guest.work()).find(
+      (e) =>
+        e.type === "button" && e.props.children === partsCopy.binCount.action,
+    );
+  const shown = (guest: Guest) => guest.parts.includes("BinCountDialog");
+  const element = (guest: Guest) =>
+    elements(guest.work()).find((e) => nameOf(e) === "BinCountDialog");
+
+  /** The window open with a count typed, and what it sends to Hum. */
+  async function counting() {
+    const server = hum();
+    server.count = BIN;
+    const guest = await saved(server);
+    offered(guest)?.props.onClick();
+    await guest.settled();
+    assert.ok(shown(guest));
+    const sent: Props[] = [];
+    let answer: (got: typeof POSTED | typeof TAKEN | null) => void = () => {};
+    globalThis.fetch = (async (_: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Promise((done, fail) => {
+        answer = (got) =>
+          got
+            ? done(
+                new Response(JSON.stringify(got.body), { status: got.status }),
+              )
+            : fail(new TypeError("no answer"));
+      });
+    }) as typeof fetch;
+    const opened = element(guest) as Drawn;
+    const box = mount(opened.type, opened.props);
+    const draw = () => {
+      const now = element(guest);
+      if (now) box.update(now.props);
+      return box.tree();
+    };
+    const type = (kind: string, value: string) => {
+      const field = elements(draw()).find((e) =>
+        kind === "textarea" ? e.type === kind : nameOf(e) === kind,
+      );
+      assert.ok(field, kind);
+      field.props.onChange({ target: { value } });
+    };
+    type("InputGroupInput", "7");
+    type("textarea", "Shelf recount");
+    const press = async () => {
+      one(draw(), "Modal").props.onSubmit({ preventDefault() {} });
+      await guest.settled();
+      draw();
+    };
+    const typed = () =>
+      elements(draw()).find((e) => nameOf(e) === "InputGroupInput")?.props
+        .value;
+    /** A read asked for now, answered at once. */
+    const read = async () => {
+      guest.ask();
+      await guest.settled();
+    };
+    /** A read Hum judges now, answered when called. */
+    const judged = async () => {
+      server.hold = true;
+      guest.ask();
+      await guest.settled();
+      const [done] = server.waiting.splice(0);
+      server.hold = false;
+      return async () => {
+        done?.();
+        await guest.settled();
+      };
+    };
+    /** Two overlapping answers that differ, and the fresh read held back. */
+    const doubt = async (next: Props | null) => {
+      const old = await judged();
+      server.count = next;
+      const newer = await judged();
+      await old();
+      server.queue = true;
+      await newer();
+      return async () => {
+        server.queue = false;
+        await server.requests.shift()?.process();
+        await guest.settled();
+      };
+    };
+    return {
+      server,
+      guest,
+      sent,
+      press,
+      typed,
+      read,
+      doubt,
+      answer: async (got: Parameters<typeof answer>[0]) => {
+        answer(got);
+        await guest.settled();
+        draw();
+        await guest.settled();
+      },
+    };
+  }
+
+  const GONE_WAYS: [string, Props | null, boolean][] = [
+    ["recorded in another tab", { ...BIN, state: "recorded" }, false],
+    ["sent for review in another tab", { ...BIN, state: "review" }, false],
+    ["rejected", { ...BIN, state: "rejected" }, false],
+    ["taken away", null, false],
+    ["assigned anew", { ...BIN, id: "count-2" }, true],
+    ["moved to another bin", { ...BIN, bin_id: "bin-2", bin_name: "B4" }, true],
+  ];
+  for (const [how, next, anew] of GONE_WAYS)
+    for (const overlaps of [true, false])
+      it(`goes for good once its count is ${how}, ${overlaps ? "after a check" : "by a plain read"}`, async () => {
+        const { server, guest, sent, press, read, doubt } = await counting();
+        if (overlaps) {
+          const settle = await doubt(next);
+          assert.ok(!shown(guest), "out of sight while in doubt");
+          assert.ok(!offered(guest));
+          await press();
+          assert.equal(sent.length, 0, "nothing goes from a window in doubt");
+          await settle();
+        } else {
+          server.count = next;
+          await read();
+        }
+        assert.equal(element(guest), undefined);
+        assert.equal(Boolean(offered(guest)), anew);
+        await press();
+        assert.equal(sent.length, 0, "nor from one whose count is gone");
+        server.count = BIN;
+        await read();
+        assert.ok(offered(guest));
+        assert.ok(!shown(guest), "it doesn't open by itself");
+      });
+
+  it("comes back with what was typed when the count is still ready", async () => {
+    const { server, guest, sent, press, typed, doubt } = await counting();
+    const settle = await doubt({ ...BIN, state: "recorded" });
+    server.count = BIN;
+    await settle();
+    assert.ok(shown(guest));
+    assert.equal(typed(), "7");
+    await press();
+    assert.equal(sent.length, 1);
+  });
+
+  it("stays when only stock or the bin's name changed, and says which stock it saw", async () => {
+    const { server, guest, sent, press, typed, read } = await counting();
+    server.count = { ...BIN, balance_version: 2, bin_name: "A1 left" };
+    await read();
+    assert.ok(shown(guest));
+    assert.equal(typed(), "7");
+    assert.equal(element(guest)?.props.bin.bin_name, "A1 left");
+    await press();
+    // Hum replays the moves since, or asks for a recount. A newer number here
+    // would claim a count of stock the guest never saw.
+    assert.equal(sent[0]?.balance_version, 1);
+  });
+
+  for (const overlaps of [true, false])
+    it(`lets its own save land when a read says Recorded first, ${overlaps ? "by a check" : "plainly"}`, async () => {
+      const at = await counting();
+      await at.press();
+      assert.equal(at.sent.length, 1);
+      const recorded = { ...BIN, state: "recorded" };
+      if (overlaps) await (await at.doubt(recorded))();
+      else {
+        at.server.count = recorded;
+        await at.read();
+      }
+      assert.ok(!shown(at.guest), "out of sight");
+      assert.ok(element(at.guest), "but there for its answer");
+      const { notice } = at.guest;
+      at.server.reads = 0;
+      await at.answer(POSTED);
+      assert.equal(element(at.guest), undefined);
+      assert.equal(at.server.reads, 1, "saved: it reads the job again");
+      assert.equal(at.guest.notice, notice, "nothing says it failed");
+    });
+
+  it("says nothing failed when its save's answer is lost but a read says Recorded", async () => {
+    const at = await counting();
+    await at.press();
+    at.server.count = { ...BIN, state: "recorded" };
+    await at.read();
+    const { notice } = at.guest;
+    await at.answer(null);
+    assert.equal(element(at.guest), undefined);
+    assert.equal(at.guest.notice, notice);
+  });
+
+  for (const first of ["the read", "the refusal"])
+    it(`says its count wasn't taken when another tab's was, ${first} first`, async () => {
+      const at = await counting();
+      await at.press();
+      const settle = await at.doubt({ ...BIN, state: "recorded" });
+      if (first === "the read") await settle();
+      await at.answer(TAKEN);
+      if (first !== "the read") await settle();
+      assert.equal(element(at.guest), undefined);
+      assert.equal(at.guest.notice?.text, partsCopy.binCount.blocked);
+    });
+
+  it("goes with the job, its save under way too, and stays gone after Retry", async () => {
+    const at = await counting();
+    await at.press();
+    at.server.allowed = false;
+    await at.read();
+    assert.ok(at.guest.parts.includes("Retry"));
+    assert.equal(element(at.guest), undefined);
+    await at.answer(TAKEN);
+    assert.ok(at.guest.parts.includes("Retry"));
+    at.server.allowed = true;
+    await at.guest.retry();
+    assert.ok(offered(at.guest));
+    assert.ok(!shown(at.guest));
+  });
+});
+
+// A notice belongs to one visit. A photo is the guest's own, so it belongs to
+// its job, for as long as they are signed in.
+describe("a guest's unsent photo", () => {
+  afterEach(unmountAll);
+  const OTHER = "b0000000-0000-4000-8000-00000000000b";
+  const ADD = guestCopy.addPhoto;
+  const AGAIN = guestCopy.retryPhoto;
+  const refused = (reason: string) => ({
+    ok: false,
+    error: { error: "refused", reason },
+  });
+
+  /** A photo whose preparing waits for `ready`. */
+  function photo(words: string) {
+    const file = new File([words], `${words}.jpg`, { type: "image/jpeg" });
+    const read = file.arrayBuffer.bind(file);
+    let ready = () => {};
+    const wait = new Promise<void>((done) => {
+      ready = done;
+    });
+    file.arrayBuffer = () => wait.then(read);
+    return { file, ready: () => ready() };
+  }
+
+  async function bounded(event: Promise<unknown>, description: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        event,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Timed out waiting for ${description}`)),
+            5000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The job open, and each upload Hum was asked for, answered by hand. */
+  async function shooting() {
+    const server = hum();
+    const guest = await open(server);
+    const sent: {
+      job: string;
+      id: string;
+      words: string;
+      answer: (got: unknown) => Promise<void>;
+    }[] = [];
+    let recorded = () => {};
+    Object.assign(server.guests, {
+      addPhoto: async (_: string, job: string, { id, file }: Props) => {
+        const words = await file.text();
+        return new Promise((done) => {
+          sent.push({
+            job,
+            id,
+            words,
+            answer: async (got) => {
+              done(got);
+              await guest.settled();
+            },
+          });
+          recorded();
+        });
+      },
+    });
+    const waitForSends = async (count: number) => {
+      if (sent.length < count) {
+        await bounded(
+          new Promise<void>((done) => {
+            recorded = () => {
+              if (sent.length >= count) done();
+            };
+          }),
+          `photo send ${count}`,
+        );
+      }
+      await guest.settled();
+      assert.equal(sent.length, count);
+    };
+    /** Picks a photo and lets it be prepared. */
+    const shoot = async (words: string) => {
+      const expected = sent.length + 1;
+      const { file, ready } = photo(words);
+      await guest.pick(file);
+      ready();
+      await waitForSends(expected);
+    };
+    return { server, guest, sent, waitForSends, shoot };
+  }
+
+  it("is kept when it fails after the guest left while it was being prepared", async () => {
+    const { guest, sent, waitForSends } = await shooting();
+    const { file, ready } = photo("casing");
+    await guest.pick(file);
+    assert.equal(guest.photo, `${ADD} off`);
+    guest.leave();
+    ready();
+    await waitForSends(1);
+    assert.equal(sent.length, 1);
+    await sent[0]?.answer(DOWN);
+    assert.equal(guest.notice, null);
+    await guest.reopen();
+    assert.equal(guest.photo, AGAIN);
+    await guest.again();
+    await waitForSends(2);
+    assert.deepEqual(
+      sent.map((s) => [s.job, s.words, s.id]),
+      [
+        [WO, "casing", sent[0]?.id],
+        [WO, "casing", sent[0]?.id],
+      ],
+    );
+    await sent[1]?.answer({ ok: true });
+    assert.equal(guest.photo, ADD);
+    const said = guest.notice as Props | null;
+    assert.equal(said?.text, guestCopy.photoAdded);
+  });
+
+  it("is kept when it fails after the guest left while it was being sent", async () => {
+    const { guest, sent, shoot } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer(DOWN);
+    await guest.reopen();
+    assert.equal(guest.photo, AGAIN);
+    assert.equal(guest.notice, null);
+  });
+
+  it("is done, and not offered again, when it is sent after the guest left", async () => {
+    const { guest, sent, shoot } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer({ ok: true });
+    await guest.reopen();
+    assert.equal(guest.photo, ADD);
+    assert.equal(guest.notice, null);
+    assert.equal(sent.length, 1);
+  });
+
+  for (const [how, got, then] of [
+    ["is stored", { ok: true }, ADD],
+    ["fails", DOWN, AGAIN],
+  ] as const)
+    it(`can't be sent twice when the guest is back before it ${how}`, async () => {
+      const { guest, sent, waitForSends } = await shooting();
+      const { file, ready } = photo("casing");
+      await guest.pick(file);
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.photo, `${ADD} off`, "being prepared");
+      ready();
+      await waitForSends(1);
+      assert.equal(guest.photo, `${ADD} off`, "being sent");
+      assert.equal(sent.length, 1);
+      await sent[0]?.answer(got);
+      assert.equal(guest.photo, then);
+      assert.equal(guest.notice, null);
+    });
+
+  it("stays with its own job", async () => {
+    const { guest, sent, shoot, waitForSends } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await guest.reopen(OTHER);
+    assert.equal(guest.photo, ADD);
+    await shoot("motor");
+    await sent[0]?.answer(DOWN);
+    assert.equal(guest.photo, `${ADD} off`, "the other job's own photo");
+    await sent[1]?.answer({ ok: true });
+    assert.equal(guest.photo, ADD);
+    guest.leave();
+    await guest.reopen();
+    await guest.again();
+    await waitForSends(3);
+    assert.deepEqual(
+      sent.map((s) => [s.job, s.words]),
+      [
+        [WO, "casing"],
+        [OTHER, "motor"],
+        [WO, "casing"],
+      ],
+    );
+  });
+
+  it("is dropped once Hum turns out to hold it, though its answer was lost", async () => {
+    const { server, guest, sent, shoot } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer(DOWN);
+    const held = { id: sent[0]?.id, verified_at: "2026-12-30T10:00:00.000Z" };
+    server.extra = { media: [held] };
+    await guest.reopen();
+    assert.equal(guest.photo, ADD);
+    // A supervisor deletes it: it was sent, so it doesn't come back.
+    server.extra = { media: [] };
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.photo, ADD);
+  });
+
+  it("is kept when refused while the guest was away, to say why, then goes", async () => {
+    const { guest, sent, shoot, waitForSends } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer(refused("file_too_large"));
+    await guest.reopen();
+    assert.equal(guest.notice, null);
+    await guest.again();
+    await waitForSends(2);
+    await sent[1]?.answer(refused("file_too_large"));
+    const said = guest.notice as Props | null;
+    assert.equal(said?.text, guestCopy.photoTooLarge);
+    assert.equal(guest.photo, ADD);
+  });
+
+  it("isn't shown or sent once access is lost, and comes back with it", async () => {
+    const { server, guest, sent, waitForSends } = await shooting();
+    const { file, ready } = photo("casing");
+    const { outcome } = await guest.pick(file);
+    guest.leave();
+    server.allowed = false;
+    assert.ok((await guest.reopen()).includes("Retry"));
+    ready();
+    assert.ok(outcome);
+    assert.equal(await bounded(outcome, "photo preparation"), null);
+    await guest.settled();
+    assert.equal(sent.length, 0, "Hum is known to refuse it");
+    assert.equal(guest.photo, undefined);
+    assert.equal(guest.notice, null);
+    server.allowed = true;
+    await guest.retry();
+    assert.equal(guest.photo, AGAIN);
+    await guest.again();
+    await waitForSends(1);
+    assert.equal(sent.length, 1);
+  });
+
+  it("gets a new id once Hum refused it for want of access", async () => {
+    // Hum answers a refused id the same way for good.
+    const { server, guest, sent, shoot, waitForSends } = await shooting();
+    await shoot("casing");
+    server.allowed = false;
+    await sent[0]?.answer(refused("not_allowed"));
+    assert.equal(guest.photo, undefined);
+    server.allowed = true;
+    await guest.retry();
+    await guest.again();
+    await waitForSends(2);
+    assert.equal(sent[1]?.words, "casing");
+    assert.notEqual(sent[1]?.id, sent[0]?.id);
+  });
+
+  for (const how of ["signs out", "is changed by another tab"])
+    it(`goes, unsent, when the person ${how}`, async () => {
+      const { guest, sent, shoot } = await shooting();
+      await shoot("casing");
+      await sent[0]?.answer(DOWN);
+      assert.equal(guest.photo, AGAIN);
+      guest.leave();
+      await guest.reopen(OTHER);
+      const { file, ready } = photo("motor");
+      const { outcome } = await guest.pick(file);
+      guest.leave();
+      if (how === "signs out") guest.signIn("g2");
+      else await guest.become("g2");
+      ready();
+      assert.ok(outcome);
+      assert.equal(await bounded(outcome, "photo preparation"), null);
+      await guest.settled();
+      assert.equal(sent.length, 1, "nothing goes out as someone else");
+      for (const job of [WO, OTHER]) {
+        await guest.reopen(job);
+        assert.equal(guest.photo, ADD);
+        guest.leave();
+      }
+    });
+
+  const NONE = guestCopy.noPhotos;
+  const DONE = guestCopy.photoAdded;
+  type Shot = Awaited<ReturnType<typeof shooting>>;
+  const says = (guest: Guest) => guest.notice?.text as string | undefined;
+  /** The photos the page shows, or that it says there are none. */
+  const shows = (guest: Guest) => {
+    const parts = seen(guest.work());
+    const list = parts.find((e) => nameOf(e) === "Attachments");
+    return list
+      ? list.props.detail.media.map((m: Props) => m.id)
+      : parts.some((e) => e.props.children === NONE)
+        ? NONE
+        : [];
+  };
+  const stored = (...ids: (string | undefined)[]) => ({
+    media: ids.map((id) => ({
+      id,
+      kind: "photo",
+      verified_at: "2026-12-30T10:00:00.000Z",
+    })),
+  });
+  /** A photo on its way, with the guest back on its job. */
+  async function back(at?: Shot) {
+    const shot = at ?? (await shooting());
+    await shot.shoot("casing");
+    shot.guest.leave();
+    await shot.guest.reopen();
+    assert.equal(shot.guest.photo, `${ADD} off`);
+    const { sent, server } = shot;
+    const last = sent.at(-1);
+    return {
+      ...shot,
+      id: last?.id,
+      /** Hum holds it, and says so. */
+      land: async () => {
+        server.extra = stored(...sent.map((s) => s.id));
+        await last?.answer({ ok: true });
+      },
+    };
+  }
+
+  it("shows on the job opened again, once Hum has it, and says so once", async () => {
+    const { server, guest, sent, id, land } = await back();
+    const { reads } = server;
+    await land();
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(server.reads, reads + 1);
+    assert.equal(says(guest), DONE);
+    assert.equal(guest.notice?.done, true);
+    guest.dismiss();
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.notice, null);
+    assert.equal(guest.photo, ADD);
+    assert.equal(sent.length, 1);
+  });
+
+  it("isn't denied, or offered again, while the read after it fails", async () => {
+    const { server, guest, id, land } = await back();
+    guest.note("Half a note");
+    const { reads } = server;
+    server.fail.detail = DOWN;
+    await land();
+    assert.equal(server.reads, reads + 1, "asked once");
+    assert.deepEqual(shows(guest), []);
+    assert.equal(guest.photo, ADD);
+    assert.equal(guest.notice, null);
+    assert.equal(guest.shows.note, "Half a note");
+    guest.ask();
+    await guest.settled();
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(says(guest), DONE);
+    assert.equal(guest.shows.note, "Half a note");
+  });
+
+  it("says and shows nothing once access is lost", async () => {
+    const { server, guest, land } = await back();
+    server.allowed = false;
+    await land();
+    assert.ok(guest.parts.includes("Retry"));
+    assert.ok(!guest.parts.includes("header"));
+    assert.equal(guest.notice, null);
+    assert.equal(guest.photo, undefined);
+  });
+
+  for (const where of ["on another job", "on the list"])
+    it(`is not spoken of while the guest is ${where}`, async () => {
+      const { server, guest, sent, land, id } = await back();
+      guest.leave();
+      if (where === "on another job") await guest.reopen(OTHER);
+      const { reads } = server;
+      server.queue = true;
+      await land();
+      assert.equal(guest.notice, null);
+      assert.equal(server.reads, reads, "no page asks for it");
+      if (where === "on another job") {
+        assert.equal(shows(guest), NONE);
+        assert.equal(guest.photo, ADD);
+        guest.leave();
+      }
+      server.queue = false;
+      await guest.reopen();
+      assert.deepEqual(shows(guest), [id]);
+      assert.equal(guest.notice, null, "it was there when the job opened");
+      assert.equal(sent.length, 1);
+    });
+
+  it("leaves what is typed, and shows two sent one after another", async () => {
+    const shot = await shooting();
+    const first = await back(shot);
+    const { guest, server, sent } = first;
+    fill(guest);
+    await first.land();
+    assert.deepEqual(guest.shows, SAVED);
+    guest.dismiss();
+    const second = await back(shot);
+    fill(guest);
+    const { reads } = server;
+    await second.land();
+    assert.deepEqual(
+      shows(guest),
+      sent.map((s) => s.id),
+    );
+    assert.equal(server.reads, reads + 1);
+    assert.equal(says(guest), DONE);
+    assert.deepEqual(guest.shows, SAVED);
+    assert.equal(sent.length, 2);
+  });
+
+  it("shows two that finish together", async () => {
+    // One failed and is tried again beside a new one: both are on their way.
+    const { server, guest, sent, shoot, waitForSends } = await shooting();
+    await shoot("casing");
+    await sent[0]?.answer(DOWN);
+    const again = guest.given.photos[0].id;
+    guest.given.addPhoto(
+      SITE,
+      WO,
+      new File(["motor"], "motor.jpg", { type: "image/jpeg" }),
+    );
+    guest.given.retryPhoto(again);
+    await waitForSends(3);
+    guest.leave();
+    await guest.reopen();
+    assert.deepEqual(
+      sent
+        .slice(1)
+        .map((s) => s.words)
+        .sort(),
+      ["casing", "motor"],
+    );
+    server.extra = stored(sent[1]?.id, sent[2]?.id);
+    await Promise.all([
+      sent[1]?.answer({ ok: true }),
+      sent[2]?.answer({ ok: true }),
+    ]);
+    assert.equal(shows(guest).length, 2);
+    assert.equal(says(guest), DONE);
+    guest.dismiss();
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.notice, null);
+  });
+
+  for (const first of ["the read", "the upload"])
+    it(`shows when it ends beside the page's first read, ${first} first`, async () => {
+      const { server, guest, sent, shoot } = await shooting();
+      await shoot("casing");
+      guest.leave();
+      // Hum judged the first read before it had the photo.
+      server.hold = true;
+      await guest.reopen();
+      assert.equal(server.waiting.length, 1);
+      server.hold = false;
+      server.extra = stored(sent[0]?.id);
+      const read = async () => {
+        server.waiting.splice(0)[0]?.();
+        await guest.settled();
+      };
+      if (first === "the read") await read();
+      await sent[0]?.answer({ ok: true });
+      if (first === "the upload") await read();
+      assert.deepEqual(shows(guest), [sent[0]?.id]);
+      assert.equal(says(guest), DONE);
+      guest.dismiss();
+      guest.ask();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+      assert.equal(guest.photo, ADD);
+    });
+
+  it("is said once when a read has it before its upload is answered", async () => {
+    const { server, guest, id, land } = await back();
+    server.extra = stored(id);
+    guest.ask();
+    await guest.settled();
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(says(guest), DONE);
+    guest.dismiss();
+    const { reads } = server;
+    await land();
+    assert.equal(guest.notice, null);
+    assert.equal(server.reads, reads, "nothing left to ask");
+  });
+
+  it("waits for Hum to verify it before it is called added", async () => {
+    const { server, guest, id, sent } = await back();
+    const { reads } = server;
+    server.extra = { media: [{ id, kind: "photo", verified_at: null }] };
+    await sent[0]?.answer({ ok: true });
+    assert.equal(guest.notice, null);
+    assert.equal(guest.photo, ADD);
+    assert.notEqual(shows(guest), NONE);
+    assert.equal(server.reads, reads + 1, "no loop");
+    server.extra = stored(id);
+    guest.ask();
+    await guest.settled();
+    assert.equal(says(guest), DONE);
+  });
+
+  it("is forgotten when Hum no longer has it by the read after", async () => {
+    const { guest, sent } = await back();
+    await sent[0]?.answer({ ok: true });
+    assert.equal(shows(guest), NONE);
+    assert.deepEqual(guest.given.photos, []);
+    assert.equal(guest.notice, null);
+  });
+
+  it("leaves an open count window, and what is typed in it", async () => {
+    const shot = await shooting();
+    shot.server.count = {
+      id: "count-1",
+      bin_id: "bin-1",
+      part_name: "Seal kit",
+      storeroom_name: "Main store",
+      bin_name: "A1",
+      balance_version: 1,
+      state: "ready",
+    };
+    const { guest, land } = await back(shot);
+    guest.ask();
+    await guest.settled();
+    seen(guest.work())
+      .find(
+        (e) =>
+          e.type === "button" && e.props.children === partsCopy.binCount.action,
+      )
+      ?.props.onClick();
+    await guest.settled();
+    const box = () =>
+      elements(guest.work()).find((e) => nameOf(e) === "KeptWindow") as
+        | (Drawn & { key: unknown })
+        | undefined;
+    const { key } = box() ?? {};
+    assert.ok(key);
+    await land();
+    assert.equal(box()?.key, key, "the same window, so its count stays");
+    assert.equal(box()?.props.mode, "visible");
+  });
+
+  it("review probe: a late upload appears on an already reopened job", async () => {
+    const { server, guest, sent, shoot } = await shooting();
+    await shoot("seal");
+    const id = sent[0]?.id;
+    assert.ok(id, "upload has started");
+    // The probe was cut off here; the rest follows its description.
+    guest.leave();
+    await guest.reopen();
+    assert.equal(shows(guest), NONE);
+    server.extra = stored(id);
+    await sent[0]?.answer({ ok: true });
+    assert.deepEqual(shows(guest), [id]);
+    assert.equal(says(guest), DONE);
+  });
+});
+
+// A closed page can't speak. What the guest started there is still theirs, so
+// the shell says if it failed, in words that name no work order.
+describe("a failure after the guest left", () => {
+  afterEach(unmountAll);
+  const OTHER = "b0000000-0000-4000-8000-00000000000b";
+  // Each of these is one Hum gives (`guest-late-answers-1725.test.ts`).
+  const no = (error: string): Answer => ({ ok: false, error: { error } });
+  const CHANGED = no("work_order_closeout_draft_changed");
+  const DECIDED = no("work_order_closeout_draft_decided");
+  const LOCKED = no("work_order_locked");
+  const WAITING = no("work_order_waiting_approval");
+  const START = "Start my timer";
+  const STOP = "Stop my timer";
+  const WORK = "Start work";
+  /** Confirms the answers on a completed job, where no form is open. */
+  const confirmOwn = (guest: Guest) => {
+    const found = elements(guest.summary()).find(
+      (e) => e.type === "button" && e.props.children === words.confirmOwn,
+    );
+    assert.ok(found, "it can be confirmed");
+    found.props.onClick();
+  };
+  type Way = {
+    how: string;
+    press:
+      | "work"
+      | "start"
+      | "stop"
+      | "draft"
+      | "dismiss"
+      | "retry"
+      | "confirm"
+      | "complete";
+    got: Answer;
+    text: string;
+    /** The open page says it beside the form, with no notice. */
+    inline?: boolean;
+  };
+  const WAYS: Way[] = [
+    {
+      how: "a refused Start work",
+      press: "work",
+      got: no("work_order_status_changed"),
+      text: guestCopy.startRefused,
+    },
+    {
+      how: "a Start work held for approval",
+      press: "work",
+      got: WAITING,
+      text: guestCopy.startRefused,
+    },
+    {
+      how: "an unanswered Start work",
+      press: "work",
+      got: DOWN,
+      text: guestCopy.startUnanswered,
+    },
+    {
+      how: "a refused Dismiss",
+      press: "dismiss",
+      got: DECIDED,
+      text: guestCopy.draftRefused,
+    },
+    {
+      how: "a refused Try again on a draft",
+      press: "retry",
+      got: no("work_order_closeout_draft_ai_off"),
+      text: guestCopy.draftRefused,
+    },
+    {
+      how: "a refused Confirm on a completed job",
+      press: "confirm",
+      got: no("work_order_closeout_changed"),
+      text: guestCopy.closeOutRefused,
+    },
+    ...(["start", "stop"] as const).flatMap((press) => [
+      {
+        how: `a refused timer ${press}`,
+        press,
+        got: LOCKED,
+        text: guestCopy.timerRefused,
+      },
+      {
+        how: `an unanswered timer ${press}`,
+        press,
+        got: DOWN,
+        text: guestCopy.timerUnanswered,
+      },
+    ]),
+    {
+      how: "a Confirm all refused for Hum's draft",
+      press: "draft",
+      got: CHANGED,
+      text: guestCopy.closeOutRefused,
+    },
+    // Its answers were saved and confirmed by the steps before.
+    {
+      how: "a Complete refused for Hum's draft",
+      press: "complete",
+      got: CHANGED,
+      text: guestCopy.closeOutPartly,
+    },
+    {
+      how: "a Complete refused at its last step",
+      press: "complete",
+      got: LOCKED,
+      text: guestCopy.closeOutPartly,
+      inline: true,
+    },
+    {
+      how: "an unanswered Complete",
+      press: "complete",
+      got: DOWN,
+      text: guestCopy.closeOutUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Confirm on a completed job",
+      press: "confirm",
+      got: DOWN,
+      text: guestCopy.closeOutUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Confirm all",
+      press: "draft",
+      got: DOWN,
+      text: guestCopy.closeOutUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Dismiss",
+      press: "dismiss",
+      got: DOWN,
+      text: guestCopy.draftUnanswered,
+      inline: true,
+    },
+    {
+      how: "an unanswered Try again on a draft",
+      press: "retry",
+      got: DOWN,
+      text: guestCopy.draftUnanswered,
+      inline: true,
+    },
+  ];
+
+  /** Hum's draft of the close-out, from a recording on the job. */
+  const drafted = (
+    state: "drafting" | "ready" | "failed" | "confirmed" | "dismissed",
+  ) => ({
+    media: [
+      { id: "rec-1", kind: "recording", created_by: "g1", verified_at: "x" },
+    ],
+    closeout_draft: {
+      id: WO,
+      state,
+      failed_reason: state === "failed" ? "unreachable" : null,
+      source_media_id: "rec-1",
+      transcript: "It leaked at the seal.",
+      proposal: {
+        problem: leaking,
+        cause: wear,
+        remedy: null,
+        parts_used: null,
+        note: null,
+        follow_up: null,
+      },
+    },
+  });
+
+  /** One press on its way from the job page; `answer` lets Hum say `got`. */
+  async function pressing(
+    press: Way["press"],
+    from?: Awaited<ReturnType<typeof at>>,
+  ) {
+    const { server, guest } = from ?? (await at(press));
+    const call = {
+      work: "move",
+      start: "logTime",
+      stop: "logTime",
+      draft: "confirmCloseOut",
+      dismiss: "confirmCloseOut",
+      retry: "retryDraft",
+      confirm: "confirmCloseOut",
+      complete: "move",
+    }[press];
+    const works = server.works as Record<string, unknown>;
+    const real = works[call] as () => Promise<Answer>;
+    let done: (got: Answer) => void = () => {};
+    works[call] = () =>
+      new Promise((answer) => {
+        done = answer;
+      });
+    if (press === "complete") await complete(guest);
+    else if (press === "draft") guest.draft("ConfirmAll");
+    else if (press === "dismiss") guest.draft("Dismiss");
+    else if (press === "retry") guest.draft("Retry");
+    else if (press === "confirm") confirmOwn(guest);
+    else guest.timer({ work: WORK, start: START, stop: STOP }[press]);
+    await guest.settled();
+    works[call] = real;
+    return {
+      server,
+      guest,
+      answer: async (got: Answer) => {
+        done(got);
+        await guest.settled();
+      },
+    };
+  }
+  async function at(press: Way["press"]) {
+    const server = hum();
+    if (press === "draft" || press === "dismiss")
+      server.extra = drafted("ready");
+    if (press === "retry") server.extra = drafted("failed");
+    if (press === "work") server.become("scheduled");
+    if (press === "confirm") {
+      server.write({ problem: leaking });
+      server.become("complete");
+    }
+    const guest = await open(server);
+    if (press === "stop") {
+      guest.timer(START);
+      await guest.settled();
+    }
+    return { server, guest };
+  }
+  const says = (guest: Guest) => guest.notice?.text as string | undefined;
+
+  for (const { how, press, got, text, inline } of WAYS) {
+    it(`says ${how} on the list, once, and names nothing`, async () => {
+      const { guest, answer } = await pressing(press);
+      guest.leave();
+      await answer(got);
+      assert.equal(says(guest), text);
+      assert.deepEqual(
+        Object.keys(guest.notice ?? {}).sort(),
+        ["id", "text"],
+        "no job, action or code beside it",
+      );
+      assert.doesNotMatch(text, /WO-|[Rr]eload|Pump|locked|_/);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+      await guest.reopen();
+      assert.equal(guest.notice, null);
+    });
+
+    it(`says ${how} on another work order`, async () => {
+      const { guest, answer } = await pressing(press);
+      guest.leave();
+      await guest.reopen(OTHER);
+      await answer(got);
+      assert.equal(says(guest), text);
+      assert.equal(guest.page.id, OTHER);
+    });
+
+    it(`says ${how} once on the same work order, after it reads again`, async () => {
+      const { server, guest, answer } = await pressing(press);
+      guest.leave();
+      await guest.reopen();
+      const { reads } = server;
+      await answer(got);
+      // A close-out's closed page asks too, as before, and can't show it.
+      const asked =
+        got === DOWN ||
+        ["start", "stop"].includes(press) ||
+        (press === "work" && got !== WAITING)
+          ? 1
+          : 2;
+      assert.equal(server.reads, reads + asked);
+      assert.equal(says(guest), text);
+      assert.deepEqual(
+        guest.offers,
+        press === "work"
+          ? [WORK]
+          : press === "confirm"
+            ? []
+            : [press === "stop" ? STOP : START, words.heading],
+      );
+      guest.dismiss();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+    });
+
+    it(`says ${how} though access was lost since`, async () => {
+      const { server, guest, answer } = await pressing(press);
+      guest.leave();
+      server.allowed = false;
+      assert.ok((await guest.reopen()).includes("Retry"));
+      await answer(got);
+      assert.equal(says(guest), text);
+      assert.ok(guest.parts.includes("Retry"));
+    });
+
+    it(`waits with ${how} until a notice already up is done`, async () => {
+      const { guest, answer } = await pressing(press);
+      guest.leave();
+      await guest.reopen(OTHER);
+      guest.raise("Newer");
+      const { notice } = guest;
+      await answer(got);
+      assert.equal(guest.notice, notice);
+      guest.dismiss();
+      assert.equal(says(guest), text);
+      // One raised over it takes its place, and it comes back after.
+      guest.raise("Newer still");
+      assert.equal(says(guest), "Newer still");
+      guest.dismiss();
+      assert.equal(says(guest), text);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+    for (const who of ["signs out", "is changed by another tab"])
+      it(`says nothing of ${how} once the person ${who}`, async () => {
+        for (const first of ["the answer", "the person"]) {
+          const { guest, answer } = await pressing(press);
+          guest.leave();
+          if (first === "the answer") await answer(got);
+          if (who === "signs out") guest.signIn("g2");
+          else await guest.become("g2");
+          if (first === "the person") await answer(got);
+          assert.equal(guest.notice, null, first);
+          await guest.reopen();
+          assert.equal(guest.notice, null);
+          unmountAll();
+        }
+      });
+
+    it(`says ${how} on the open page as before, and only there`, async () => {
+      const { guest, answer } = await pressing(press);
+      await answer(got);
+      const said = says(guest);
+      if (inline) assert.equal(said, undefined);
+      else assert.ok(said);
+      assert.notEqual(said, text);
+      guest.dismiss();
+      guest.leave();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+    });
+
+    it(`drops ${how} when the job was completed since`, async () => {
+      for (const order of ["before", "after"]) {
+        const { server, guest, answer } = await pressing(press);
+        guest.leave();
+        if (order === "before") await answer(got);
+        await guest.reopen();
+        if (press === "confirm") {
+          confirmOwn(guest);
+          await guest.settled();
+        } else if (press === "complete") await guest.press(words.complete);
+        else {
+          if (press === "work") {
+            guest.timer(WORK);
+            await guest.settled();
+          }
+          await complete(guest);
+        }
+        assert.equal(server.status, "complete");
+        if (order === "after") await answer(got);
+        guest.dismiss();
+        assert.equal(guest.notice, null, order);
+        unmountAll();
+      }
+    });
+
+    // A refusal was Hum's answer, so a read adds nothing to it.
+    const settles = got === DOWN;
+    it(`${settles ? "drops" : "keeps"} ${how} when a read shows it was done all the same`, async () => {
+      const { server, guest, answer } = await pressing(press);
+      guest.leave();
+      await guest.reopen();
+      if (press === "work") server.become("in_progress");
+      else if (press === "dismiss") server.extra = drafted("dismissed");
+      else if (press === "retry") server.extra = drafted("drafting");
+      else if (press === "confirm") server.write({ confirmed_at: "x" });
+      else if (press === "complete") server.become("complete");
+      else if (press === "draft") server.extra = drafted("confirmed");
+      else await server.works.logTime("", { kind: press });
+      await answer(got);
+      assert.equal(says(guest), settles ? undefined : text);
+      assert.deepEqual(
+        guest.offers,
+        press === "complete" || press === "confirm"
+          ? []
+          : [press === "start" ? STOP : START, words.heading],
+        "and the page shows it",
+      );
+    });
+  }
+
+  it("drops a timer failure once the timer was changed from another page", async () => {
+    for (const order of ["before", "after"]) {
+      const { guest, answer } = await pressing("start");
+      guest.leave();
+      if (order === "before") await answer(DOWN);
+      await guest.reopen();
+      guest.timer(START);
+      await guest.settled();
+      if (order === "after") {
+        guest.timer(STOP);
+        await guest.settled();
+        await answer(DOWN);
+      }
+      assert.equal(guest.notice, null, order);
+      unmountAll();
+    }
+  });
+
+  it("lets a newer press on the same timer speak for an older one", async () => {
+    for (const newer of ["is done", "fails", "fails on its open page"]) {
+      const older = await pressing("start");
+      const { server, guest } = older;
+      guest.leave();
+      await guest.reopen();
+      const second = await pressing("start", { server, guest });
+      if (newer !== "fails on its open page") guest.leave();
+      await older.answer(DOWN);
+      assert.equal(says(guest), guestCopy.timerUnanswered);
+      await second.answer(
+        newer === "is done"
+          ? await server.works.logTime("", { kind: "start" })
+          : LOCKED,
+      );
+      assert.equal(
+        says(guest),
+        {
+          "is done": undefined,
+          fails: guestCopy.timerRefused,
+          "fails on its open page": guestCopy.refused,
+        }[newer],
+      );
+      guest.dismiss();
+      assert.equal(guest.notice, null, "one notice for both");
+      unmountAll();
+    }
+  });
+
+  it("drops an unanswered Complete when the list shows the job complete", async () => {
+    // One Hum refused stays: that was its answer.
+    for (const [got, text, after] of [
+      [DOWN, guestCopy.closeOutUnanswered, undefined],
+      [CHANGED, guestCopy.closeOutPartly, guestCopy.closeOutPartly],
+    ] as const) {
+      const { server, guest, answer } = await pressing("complete");
+      guest.leave();
+      await answer(got);
+      await guest.reopen(OTHER);
+      guest.leave();
+      assert.equal(says(guest), text);
+      server.guests.work = async () => ({
+        ok: true,
+        value: { work_orders: [{ id: WO, status: "complete" }] as never[] },
+      });
+      guest.list();
+      await guest.settled();
+      assert.equal(says(guest), after);
+      unmountAll();
+    }
+  });
+
+  it("says a Complete refused at a step sent after the guest left", async () => {
+    const { server, guest } = await at("complete");
+    server.queue = true;
+    await complete(guest);
+    guest.leave();
+    server.fail.confirm = CHANGED;
+    server.fail.move = CHANGED;
+    while (server.requests.length > 0) {
+      await server.requests.shift()?.process();
+      await guest.settled();
+    }
+    assert.equal(says(guest), guestCopy.closeOutPartly);
+  });
+
+  it("says nothing to the next person of a press on a page still open", async () => {
+    const { guest, answer } = await pressing("start");
+    await guest.become("g2");
+    await answer(DOWN);
+    assert.equal(guest.notice, null);
+  });
+
+  it("says two different failures in turn, and the same words once", async () => {
+    const timer = await pressing("start");
+    const { server, guest } = timer;
+    const closing = await pressing("complete", { server, guest });
+    guest.leave();
+    await guest.reopen(OTHER);
+    const there = await pressing("start", { server, guest });
+    guest.leave();
+    await timer.answer(LOCKED);
+    await closing.answer(CHANGED);
+    await there.answer(LOCKED);
+    assert.equal(says(guest), guestCopy.timerRefused);
+    guest.dismiss();
+    assert.equal(says(guest), guestCopy.closeOutPartly);
+    guest.dismiss();
+    assert.equal(guest.notice, null);
+  });
+
+  it("doesn't call a timer unchanged when Hum says it already runs", async () => {
+    for (const [press, error] of [
+      ["start", "work_order_timer_running"],
+      ["stop", "work_order_timer_not_running"],
+    ] as const) {
+      const { guest, answer } = await pressing(press);
+      guest.leave();
+      await answer({ ok: false, error: { error } });
+      assert.equal(guest.notice, null);
+      unmountAll();
+    }
+  });
+
+  it("stays silent when it worked", async () => {
+    for (const press of [
+      "work",
+      "start",
+      "stop",
+      "draft",
+      "dismiss",
+      "retry",
+      "confirm",
+      "complete",
+    ] as const) {
+      const { server, guest, answer } = await pressing(press);
+      guest.leave();
+      await answer(server.now());
+      assert.equal(guest.notice, null, press);
+      unmountAll();
+    }
+  });
+
+  it("says a press on Hum's draft refused because the job was locked", async () => {
+    for (const [press, text] of [
+      ["draft", guestCopy.closeOutRefused],
+      ["dismiss", guestCopy.draftRefused],
+      ["retry", guestCopy.draftRefused],
+    ] as const) {
+      const { guest, answer } = await pressing(press);
+      guest.leave();
+      await answer(LOCKED);
+      assert.equal(says(guest), text);
+      unmountAll();
+    }
+  });
+
+  // Complete saves what is typed, confirms it, then moves the job.
+  for (const [got, call, text] of [
+    [LOCKED, "edit", guestCopy.closeOutRefused],
+    [LOCKED, "confirm", guestCopy.closeOutPartly],
+    [LOCKED, "move", guestCopy.closeOutPartly],
+    [GONE, "edit", guestCopy.closeOutRefused],
+    [DOWN, "edit", guestCopy.closeOutUnanswered],
+    [DOWN, "confirm", guestCopy.closeOutUnanswered],
+    [DOWN, "move", guestCopy.closeOutUnanswered],
+  ] as const)
+    it(`says what is true of a Complete ${got === DOWN ? "unanswered" : `refused (${got.error?.error})`} at its ${call}`, async () => {
+      const { server, guest } = await at("complete");
+      server.queue = true;
+      await complete(guest);
+      guest.leave();
+      server.fail[call] = got;
+      while (server.requests.length > 0) {
+        await server.requests.shift()?.process();
+        await guest.settled();
+      }
+      assert.equal(says(guest), text);
+      assert.equal(server.status, "in_progress");
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+  it("says what is true of a Confirm all that saved what was typed first", async () => {
+    for (const [call, text] of [
+      ["edit", guestCopy.closeOutRefused],
+      ["confirm", guestCopy.closeOutPartly],
+    ] as const) {
+      const { server, guest } = await at("draft");
+      server.queue = true;
+      guest.note(NOTE);
+      guest.draft("ConfirmAll");
+      await guest.settled();
+      guest.leave();
+      server.fail[call] = CHANGED;
+      while (server.requests.length > 0) {
+        await server.requests.shift()?.process();
+        await guest.settled();
+      }
+      assert.equal(says(guest), text);
+      unmountAll();
+    }
+  });
+
+  it("says a Save and confirm that failed on a job already complete", async () => {
+    for (const [call, got, text] of [
+      ["edit", DOWN, guestCopy.closeOutUnanswered],
+      ["edit", LOCKED, guestCopy.closeOutRefused],
+      ["confirm", LOCKED, guestCopy.closeOutPartly],
+    ] as const) {
+      const server = hum();
+      server.become("complete");
+      server.extra = drafted("ready");
+      const guest = await open(server);
+      one(guest.work(), "CloseOutSummary").props.onTypeInstead();
+      await guest.settled();
+      guest.problem("leaking");
+      guest.cause("wear");
+      guest.remedy("replaced_part");
+      guest.tap(words.noPartsUsed);
+      server.queue = true;
+      await guest.press(words.draft.saveAndConfirm);
+      guest.leave();
+      server.fail[call] = got;
+      while (server.requests.length > 0) {
+        await server.requests.shift()?.process();
+        await guest.settled();
+      }
+      assert.equal(says(guest), text, call);
+      server.queue = false;
+      await guest.reopen();
+      assert.equal(says(guest), text, "complete isn't confirmed");
+      unmountAll();
+    }
+  });
+
+  it("still says nothing of a failed Save for later", async () => {
+    for (const got of [DOWN, LOCKED]) {
+      const { server, guest } = await at("complete");
+      server.queue = true;
+      guest.note(NOTE);
+      await guest.press(words.saveForLater);
+      guest.leave();
+      server.fail.edit = got;
+      await server.requests.shift()?.process();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+      unmountAll();
+    }
+  });
+
+  it("doesn't repeat beside a newer notice what the open form says", async () => {
+    const { guest, answer } = await pressing("dismiss");
+    guest.raise("Newer");
+    await answer(DOWN);
+    guest.dismiss();
+    assert.equal(guest.notice, null);
+  });
+
+  for (const then of ["leaves", "stays", "loses it", "signs out"])
+    it(`keeps an unanswered press told during an access check, and the guest ${then}`, async () => {
+      const { server, guest, answer } = await pressing("dismiss");
+      const check = await checking(guest, server);
+      await answer(DOWN);
+      assert.equal(guest.notice, null);
+      if (then === "leaves") {
+        guest.leave();
+        await guest.settled();
+        assert.equal(says(guest), guestCopy.draftUnanswered);
+        return;
+      }
+      if (then === "signs out") {
+        guest.signIn("g2");
+        await guest.settled();
+        assert.equal(guest.notice, null);
+        return;
+      }
+      await check(then === "stays");
+      server.queue = false;
+      assert.equal(guest.notice, null, "the form says it");
+      guest.leave();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+    });
+
+  it("drops a failed Start work when the list shows the job started", async () => {
+    for (const status of ["scheduled", "in_progress"]) {
+      const { server, guest, answer } = await pressing("work");
+      guest.leave();
+      await answer(DOWN);
+      server.guests.work = async () => ({
+        ok: true,
+        value: { work_orders: [{ id: WO, status }] as never[] },
+      });
+      guest.list();
+      await guest.settled();
+      assert.equal(
+        says(guest),
+        status === "scheduled" ? guestCopy.startUnanswered : undefined,
+      );
+      unmountAll();
+    }
+  });
+
+  it("drops a failed press on Hum's draft once another one is taken", async () => {
+    const { server, guest, answer } = await pressing("retry");
+    guest.leave();
+    await answer(no("work_order_closeout_draft_ai_off"));
+    await guest.reopen();
+    assert.equal(says(guest), guestCopy.draftRefused);
+    guest.draft("Dismiss");
+    server.extra = drafted("dismissed");
+    await guest.settled();
+    guest.dismiss();
+    assert.equal(guest.notice, null);
+  });
+
+  // Someone else confirmed the draft first. A refusal is Hum's answer, so the
+  // read that shows why ends nothing; one with no answer, it settles.
+  for (const press of ["dismiss", "draft", "retry"] as const) {
+    const decidedElsewhere = async () => {
+      const pressed = await pressing(press);
+      pressed.server.extra = drafted("confirmed");
+      return pressed;
+    };
+    const page = closeOutRefusal({
+      error: "work_order_closeout_draft_decided",
+    } as never);
+    const late =
+      press === "draft" ? guestCopy.closeOutRefused : guestCopy.draftRefused;
+    const readAgain = async (guest: Guest) => {
+      guest.given.reader.current.read();
+      await guest.settled();
+    };
+
+    it(`keeps a refused ${press} up when the read shows the draft decided`, async () => {
+      const { server, guest, answer } = await decidedElsewhere();
+      const { reads } = server;
+      await answer(DECIDED);
+      assert.ok(server.reads > reads, "the page read again");
+      assert.equal(says(guest), page);
+      const { notice } = guest;
+      await readAgain(guest);
+      assert.equal(guest.notice, notice, "the same one, with its own time");
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+    it(`says a refused ${press} next when a timer's notice was up`, async () => {
+      const { server, guest, answer } = await decidedElsewhere();
+      const timer = await pressing("start", { server, guest });
+      await timer.answer(LOCKED);
+      assert.equal(says(guest), guestCopy.refused);
+      const first = guest.notice;
+      await answer(DECIDED);
+      await readAgain(guest);
+      assert.equal(guest.notice, first);
+      guest.dismiss();
+      assert.equal(says(guest), late);
+      const { notice } = guest;
+      await readAgain(guest);
+      assert.equal(guest.notice, notice);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+    it(`says a refused ${press} once its page has closed`, async () => {
+      for (const then of ["is on Today", "opened the job again"]) {
+        const { server, guest, answer } = await decidedElsewhere();
+        guest.leave();
+        if (then === "opened the job again") await guest.reopen();
+        await answer(DECIDED);
+        assert.equal(says(guest), late, then);
+        if (then === "is on Today") await guest.reopen();
+        else await readAgain(guest);
+        assert.ok(server.reads > 1);
+        assert.equal(says(guest), late, then);
+        guest.dismiss();
+        assert.equal(guest.notice, null);
+        unmountAll();
+      }
+    });
+
+    it(`says a refused ${press} told while the job was out of sight`, async () => {
+      const { server, guest, answer } = await decidedElsewhere();
+      const check = await checking(guest, server);
+      await answer(DECIDED);
+      assert.equal(guest.notice, null);
+      await check(true);
+      assert.equal(says(guest), page);
+    });
+
+    it(`lets the read settle a ${press} that had no answer`, async () => {
+      for (const then of ["is on Today", "opened the job again"]) {
+        const { guest, answer } = await decidedElsewhere();
+        guest.leave();
+        if (then === "opened the job again") await guest.reopen();
+        await answer(DOWN);
+        if (then === "is on Today") {
+          assert.ok(says(guest));
+          await guest.reopen();
+        }
+        assert.equal(guest.notice, null, then);
+        unmountAll();
+      }
+      // A read before Hum's silence counts too, with the job closed since.
+      const early = await decidedElsewhere();
+      early.guest.leave();
+      await early.guest.reopen();
+      early.guest.leave();
+      await early.answer(DOWN);
+      assert.equal(early.guest.notice, null);
+      unmountAll();
+      // It waits behind a timer's notice, and is settled there.
+      const { server, guest, answer } = await decidedElsewhere();
+      guest.leave();
+      await guest.reopen();
+      const timer = await pressing("start", { server, guest });
+      await timer.answer(LOCKED);
+      await answer(DOWN);
+      assert.equal(says(guest), guestCopy.refused);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+  }
+
+  // The toast's own clock, which goes by the message it is given.
+  it("gives a refusal its full time in the toast, on screen, after a wait and pushed aside", async () => {
+    const FULL = 4000;
+    let clock: ReturnType<typeof clockFor> | null = null;
+    /** What is left for the notice up now. `ms` of it then go by. */
+    const left = (guest: Guest, ms: number) => {
+      assert.ok(guest.notice);
+      clock = clockFor(clock, guest.notice as Parameters<typeof clockFor>[1]);
+      const was = clock.ms;
+      clock.ms -= ms;
+      return was;
+    };
+    const { server, guest, answer } = await pressing("dismiss");
+    server.extra = drafted("confirmed");
+    const timer = await pressing("start", { server, guest });
+    await timer.answer(LOCKED);
+    assert.equal(left(guest, 3000), FULL);
+    await answer(DECIDED);
+    assert.equal(left(guest, 0), FULL - 3000, "the timer's keeps its own");
+    guest.dismiss();
+    assert.equal(says(guest), guestCopy.draftRefused);
+    assert.equal(left(guest, 1000), FULL, "after its wait");
+    guest.given.reader.current.read();
+    await guest.settled();
+    assert.equal(left(guest, 1000), FULL - 1000, "a read is no new notice");
+    guest.raise("Newer");
+    assert.equal(left(guest, 1000), FULL);
+    guest.dismiss();
+    assert.equal(says(guest), guestCopy.draftRefused);
+    assert.equal(left(guest, 0), FULL, "pushed aside, then back");
+  });
+
+  it("keeps a refusal beside an unanswered press in the same words", () => {
+    for (const first of ["refused", "unanswered"]) {
+      let shown: { id: number; text: string } | null = null;
+      let clock = 0;
+      const now = () => ++clock;
+      const notices = createNotices({
+        now,
+        show: (notice) => {
+          shown = notice;
+        },
+        reread: () => null,
+      });
+      notices.signIn();
+      for (const refused of first === "refused" ? [true, false] : [false, true])
+        notices.raise("a", "The same words", false, undefined, {
+          at: now(),
+          about: refused ? "dismiss" : "start",
+          refused,
+        });
+      const seen = { status: "in_progress", running: true, draft: "confirmed" };
+      notices.saw("a", seen, now());
+      assert.equal(
+        (shown as { text: string } | null)?.text,
+        "The same words",
+        `${first} first`,
+      );
+    }
+  });
+
+  // The completed job's page says every refusal, not only the draft's own.
+  for (const press of ["ConfirmAll", "Dismiss", "Retry"] as const)
+    it(`says a ${press} refused on a completed job taken away`, async () => {
+      const server = hum();
+      server.extra = drafted(press === "Retry" ? "failed" : "ready");
+      server.become("complete");
+      const guest = await open(server);
+      server.queue = true;
+      one(guest.summary(), "CloseOutProposal").props[`on${press}`]();
+      await guest.settled();
+      server.queue = false;
+      guest.leave();
+      server.allowed = false;
+      await server.requests.shift()?.process();
+      await guest.settled();
+      assert.equal(
+        says(guest),
+        press === "ConfirmAll"
+          ? guestCopy.closeOutRefused
+          : guestCopy.draftRefused,
+      );
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+  for (const press of ["draft", "dismiss", "retry"] as const)
+    for (const then of ["leaves", "stays", "loses it", "signs out"])
+      it(`keeps a refused ${press} told during an access check, and the guest ${then}`, async () => {
+        const { server, guest, answer } = await pressing(press);
+        const check = await checking(guest, server);
+        await answer(DECIDED);
+        assert.equal(guest.notice, null, "not while access is in doubt");
+        const text =
+          press === "draft"
+            ? guestCopy.closeOutRefused
+            : guestCopy.draftRefused;
+        if (then === "leaves") {
+          guest.leave();
+          await guest.settled();
+          assert.equal(says(guest), text);
+        } else if (then === "signs out") {
+          guest.signIn("g2");
+          await guest.settled();
+          assert.equal(guest.notice, null);
+          return;
+        } else {
+          await check(then === "stays");
+          const said = says(guest);
+          if (then === "stays") assert.ok(said && said !== text);
+          else assert.equal(said, undefined);
+          server.queue = false;
+          guest.dismiss();
+          guest.leave();
+          await guest.settled();
+        }
+        guest.dismiss();
+        assert.equal(guest.notice, null, "said once");
+      });
+
+  it("leaves an unsent photo to try again", async () => {
+    const { server, guest, answer } = await pressing("start");
+    Object.assign(server.guests, { addPhoto: async () => DOWN });
+    guest.leave();
+    await guest.reopen();
+    const file = new File(["x"], "a.jpg", { type: "image/jpeg" });
+    const { outcome } = guest.given.addPhoto(SITE, WO, file);
+    assert.equal(await outcome, "unreachable");
+    await answer(DOWN);
+    assert.equal(says(guest), guestCopy.timerUnanswered);
+    assert.equal(guest.photo, guestCopy.retryPhoto);
+    guest.dismiss();
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.photo, guestCopy.retryPhoto);
+  });
+});
+
+// A notice may take the place of one about something the guest did before it,
+// never of one about something they did since.
+describe("a guest's notice of something they started earlier", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    unmountAll();
+  });
+  const START = "Start my timer";
+  const DONE = guestCopy.photoAdded;
+  const no = (error: string): Answer => ({ ok: false, error: { error } });
+  const OFF = no("work_order_closeout_draft_ai_off");
+  const says = (guest: Guest) => guest.notice?.text as string | undefined;
+  const shows = (guest: Guest) =>
+    elements(guest.work())
+      .find((e) => nameOf(e) === "Attachments")
+      ?.props.detail.media.map((m: Props) => m.id) ?? [];
+  const stored = (...ids: string[]) => ({
+    media: ids.map((id) => ({ id, kind: "photo", verified_at: "x" })),
+  });
+
+  /** The job open, with each upload answered by hand. */
+  async function job(extra: Props = {}, at = hum()) {
+    const server = at;
+    server.extra = extra;
+    const guest = await open(server);
+    const sent: { id: string; answer: (got: unknown) => Promise<void> }[] = [];
+    Object.assign(server.guests, {
+      addPhoto: (_: string, __: string, { id }: Props) =>
+        new Promise((done) =>
+          sent.push({
+            id,
+            answer: async (got) => {
+              done(got);
+              await guest.settled();
+            },
+          }),
+        ),
+    });
+    const shoot = async () => {
+      const before = sent.length;
+      await guest.pick(new File(["seal"], "seal.jpg", { type: "image/jpeg" }));
+      for (let i = 0; sent.length === before && i < 40; i++)
+        await new Promise((done) => setTimeout(done, 5));
+      const upload = sent.at(-1);
+      assert.ok(upload && sent.length > before, "upload has started");
+      return {
+        ...upload,
+        /** Hum holds every photo sent so far, and says so. */
+        land: async () => {
+          server.extra = { ...extra, ...stored(...sent.map((s) => s.id)) };
+          await upload.answer({ ok: true });
+        },
+      };
+    };
+    /** The timer fails, on the open page. */
+    const fails = async () => {
+      server.fail.logTime = DOWN;
+      guest.timer(START);
+      await guest.settled();
+      assert.equal(says(guest), guestCopy.reconnect);
+      return guest.notice;
+    };
+    /** The next call of this name waits for its answer. */
+    const slow = (call: string) => {
+      const works = server.works as Record<string, unknown>;
+      const real = works[call];
+      let done: (got: Answer) => void = () => {};
+      works[call] = () => {
+        works[call] = real;
+        return new Promise((answer) => {
+          done = answer;
+        });
+      };
+      return async (got: Answer) => {
+        done(got);
+        await guest.settled();
+      };
+    };
+    const save = async () => {
+      guest.note("Half a note");
+      await guest.press(words.saveForLater);
+      assert.equal(says(guest), words.savedForLater);
+      return guest.notice;
+    };
+    return { server, guest, shoot, fails, slow, save };
+  }
+  type Job = Awaited<ReturnType<typeof job>>;
+  /** A photo on its way, with the guest back on its job. */
+  async function back(at?: Job) {
+    const here = at ?? (await job());
+    const photo = await here.shoot();
+    here.guest.leave();
+    await here.guest.reopen();
+    return { ...here, photo };
+  }
+  const failedDraft = {
+    closeout_draft: {
+      id: WO,
+      state: "failed",
+      failed_reason: "unreachable",
+      source_media_id: "rec-1",
+      transcript: null,
+      proposal: null,
+    },
+    media: [
+      { id: "rec-1", kind: "recording", created_by: "g1", verified_at: "x" },
+    ],
+  };
+
+  it("review probe: a late upload preserves the newer notice on the reopened job", async () => {
+    const { guest, photo, fails } = await back();
+    const newer = await fails();
+    await photo.land();
+    assert.deepEqual(shows(guest), [photo.id]);
+    assert.equal(guest.notice, newer, "the newer notice stays");
+    guest.dismiss();
+    assert.equal(guest.notice, null, "the photo already shows");
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.notice, null);
+  });
+
+  it("says the same photo once with no notice in between", async () => {
+    const { guest, photo } = await back();
+    await photo.land();
+    assert.deepEqual(shows(guest), [photo.id]);
+    assert.equal(says(guest), DONE);
+    guest.dismiss();
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.notice, null);
+  });
+
+  // Its time running out and the guest's own Dismiss are one call.
+  it("says the photo, and only that, once a newer notice is dismissed or timed out", async () => {
+    const { guest, photo, fails } = await back();
+    await fails();
+    guest.dismiss();
+    await photo.land();
+    assert.equal(says(guest), DONE);
+    guest.dismiss();
+    assert.equal(guest.notice, null, "the newer one doesn't come back");
+  });
+
+  it("puts a photo picked during a failure's notice first, then that again", async () => {
+    for (const reopened of [true, false]) {
+      const here = await job();
+      await here.fails();
+      const photo = await here.shoot();
+      if (reopened) {
+        here.guest.leave();
+        await here.guest.reopen();
+      }
+      assert.equal(says(here.guest), guestCopy.reconnect);
+      await photo.land();
+      assert.equal(says(here.guest), DONE);
+      here.guest.dismiss();
+      assert.equal(says(here.guest), guestCopy.reconnect);
+      here.guest.dismiss();
+      assert.equal(here.guest.notice, null);
+      unmountAll();
+    }
+  });
+
+  it("judges a photo tried again by when it was tried again", async () => {
+    const here = await job();
+    const first = await here.shoot();
+    await first.answer(DOWN);
+    here.guest.dismiss();
+    await here.fails();
+    await here.guest.again();
+    here.guest.leave();
+    await here.guest.reopen();
+    const again = here.server;
+    again.extra = stored(first.id);
+    here.guest.ask();
+    await here.guest.settled();
+    assert.equal(says(here.guest), DONE);
+  });
+
+  it("keeps the notice of a save made while a photo was sent from the open page", async () => {
+    const here = await job();
+    const photo = await here.shoot();
+    const newer = await here.save();
+    await photo.land();
+    assert.deepEqual(shows(here.guest), [photo.id]);
+    assert.equal(here.guest.notice, newer);
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+
+  for (const [reason, text] of [
+    ["file_too_large", guestCopy.photoTooLarge],
+    [null, guestCopy.reconnect],
+  ] as const)
+    it(`says a photo's failure (${reason ?? "no answer"}) after the newer notice, on the open page`, async () => {
+      const here = await job();
+      const photo = await here.shoot();
+      const newer = await here.save();
+      await photo.answer(
+        reason ? { ok: false, error: { error: "refused", reason } } : DOWN,
+      );
+      assert.equal(here.guest.notice, newer);
+      here.guest.dismiss();
+      assert.equal(says(here.guest), text);
+      here.guest.dismiss();
+      assert.equal(here.guest.notice, null);
+    });
+
+  it("says a photo's failure at once when nothing newer is up", async () => {
+    const here = await job();
+    const photo = await here.shoot();
+    await photo.answer(DOWN);
+    assert.equal(says(here.guest), guestCopy.reconnect);
+  });
+
+  for (const [how, got] of [
+    ["unanswered", DOWN],
+    ["taken away", GONE],
+  ] as const)
+    it(`says a timer press ${how} after the newer save's notice, once`, async () => {
+      const here = await job();
+      const answer = here.slow("logTime");
+      here.guest.timer(START);
+      await here.guest.settled();
+      const newer = await here.save();
+      await answer(got);
+      if (got === DOWN) {
+        assert.equal(here.guest.notice, newer);
+        here.guest.dismiss();
+      }
+      assert.equal(
+        says(here.guest),
+        // The save's notice went with the job, so the page says it at once.
+        got === DOWN ? guestCopy.timerUnanswered : guestCopy.refused,
+      );
+      here.guest.dismiss();
+      assert.equal(here.guest.notice, null);
+    });
+
+  it("drops a waiting timer failure once the timer is changed", async () => {
+    const here = await job();
+    const answer = here.slow("logTime");
+    here.guest.timer(START);
+    await here.guest.settled();
+    await here.save();
+    await answer(DOWN);
+    here.guest.timer(START);
+    await here.guest.settled();
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+
+  it("says a Start work's failure after a newer count's", async () => {
+    const server = hum();
+    server.become("scheduled");
+    server.count = { id: "c", bin_id: "b", part_name: "Seal", state: "ready" };
+    const here = await job({}, server);
+    const answer = here.slow("move");
+    here.guest.timer("Start work");
+    await here.guest.settled();
+    server.fail.detail = DOWN;
+    here.guest.timer(partsCopy.binCount.action);
+    await here.guest.settled();
+    const newer = here.guest.notice;
+    assert.equal(newer?.text, guestCopy.reconnect);
+    await answer(no("work_order_status_changed"));
+    assert.equal(here.guest.notice, newer);
+    here.guest.dismiss();
+    assert.equal(says(here.guest), guestCopy.startRefused);
+  });
+
+  it("says that a count couldn't open after a newer save's notice", async () => {
+    const server = hum();
+    server.count = { id: "c", bin_id: "b", part_name: "Seal", state: "ready" };
+    const here = await job({}, server);
+    server.hold = true;
+    here.guest.timer(partsCopy.binCount.action);
+    await here.guest.settled();
+    server.hold = false;
+    const newer = await here.save();
+    server.waiting.shift()?.(DOWN);
+    await here.guest.settled();
+    assert.equal(here.guest.notice, newer);
+    here.guest.dismiss();
+    assert.equal(says(here.guest), guestCopy.reconnect);
+  });
+
+  it("says a count's refusal after the notice of a newer press", async () => {
+    const server = hum();
+    const BIN = {
+      id: "c",
+      bin_id: "b",
+      part_name: "Seal",
+      storeroom_name: "Main store",
+      bin_name: "A1",
+      balance_version: 1,
+      state: "ready",
+    };
+    server.count = BIN;
+    const here = await job({}, server);
+    here.guest.timer(partsCopy.binCount.action);
+    await here.guest.settled();
+    const { send } = one(here.guest.work(), "BinCountDialog").props;
+    assert.ok(send.begin());
+    server.count = { ...BIN, state: "recorded" };
+    here.guest.ask();
+    await here.guest.settled();
+    const newer = await here.fails();
+    send.end(partsCopy.binCount.blocked);
+    await here.guest.settled();
+    assert.equal(here.guest.notice, newer);
+    here.guest.dismiss();
+    assert.equal(says(here.guest), partsCopy.binCount.blocked);
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+
+  it("says a draft's failed Try again after the newer save's notice", async () => {
+    const here = await job(failedDraft);
+    const answer = here.slow("retryDraft");
+    here.guest.draft("Retry");
+    await here.guest.settled();
+    const newer = await here.save();
+    await answer(OFF);
+    assert.equal(here.guest.notice, newer);
+    here.guest.dismiss();
+    assert.equal(says(here.guest), guestCopy.draftRefused);
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+
+  it("says a slow save after the newer timer's failure", async () => {
+    const here = await job();
+    const answer = here.slow("editCloseOut");
+    here.guest.note("Half a note");
+    here.guest.tap(words.saveForLater);
+    await here.guest.settled();
+    const newer = await here.fails();
+    here.server.write({ note: "Half a note" });
+    await answer(here.server.now());
+    assert.equal(here.guest.notice, newer);
+    here.guest.dismiss();
+    assert.equal(says(here.guest), words.savedForLater);
+  });
+
+  it("judges Complete by its press, not by its last step", async () => {
+    const here = await job();
+    const answer = here.slow("confirmCloseOut");
+    await complete(here.guest);
+    const photo = await here.shoot();
+    await photo.answer(DOWN);
+    const newer = here.guest.notice;
+    assert.equal(newer?.text, guestCopy.reconnect);
+    here.server.write({ confirmed_at: "x" });
+    await answer(here.server.now());
+    assert.equal(here.server.status, "complete");
+    assert.equal(here.guest.notice, newer);
+    here.guest.dismiss();
+    assert.equal(says(here.guest), words.completed("WO-0008"));
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+
+  it("drops a timer's failure once the job is complete, which stops it", async () => {
+    const here = await job();
+    const answer = here.slow("confirmCloseOut");
+    await complete(here.guest);
+    await here.fails();
+    assert.equal(says(here.guest), guestCopy.reconnect);
+    here.server.write({ confirmed_at: "x" });
+    await answer(here.server.now());
+    assert.equal(says(here.guest), words.completed("WO-0008"));
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+
+  it("goes with its job when the guest leaves, if it may name it", async () => {
+    const here = await job();
+    const answer = here.slow("editCloseOut");
+    here.guest.note("Half a note");
+    here.guest.tap(words.saveForLater);
+    await here.guest.settled();
+    await here.fails();
+    await answer(here.server.now());
+    here.guest.leave();
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+
+  it("says both of two answers held during an access check, the newer first", async () => {
+    const here = await job(failedDraft);
+    const { guest, server } = here;
+    const retried = here.slow("retryDraft");
+    guest.draft("Retry");
+    await guest.settled();
+    const saved = here.slow("editCloseOut");
+    guest.note("Half a note");
+    guest.tap(words.saveForLater);
+    await guest.settled();
+    const check = await checking(guest, server);
+    await saved(server.now());
+    await retried(OFF);
+    assert.equal(guest.notice, null);
+    server.queue = false;
+    await check(true);
+    assert.equal(says(guest), words.savedForLater);
+    guest.dismiss();
+    assert.ok(says(guest), "and the draft's");
+    guest.dismiss();
+    assert.equal(guest.notice, null);
+  });
+
+  it("keeps a newer notice when a held one is said after it", async () => {
+    const here = await job(failedDraft);
+    const { guest, server } = here;
+    const retried = here.slow("retryDraft");
+    guest.draft("Retry");
+    await guest.settled();
+    const timed = here.slow("logTime");
+    guest.timer(START);
+    await guest.settled();
+    const check = await checking(guest, server);
+    await retried(OFF);
+    await timed(DOWN);
+    const newer = guest.notice;
+    assert.equal(newer?.text, guestCopy.reconnect);
+    server.queue = false;
+    await check(true);
+    assert.equal(guest.notice, newer);
+    guest.dismiss();
+    assert.ok(says(guest));
+    assert.notEqual(says(guest), guestCopy.reconnect);
+  });
+
+  it("says each of two uploads in turn, and not over a notice between them", async () => {
+    for (const between of [false, true]) {
+      const here = await back();
+      await here.photo.land();
+      assert.equal(says(here.guest), DONE);
+      const { id } = here.guest.notice ?? {};
+      const second = await back(here);
+      const newer = between ? await here.fails() : null;
+      await second.photo.land();
+      assert.equal(shows(here.guest).length, 2);
+      if (between) assert.equal(here.guest.notice, newer);
+      else {
+        assert.equal(says(here.guest), DONE);
+        assert.notEqual(here.guest.notice?.id, id, "said for the second");
+      }
+      unmountAll();
+    }
+  });
+
+  for (const newer of [true, false])
+    it(`keeps a late failure of a ${newer ? "newer" : "older"} press when the photo lands`, async () => {
+      const here = await job();
+      const { guest } = here;
+      const answer = here.slow("logTime");
+      const press = async () => {
+        guest.timer(START);
+        await guest.settled();
+      };
+      let photo: Awaited<ReturnType<Job["shoot"]>>;
+      if (newer) {
+        photo = await here.shoot();
+        guest.leave();
+        await guest.reopen();
+        await press();
+        guest.leave();
+      } else {
+        await press();
+        guest.leave();
+        await guest.reopen();
+        photo = await here.shoot();
+        guest.leave();
+      }
+      await guest.reopen();
+      await answer(DOWN);
+      assert.equal(says(guest), guestCopy.timerUnanswered);
+      await photo.land();
+      assert.deepEqual(shows(guest), [photo.id]);
+      assert.equal(says(guest), guestCopy.timerUnanswered);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+  it("two late failures keep the newer notice in place", async () => {
+    const here = await job(failedDraft);
+    const { guest } = here;
+    const retry = here.slow("retryDraft");
+    guest.draft("Retry");
+    await guest.settled();
+    const timer = here.slow("logTime");
+    guest.timer(START);
+    await guest.settled();
+    guest.leave();
+    await timer(DOWN);
+    const newer = guest.notice;
+    assert.equal(newer?.text, guestCopy.timerUnanswered);
+    await retry(DOWN);
+    assert.equal(guest.notice, newer);
+    guest.dismiss();
+    assert.equal(says(guest), guestCopy.draftUnanswered);
+    guest.dismiss();
+    assert.equal(guest.notice, null);
+  });
+
+  it("leaves nothing waiting for the next person", async () => {
+    const here = await job();
+    const photo = await here.shoot();
+    await here.save();
+    await photo.answer(DOWN);
+    await here.guest.become("g2");
+    here.guest.dismiss();
+    assert.equal(here.guest.notice, null);
+  });
+});
+
+// Every pair of notices that two presses can raise, in both orders of pressing
+// and of answers. A press is named by its action and how it failed:
+//   P photo, S timer start, E timer stop, W Start work, N count, C Complete,
+//   F Confirm on a completed job, D Dismiss, R Try again on Hum's draft;
+//   ! refused, ? no answer, ~ refused after a step was taken, + went well.
+describe("two notices at once", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    unmountAll();
+  });
+  const OTHER = "b0000000-0000-4000-8000-00000000000b";
+  const no = (error: string): Answer => ({ ok: false, error: { error } });
+  const LOCKED = no("work_order_locked");
+  const BIN = {
+    id: "count-1",
+    bin_id: "bin-1",
+    part_name: "Seal kit",
+    storeroom_name: "Main store",
+    bin_name: "A1",
+    balance_version: 1,
+    state: "ready",
+  };
+  type Server = ReturnType<typeof hum>;
+  /** One more read of the job. */
+  const ask = (guest: Guest) => void guest.given.reader.current.read();
+  type Land = () => Promise<void>;
+  /** The work order as it must be for each action to be offered. */
+  const ready: Record<string, (server: Server) => void> = {
+    P: () => {},
+    N: () => {},
+    S: () => {},
+    E: () => {},
+    C: () => {},
+    W: (server) => server.become("scheduled"),
+    F: (server) => {
+      server.write({ problem: leaking, confirmed_at: null });
+      server.become("complete");
+    },
+    D: (server) => draft(server, "ready"),
+    R: (server) => draft(server, "failed"),
+  };
+  const draft = (server: Server, state: string) => {
+    server.extra = {
+      media: [
+        { id: "rec-1", kind: "recording", created_by: "g1", verified_at: "x" },
+      ],
+      closeout_draft: {
+        id: WO,
+        state,
+        failed_reason: state === "failed" ? "unreachable" : null,
+        source_media_id: "rec-1",
+        transcript: "It leaked at the seal.",
+        proposal:
+          state === "failed"
+            ? null
+            : {
+                problem: leaking,
+                cause: wear,
+                remedy: null,
+                parts_used: null,
+                note: null,
+                follow_up: null,
+              },
+      },
+    };
+  };
+  const RUNS = { S: "stop", E: "start" } as const;
+
+  /** Presses it, and answers with what lets Hum answer. */
+  async function press(kind: string, server: Server, guest: Guest) {
+    const slow = (call: string, got: Answer): Land => {
+      const works = server.works as Record<string, unknown>;
+      const real = works[call];
+      let done: (got: Answer) => void = () => {};
+      works[call] = () => {
+        works[call] = real;
+        return new Promise((answer) => {
+          done = answer;
+        });
+      };
+      return async () => {
+        done(got);
+        await guest.settled();
+      };
+    };
+    const [action, how] = [...kind];
+    const got = how === "?" ? DOWN : LOCKED;
+    const timer = (label: string, call: string) => {
+      const land = slow(call, got);
+      guest.timer(label);
+      return land;
+    };
+    const pressed = async (): Promise<Land> => {
+      switch (action) {
+        case "S":
+          return timer("Start my timer", "logTime");
+        case "E":
+          return timer("Stop my timer", "logTime");
+        case "W":
+          return timer("Start work", "move");
+        case "D":
+        case "R": {
+          const land = slow(
+            action === "D" ? "confirmCloseOut" : "retryDraft",
+            how === "?"
+              ? DOWN
+              : no(
+                  action === "D"
+                    ? "work_order_closeout_draft_decided"
+                    : "work_order_closeout_draft_ai_off",
+                ),
+          );
+          const name = action === "D" ? "onDismiss" : "onRetry";
+          if (guest.parts.includes("CloseOutEditor"))
+            guest.draft(action === "D" ? "Dismiss" : "Retry");
+          else one(guest.summary(), "CloseOutProposal").props[name]();
+          return land;
+        }
+        case "F": {
+          const land = slow(
+            "confirmCloseOut",
+            how === "?" ? DOWN : no("work_order_closeout_changed"),
+          );
+          const parts = elements(guest.summary());
+          const own = parts.find((e) => e.props.children === words.confirmOwn);
+          // With Hum's draft there, confirming is of the draft.
+          if (own) own.props.onClick();
+          else one(guest.summary(), "CloseOutProposal").props.onConfirmAll();
+          return land;
+        }
+        case "C": {
+          const land = slow(
+            how === "!" ? "editCloseOut" : "move",
+            how === "?" ? DOWN : no("work_order_closeout_draft_changed"),
+          );
+          guest.note(`${NOTE}, ${server.patches.length}`);
+          if (server.stored) await guest.press(words.complete);
+          else await complete(guest);
+          return land;
+        }
+        case "N": {
+          server.count = BIN;
+          ask(guest);
+          await guest.settled();
+          guest.timer(partsCopy.binCount.action);
+          await guest.settled();
+          const { send } = one(guest.work(), "BinCountDialog").props;
+          assert.ok(send.begin());
+          // Recorded in another tab, so this one's window is out of sight.
+          server.count = { ...BIN, state: "recorded" };
+          ask(guest);
+          await guest.settled();
+          return async () => {
+            send.end(partsCopy.binCount.blocked);
+            await guest.settled();
+          };
+        }
+        default: {
+          let id = "";
+          let done: (got: unknown) => void = () => {};
+          Object.assign(server.guests, {
+            addPhoto: (_: string, __: string, photo: Props) => {
+              id = photo.id;
+              return new Promise((answer) => {
+                done = answer;
+              });
+            },
+          });
+          await guest.pick(
+            new File(["seal"], "seal.jpg", { type: "image/jpeg" }),
+          );
+          for (let i = 0; !id && i < 40; i++)
+            await new Promise((later) => setTimeout(later, 5));
+          return async () => {
+            const { media = [] } = server.extra;
+            if (how === "+")
+              server.extra = {
+                ...server.extra,
+                media: [...media, { id, kind: "photo", verified_at: "x" }],
+              };
+            done(how === "+" ? { ok: true } : DOWN);
+            await guest.settled();
+          };
+        }
+      }
+    };
+    const land = await pressed();
+    await guest.settled();
+    return land;
+  }
+  async function prepare(server: Server, ...kinds: string[]) {
+    server.become("in_progress");
+    server.extra = {};
+    server.blank();
+    for (const [action] of kinds) {
+      if (action === "S" || action === "E")
+        await server.works.logTime("", { kind: RUNS[action] });
+      ready[action ?? ""]?.(server);
+    }
+  }
+
+  /** What each says at once on its open page, and what it says later. */
+  const changed = closeOutRefusal({
+    error: "work_order_closeout_draft_changed",
+  } as never);
+  const PAGE: Record<string, string> = {
+    "P+": guestCopy.photoAdded,
+    "P-": guestCopy.reconnect,
+    "S!": guestCopy.refused,
+    "S?": guestCopy.reconnect,
+    "E!": guestCopy.refused,
+    "E?": guestCopy.reconnect,
+    "W!": guestCopy.refused,
+    "W?": guestCopy.reconnect,
+    "N!": partsCopy.binCount.blocked,
+    "C!": changed ?? "",
+    "C~": changed ?? "",
+    "F!":
+      closeOutRefusal({ error: "work_order_closeout_changed" } as never) ?? "",
+    "D!":
+      closeOutRefusal({
+        error: "work_order_closeout_draft_decided",
+      } as never) ?? "",
+    "R!":
+      closeOutRefusal({ error: "work_order_closeout_draft_ai_off" } as never) ??
+      "",
+  };
+  const LATER: Record<string, string> = {
+    ...PAGE,
+    "S!": guestCopy.timerRefused,
+    "S?": guestCopy.timerUnanswered,
+    "E!": guestCopy.timerRefused,
+    "E?": guestCopy.timerUnanswered,
+    "W!": guestCopy.startRefused,
+    "W?": guestCopy.startUnanswered,
+    "C!": guestCopy.closeOutRefused,
+    "C~": guestCopy.closeOutPartly,
+    "C?": guestCopy.closeOutUnanswered,
+    "F!": guestCopy.closeOutRefused,
+    "F?": guestCopy.closeOutUnanswered,
+    "D!": guestCopy.draftRefused,
+    "D?": guestCopy.draftUnanswered,
+    "R!": guestCopy.draftRefused,
+    "R?": guestCopy.draftUnanswered,
+  };
+
+  // On screen after the first answer, after the second, once that notice is
+  // dismissed, and once the next is. A is the row, pressed first, and B the
+  // column; in small letters, in the words it has after a wait.
+  const CELLS: Record<string, { inOrder: string; crossed: string }> = {
+    // Unrelated: the one on screen stays, and the other is said after it.
+    f: { inOrder: "A A b -", crossed: "B B a -" },
+    // Unrelated, in the same words: one notice says both.
+    w: { inOrder: "A A - -", crossed: "B B - -" },
+    // The same thing on the same job: the newer press speaks for both.
+    n: { inOrder: "A B - -", crossed: "B B - -" },
+    // A photo that went well shows on the page, so it doesn't wait.
+    p: { inOrder: "A A b -", crossed: "B B - -" },
+    q: { inOrder: "A A - -", crossed: "B B a -" },
+  };
+
+  // Pressed on two jobs, and both left. A photo or a count says nothing once
+  // its page is closed (the photo stays on its job, to try again), as on main.
+  const APART = [
+    //     S! S? E! E? W! W? C! C~ C? F! F? D! D? R! R?
+    "S! w  f  w  f  f  f  f  f  f  f  f  f  f  f  f",
+    "S? f  w  f  w  f  f  f  f  f  f  f  f  f  f  f",
+    "E! w  f  w  f  f  f  f  f  f  f  f  f  f  f  f",
+    "E? f  w  f  w  f  f  f  f  f  f  f  f  f  f  f",
+    "W! f  f  f  f  w  f  f  f  f  f  f  f  f  f  f",
+    "W? f  f  f  f  f  w  f  f  f  f  f  f  f  f  f",
+    "C! f  f  f  f  f  f  w  f  f  w  f  f  f  f  f",
+    "C~ f  f  f  f  f  f  f  w  f  f  f  f  f  f  f",
+    "C? f  f  f  f  f  f  f  f  w  f  w  f  f  f  f",
+    "F! f  f  f  f  f  f  w  f  f  w  f  f  f  f  f",
+    "F? f  f  f  f  f  f  f  f  w  f  w  f  f  f  f",
+    "D! f  f  f  f  f  f  f  f  f  f  f  w  f  w  f",
+    "D? f  f  f  f  f  f  f  f  f  f  f  f  w  f  w",
+    "R! f  f  f  f  f  f  f  f  f  f  f  w  f  w  f",
+    "R? f  f  f  f  f  f  f  f  f  f  f  f  w  f  w",
+  ];
+  // Pressed on one job, left and opened again between. Left out: S with E, D
+  // with R, and W or a Complete with what is offered only after it, as the
+  // read that offers the second settles the first. S and E need a job under
+  // way, and F a completed one.
+  const AGAIN = [
+    //     S! S? E! E? W! W? C! C~ C? F! F? D! D? R! R?
+    "S! n  n  .  .  .  .  f  f  f  .  .  f  f  f  f",
+    "S? n  n  .  .  .  .  f  f  f  .  .  f  f  f  f",
+    "E! .  .  n  n  .  .  f  f  f  .  .  f  f  f  f",
+    "E? .  .  n  n  .  .  f  f  f  .  .  f  f  f  f",
+    "W! .  .  .  .  n  n  .  .  .  .  .  .  .  .  .",
+    "W? .  .  .  .  n  n  .  .  .  .  .  .  .  .  .",
+    "C! f  f  f  f  .  .  n  n  n  .  .  f  f  f  f",
+    "C~ f  f  f  f  .  .  n  n  n  .  .  f  f  f  f",
+    "C? f  f  f  f  .  .  n  n  n  .  .  f  f  f  f",
+    "F! .  .  .  .  .  .  .  .  .  n  n  f  f  f  f",
+    "F? .  .  .  .  .  .  .  .  .  n  n  f  f  f  f",
+    "D! f  f  f  f  .  .  f  f  f  f  f  n  n  .  .",
+    "D? f  f  f  f  .  .  f  f  f  f  f  n  n  .  .",
+    "R! f  f  f  f  .  .  f  f  f  f  f  .  .  n  n",
+    "R? f  f  f  f  .  .  f  f  f  f  f  .  .  n  n",
+  ];
+  // Pressed on one open page. Left out: P, S, E and W together, as each turns
+  // the others off; C, F and D together, and C after R, likewise; those that
+  // need the job in another status; and C?, F?, D? and R?, which the page says
+  // beside the form.
+  const OPEN = [
+    //     P+ P- S! S? E! E? W! W? N! C! C~ F! D! R!
+    "P+ .  .  .  .  .  .  .  .  p  p  p  p  p  p",
+    "P- .  .  .  .  .  .  .  .  f  f  f  f  f  f",
+    "S! .  .  .  .  .  .  .  .  f  f  f  .  f  f",
+    "S? .  .  .  .  .  .  .  .  f  f  f  .  f  f",
+    "E! .  .  .  .  .  .  .  .  f  f  f  .  f  f",
+    "E? .  .  .  .  .  .  .  .  f  f  f  .  f  f",
+    "W! .  .  .  .  .  .  .  .  f  .  .  .  .  .",
+    "W? .  .  .  .  .  .  .  .  f  .  .  .  .  .",
+    "N! q  f  f  f  f  f  f  f  .  f  f  f  f  f",
+    "C! q  f  f  f  f  f  .  .  f  .  .  .  .  f",
+    "C~ q  f  f  f  f  f  .  .  f  .  .  .  .  f",
+    "F! q  f  .  .  .  .  .  .  f  .  .  .  .  .",
+    "D! q  f  f  f  f  f  .  .  f  .  .  .  .  .",
+    "R! q  f  f  f  f  f  .  .  f  .  .  .  .  .",
+  ];
+
+  const kindsOf = (grid: string[]) => grid.map((row) => row.slice(0, 2));
+  const rows = (grid: string[], columns = kindsOf(grid)) =>
+    grid.flatMap((row) => {
+      const [a = "", ...cells] = row.split(/ +/);
+      assert.equal(cells.length, columns.length, row);
+      return columns.map((b, i) => ({ a, b, cell: cells[i] ?? "" }));
+    });
+  async function check(
+    { a, b, cell }: ReturnType<typeof rows>[number],
+    where: "apart" | "again" | "open",
+  ) {
+    const expected = CELLS[cell];
+    assert.ok(expected, `${a} ${b}: ${cell}`);
+    for (const order of ["inOrder", "crossed"] as const) {
+      const server = hum();
+      await prepare(server, a, ...(where === "apart" ? [] : [b]));
+      const guest = await open(server);
+      const first = await press(a, server, guest);
+      if (where !== "open") guest.leave();
+      if (where === "apart") await prepare(server, b);
+      if (where !== "open") await guest.reopen(where === "apart" ? OTHER : WO);
+      const second = await press(b, server, guest);
+      if (where !== "open") guest.leave();
+      const said: (string | undefined)[] = [];
+      const look = () => said.push(guest.notice?.text);
+      await (order === "inOrder" ? first : second)();
+      look();
+      const { notice } = guest;
+      await (order === "inOrder" ? second : first)();
+      look();
+      if (said[0] === said[1])
+        assert.equal(guest.notice, notice, `${a} ${b} ${order}: the same one`);
+      guest.dismiss();
+      look();
+      guest.dismiss();
+      look();
+      const at = (words: Record<string, string>, kind: string) => words[kind];
+      const now = where === "open" ? PAGE : LATER;
+      assert.deepEqual(
+        said,
+        expected[order].split(" ").map(
+          (who) =>
+            ({
+              A: at(now, a),
+              B: at(now, b),
+              a: at(LATER, a),
+              b: at(LATER, b),
+            })[who],
+        ),
+        `${a} then ${b}, answered ${order}`,
+      );
+      unmountAll();
+    }
+  }
+  for (const [where, grid] of [
+    ["apart", APART],
+    ["again", AGAIN],
+    ["open", OPEN],
+  ] as const)
+    for (const kind of kindsOf(grid))
+      it(`${where}: ${kind} beside each other`, async () => {
+        for (const row of rows(grid))
+          if (row.a === kind && row.cell !== ".") await check(row, where);
+      });
+
+  // The second is pressed while the notice of the first is up.
+  for (const [a, b, screens] of [
+    ["S!", "S!", "A B - -"],
+    ["S?", "D!", "A B A -"],
+    ["W!", "N!", "A B A -"],
+    ["D!", "S?", "A B A -"],
+    ["R!", "C!", "A B A -"],
+    // Part of Complete went through, but it failed, and a read ends no refusal.
+    ["R!", "C~", "A B A -"],
+    ["N!", "S!", "A B A -"],
+    ["S?", "P+", "A B A -"],
+    ["P+", "S!", "A B - -"],
+    ["P+", "P+", "A B - -"],
+  ] as const)
+    it(`gives way to what the guest does while it is up: ${a} then ${b}`, async () => {
+      const server = hum();
+      await prepare(server, a, b);
+      const guest = await open(server);
+      const said: (string | undefined)[] = [];
+      for (const kind of [a, b]) {
+        await (await press(kind, server, guest))();
+        said.push(guest.notice?.text);
+      }
+      for (let i = 0; i < 2; i++) {
+        guest.dismiss();
+        said.push(guest.notice?.text);
+      }
+      const text: Record<string, string | undefined> = {
+        A: PAGE[a],
+        B: PAGE[b],
+      };
+      assert.deepEqual(
+        said,
+        screens.split(" ").map((who) => text[who]),
+      );
+    });
+
+  // Near misses: what went well is about something else, so it settles nothing.
+  for (const [failed, went, where] of [
+    ["S?", "S+", "another job"],
+    ["E?", "S+", "another job"],
+    ["C~", "R+", "the same job"],
+    ["P-", "P+", "the same page"],
+  ] as const)
+    it(`keeps ${failed} beside ${went} on ${where}`, async () => {
+      const server = hum();
+      await prepare(server, failed);
+      const guest = await open(server);
+      const first = await press(failed, server, guest);
+      if (where !== "the same page") guest.leave();
+      if (where === "another job") await prepare(server, went);
+      if (where === "the same job") draft(server, "failed");
+      if (where !== "the same page")
+        await guest.reopen(where === "another job" ? OTHER : WO);
+      if (went === "P+") {
+        const photo = await press(went, server, guest);
+        await first();
+        assert.equal(guest.notice?.text, PAGE[failed]);
+        await photo();
+        assert.equal(guest.notice?.text, PAGE[failed]);
+      } else {
+        await first();
+        assert.equal(guest.notice?.text, LATER[failed]);
+        const { notice } = guest;
+        if (went === "S+") guest.timer("Start my timer");
+        else guest.draft("Retry");
+        await guest.settled();
+        if (went === "S+") assert.equal(guest.notice, notice);
+        else assert.equal(guest.notice?.text, LATER[failed]);
+      }
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+  // And what does settle it, shown or waiting.
+  for (const waits of [false, true])
+    it(`drops a ${waits ? "waiting" : "shown"} failure once its own thing went well`, async () => {
+      const server = hum();
+      await prepare(server, "S?");
+      const guest = await open(server);
+      const timer = await press("S?", server, guest);
+      guest.leave();
+      await prepare(server, "C?");
+      await guest.reopen(OTHER);
+      const other = await press("C?", server, guest);
+      guest.leave();
+      await (waits ? other : timer)();
+      await (waits ? timer : other)();
+      await prepare(server, "S+");
+      await guest.reopen(WO);
+      guest.timer("Start my timer");
+      await guest.settled();
+      assert.equal(guest.notice?.text, LATER["C?"]);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+  // Timer, close-out, then draft are pressed on three jobs. What is on screen
+  // after each answer, then after each is dismissed.
+  for (const [answered, screens] of [
+    ["S C D", "S S S D C -"],
+    ["S D C", "S S S D C -"],
+    ["C S D", "C C C D S -"],
+    ["C D S", "C C C D S -"],
+    ["D S C", "D D D C S -"],
+    ["D C S", "D D D C S -"],
+  ] as const)
+    it(`says each of three failures once, answered ${answered}`, async () => {
+      const server = hum();
+      await prepare(server, "S?");
+      const guest = await open(server);
+      guest.leave();
+      const lands: Record<string, Land> = {};
+      for (const [kind, id] of [
+        ["S", WO],
+        ["C", OTHER],
+        ["D", "b0000000-0000-4000-8000-00000000000c"],
+      ] as const) {
+        await prepare(server, `${kind}?`);
+        await guest.reopen(id);
+        lands[kind] = await press(`${kind}?`, server, guest);
+        guest.leave();
+      }
+      const said: (string | undefined)[] = [];
+      for (const kind of answered.split(" ")) {
+        await lands[kind]?.();
+        said.push(guest.notice?.text);
+      }
+      for (let i = 0; i < 3; i++) {
+        guest.dismiss();
+        said.push(guest.notice?.text);
+      }
+      assert.deepEqual(
+        said,
+        screens.split(" ").map((kind) => LATER[`${kind}?`]),
+      );
+    });
+
+  it("drops the shown, the waiting and those on their way for someone else", async () => {
+    const server = hum();
+    await prepare(server, "S?");
+    const guest = await open(server);
+    const lands = [await press("S?", server, guest)];
+    guest.leave();
+    await prepare(server, "C?");
+    await guest.reopen(OTHER);
+    lands.push(await press("C?", server, guest));
+    guest.leave();
+    await prepare(server, "D?");
+    await guest.reopen(WO);
+    const late = await press("D?", server, guest);
+    guest.leave();
+    for (const land of lands) await land();
+    assert.ok(guest.notice);
+    await guest.become("g2");
+    assert.equal(guest.notice, null);
+    await late();
+    assert.equal(guest.notice, null);
+  });
+});

@@ -64,7 +64,7 @@ describe("typing that another record would replace", () => {
       closeOut.match(/useUnsavedDraft\(\s+"close-out",/g)?.length,
       2,
     );
-    assert.match(closeOut, /isCloseOutDirty\(detail\.closeout, draft\)/);
+    assert.match(closeOut, /isCloseOutDirty\(held, draft\)/);
     assert.match(
       read("requests/RequestForm.tsx"),
       /useUnsavedDraft\("report", isReportDirty\(form\)\);/,

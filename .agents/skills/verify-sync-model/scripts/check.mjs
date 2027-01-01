@@ -38,6 +38,8 @@ const INSTANCES = {
   clash: { spec: "HumSync", maxPushes: 2, maxGen: 1 },
   // A contractor guest whose access ends, is restored and ends again (#177).
   guest: { spec: "HumSync", maxPushes: 2, maxGen: 2 },
+  // A refused change corrected, refused again, or discarded, on one phone (#1725).
+  resend: { spec: "HumSync", maxPushes: 4, maxGen: 0 },
   media: { spec: "HumMedia" },
   // One PM on a time trigger: asset or route, fixed or floating (#516).
   pm: { spec: "HumPm" },
@@ -129,6 +131,7 @@ const DEFAULT_INSTANCES = [
   "access",
   "clash",
   "guest",
+  "resend",
   "media",
   "pm",
   "pm_meter",
@@ -169,6 +172,20 @@ const MUTANTS = {
     instance: "restore",
     breaks: ["RefusalDiscardable"],
   },
+  // The phone queued a discard of the refusal beside its replacement (06519d25).
+  auto_discard: { instance: "resend", breaks: ["DiscardedOnlyWhenAsked"] },
+  auto_discard_loses: {
+    instance: "resend",
+    mutant: "auto_discard",
+    breaks: ["RefusalNeverLost"],
+  },
+  // The phone deletes the refusal once its correction is queued, before Hum answers.
+  drop_when_queued: {
+    instance: "resend",
+    breaks: ["RefusalKeptUntilAnswered"],
+  },
+  banner_stays: { instance: "resend", breaks: ["CorrectedNotShown"] },
+  resend_any: { instance: "resend", breaks: ["OneAnswerPerRefusal"] },
   admit_legacy: { instance: "restore", breaks: ["LegacyCannotWrite"] },
   push_first: { instance: "restore", breaks: ["DownloadBeforePush"] },
   forget_unanswered: { instance: "phones", breaks: ["PhoneKeepsUntilStored"] },
@@ -540,6 +557,11 @@ const WITNESSES = {
   NeverLateChoice: "clash",
   NeverKeptForReview: "guest",
   NeverKeptAfterSecondEnd: "guest",
+  NeverCorrectedTwice: "resend",
+  NeverRefusedAgainUnheard: "resend",
+  NeverRefusedAgainReplayed: "resend",
+  NeverCorrectedAfterDiscard: "resend",
+  NeverDiscardedFromPhone: "resend",
   NeverClosedWhileMissing: "media",
   NeverClearedAfterClose: "media",
   NeverLostForGood: "media",

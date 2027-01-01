@@ -1,7 +1,12 @@
 import { t } from "@hum/i18n/session";
 import type { AssetDowntime } from "./asset-downtime.ts";
 import { type BacklogPlace, backlogAssetText } from "./backlog.ts";
-import { OTHER_KEY, type PickValue } from "./close-out.ts";
+import {
+  OTHER_KEY,
+  type PickValue,
+  UNKNOWN_CAUSE_KEY,
+  unknownCauseLabel,
+} from "./close-out.ts";
 import type { ReportReliabilityResult } from "./report-builder.ts";
 import { ReportProblem } from "./report-parse.ts";
 import {
@@ -261,7 +266,11 @@ export type DowntimeFigure = PivotFigure<"downtime">;
 
 /** Other's typed words differ from stop to stop, so its group isn't named by them. */
 export const downtimeCauseText = ({ key, text }: PickValue): string =>
-  key === OTHER_KEY ? t("session.close-out.OTHER_LABEL") : text;
+  key === OTHER_KEY
+    ? t("session.close-out.OTHER_LABEL")
+    : key === UNKNOWN_CAUSE_KEY
+      ? unknownCauseLabel()
+      : text;
 
 const sourceOf = ({
   pieces,

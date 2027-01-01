@@ -2,8 +2,12 @@ import { t } from "@hum/i18n/web";
 import {
   type BacklogCard,
   type BacklogPmGroup,
+  type ConflictKind,
+  conflictWord,
+  weekConflictWords as conflictWords,
   creditedWords,
   estimateText,
+  type JobConflict,
   type ReadinessCheckName,
   readinessCheckLabels,
   readinessChecks,
@@ -23,7 +27,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import type { DragEvent } from "react";
+import { type DragEvent, useContext, useState } from "react";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -45,6 +49,7 @@ import {
 } from "../work-orders/OrderApproval.tsx";
 import { codeOf } from "../work-orders-model.ts";
 import { BreakInMarker } from "./BreakIn.tsx";
+import { ConflictCheck, ConflictList, WithConflicts } from "./Conflicts.tsx";
 
 /**
  * The week's tiles and Backlog cards, shared by the grid and the day agenda
@@ -171,19 +176,22 @@ function BlockName({ text }: { text: string }) {
 
 /**
  * The one mark a compact block carries. The first that applies wins:
- * break-in, an approval that stops the start, not ready, late where it sits, then the PM's kind. Not ready is
- * one short word beside the warning, and is read out in full.
+ * break-in, an approval that stops the start, not ready, the week's conflict
+ * (#1704), late where it sits, then the PM's kind. Not ready is one short word
+ * beside the warning, and is read out in full.
  */
-function BlockMark({
+function blockMark({
   isBreakIn = false,
   approval,
   unmetLabels,
+  conflict,
   lines,
   kind,
 }: {
   isBreakIn?: boolean;
   approval: ApprovalMark | null;
   unmetLabels: readonly string[];
+  conflict: ConflictKind | null;
   lines: Pick<WeekPmLines, "reading" | "status"> | null;
   kind?: string | null;
 }) {
@@ -208,6 +216,13 @@ function BlockMark({
         </span>
       </span>
     );
+  if (conflict)
+    return (
+      <span className="pw-block-mark is-amber">
+        <Icon id="warning" size={iconSize.compact} />
+        <span>{conflictWord(conflict)}</span>
+      </span>
+    );
   if (lines?.reading === "late")
     return (
       <span className="pw-block-mark is-amber">
@@ -224,6 +239,49 @@ function BlockMark({
 }
 
 /**
+ * The mark's place in a block. A conflict that comes or goes late takes the
+ * room of the mark drawn first, on one line, so no block under it moves
+ * (#1704). While nothing is known, a block with no other mark says so.
+ */
+function BlockMark(mark: Parameters<typeof blockMark>[0]) {
+  const { pending, late } = useContext(ConflictCheck);
+  const [settled, settle] = useState(mark.conflict);
+  if (!late && settled !== mark.conflict) settle(mark.conflict);
+  const drawn = blockMark(mark);
+  // What outranks a conflict stays, whatever the check finds.
+  if (
+    mark.isBreakIn ||
+    mark.approval?.tone === "waiting" ||
+    mark.unmetLabels.length
+  )
+    return drawn;
+  const first = blockMark({ ...mark, conflict: settled });
+  if (late && settled !== mark.conflict)
+    return (
+      <span
+        className={`pw-block-late${first ? " is-over" : ""}`}
+        title={mark.conflict ? conflictWord(mark.conflict) : undefined}
+      >
+        {first ? (
+          <span className="pw-block-held" aria-hidden="true">
+            {first}
+          </span>
+        ) : null}
+        {drawn}
+      </span>
+    );
+  if (pending && !drawn)
+    return (
+      <span className="pw-block-late">
+        <span className="pw-block-mark pw-check-wait">
+          {conflictWords.checkingMark()}
+        </span>
+      </span>
+    );
+  return drawn;
+}
+
+/**
  * One piece of work inside a shift of the week view. It is part of the shift's
  * button, so it is text only: no focus, no drag, and a height set by its words
  * and never by its hours.
@@ -233,11 +291,14 @@ export function WeekBlock({
   day,
   weekStart,
   isBreakIn,
+  conflict = null,
 }: {
   tile: WeekTileData;
   day: string;
   weekStart: string;
   isBreakIn: boolean;
+  /** The surest conflict it is in; the full tile lists them all. */
+  conflict?: ConflictKind | null;
 }) {
   if (tile.kind === "pm_group")
     return (
@@ -251,6 +312,7 @@ export function WeekBlock({
           <BlockMark
             approval={approvalMarkOf(tile.orders)}
             unmetLabels={tile.unmetLabels}
+            conflict={conflict}
             lines={weekPmGroupLines(tile.pms, tile.shared, day, { weekStart })}
           />
         </span>
@@ -267,6 +329,7 @@ export function WeekBlock({
           isBreakIn={isBreakIn}
           approval={approvalMark(tile.order)}
           unmetLabels={tile.unmetLabels}
+          conflict={conflict}
           lines={pm ? weekPmLines(pm, day, { weekStart }) : null}
           kind={pm ? weekPmKindText(weekPmKind(pm)) : null}
         />
@@ -289,6 +352,8 @@ export function WeekTile({
   hoverTitle,
   dragging,
   drag,
+  conflicts = [],
+  onOpenOrder,
   onOpen,
 }: {
   tile: WeekSingleTile;
@@ -301,6 +366,10 @@ export function WeekTile({
   /** This tile is the one being dragged. */
   dragging?: boolean;
   drag?: TileDrag;
+  /** Everything it clashes with this week (#1704). */
+  conflicts?: readonly JobConflict[];
+  /** Opens an affected job. */
+  onOpenOrder: (id: string) => void;
   onOpen: () => void;
 }) {
   const code = codeOf(tile.order);
@@ -321,41 +390,43 @@ export function WeekTile({
         })
       : undefined);
   return (
-    <button
-      type="button"
-      className="pw-tile"
-      data-dragging={dragging || undefined}
-      title={
-        hoverTitle
-          ? `${code} · ${creditedWords(tile.order.title, tile.order.title_by)}${approval ? ` · ${approval.spoken}` : ""}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
-          : undefined
-      }
-      aria-description={
-        [name, approval?.spoken, readinessText(tile.unmetLabels)]
-          .filter(Boolean)
-          .join(", ") || undefined
-      }
-      {...(drag ?? {})}
-      onClick={onOpen}
-    >
-      <div className="pw-card-top">
-        {kind ? (
-          <PmKind text={kind} />
-        ) : (
-          <WorkKind type={tile.order.work_type} />
-        )}
-        <span className="pw-hours">{hoursText(tile.hours)}</span>
-      </div>
-      <span className="pw-tile-title">{tile.order.title}</span>
-      <WordsBy by={tile.order.title_by} />
-      <span className="pw-pm-id">{code}</span>
-      {breakInName ? <BreakInMarker /> : null}
-      {approval ? (
-        <ApprovalWords mark={approval} className="pw-approval" />
-      ) : null}
-      {!tile.ready ? <NotReady labels={tile.unmetLabels} /> : null}
-      {lines ? <PmReading {...lines} /> : null}
-    </button>
+    <WithConflicts conflicts={conflicts} onOpenOrder={onOpenOrder}>
+      <button
+        type="button"
+        className="pw-tile"
+        data-dragging={dragging || undefined}
+        title={
+          hoverTitle
+            ? `${code} · ${creditedWords(tile.order.title, tile.order.title_by)}${approval ? ` · ${approval.spoken}` : ""}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
+            : undefined
+        }
+        aria-description={
+          [name, approval?.spoken, readinessText(tile.unmetLabels)]
+            .filter(Boolean)
+            .join(", ") || undefined
+        }
+        {...(drag ?? {})}
+        onClick={onOpen}
+      >
+        <div className="pw-card-top">
+          {kind ? (
+            <PmKind text={kind} />
+          ) : (
+            <WorkKind type={tile.order.work_type} />
+          )}
+          <span className="pw-hours">{hoursText(tile.hours)}</span>
+        </div>
+        <span className="pw-tile-title">{tile.order.title}</span>
+        <WordsBy by={tile.order.title_by} />
+        <span className="pw-pm-id">{code}</span>
+        {breakInName ? <BreakInMarker /> : null}
+        {approval ? (
+          <ApprovalWords mark={approval} className="pw-approval" />
+        ) : null}
+        {!tile.ready ? <NotReady labels={tile.unmetLabels} /> : null}
+        {lines ? <PmReading {...lines} /> : null}
+      </button>
+    </WithConflicts>
   );
 }
 
@@ -369,12 +440,17 @@ export function WeekGroupTile({
   day,
   weekStart,
   agenda,
+  conflicts = [],
+  onOpenOrder,
   onOpen,
 }: {
   tile: WeekGroupedPmTile;
   day: string;
   weekStart: string;
   agenda?: boolean;
+  /** Everything its members clash with this week (#1704). */
+  conflicts?: readonly JobConflict[];
+  onOpenOrder: (id: string) => void;
   onOpen: (trigger: HTMLElement) => void;
 }) {
   const count = tile.orders.length;
@@ -424,9 +500,10 @@ export function WeekGroupTile({
     return (
       <article className="pw-tile is-pm-group is-card">
         {body}
+        <ConflictList conflicts={conflicts} onOpenOrder={onOpenOrder} />
         <button
           type="button"
-          className="pw-card-action"
+          className="pw-card-action pw-card-open"
           aria-haspopup="dialog"
           onClick={(e) => onOpen(e.currentTarget)}
         >
@@ -436,23 +513,25 @@ export function WeekGroupTile({
       </article>
     );
   return (
-    <button
-      type="button"
-      className="pw-tile is-pm-group"
-      aria-haspopup="dialog"
-      aria-description={waits}
-      title={waits}
-      aria-label={groupTileName({
-        kind: weekPmKindText("group", count, true),
-        asset: tile.assetName,
-        hours: tile.hours,
-        status: lines?.status ?? null,
-        reason,
-      })}
-      onClick={(e) => onOpen(e.currentTarget)}
-    >
-      {body}
-    </button>
+    <WithConflicts group conflicts={conflicts} onOpenOrder={onOpenOrder}>
+      <button
+        type="button"
+        className="pw-tile is-pm-group"
+        aria-haspopup="dialog"
+        aria-description={waits}
+        title={waits}
+        aria-label={groupTileName({
+          kind: weekPmKindText("group", count, true),
+          asset: tile.assetName,
+          hours: tile.hours,
+          status: lines?.status ?? null,
+          reason,
+        })}
+        onClick={(e) => onOpen(e.currentTarget)}
+      >
+        {body}
+      </button>
+    </WithConflicts>
   );
 }
 

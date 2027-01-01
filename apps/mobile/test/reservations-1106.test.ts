@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { t } from "@hum/i18n/session";
 import * as panel from "@hum/session";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import {
   checkKitAdapter,
   kitFixture,
@@ -12,6 +13,10 @@ import { reservationFixture } from "../../../packages/session/test/reservation-f
 import { checkReviewedMove } from "../../../packages/session/test/reservation-http.ts";
 import { partsApi } from "../src/parts/api.ts";
 import { h, mount } from "./render-bar.ts";
+
+/** A review can't be confirmed until it has been up for 600 ms. */
+const clock = heldClock();
+after(clock.restore);
 
 /** The words themselves: a line may hold a code in its own face. */
 const said = (children: unknown): string =>
@@ -176,6 +181,8 @@ for (const platform of ["ios", "android"] as const)
         press("Review move");
         await tick();
         const confirm = () => {
+          draw();
+          clock.pass(panel.REVIEW_HOLD_MS);
           const b = draw().find(
             (p) =>
               p.label === t("session.reservations.move") &&

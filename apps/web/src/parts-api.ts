@@ -209,6 +209,14 @@ export function createPartsApi(
           (value) => value,
         );
         if (!answer.ok) {
+          // A missing site catalog means the reader lost the site. A missing
+          // optional endpoint (notably /resolve) says nothing about access.
+          if (
+            !body &&
+            path.endsWith("/parts") &&
+            answer.error.error === "not_found"
+          )
+            return answer.error;
           if (
             answer.error.error === "no_connection" ||
             (answer.error.error === "server_error" &&

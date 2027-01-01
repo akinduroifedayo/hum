@@ -17,6 +17,7 @@ import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
   type ComponentProps,
   type ReactNode,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -33,9 +34,11 @@ import { WordsBy } from "../agents/WordsBy";
 import { OptionSheet, SearchEmpty } from "../asset-types/ui";
 import { TypeIconSvg } from "../assets/picture";
 import { TextButton } from "../auth/ui";
+import { localOnly } from "../comments/local-only.ts";
 import {
   PhoneCommentComposer,
   PhoneCommentRow,
+  PhoneComments,
   type PhoneThread,
   usePhoneCommentControls,
   usePhoneComments,
@@ -102,6 +105,10 @@ export interface AuditAccess {
   openRecord?: (entry: AuditEntryView) => (() => void) | undefined;
   /** This phone's queued and refused changes to one record; a new function when they change. */
   localEdits: (table: RecordTable, id: string) => LocalEdit[];
+  /** This phone made the record and Hum may not have it yet. */
+  unsent?: (table: RecordTable, id: string) => boolean;
+  /** Hum said a record isn't available: brings this phone up to date with it. */
+  onGone?: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
 }
 
@@ -905,12 +912,13 @@ export function useRecordActivity(
   recordId: string,
 ): RecordActivity {
   const [kind, setKind] = useState<string | null>(null);
-  const thread = usePhoneComments(
+  const comments = usePhoneComments(
     recordId &&
       (table === "work_order" || table === "asset" || table === "request")
       ? { table, id: recordId }
       : null,
   );
+  const store = useContext(PhoneComments)?.store;
   const filter = useMemo(
     () => ({ table, record: recordId, ...(kind ? { activity: kind } : {}) }),
     [table, recordId, kind],
@@ -923,12 +931,23 @@ export function useRecordActivity(
       scope,
       online: access?.online ?? false,
       onLost: access?.onLost ?? (() => {}),
+      record: {
+        unsent: () => access?.unsent?.(table, recordId) ?? false,
+        onGone: access?.onGone,
+        marks: store,
+      },
     },
     filter,
     access?.writes ?? 0,
   );
+  // What Hum had goes with the record; what this phone hasn't sent stays.
+  const thread =
+    pages.gone && comments && !comments.gone
+      ? { ...comments, ...localOnly(comments), people: [], gone: true }
+      : comments;
   const allKey = filterKey({ table, record: recordId });
-  const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
+  const cachedAll =
+    scope && !pages.gone ? auditMemory.read(scope, allKey) : null;
   const all = recordActivityTotal(
     pages.trail,
     kind !== null,
@@ -992,10 +1011,15 @@ export function ActivityPanel({
   const { colors } = useShell();
   const now = new Date();
   const [open, setOpen] = useState<AuditEntryView | null>(null);
-  const { trail: t, load, older, local, kind, thread } = activity;
+  const { trail: t, load, gone, older, local, thread } = activity;
+  // No Kind to choose while the record is gone, so none hides what waits here.
+  const kind = gone ? null : activity.kind;
   const controls = usePhoneCommentControls(thread?.ref.id);
   const zone = access?.timeZone ?? thread?.zone ?? "UTC";
   const online = access?.online ?? false;
+  useEffect(() => {
+    if (gone) setOpen(null);
+  }, [gone]);
   const showSkeleton = useDelayed(
     t === null && load === "asking" && kind !== "Comments",
   );
@@ -1057,7 +1081,7 @@ export function ActivityPanel({
 
   return (
     <View style={[styles.panel, flush ? null : styles.inset]}>
-      {chips.length > 1 && (t || thread) ? (
+      {chips.length > 1 && (t || thread) && !gone ? (
         <KindFilter chips={chips} value={kind} onChange={activity.setKind} />
       ) : null}
       {thread ? (
@@ -1106,20 +1130,22 @@ export function ActivityPanel({
         </HumText>
       ) : null}
       {kind !== "Comments" && t === null && access?.maySee ? (
-        load === "asking" ? (
+        load === "asking" && !gone ? (
           showSkeleton && !thread ? (
             <StepBones label={trail.loadingOlder} rows={3} />
           ) : null
         ) : (
           <View style={[styles.note, styles.flush]}>
             <HumText type="body" color={colors.textSecondary}>
-              {load === "failed"
-                ? trail.errorBody
-                : activity.all === null
-                  ? activityCopy.noCache
-                  : trail.offlineNothing}
+              {gone
+                ? trail.gone
+                : load === "failed"
+                  ? trail.errorBody
+                  : activity.all === null
+                    ? activityCopy.noCache
+                    : trail.offlineNothing}
             </HumText>
-            {load === "failed" && online ? (
+            {(load === "failed" || gone) && online ? (
               <TextButton
                 label={trail.tryAgain}
                 align="start"
@@ -1147,7 +1173,7 @@ export function ActivityPanel({
           onRetry={activity.retry}
         />
       ) : null}
-      {access?.onOpenTrail && online ? (
+      {access?.onOpenTrail && online && !gone ? (
         <TextButton
           label={activityCopy.openTrail}
           icon="history"
@@ -1161,7 +1187,7 @@ export function ActivityPanel({
           }
         />
       ) : null}
-      {open && access ? (
+      {open && access && !gone ? (
         <EntryScreen
           entry={open}
           siteName={access.siteName}

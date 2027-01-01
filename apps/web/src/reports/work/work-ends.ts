@@ -207,11 +207,34 @@ export function besideTip(
   return { start: seen(figures.start), end: seen(figures.end) };
 }
 
+/** How far a figure may be from its end before it stops being read as its own. */
+const FAR = 24;
+const STEP = 2;
+
+/**
+ * Places for a figure, nearest its end first: `along` the chart from the end's
+ * line, and `up` or down from just above the data line or just below it.
+ */
+const PLACES = [0, 1].flatMap((below) => {
+  const steps = Array.from({ length: FAR / STEP + 1 }, (_, n) => n * STEP);
+  return steps.flatMap((along) =>
+    [...steps, ...steps.slice(1).map((by) => -by)].map((down) => ({
+      below: below === 1,
+      along,
+      down,
+    })),
+  );
+});
+PLACES.sort(
+  (a, b) => a.along + Math.abs(a.down) - (b.along + Math.abs(b.down)),
+);
+
 /**
  * Where the two figures at the ends go, or null where one has no clear room.
  * Each lies wholly between the two ends' lines, so neither can be read as the
  * other's or sit under a grip, and off the data line and the bars: just above
- * the line, else just below it.
+ * the line at its end, else just below it, else the nearest clear place to
+ * either that is still in its own half.
  */
 export function endFigures(
   plot: Drawn & Pick<WorkPlot, "mid" | "unit">,
@@ -238,15 +261,19 @@ export function endFigures(
   ): EndFigure | null => {
     if (value === null) return null;
     const words = text(value);
-    const left = side === "start" ? from : to - wide(words);
+    const room = to - from - wide(words);
+    if (room < 0) return null;
     // The end's dot needs a little more.
     const off = side === "start" ? 5 : 7;
-    for (const top of [y(value) - off - FIGURE, y(value) + off]) {
+    for (const { below, along, down } of PLACES) {
+      if (along > room / 2) continue;
+      const left = from + (side === "start" ? along : room - along);
+      const top = y(value) + (below ? off : -off - FIGURE) + down;
+      // Moved, it stays among the line's own heights.
+      if (down !== 0 && (top < 0 || top + FIGURE > y(0) + off)) continue;
       const figure = { text: words, left, top };
       const box = figureBox(figure, wide);
       if (
-        left >= from &&
-        box.right <= to &&
         clearOfLine(box, plot, at) &&
         !onBars(box) &&
         !(other && meet(box, figureBox(other, wide)))
@@ -261,15 +288,16 @@ export function endFigures(
 }
 
 /** The least room `No record` needs beside a line. */
-const CLOSE = 4;
+const CLOSE = 3;
 
 /**
  * Where `No record` goes: in the days without one, clear of the data line,
  * both ends' lines and the figures. With no room for all of it there, it
- * starts there and runs on under the line. Null when that isn't clear either.
+ * starts there and runs on beside the line, or on a narrow chart begins in the
+ * empty margin before the first day. Low on the chart, else as low as is clear.
  */
 export function gapWords(
-  plot: Drawn,
+  plot: Drawn & Pick<WorkPlot, "narrow" | "left">,
   at: WorkEndsChart,
   gap: WorkChart["gap"],
   wide: number,
@@ -277,39 +305,51 @@ export function gapWords(
   figureWide: Wide,
 ): { left: number; top: number } | null {
   if (!gap || wide === 0) return null;
-  const top = plot.y(0) - 24;
+  const { x, y } = plot;
   const taken = figureBoxes(figures, figureWide);
-  const clear = (left: number) => {
-    const box = { left, top, right: left + wide, bottom: top + 16 };
-    return clearOfLine(box, plot, at) && !taken.some((each) => meet(each, box));
-  };
-  const cut = (last: number) =>
-    [gap.from, at.start, at.end, last].map((place) =>
-      plot.x(Math.min(Math.max(place, gap.from), last)),
-    );
-  const all = cut(at.last);
-  const inside = cut(gap.to);
+  const from = x(gap.from);
+  const to = x(gap.to);
+  // A wide chart has the scale and the names there.
+  const margin = plot.narrow && from <= plot.left;
+  const lines = [x(at.start), x(at.end)];
   // Between the ends first: those are the dates being read.
-  const parts = [1, 0, 2];
-  for (const n of parts) {
-    const left = (all[n] ?? 0) + 8;
-    const room = Math.min(all[n + 1] ?? 0, plot.x(gap.to)) - GAP;
-    if (left + wide <= room && clear(left)) return { left, top };
-  }
-  for (const n of parts)
-    for (
-      let left = (inside[n] ?? 0) + CLOSE;
-      left + wide + CLOSE <= (inside[n + 1] ?? 0);
-      left += 1
-    )
-      if (clear(left)) return { left, top };
-  for (const n of parts)
-    for (const by of [8, CLOSE]) {
-      const left = (all[n] ?? 0) + by;
+  const parts = [
+    { from: x(at.start), to: x(at.end) },
+    { from: margin ? -CLOSE : from, to: x(at.start) },
+    { from: x(at.end), to: x(at.last) },
+  ].map((part) => {
+    const first = Math.max(part.from, margin ? -CLOSE : from) + CLOSE;
+    const last = part.to - CLOSE - wide;
+    const inside = Math.max(part.from, from);
+    // Well inside if there is room, else as near to that as it can be.
+    const best = inside + 8;
+    return { first, last: Math.min(last, to - 1), best, inside };
+  });
+  const spots = parts.flatMap(({ first, last, best, inside }) => {
+    const lefts: number[] = [];
+    if (best >= first && best <= last) lefts.push(best);
+    for (let left = first; left <= last; left += 1) lefts.push(left);
+    return lefts
+      .filter((left) => left + wide > from)
+      .map((left) => ({
+        left,
+        away:
+          left >= inside && left + wide + CLOSE <= to
+            ? 0
+            : 1 +
+              Math.max(0, inside - left) +
+              Math.max(0, Math.max(left, best) + wide - to),
+      }));
+  });
+  // Those wholly in the days without a record come first, in the order above.
+  spots.sort((a, b) => a.away - b.away);
+  for (let top = y(0) - 24; top >= 32; top -= 8)
+    for (const { left } of spots) {
+      const box = { left, top, right: left + wide, bottom: top + 16 };
       if (
-        left < plot.x(gap.to) &&
-        left + wide + CLOSE <= (all[n + 1] ?? 0) &&
-        clear(left)
+        clearOfLine(box, plot, at) &&
+        !taken.some((each) => meet(each, box)) &&
+        lines.every((line) => line <= left || line >= box.right)
       )
         return { left, top };
     }

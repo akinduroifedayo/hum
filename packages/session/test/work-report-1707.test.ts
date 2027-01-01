@@ -379,6 +379,24 @@ describe("the chart", () => {
     );
   });
 
+  it("keeps the newest day, and the rest as their own words have room", () => {
+    // A week is 21 wide here. One day's words take the room of two others.
+    const room = ({ day }: { day: string }) => (day === "2026-12-14" ? 40 : 20);
+    assert.deepEqual(
+      labelsThatFit(chart.labels, 3, room).map(({ day }) => day),
+      ["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-21", "2026-12-28"],
+    );
+  });
+
+  it("keeps the newest day where its words had to go, and none they reach", () => {
+    // It starts a week and a bit before its own day.
+    const from = chart.labels.at(-1)!.at - 8;
+    assert.deepEqual(
+      labelsThatFit(chart.labels, 3, 18, from).map(({ day }) => day),
+      ["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14", "2026-12-28"],
+    );
+  });
+
   it("draws quiet days after dates that ended", () => {
     const ended = workChart(ENDED, ENDED.report);
     assert.equal(ended.end, 21);

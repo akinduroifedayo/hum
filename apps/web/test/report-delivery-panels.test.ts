@@ -377,7 +377,7 @@ describe("the report header", () => {
         ? renderToStaticMarkup(
             createElement(ToastCard, {
               message: shown,
-              clock: { current: null },
+              clocks: new WeakMap(),
               onDone: () => {},
             }),
           )
@@ -414,11 +414,11 @@ describe("the report header", () => {
     );
     assert.match(
       shell,
-      /setToast\(\(current\) => toastFor\(current, visitKey\)\);\s+\}, \[visitKey\]\);/,
+      /eachToast\(line, \(each\) => toastFor\(each, visitKey\)\)\);\s+\}, \[visitKey\]\);/,
     );
     assert.match(
       shell,
-      /<Toast message=\{toastFor\(toast, visitKey\)\} onDone=\{clearToast\}/,
+      /<Toast\s+message=\{toastFor\(toasts\.now, visitKey\)\}[^/]*onDone=\{clearToast\}/,
     );
     for (const hook of ["ReportDelivery", "ReportViewer", "RunViewer"])
       assert.match(
@@ -443,7 +443,11 @@ describe("the report header", () => {
       shell,
       /case "report_run":\s*if \(target\.siteId !== site\.id\) \{\s*showNotifications\(\);\s*return;\s*\}\s*setPage\("reports"\);\s*setReportPlace\(\{ kind: "run", siteId: site\.id \}\);\s*void runViewer\.open\(target\.run\);/,
     );
-    assert.equal(shell.match(/exportAction=\{reportExport\}/g)?.length, 2);
+    assert.equal(shell.match(/exportAction=\{reportExport\}/g)?.length, 1);
+    assert.match(
+      shell,
+      /onExport=\{\(\) => reportDelivery\.open\("export"\)\}/,
+    );
     assert.equal(shell.match(/<ReportDeliverySheet\b/g)?.length, 1);
   });
 });
@@ -591,7 +595,7 @@ describe("the handover panel", () => {
     );
     assert.match(
       shell,
-      /: reportSource\.records\s*\? t\("web\.pm-compliance\.title"\)\s*: t\("web\.pm-recovery\.title"\)/,
+      /: reportSource\.records \|\| reportSource\.row\s*\? t\("web\.pm-compliance\.title"\)\s*: t\("web\.pm-recovery\.title"\)/,
     );
     assert.match(shell, /if \(!standardReport\) handoverRecords\.close\(\);/);
   });

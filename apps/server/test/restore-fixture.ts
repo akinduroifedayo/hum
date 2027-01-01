@@ -253,6 +253,23 @@ export function before0221(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "automation_rule_draft_decision");
 }
 
+/** What machine feeds added (#1735), each after what it names. */
+export const MACHINE_TABLES = [
+  "machine_event_repeat",
+  "machine_event",
+  "machine_mapping",
+  "machine_signal",
+  "machine_feed",
+];
+const MACHINE_FEEDS = "0259_machine_feeds.sql";
+/** An archive from before machine feeds. Safe to call again for an even older one. */
+export function before0259(m: About, files: Map<string, Uint8Array>) {
+  for (const table of MACHINE_TABLES)
+    if (m.records[table]) omitEmpty(m, files, table);
+  delete m.left_out.machine_test;
+  m.hum.migrations = m.hum.migrations.filter((name) => name !== MACHINE_FEEDS);
+}
+
 /**
  * What webhooks added (#1490), which no release had before 0224, and the
  * coverage exceptions that came after them (#1709).
@@ -277,10 +294,13 @@ export const WEBHOOK_MIGRATIONS = [
   "0233_automation_rule_webhook.sql",
   "0235_webhook_dispatch.sql",
   "0237_webhook_claims.sql",
+  // Machine feeds came after webhooks, so a Hum before webhooks has neither.
+  MACHINE_FEEDS,
   "0261_pm_coverage_exceptions.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
+  before0259(m, files);
   for (const table of WEBHOOK_TABLES)
     if (m.records[table]) omitEmpty(m, files, table);
   for (const table of WEBHOOKS_LEFT_OUT) delete m.left_out[table];
@@ -291,8 +311,12 @@ export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
 /** Lets today's writer export a database from before webhooks. Call the result to put them back. */
 export function withoutWebhooks(): () => void {
   const back = [
-    ...WEBHOOK_TABLES.map((table) => [EXPORT_RECORDS, table] as const),
-    ...WEBHOOKS_LEFT_OUT.map((table) => [LEFT_OUT, table] as const),
+    ...[...WEBHOOK_TABLES, ...MACHINE_TABLES].map(
+      (table) => [EXPORT_RECORDS, table] as const,
+    ),
+    ...[...WEBHOOKS_LEFT_OUT, "machine_test"].map(
+      (table) => [LEFT_OUT, table] as const,
+    ),
   ].map(([registry, table]) => {
     const entry = Object.getOwnPropertyDescriptor(registry, table);
     assert.ok(entry, table);
@@ -303,6 +327,27 @@ export function withoutWebhooks(): () => void {
     for (const put of back) put();
   };
 }
+
+/** An archive from before 0245 has no failed component and no site list of them. */
+function before0245(m: About, files: Map<string, Uint8Array>) {
+  for (const [table, added] of [
+    ["work_order_closeout", /,\s*"component"\s*:\s*null/g],
+    ["site_closeout_setting", /,\s*"components"\s*:\s*\[\]/g],
+  ] as const) {
+    const path = m.records[table]?.path;
+    assert.ok(path);
+    const stored = new TextDecoder().decode(files.get(path));
+    const without = stored.replace(added, "");
+    assert.ok(stored === "" || without !== stored);
+    replace(m, files, path, without);
+  }
+}
+
+/** An archive from before 0256 holds no receipt for a filled shortage. */
+export function before0256(m: About, files: Map<string, Uint8Array>) {
+  if (m.records[PART_FILL]) omitEmpty(m, files, PART_FILL);
+}
+const PART_FILL = "work_order_part_fill";
 
 /** An archive from before 0258 says nothing of who may record a stop, how one was planned or how sure its start is. */
 export function before0258(m: About, files: Map<string, Uint8Array>) {
@@ -329,7 +374,10 @@ export function before0258(m: About, files: Map<string, Uint8Array>) {
 
 /** An archive from before 0230 cannot contain what the AI proposed for an import. */
 export function before0230(m: About, files: Map<string, Uint8Array>) {
+  before0259(m, files);
+  before0256(m, files);
   before0258(m, files);
+  before0245(m, files);
   omitEmpty(m, files, "import_proposal_decision");
   omitEmpty(m, files, "import_proposal_set");
 }
@@ -373,6 +421,8 @@ const FINDING_ANSWERS = "checklist_finding_response";
 
 /** An archive from before 0226 and 0227 holds no work order an import brought, and no mark that one was undone. */
 export function before0226(m: About, files: Map<string, Uint8Array>) {
+  before0259(m, files);
+  before0256(m, files);
   before0257(m, files);
   for (const table of WORK_ORDER_IMPORTS) omitEmpty(m, files, table);
   const path = m.records.work_order?.path;
@@ -390,12 +440,14 @@ export function exportsBefore0226() {
   const copy = CSV_COPIES.find((c) => c.table === "work_order");
   assert.ok(copy?.joins);
   const { columns, joins } = copy;
-  const records = [...WORK_ORDER_IMPORTS, FINDING_ANSWERS].map((name) => {
-    const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
-    assert.ok(entry);
-    Reflect.deleteProperty(EXPORT_RECORDS, name);
-    return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
-  });
+  const records = [...WORK_ORDER_IMPORTS, PART_FILL, FINDING_ANSWERS].map(
+    (name) => {
+      const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+      assert.ok(entry);
+      Reflect.deleteProperty(EXPORT_RECORDS, name);
+      return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+    },
+  );
   copy.columns = Object.fromEntries(
     Object.entries(columns).filter(
       ([name]) => name !== "undone_at" && !name.startsWith("imported_"),

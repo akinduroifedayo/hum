@@ -50,6 +50,9 @@ function Words({ of }: { of: readonly WorkSegment[] }) {
   );
 }
 
+/** The dates its buttons are for, so a press never goes to other ones. */
+const datesOf = ({ from, to }: { from: string; to: string }) => `${from}:${to}`;
+
 /** The answer, why, and the sum; each of the four moves opens its jobs. */
 export function WorkAnswer({
   report,
@@ -67,9 +70,11 @@ export function WorkAnswer({
   const note = workNote(report, at);
   const days = workDatesText(report, at.today);
   return (
-    <div className="wkr-answer">
+    <div className="wkr-answer" data-of={datesOf(report)}>
       <div>
-        <h2 className="wkr-headline">{workHeadline(report, at)}</h2>
+        <h2 className="wkr-headline" tabIndex={-1}>
+          {workHeadline(report, at)}
+        </h2>
         {why ? (
           <p className="wkr-why">
             <Words of={why} />
@@ -114,21 +119,28 @@ export function WorkTable({
   report,
   at,
   place,
+  whole = false,
   onOpen,
 }: {
   report: DatedWorkReport;
   at: WorkDaysAt;
   place: WorkPlace;
+  /** Every row shows from the start. */
+  whole?: boolean;
   onOpen: Open;
 }) {
-  const [all, setAll] = useState(false);
+  /** The dates every row is shown for. */
+  const [allOf, setAllOf] = useState<string | null>(
+    whole ? datesOf(report) : null,
+  );
+  const all = allOf === datesOf(report);
   const size = workRowSize(dayCount(report));
   const rows = rowsOf(report).toReversed();
   const chosen = rows.findIndex(({ from }) => from === place.row);
   // A chosen row further down is never hidden.
   const shown = all || chosen >= WORK_ROWS ? rows : rows.slice(0, WORK_ROWS);
   return (
-    <div className="wkr-figures">
+    <div className="wkr-figures" data-of={datesOf(report)}>
       <div className="wkr-table-room">
         <Table
           className="wkr-table"
@@ -149,7 +161,12 @@ export function WorkTable({
               const { from, records } = bucket;
               const isRow = from === place.row;
               return (
-                <TableRow key={from} data-chosen={isRow || undefined}>
+                <TableRow
+                  key={from}
+                  data-chosen={isRow || undefined}
+                  // Its own days: they open the same jobs in any report.
+                  data-of={datesOf(bucket)}
+                >
                   <th scope="row">
                     <button
                       type="button"
@@ -189,7 +206,11 @@ export function WorkTable({
         </Table>
       </div>
       {shown.length < rows.length ? (
-        <button type="button" className="wkr-more" onClick={() => setAll(true)}>
+        <button
+          type="button"
+          className="wkr-more"
+          onClick={() => setAllOf(datesOf(report))}
+        >
           {workShowAllText(size, rows.length)}
           <Icon id="chevron-down" size={14} />
         </button>

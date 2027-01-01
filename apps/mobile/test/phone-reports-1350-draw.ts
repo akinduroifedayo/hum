@@ -14,8 +14,10 @@ import * as comparisonCopy from "../src/pm-compliance/comparison-copy.ts";
 import * as complianceText from "../src/pm-compliance/copy.ts";
 import * as historyCopy from "../src/pm-compliance/history-copy.ts";
 import * as complianceModel from "../src/pm-compliance/model.ts";
+import * as pmPageModel from "../src/pm-compliance/page-model.ts";
 import * as trendMarks from "../src/pm-compliance/trend-marks.ts";
 import * as contents from "../src/pms/contents.ts";
+import { reasonProblemText } from "../src/pms/state-controls.ts";
 import { buttonLook, choiceLook, switchLook } from "../src/primitives.ts";
 import * as insightModel from "../src/reports/chart-insight-model.ts";
 import * as combinedModel from "../src/reports/combined-report-model.ts";
@@ -55,10 +57,15 @@ const more = [
   "charts/LineChart.tsx",
   "charts/scrub.ts",
   "pms/PmPages.tsx",
+  "pms/PmSwitchSheet.tsx",
   "pm-compliance/CycleTimeline.tsx",
   "pm-compliance/PeriodComparison.tsx",
   "pm-compliance/PeriodFigures.tsx",
   "pm-compliance/PmComplianceScreens.tsx",
+  "pm-compliance/PmExceptionSheet.tsx",
+  "pm-compliance/PmPageCards.tsx",
+  "pm-compliance/PmPageLists.tsx",
+  "pm-compliance/PmPageParts.tsx",
   "pm-compliance/RecoveryPlanSection.tsx",
   "pm-compliance/RecoveryPlanSheet.tsx",
   "pm-compliance/SaveViewSheet.tsx",
@@ -107,12 +114,17 @@ function ScrollView({
   children,
   ...props
 }: Record<string, unknown>) {
+  const inner = { current: null };
   if (ref)
     (ref as { current: unknown }).current = {
+      getInnerViewRef: () => inner.current,
       scrollTo: (to: { x?: number; y?: number }) => scrolls.push(to),
       scrollToEnd: () => scrolls.push({ y: Number.POSITIVE_INFINITY }),
     };
-  return h("View", { ...props, children: h("View", { style, children }) });
+  return h("View", {
+    ...props,
+    children: h("View", { ref: inner, style, children }),
+  });
 }
 
 /** What the phone asked in its own dialog, newest last. */
@@ -187,6 +199,11 @@ const base = {
   ...historyCopy,
   ...trendMarks,
   ...complianceModel,
+  ...pmPageModel,
+  dueKey: (...of: unknown[]) => JSON.stringify(of),
+  PM_SCOPE: ["asset", "location"],
+  PM_WITHIN: ["crew", "plan"],
+  reasonProblemText,
   ...plot,
   authorColor,
   ...chartScope,
@@ -253,7 +270,18 @@ const base = {
   ChosenMark: () => null,
   Screen: (props: Record<string, unknown>) => h("View", props),
   AndroidModalFrame: passes,
+  SafeAreaProvider: passes,
+  SafeAreaView: "View",
   KeyboardRoom: host("KeyboardRoom"),
+  // The shipped one measures against a keyboard no test has. `most: 1` shows
+  // where a field is held to what fits, and how little it may be given.
+  FieldWithLine: ({
+    line,
+    children,
+  }: {
+    line: boolean;
+    children: (field: object) => unknown;
+  }) => children(line ? { most: 1, onSelectionChange: () => {} } : {}),
   KeyboardAvoidingView: host("KeyboardAvoidingView"),
   DateTimePicker,
   DateTimePickerAndroid: {

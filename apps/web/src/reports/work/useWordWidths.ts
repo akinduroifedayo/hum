@@ -6,7 +6,8 @@ const keyOf = ([className, text]: Words) => `${className} ${text}`;
 
 /**
  * How wide words are in `box`'s own font, measured before they are drawn.
- * It is 0 until they have been, and measured again once a font has loaded.
+ * It is 0 until they have been. They are measured again when words there change
+ * size: by a text zoom or a setting, or once a font has loaded.
  */
 export function useWordWidths(box: HTMLElement | null, words: Words[]) {
   const [widths, setWidths] = useState<ReadonlyMap<string, number>>(new Map());
@@ -33,6 +34,26 @@ export function useWordWidths(box: HTMLElement | null, words: Words[]) {
     fonts?.addEventListener("loadingdone", again);
     return () => fonts?.removeEventListener("loadingdone", again);
   }, []);
+  useEffect(() => {
+    if (!box) return;
+    // As small as any word there, so what makes words larger starts with it.
+    const sample = document.createElement("span");
+    sample.className = "wkr-sample";
+    sample.textContent = "0".repeat(20);
+    box.appendChild(sample);
+    const width = () => sample.getBoundingClientRect().width;
+    let was = width();
+    const watch = new ResizeObserver(() => {
+      if (width() === was) return;
+      was = width();
+      setWidths(new Map());
+    });
+    watch.observe(sample);
+    return () => {
+      watch.disconnect();
+      box.removeChild(sample);
+    };
+  }, [box]);
   return useCallback(
     (...each: Words) => widths.get(keyOf(each)) ?? 0,
     [widths],

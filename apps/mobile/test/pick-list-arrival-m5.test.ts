@@ -183,7 +183,7 @@ describe("the job page's way in", () => {
       phone("ios"),
       "work-orders/WorkOrdersScreen.tsx",
       "WorkOrderScreens",
-      { WorkOrderPage },
+      { WorkOrderPage, useCloseOutRead: () => null },
     )
       .show(() => ({ data: { orders: [{ id: "wo-1" }] }, open }))
       .at(-1)

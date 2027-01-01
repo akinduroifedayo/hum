@@ -1,10 +1,20 @@
 /* The Work report, day by day (DESIGN.md › Work report). */
-.wkr {
+/* Behind the drawer the browser keeps nothing still by its own rule. Hum moves
+   the page once as the drawer goes, if at all. */
+.wkr[data-still] {
+  overflow-anchor: none;
+}
+/* All that scrolls. The room at its foot is always there, so that the end can
+   be seen and pressed over the bar, and nothing moves when that comes. */
+.wkr-page {
+  --page-side: 24px;
+  position: relative;
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 16px;
   box-sizing: border-box;
-  padding: 16px 24px 24px;
+  padding: 16px var(--page-side) 52px;
 }
 .wkr :is(p, h1, h2, ul) {
   margin: 0;
@@ -28,8 +38,7 @@
 .wkr-head h1 {
   flex: 1;
 }
-.wkr-head h1:focus,
-.wkr-jobs h2:focus {
+.wkr-head h1:focus:not([data-ring]) {
   outline: none;
 }
 .wkr .wkr-back {
@@ -247,6 +256,13 @@
   line-height: 16px;
   white-space: nowrap;
 }
+.wkr-sample {
+  position: absolute;
+  top: 0;
+  font-size: 12px;
+  line-height: 16px;
+  visibility: hidden;
+}
 .wkr-scale {
   left: 76px;
   width: 32px;
@@ -255,7 +271,7 @@
 .wkr-chart[data-narrow] .wkr-scale {
   width: auto;
 }
-.wkr-label[data-strong] {
+.wkr-label.is-strong {
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -426,6 +442,7 @@
   gap: 8px;
 }
 .wkr-jobs-top > div {
+  position: relative;
   flex: 1;
   min-width: 0;
 }
@@ -445,6 +462,9 @@
 .wkr-jobs-top p > span {
   display: block;
   min-height: 20px;
+}
+.wkr-jobs-top p > span[data-old] {
+  visibility: hidden;
 }
 .wkr-kinds {
   display: flex;
@@ -486,16 +506,92 @@
   line-height: 20px;
 }
 .wkr-list {
+  position: relative;
   padding: 0;
   list-style: none;
 }
-.wkr-list[data-old] {
-  opacity: 0.6;
+/* A row or the counts to come: as wide as they will be, and in nobody's sight
+   or way. Nothing here is inherited, so letting a row in lays out no more than
+   its place. */
+.wkr-row[data-unseen],
+.wkr-jobs-top p[data-unseen] {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  clip-path: inset(50%);
 }
-.wkr-list li {
+
+/* Figures to come, laid out at the width they will have, in nobody's sight. */
+.wkr-coming {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+}
+
+/* A layer over all that scrolls. It takes no room, so the bar on it moves
+   nothing, and it can't be pressed. The browser keeps the bar at an edge of
+   what shows, in the same layout as the page, and scrolls what is under it. */
+.wkr-held {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.wkr-held[data-edge="top"] {
+  justify-content: flex-start;
+}
+.wkr-page > .wkr-held {
+  inset-inline: var(--page-side);
+}
+/* As wide as the jobs beside the report, inside their card's line. */
+.wkr-panel .wkr-held {
+  inset-inline: auto calc(var(--page-side) + 1px);
+  width: 407px;
+}
+/* Then what scrolls holds the bar, not the list, which ends before it does. */
+.wkr-jobs[data-keeps] > .wkr-list {
+  position: static;
+}
+.wkr-held > .wkr-changed {
+  position: sticky;
+  bottom: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 20px;
+  border-top: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: var(--bg-sheet);
+  pointer-events: auto;
+}
+.wkr-held[data-edge="top"] > .wkr-changed {
+  top: 0;
+  bottom: auto;
+  border-top: 0;
+  border-bottom: 1px solid var(--border-strong);
+}
+@media (pointer: coarse) {
+  .wkr-held .hum-key {
+    display: none;
+  }
+  /* The button fills the strip here, so its ring goes inside its edge. */
+  .wkr-held .hum-btn:focus-visible {
+    outline-offset: -2px;
+  }
+}
+.wkr-jobs[data-keeps] :is(.wkr-row > button, .wkr-more) {
+  scroll-margin-block: 52px;
+}
+.wkr-row {
   border-bottom: 1px solid var(--border-hairline);
 }
-.wkr-list button {
+.wkr-row > button {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -510,8 +606,12 @@
   font-variant-numeric: tabular-nums;
   text-align: start;
 }
-.wkr-list button:disabled {
+.wkr-row > button:disabled {
   color: var(--text-primary);
+}
+/* Rows from before are quiet all through, and as easy to read. */
+.wkr-list[data-old] > .wkr-row > button {
+  color: var(--text-secondary);
 }
 .wkr-job {
   display: flex;
@@ -565,9 +665,18 @@
   --duration-drawer-exit: 200ms;
 }
 .wkr-drawer-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* As tall as the drawer at least, with the room the page has at its foot. */
+.wkr-drawer-body > .wkr-jobs {
+  position: relative;
+  flex: 1 0 auto;
+  padding-bottom: 48px;
 }
 .wkr-drawer-body .wkr-jobs-head {
   padding-inline-end: 12px;
@@ -637,11 +746,11 @@
     .wkr-table button:not([aria-pressed="true"]),
     .wkr-more,
     .wkr-plain,
-    .wkr-list button,
+    .wkr-row > button,
     .wkr-now > button
   ):enabled,
 .wkr-drawer-body
-  :is(.wkr-more, .wkr-plain, .wkr-close, .wkr-list button):enabled {
+  :is(.wkr-more, .wkr-plain, .wkr-close, .wkr-row > button):enabled {
   cursor: pointer;
 }
 :is(
@@ -650,7 +759,7 @@
   .wkr-more,
   .wkr-plain,
   .wkr-close,
-  .wkr-list button,
+  .wkr-row > button,
   .wkr-now > button
 ):focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
@@ -669,7 +778,7 @@
     .wkr-table button:not([aria-pressed="true"]),
     .wkr-more,
     .wkr-plain,
-    .wkr-list button:enabled
+    .wkr-row > button:enabled
   ):hover {
     background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   }
@@ -701,8 +810,8 @@
   }
 }
 @media (max-width: 767px) {
-  .wkr {
-    padding: 16px 16px 24px;
+  .wkr-page {
+    --page-side: 16px;
   }
   .wkr-report {
     padding: 20px 16px 16px;

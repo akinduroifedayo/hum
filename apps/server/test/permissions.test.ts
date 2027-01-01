@@ -55,6 +55,7 @@ const everyService: Record<keyof Services, never> = {
   requestSuggestions: unused,
   weekDrafts: unused,
   weekPms: unused,
+  weekConflicts: unused,
   backlog: unused,
   workMovement: unused,
   backlogViews: unused,
@@ -88,6 +89,7 @@ const everyService: Record<keyof Services, never> = {
   pmCompliance: unused,
   pmComplianceViews: unused,
   pmCoverage: unused,
+  repeatBreakdowns: unused,
   pmDrafts: unused,
   pmIntervalProposals: unused,
   aiAcceptance: unused,
@@ -99,6 +101,8 @@ const everyService: Record<keyof Services, never> = {
   notificationSettings: unused,
   deliveryLog: unused,
   mailSetup: unused,
+  machineFeeds: unused,
+  machineIngest: unused,
   webhookSetup: unused,
   push: unused,
   agents: unused,
@@ -185,6 +189,14 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     "an Admin's own setup, and an address can hold a token; an agent never chooses where Hum sends",
   ],
   [
+    /^\/api\/sites\/:siteId\/machine-feeds(?:\/|$)/,
+    "an Admin's own setup, with what a gateway sent that Hum didn't accept",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/assets\/:id\/machine-signals$/,
+    "what machines sent goes to people only, until an agent's use of it is decided",
+  ],
+  [
     /^\/api\/full-exports(?:\/|$)/,
     "every site and every person's history in one file, which only a company-level Admin makes and downloads; a key reads the records themselves",
   ],
@@ -199,6 +211,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
     "helps a person type an estimate; a key reads the stored estimated cost",
+  ],
+  [
+    /^\/api\/work-orders\/:id\/part-shortage-fills$/,
+    "helps a Planner pick who gives up a part; a key reads the reservations and the week's conflicts",
   ],
   [
     /^\/api\/sites\/:siteId\/work-order-approvals$|^\/api\/work-order-approvals\//,

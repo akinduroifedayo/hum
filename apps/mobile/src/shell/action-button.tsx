@@ -33,6 +33,8 @@ export function ActionButton({
   style,
   ref,
   onPress,
+  onPressIn,
+  onPressOut,
 }: {
   label: string;
   spoken?: string;
@@ -64,6 +66,9 @@ export function ActionButton({
   /** For moving screen reader focus to the button. */
   ref?: Ref<HostInstance>;
   onPress: (() => void) | undefined;
+  /** The finger's part of a press. A screen reader or key has neither. */
+  onPressIn?: (() => void) | undefined;
+  onPressOut?: (() => void) | undefined;
 }) {
   const { colors, platform, scheme, motion } = useShell();
   const off = locked || disabled || (!onPress && !busy);
@@ -87,8 +92,11 @@ export function ActionButton({
       ref={ref}
       label={spoken}
       largeContentTitle={oneLine ? label : undefined}
-      state={off || busy ? { disabled: true, busy, ...fold } : fold}
+      // Android says the last `busy` it was given until it is given another.
+      state={{ disabled: off || busy, busy, ...fold }}
       onPress={disabled || busy ? undefined : onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       style={[
         styles.button,
         {

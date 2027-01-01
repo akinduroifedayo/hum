@@ -238,10 +238,14 @@ const PM_DRAFT_SUBJECT_SQL = `hum_pm_ai_draft_subject(CASE WHEN e.table_name = '
 const WEBHOOK_SETTINGS_SQL =
   "('webhook', 'webhook_secret', 'site_webhook_setting')";
 
+/** What a site's Admins set up for machine feeds (#1735). What a feed sends has its own list. */
+// i18n-ignore: SQL syntax and audit codes
+const MACHINE_FEED_SQL = "('machine_feed', 'machine_signal')";
+
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
+  "('machine_feed', 'machine_signal', 'webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -257,6 +261,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "pm_ai_field",
   "pm_procedure",
   "pm_interval_proposal",
+  "machine_feed",
+  "machine_signal",
   "webhook",
   "webhook_secret",
   "site_webhook_setting",
@@ -283,6 +289,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "work_order_other_cost",
   "work_order_part_reservation",
   "work_order_part_pick",
+  "work_order_part_fill",
   "part_movement",
   "part_bin_count",
   "part_bin_count_reversal",
@@ -359,6 +366,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'full_export' THEN 'Settings' WHEN 'restore_completion' THEN 'Settings'
+  WHEN 'machine_feed' THEN 'Settings' WHEN 'machine_signal' THEN 'Settings'
   WHEN 'webhook' THEN 'Settings' WHEN 'webhook_secret' THEN 'Settings'
   WHEN 'site_webhook_setting' THEN 'Settings'
   WHEN 'import_proposal_decision' THEN 'Settings'
@@ -379,6 +387,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
+  WHEN 'work_order_part_fill' THEN 'Work orders'
   WHEN 'part_movement' THEN 'Parts'
   WHEN 'part_bin_count' THEN 'Parts'
   WHEN 'part_bin_count_reversal' THEN 'Parts'
@@ -437,7 +446,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                        'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'Work'
+                        'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'Work'
   -- An asset's or location's proposal is a field edit there (issue 575).
   WHEN e.table_name = 'agent_proposal'
        AND e.after_value ->> 'kind' NOT IN ('asset_create', 'asset_change',
@@ -648,7 +657,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'work_order'
+                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'work_order'
            WHEN e.table_name IN ('asset_downtime','stop_observation','pm_coverage_exception','meter','meter_reading','meter_decision') THEN 'asset'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
@@ -697,7 +706,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
                                  'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'closeout_ai_field', 'work_order_time_cost',
-                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick')
+                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'serial_spare_repair_cycle' THEN e.after_value ->> 'repair_work_order_id'
            WHEN e.table_name = 'serial_spare_action' THEN
@@ -805,9 +814,13 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                                  'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision',
-                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
+                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name IN ${WEBHOOK_SETTINGS_SQL}
                 AND ${sql.add(mayDo(viewer.held, "setUpWebhooks"))}::boolean
+                AND EXISTS (SELECT 1 FROM login l WHERE l.person_id = ${me}::text::uuid
+                            AND l.kind = 'staff' AND l.deleted_at IS NULL))
+            OR (e.site_id = ${site}::uuid AND e.table_name IN ${MACHINE_FEED_SQL}
+                AND ${sql.add(mayDo(viewer.held, "setUpMachineFeeds"))}::boolean
                 AND EXISTS (SELECT 1 FROM login l WHERE l.person_id = ${me}::text::uuid
                             AND l.kind = 'staff' AND l.deleted_at IS NULL))
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
@@ -921,6 +934,10 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
        OR (e.site_id IS NULL AND e.table_name IN ('part', 'vendor', 'document', 'document_version', 'document_note'))) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
+        WHEN e.table_name = 'machine_feed' THEN e.after_value ->> 'name'
+        WHEN e.table_name = 'machine_signal' THEN
+          (SELECT mf.name FROM machine_feed mf WHERE mf.site_id = e.site_id
+           AND mf.id = (e.after_value ->> 'feed_id')::uuid) || ' · ' || (e.after_value ->> 'name')
         WHEN e.table_name = 'webhook' THEN e.after_value ->> 'name'
         WHEN e.table_name = 'webhook_secret' THEN
           (SELECT wh.name FROM webhook wh WHERE wh.site_id = e.site_id
@@ -2733,6 +2750,22 @@ function closeOutSettingFields(row: Row): AuditField[] {
     e.retired_at === null
       ? e.name
       : t("server.audit.closeOutSettingFields.state", { name: e.name });
+  const changed = (
+    name: string,
+    before: readonly PickEntry[],
+    after: readonly PickEntry[],
+  ) => {
+    const old = new Map(before.map((e) => [e.key, e]));
+    for (const e of after) {
+      const prior = old.get(e.key);
+      if (!prior || state(prior) !== state(e))
+        fields.push({
+          name,
+          before: prior ? state(prior) : null,
+          after: state(e),
+        });
+    }
+  };
   for (const type of workTypes) {
     const before = was.rules[type];
     const after = now.rules[type];
@@ -2748,22 +2781,17 @@ function closeOutSettingFields(row: Row): AuditField[] {
         before: ruleText(before),
         after: ruleText(after),
       });
-    for (const which of pickLists) {
-      const old = new Map(was.lists[type][which].map((e) => [e.key, e]));
-      for (const e of now.lists[type][which]) {
-        const prior = old.get(e.key);
-        if (!prior || state(prior) !== state(e))
-          fields.push({
-            name: t("server.audit.closeOutSettingFields.pickName", {
-              type: workTypeLabels[type],
-              field: closeOutFieldLabels[which].toLowerCase(),
-            }),
-            before: prior ? state(prior) : null,
-            after: state(e),
-          });
-      }
-    }
+    for (const which of pickLists)
+      changed(
+        t("server.audit.closeOutSettingFields.pickName", {
+          type: workTypeLabels[type],
+          field: closeOutFieldLabels[which].toLowerCase(),
+        }),
+        was.lists[type][which],
+        now.lists[type][which],
+      );
   }
+  changed(t("server.failedComponent.list"), was.components, now.components);
   return fields;
 }
 
@@ -3483,6 +3511,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       break;
     case "work_order_part_pick":
       return t("server.audit.partKit.picked");
+    case "work_order_part_fill":
+      return t("server.audit.partFill.filled");
     case "pm":
       if (row.action === "create") return t("server.pm.created");
       if (PM_SETTINGS.some((column) => changed.has(column)))

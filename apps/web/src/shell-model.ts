@@ -74,6 +74,8 @@ export type IconId =
   | "kind-boolean"
   | "arrow-up"
   | "arrow-down"
+  | "minus"
+  | "late-open"
   | "table"
   | "flag"
   | "filter"
@@ -390,6 +392,7 @@ export type ShellPage =
   | "mail-service"
   | "webhooks"
   | "webhook-log"
+  | "machine-feeds"
   | "import"
   | "full-export"
   | "conflicts"
@@ -448,6 +451,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   "mail-service": "manage",
   webhooks: "manage",
   "webhook-log": "manage",
+  "machine-feeds": "manage",
   import: "manage",
   "full-export": "manage",
   "notification-defaults": "manage",

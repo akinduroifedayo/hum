@@ -13,14 +13,15 @@ import { workOrderMoveKinds } from "@hum/session";
  *   confirm (#572) or is saved under an Admin's grant (#573), the asset and
  *   location create and edit and a request's triage decision, the same way
  *   (#575), a meter reading, the same way (#1472), a new request, the same
- *   way (#1475), and the MCP endpoint (#574).
+ *   way (#1475), what an integration's own machine feed sends (#1735), and the
+ *   MCP endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
  *   Backlog and PM compliance views, everything on their Home and Monitor,
  *   report editing and personal runs, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   importing records and reading past imports, and the company's saved matches,
  *   which hold values from its files and decide what a later import writes,
- *   setting up webhooks,
+ *   setting up webhooks and machine feeds,
  *   making, seeing and downloading a full export, what a restore left off,
  *   their first-week list,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
@@ -69,6 +70,10 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "POST /api/work-orders/:id/comments/:commentId/withdraw",
   // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, sends the request to triage (#1475)
   "POST /api/sites/:siteId/requests",
+  // i18n-ignore: a route; an integration sends its machine's events, once an Admin turned the feed on (#1735)
+  "POST /api/sites/:siteId/machine-events/:feedId",
+  // i18n-ignore: a route; an integration sends test events, which reach no record (#1735)
+  "POST /api/sites/:siteId/machine-events/:feedId/test",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
 ]);
@@ -96,6 +101,8 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance|report-overview)-views(?:\/|$)/,
   /^\/api\/sites\/:siteId\/import(?:s|-matches)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/webhooks(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/machine-feeds(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/assets\/:id\/machine-signals$/,
   /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|filters|widgets|layouts|layout-names|start|starting-layout)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
@@ -124,12 +131,18 @@ const PERSON_ONLY_CALLS: readonly RegExp[] = [
   /^POST \/api\/document-versions\/:id\/approve$/,
   /^POST \/api\/comments$/,
   /^POST \/api\/comments\/:id\/versions$/,
+  // Who could give a part, for the Planner's own Fill shortage review (#1704).
+  /^(?:GET|HEAD) \/api\/work-orders\/:id\/part-shortage-fills$/,
 ];
 
-/** Allowed calls that change nothing for the caller, so they need no request ID (#1456). */
+/** Allowed calls that change nothing for the caller, or carry an ID in each event, so they need no request ID (#1456). */
 const NO_REQUEST_ID: ReadonlySet<string> = new Set([
   // i18n-ignore: a route
   "POST /api/sync/pull",
+  // i18n-ignore: a route; each event carries its own ID, checked against its own feed (#1735)
+  "POST /api/sites/:siteId/machine-events/:feedId",
+  // i18n-ignore: a route; a test is never saved as an event
+  "POST /api/sites/:siteId/machine-events/:feedId/test",
   // i18n-ignore: a route; each tool call inside it carries its own
   "POST /api/mcp",
 ]);

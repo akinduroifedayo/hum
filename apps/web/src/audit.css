@@ -831,6 +831,10 @@ dl.audit-dismissal > div,
   gap: var(--space-md);
   padding: var(--space-lg);
 }
+/* Inside the edge: outside it, the window cuts the ring off. */
+.audit-rail-body:focus-visible {
+  outline-offset: -2px;
+}
 .audit-rail-title {
   margin: 0;
   font-size: 16px;

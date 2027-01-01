@@ -35,17 +35,19 @@ interface Page {
 }
 
 /**
- * Whether Back or Forward loaded this page, not a reload, a link or the same
+ * Whether Back, Forward or a reload loaded this page, not a link or the same
  * address entered again, which can keep the entry's state too.
  */
-export function isTraversal(
+export function isReturning(
   { navigation }: Page = window as Page,
   loads: PerformanceEntryList = performance.getEntriesByType("navigation"),
 ): boolean {
   const how = navigation?.activation?.navigationType;
-  if (how) return how === "traverse";
+  if (how) return how === "traverse" || how === "reload";
   return loads.some(
-    (entry) => "type" in entry && entry.type === "back_forward",
+    (entry) =>
+      "type" in entry &&
+      (entry.type === "back_forward" || entry.type === "reload"),
   );
 }
 
@@ -53,6 +55,34 @@ export function isTraversal(
 export function withReturn(state: unknown, place: WorkReturn | null): State {
   const { [KEY]: _, ...rest } = isObject(state) ? state : {};
   return place ? { ...rest, [KEY]: place } : rest;
+}
+
+/**
+ * A job's own entry says it was opened from the Work report, which is the entry
+ * before it. Forward to it, or a page load there, has its link back again.
+ */
+const JOB = "humWorkJob";
+export interface OpenedJob {
+  site: string;
+  order: string;
+  /** The reader and their roles, as `accessKey` has them. */
+  reader: string;
+}
+export const withJob = (
+  state: unknown,
+  { site, order, reader }: OpenedJob,
+): State => ({
+  ...(isObject(state) ? state : {}),
+  [JOB]: { site, order, reader },
+});
+export function openedJob(state: unknown, job: OpenedJob): boolean {
+  const kept = isObject(state) ? state[JOB] : null;
+  return (
+    isObject(kept) &&
+    kept.site === job.site &&
+    kept.order === job.order &&
+    kept.reader === job.reader
+  );
 }
 
 export const hasReturn = (state: unknown) => isObject(state) && KEY in state;

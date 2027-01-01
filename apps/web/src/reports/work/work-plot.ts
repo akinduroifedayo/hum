@@ -64,3 +64,44 @@ export function workPlot(
     y: (value) => top + LINE - (value * LINE) / most,
   };
 }
+
+/** Where `.wkr-scale` is in a wide chart, its figures against its end. */
+const SCALE_ROOM = { left: 76, width: 32 };
+/** The line's name in a wide chart: its mark and gap, its height, its place. */
+const NAME = { mark: 18, height: 18, top: 97 };
+/** Half the height of a figure on the scale. */
+const TICK = 8;
+/** The least room between the name and a figure beside it. */
+const CLEAR = 2;
+
+/**
+ * How far down a wide chart the line's name goes. It keeps its place unless a
+ * figure on the scale is wide enough to reach it there. Then it goes to the
+ * nearest place between two of them. `wide` is how wide the words are drawn.
+ */
+export function lineNameTop(
+  { y }: Pick<WorkPlot, "y">,
+  ticks: readonly number[],
+  { name, tick }: { name: number; tick: (value: number) => number },
+): number {
+  const { left, width } = SCALE_ROOM;
+  const reached = ticks.flatMap((value) =>
+    left + Math.max(0, width - tick(value)) < NAME.mark + name + CLEAR
+      ? [{ top: y(value) - TICK, bottom: y(value) + TICK }]
+      : [],
+  );
+  const places = [
+    NAME.top,
+    ...reached.flatMap(({ top, bottom }) => [bottom, top - NAME.height]),
+  ];
+  const clear = places.filter((place) =>
+    reached.every(
+      ({ top, bottom }) => place >= bottom || place + NAME.height <= top,
+    ),
+  );
+  const far = (place: number) => Math.abs(place - NAME.top);
+  return clear.reduce(
+    (best, place) => (far(place) < far(best) ? place : best),
+    clear[0] ?? NAME.top,
+  );
+}

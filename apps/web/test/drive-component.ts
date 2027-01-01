@@ -48,7 +48,12 @@ export type Drawn = {
   props: Props;
 };
 type Choice = { value: string; words: string; off: boolean; under?: string };
-type Slot = { value?: unknown; deps?: readonly unknown[]; stop?: unknown };
+type Slot = {
+  value?: unknown;
+  deps?: readonly unknown[];
+  stop?: unknown;
+  set?: (next: unknown) => void;
+};
 
 const internals = createRequire(import.meta.url)(
   "react",
@@ -62,16 +67,20 @@ export interface Mounted {
   tree: () => unknown;
   /** The next render gets these props. */
   update: (props: Props) => void;
+  /** Takes it off the page: its effects stop, but what it sent still answers. */
+  unmount: () => void;
 }
 
 const mounted = new Set<Slot[]>();
+function stop(slots: Slot[]) {
+  mounted.delete(slots);
+  for (const s of slots) if (typeof s.stop === "function") s.stop();
+}
 /** The page a component listens to for presses, where a test made none. */
 let page: EventTarget | undefined;
 /** Runs every effect's cleanup, so no timer outlives its test. */
 export function unmountAll() {
-  for (const slots of mounted)
-    for (const s of slots) if (typeof s.stop === "function") s.stop();
-  mounted.clear();
+  for (const slots of mounted) stop(slots);
   if (page) Reflect.deleteProperty(globalThis, "document");
   page = undefined;
 }
@@ -91,7 +100,12 @@ export function mount(
   mounted.add(slots);
   if (!("document" in globalThis)) {
     // A closing dialog looks here for what had the focus before it.
-    page = Object.assign(new EventTarget(), { querySelectorAll: () => [] });
+    page = Object.assign(new EventTarget(), {
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      // What React asks of the place a portal draws into.
+      body: { nodeType: 1 },
+    });
     Object.assign(globalThis, { document: page });
   }
   const slot = (make: () => unknown): Slot => {
@@ -101,15 +115,14 @@ export function mount(
   };
   const state = (initial: unknown) => {
     const s = slot(() => (typeof initial === "function" ? initial() : initial));
-    return [
-      s.value,
-      (next: unknown) => {
-        const value = typeof next === "function" ? next(s.value) : next;
-        if (Object.is(value, s.value)) return;
-        s.value = value;
-        stale = true;
-      },
-    ];
+    // One setter for good, as React gives.
+    s.set ??= (next: unknown) => {
+      const value = typeof next === "function" ? next(s.value) : next;
+      if (Object.is(value, s.value)) return;
+      s.value = value;
+      stale = true;
+    };
+    return [s.value, s.set];
   };
   const memo = (make: () => unknown, deps?: readonly unknown[]) => {
     const s = slot(() => undefined);
@@ -184,13 +197,28 @@ export function mount(
       props = next;
       stale = true;
     },
+    unmount: () => stop(slots),
   };
+}
+
+type Portal = { children: unknown; containerInfo: unknown };
+const isPortal = (node: object): node is Portal => "containerInfo" in node;
+
+/** What is drawn somewhere else on the page (`createPortal`), and where. */
+export function portals(tree: unknown): { into: unknown; drawn: Drawn[] }[] {
+  if (Array.isArray(tree)) return tree.flatMap(portals);
+  if (!tree || typeof tree !== "object") return [];
+  if (isPortal(tree))
+    return [{ into: tree.containerInfo, drawn: elements(tree.children) }];
+  return "props" in tree ? portals((tree as Drawn).props.children) : [];
 }
 
 /** Every element drawn, through any prop that holds one, in reading order. */
 export function elements(tree: unknown): Drawn[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);
-  if (!tree || typeof tree !== "object" || !("props" in tree)) return [];
+  if (!tree || typeof tree !== "object") return [];
+  if (isPortal(tree)) return elements(tree.children);
+  if (!("props" in tree)) return [];
   const element = tree as Drawn;
   const { children } = element.props;
   return [

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { useState } from "react";
+import { openedJob, withJob } from "../src/reports/work/work-return.ts";
 import { useActivityHistory } from "../src/shell/activity-history.ts";
 import { type Mounted, mount, unmountAll } from "./drive-component.ts";
 import { fakeTab } from "./fake-tab.ts";
@@ -91,5 +92,45 @@ describe("The report's history entry (#1707, F1)", () => {
     history.replaceState({ ...history.state, humWorkReturn: place }, "");
     shell.show("assets");
     assert.equal(history.state.humWorkReturn, undefined);
+  });
+});
+
+describe("The entry of a job opened from the report (#1707)", () => {
+  afterEach(unmountAll);
+  const job = { site: "s", order: "o", reader: "s/a:planner" };
+
+  it("still says so after Back and Forward, and over a page load", () => {
+    const tab = fakeTab({ start: REPORT });
+    const shell = shellOn();
+    shell.open("work-report", "parts");
+    history.replaceState(withJob(history.state, job), "");
+    const says = () => openedJob(history.state, job);
+    for (let n = 0; n < 3; n++) {
+      tab.go(-1);
+      shell.draw();
+      assert.equal(says(), false, "the report's own entry doesn't");
+      tab.go(1);
+      shell.draw();
+      assert.equal(says(), true);
+    }
+    shell.open("parts", "assets");
+    tab.go(-1);
+    shell.draw();
+    assert.equal(says(), true, "and once something was opened from it");
+  });
+
+  it("is no way back for another job, site, reader or role", () => {
+    const state = withJob({ humReturn: 1 }, job);
+    assert.equal(openedJob(state, job), true);
+    assert.deepEqual(withJob(null, job), { humWorkJob: job });
+    for (const other of [
+      { ...job, order: "p" },
+      { ...job, site: "t" },
+      { ...job, reader: "s/b:planner" },
+      { ...job, reader: "s/a:requester" },
+    ])
+      assert.equal(openedJob(state, other), false);
+    for (const bad of [null, 7, {}, { humWorkJob: null }, { humWorkJob: "o" }])
+      assert.equal(openedJob(bad, job), false);
   });
 });

@@ -51,6 +51,8 @@ export const server = {
   "server.audit.stockTargets.changed": "Stock targets updated",
   "server.audit.stockTargets.minimum": "Minimum",
   "server.audit.stockTargets.maximum": "Maximum",
+  "server.audit.partFill.filled": "Shortage filled from another job",
+  "server.audit.partFill.quantity": "Quantity moved",
   "server.audit.partKit.picked": "Reserved parts picked to staging",
   "server.audit.partKit.markedReady": "Parts kit marked ready",
   "server.audit.partKit.readyCleared": "Parts kit sign-off cleared",
@@ -977,6 +979,7 @@ export const server = {
     "Close-out fields",
   "server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.lists":
     "Problem, cause and remedy lists",
+  "server.failedComponent.list": "Failed component list",
   "server.audit-columns.AUDIT_COLUMNS.site_shift.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.site_shift.start_time": "Starts",
   "server.audit-columns.AUDIT_COLUMNS.site_shift.end_time": "Ends",
@@ -1803,6 +1806,8 @@ export const server = {
     "A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
   "server.key-errors.requestIdReused":
     "This request ID was already used for a different request. Send a new ID.",
+  "server.key-errors.feedOff":
+    "This machine feed isn’t turned on. An Admin at the site turns it on in Settings, Machine feeds. Until then, send to its test address.",
   "server.key-errors.grantEnded":
     "The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
   "server.key-errors.pageLimitInvalid":

@@ -61,6 +61,7 @@ import {
   type ServerRow,
   SYNC_REGISTRY,
   type SyncedTable,
+  sameCommandAgain,
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -1877,8 +1878,10 @@ export function createSyncService({
       )
         return false;
     }
-    const original = await tx.client.query<{ op: string }>(
-      `SELECT refused.payload ->> 'op' AS op FROM sync_change refused
+    const original = await tx.client.query<{ op: string; fields: JsonRow }>(
+      `SELECT refused.payload ->> 'op' AS op,
+              refused.payload -> 'fields' AS fields
+       FROM sync_change refused
        WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3
          AND refused.table_name = $4 AND refused.record_id = $5
          AND refused.outcome = 'refused'
@@ -1906,8 +1909,14 @@ export function createSyncService({
         formerSite,
       ],
     );
-    const refusedOp = original.rows[0]?.op;
-    if (!refusedOp || (change.op !== "discard" && change.op !== refusedOp))
+    const refused = original.rows[0];
+    if (!refused) return false;
+    if (change.op !== "discard" && change.op !== refused.op) return false;
+    // A command is answered only by the same command sent again (#1725).
+    if (
+      change.op === "command" &&
+      !sameCommandAgain(change.table, refused.fields, change.fields)
+    )
       return false;
     const completed = await tx.client.query(
       `SELECT 1 FROM sync_change ch
@@ -3452,7 +3461,9 @@ export function createSyncService({
     if (reasonRefused) return refuse(change, "invalid", reasonRefused);
     if (
       change.resends !== undefined &&
-      ((change.op !== "create" && change.op !== "update") ||
+      ((change.op !== "create" &&
+        change.op !== "update" &&
+        change.op !== "command") ||
         !(await waitingRefusal(tx, who, change, change.resends)))
     )
       return refuse(change, "invalid", "not_resendable");

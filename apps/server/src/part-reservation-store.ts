@@ -5,29 +5,41 @@ import {
   isLocked,
   type PartKitCommand,
   type PartReservationCommand,
+  type PartShortageFill,
+  type PartShortageSource,
   type PlannedPart,
   partKitCommandAction,
   partReservationCommandAction,
   readinessOf,
   readinessWithPartsStock,
   readPlannedParts,
+  type TimeConflict,
   unplacedPmShortages,
   type WordsBy,
   type WorkOrderError,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { actAs, mayDo, mayEditSite, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  actAs,
+  mayDo,
+  mayEditSite,
+  rolesAt,
+  siteVisibleTo,
+  workOrderVisibleTo,
+} from "./access.ts";
 import { withTitleBy } from "./agent-fields.ts";
 import { type ChangedRecord, emitEvent } from "./events.ts";
 import {
   type AllocatedPartReservation,
   allocatePartReservations,
   comparePartReservationOrder,
+  fillShortage,
   movePartReservation,
   type PartReservationAllocation,
   pickPartReservation,
 } from "./part-reservations.ts";
+import { timeConflictsAt } from "./schedule.ts";
 import { countsFrom } from "./stock-counts.ts";
 import { quantityFromMillis, quantityMillis } from "./stock-quantity.ts";
 import { partsStockReadiness } from "./work-order-readiness.ts";
@@ -35,6 +47,7 @@ import { partsStockReadiness } from "./work-order-readiness.ts";
 type Db = Pool | PoolClient;
 const TABLE = "work_order_part_reservation";
 const PICK_TABLE = "work_order_part_pick";
+const FILL_TABLE = "work_order_part_fill";
 const LINE = `r.id, r.site_id, r.work_order_id, r.part_bin_id, r.moved_from_id,
   r.queue_position::float8, r.requested::float8,
   (r.picked + r.issued - r.issued_from_picks)::float8 AS picked,
@@ -133,6 +146,49 @@ export async function lockPartReservations(tx: ActorTx, siteId: string) {
     "SELECT pg_advisory_xact_lock(hashtextextended('part-reservations:' || $1::uuid::text, 0))",
     [siteId],
   );
+}
+
+/** Everything about one reservation's id waits here. An id is unique across sites. */
+async function lockReservationId(tx: ActorTx, id: string) {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('part-reservation-id:' || $1::uuid::text, 0))",
+    [id],
+  );
+}
+
+/** The same for a fill's id. */
+async function lockFillId(tx: ActorTx, id: string) {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('part-fill-id:' || $1::uuid::text, 0))",
+    [id],
+  );
+}
+
+type PartChangeTable = typeof TABLE | typeof FILL_TABLE;
+/**
+ * Where `sync_change` keeps that a person's own change can never be saved. Its
+ * key names them, so nobody can retire a change someone else sent.
+ */
+const retiredKey = (table: PartChangeTable, personId: string, id: string) =>
+  // i18n-ignore: a key in the database
+  `part-change-retired:${table}:${personId}:${id}`;
+
+/**
+ * Asked under the id's lock, so a retired change can't slip past. Only Hum's own
+ * row counts: a phone names its changes itself, but can't send this `op`.
+ */
+async function isRetired(
+  tx: ActorTx,
+  table: PartChangeTable,
+  personId: string,
+  id: string,
+) {
+  const { rowCount } = await tx.client.query(
+    `SELECT 1 FROM sync_change WHERE change_id = $1 AND person_id = $2
+       AND table_name = $3 AND record_id = $4 AND payload ->> 'op' = 'retire'`,
+    [retiredKey(table, personId, id), personId, table, id],
+  );
+  return rowCount === 1;
 }
 
 async function visibleOrder(db: Db, personId: string, orderId: string) {
@@ -245,6 +301,57 @@ export async function readPartReservations(
   if (!siteId || !mayDo(await rolesAt(db, personId, siteId), "readSiteRecords"))
     return { error: "not_found" } as const;
   return { reservations: (await orderLines(db, [id])).map(publicLine) };
+}
+
+/**
+ * Where this job's shortages could be filled from now (#1704): other open
+ * jobs' unpicked holds in the bin the need is in. A job the reader can't open
+ * is left out. It offers nothing by itself: the fill checks all of it again.
+ */
+export async function readShortageSources(
+  db: Db,
+  personId: string,
+  id: string,
+): Promise<{ sources: PartShortageSource[] } | WorkOrderError> {
+  const siteId = await visibleOrder(db, personId, id);
+  if (!siteId || !mayDo(await rolesAt(db, personId, siteId), "readSiteRecords"))
+    return { error: "not_found" };
+  const { rows } = await db.query<
+    Omit<PartShortageSource, "work_order"> & {
+      id: string;
+      code: string | null;
+      title: string;
+    }
+  >(
+    // One need for each hold, so no job is offered twice for the same units.
+    `SELECT DISTINCT ON (r.queue_position, r.id)
+            d.id AS demand_id, r.id AS source_id, r.part_bin_id,
+            r.reserved::float8,
+            least(r.reserved, d.shortage)::float8 AS quantity,
+            w.id, w.code, w.title
+     FROM work_order_part_reservation d
+     JOIN work_order o ON o.id = d.work_order_id
+     JOIN work_order_part_reservation r ON r.part_bin_id = d.part_bin_id
+       AND r.work_order_id <> d.work_order_id AND r.site_id = d.site_id
+     JOIN work_order w ON w.id = r.work_order_id
+     JOIN site s ON s.id = w.site_id
+     WHERE d.work_order_id = $2 AND d.site_id = $3
+       AND d.deleted_at IS NULL AND d.shortage > 0
+       AND r.deleted_at IS NULL AND r.reserved > 0
+       AND o.deleted_at IS NULL AND o.status NOT IN ('closed', 'cancelled')
+       AND w.deleted_at IS NULL AND w.undone_at IS NULL
+       AND w.status NOT IN ('closed', 'cancelled')
+       AND ${workOrderVisibleTo("$1")}
+     ORDER BY r.queue_position, r.id, d.queue_position, d.id`,
+    [personId, id, siteId],
+  );
+  const titled = await withTitleBy(db, rows, (row) => row.id);
+  return {
+    sources: titled.map(({ id, code, title, title_by, ...source }) => ({
+      ...source,
+      work_order: { id, code, title, ...(title_by && { title_by }) },
+    })),
+  };
 }
 
 async function kitPolicy(db: Db, siteId: string): Promise<KitPolicy> {
@@ -614,7 +721,7 @@ async function reservationResult(
   bin: Bin,
   source: string,
   destination: string,
-  preview?: { allocation: PartReservationAllocation; movedFrom: string },
+  preview?: { allocation: PartReservationAllocation; movedFrom: string | null },
 ) {
   const ids = [...new Set([source, destination])];
   const { rows } = await db.query<
@@ -732,10 +839,7 @@ export async function applyPartReservationCommand(
 
   // A client-generated id binds a retry to the original actor and intent.
   // The id also has to be unique across sites.
-  await tx.client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('part-reservation-id:' || $1::uuid::text, 0))",
-    [command.reservation_id],
-  );
+  await lockReservationId(tx, command.reservation_id);
   const kept = (
     await tx.client.query<Line>(
       `SELECT ${LINE} FROM work_order_part_reservation r WHERE r.id = $1`,
@@ -761,6 +865,9 @@ export async function applyPartReservationCommand(
     );
     return preview ? { ...current, before: current } : current;
   }
+  // Someone was told this one wasn't saved, so it needs a new review and id.
+  if (await isRetired(tx, TABLE, personId, command.reservation_id))
+    return { error: "part_reservation_review_required" };
   if (orders.rows.some((row) => isLocked(row.status)))
     return { error: "work_order_locked" };
   if (source && command.quantity > source.reserved)
@@ -869,6 +976,267 @@ export async function applyPartReservationCommand(
       ],
     });
   return reservationResult(tx.client, bin, orderId, destination);
+}
+
+/** What else the two jobs' plans say now, so a review stops counting when it changes. */
+async function planFacts(db: Db, siteId: string, ids: readonly string[]) {
+  const { rows } = await db.query<{ scheduled_day: string | null }>(
+    `SELECT id, status, lead_id, assignee_ids, crew_id, scheduled_day::text AS scheduled_day,
+            scheduled_shift_id, scheduled_start_time, estimated_hours
+     FROM work_order WHERE id = ANY($1::uuid[]) ORDER BY id`,
+    [ids],
+  );
+  const days = rows.flatMap((row) => row.scheduled_day ?? []).sort();
+  const first = days[0];
+  const last = days.at(-1);
+  const time =
+    first && last
+      ? (await timeConflictsAt(db, siteId, first, last)).filter((conflict) =>
+          conflict.work_order_ids.some((id) => ids.includes(id)),
+        )
+      : [];
+  return { plans: rows, time };
+}
+
+/**
+ * Give another job's unpicked hold to the need `orderId` already has (#1704).
+ * It adds no demand and writes no new line, so the receipt in `FILL_TABLE` is
+ * what makes a retry the same fill. A preview returns the token a
+ * confirmation needs, which stands only while every figure it showed does.
+ */
+export async function applyPartShortageFill(
+  tx: ActorTx,
+  personId: string,
+  orderId: string,
+  fill: PartShortageFill,
+  preview = false,
+): Promise<
+  | (ReservationResult & {
+      before?: ReservationResult;
+      time?: TimeConflict[];
+      review_token?: string;
+    })
+  | WorkOrderError
+> {
+  const siteId = await visibleOrder(tx.client, personId, orderId);
+  if (!siteId) return { error: "not_found" };
+  await lockPartReservations(tx, siteId);
+  const action = partReservationCommandAction.move_part_reservation;
+  const held = await rolesAt(tx.client, personId, siteId);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  if (!mayDo(held, action)) return { error: "role_refused" };
+
+  // The id has to be unique across sites, which the site's lock doesn't cover.
+  await lockFillId(tx, fill.fill_id);
+  const lines = await tx.client.query<Line>(
+    `SELECT ${LINE} FROM work_order_part_reservation r
+     WHERE r.id = ANY($1::uuid[]) AND r.site_id = $2 AND r.deleted_at IS NULL`,
+    [[fill.demand_id, fill.source_id], siteId],
+  );
+  const demand = lines.rows.find((row) => row.id === fill.demand_id);
+  const source = lines.rows.find((row) => row.id === fill.source_id);
+  if (!demand || !source || demand.work_order_id !== orderId)
+    return { error: "not_found" };
+  if (
+    source.work_order_id === orderId ||
+    source.part_bin_id !== demand.part_bin_id
+  )
+    return { error: "bad_request" };
+  const ids = [source.work_order_id, orderId].sort();
+  const orders = await tx.client.query<{ status: WorkOrderStatus }>(
+    `SELECT status FROM work_order WHERE site_id = $1 AND id = ANY($2::uuid[])
+       AND deleted_at IS NULL AND undone_at IS NULL ORDER BY id FOR NO KEY UPDATE`,
+    [siteId, ids],
+  );
+  if (orders.rows.length !== ids.length) return { error: "not_found" };
+  const bin = await readBin(tx.client, demand.part_bin_id, siteId, true);
+  if (!bin) return { error: "not_found" };
+  const now = () =>
+    reservationResult(tx.client, bin, source.work_order_id, orderId);
+
+  const kept = (
+    await tx.client.query<{
+      created_by: string;
+      demand_id: string;
+      source_id: string;
+      quantity: number;
+    }>(
+      `SELECT created_by, demand_id, source_id, quantity::float8 AS quantity
+       FROM ${FILL_TABLE} WHERE id = $1`,
+      [fill.fill_id],
+    )
+  ).rows[0];
+  if (kept) {
+    if (
+      kept.created_by !== personId ||
+      kept.demand_id !== demand.id ||
+      kept.source_id !== source.id ||
+      kept.quantity !== fill.quantity
+    )
+      return { error: "id_taken" };
+    const current = await now();
+    return preview ? { ...current, before: current } : current;
+  }
+  // Someone was told this one wasn't saved, so it needs a new review and id.
+  if (await isRetired(tx, FILL_TABLE, personId, fill.fill_id))
+    return { error: "part_reservation_review_required" };
+  if (orders.rows.some((row) => isLocked(row.status)))
+    return { error: "work_order_locked" };
+  if (fill.quantity > Math.min(source.reserved, demand.shortage))
+    return {
+      error: preview
+        ? "part_reservation_unpicked_quantity"
+        : "part_reservation_review_required",
+    };
+
+  const before = await binLines(tx.client, bin.id);
+  const allocation = fillShortage(
+    {
+      reservations: before,
+      on_hand: bin.on_hand,
+      reserved: bin.reserved,
+      available: countsFrom(bin.on_hand, bin.reserved, bin.on_order).available,
+    },
+    fill,
+  );
+  const current = await now();
+  const projected = await reservationResult(
+    tx.client,
+    bin,
+    source.work_order_id,
+    orderId,
+    { allocation, movedFrom: null },
+  );
+  // Readiness is in both results, so a permit, lockout or kit check that
+  // changed since the review asks for another one, as a changed plan does.
+  const facts = await planFacts(tx.client, siteId, ids);
+  const review_token = createHash("sha256")
+    .update(
+      JSON.stringify([
+        personId,
+        orderId,
+        fill.fill_id,
+        demand.id,
+        source.id,
+        fill.quantity,
+        current,
+        projected,
+        facts,
+      ]),
+    )
+    .digest("hex");
+  if (preview)
+    return { ...projected, before: current, time: facts.time, review_token };
+  if (fill.review_token !== review_token)
+    return { error: "part_reservation_review_required" };
+
+  await actAs(tx, held, action, { siteId, madeAt: null });
+  await createRecord(tx, FILL_TABLE, {
+    id: fill.fill_id,
+    site_id: siteId,
+    work_order_id: orderId,
+    demand_id: demand.id,
+    source_id: source.id,
+    quantity: fill.quantity,
+  });
+  await tx.client.query("SELECT hum_clear_part_kit_ready($1)", [orderId]);
+  await saveAllocation(tx, bin, before, allocation);
+  for (const id of ids)
+    await emitEvent(tx, {
+      kind: "work_parts_moved",
+      siteId,
+      recordId: id,
+      payload: { reservation_id: demand.id },
+      changed: [
+        { table: TABLE, id: demand.id },
+        { table: TABLE, id: source.id },
+        { table: "part_bin", id: bin.id },
+      ],
+    });
+  return now();
+}
+
+/**
+ * Settles a fill or move whose answer never came (#1766). It was saved, or from
+ * now on it can't be: under the locks a save takes, its id is retired, so a
+ * copy still on its way is refused. Asking again gives the same answer.
+ *
+ * It doesn't look at stock, status or whether the lines still stand, so every
+ * change this person could have sent from this job gets an answer. Nor does it
+ * ask whether they may still send one: it moves nothing, only their own change
+ * is settled, and they may read what it was about.
+ */
+export async function resolvePartChange(
+  tx: ActorTx,
+  personId: string,
+  orderId: string,
+  change: PartShortageFill | PartReservationCommand,
+): Promise<{ outcome: "saved" | "not_saved" } | WorkOrderError> {
+  const fill = "fill_id" in change;
+  if (!fill && change.kind !== "move_part_reservation")
+    return { error: "bad_request" };
+  const siteId = await visibleOrder(tx.client, personId, orderId);
+  if (!siteId) return { error: "not_found" };
+  await lockPartReservations(tx, siteId);
+  const held = await rolesAt(tx.client, personId, siteId);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+
+  // Only for lines and jobs that are, or were, here: it can't fill up with
+  // ids that no save could have used.
+  const { rowCount: real } = fill
+    ? await tx.client.query(
+        `SELECT 1 FROM ${TABLE} demand JOIN ${TABLE} source ON source.id = $2
+         WHERE demand.id = $1 AND demand.work_order_id = $3
+           AND demand.site_id = $4 AND source.site_id = $4`,
+        [change.demand_id, change.source_id, orderId, siteId],
+      )
+    : await tx.client.query(
+        `SELECT 1 FROM ${TABLE} source JOIN work_order w ON w.id = $2
+         WHERE source.id = $1 AND source.work_order_id = $3
+           AND source.site_id = $4 AND w.site_id = $4`,
+        [change.source_id, change.destination_work_order_id, orderId, siteId],
+      );
+  if (!real) return { error: "not_found" };
+
+  const table = fill ? FILL_TABLE : TABLE;
+  const id = fill ? change.fill_id : change.reservation_id;
+  await (fill ? lockFillId(tx, id) : lockReservationId(tx, id));
+  const kept = (
+    await tx.client.query<{ mine: boolean }>(
+      fill
+        ? `SELECT created_by = $2 AND demand_id = $3 AND source_id = $4 AS mine
+           FROM ${FILL_TABLE} WHERE id = $1`
+        : `SELECT created_by = $2 AND work_order_id = $3 AND moved_from_id = $4 AS mine
+           FROM ${TABLE} WHERE id = $1`,
+      [
+        id,
+        personId,
+        fill ? change.demand_id : change.destination_work_order_id,
+        change.source_id,
+      ],
+    )
+  ).rows[0];
+  // An id another change has can never be this one's, which is all it says.
+  if (kept) return { outcome: kept.mine ? "saved" : "not_saved" };
+  await tx.client.query(
+    `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
+                              table_name, record_id, outcome, response, payload)
+     VALUES ($1, $2, 'server', $3, $4, $5, 'applied', $6, $7)
+     ON CONFLICT (change_id) DO NOTHING`,
+    [
+      retiredKey(table, personId, id),
+      siteId,
+      personId,
+      table,
+      id,
+      JSON.stringify({ outcome: "not_saved" }),
+      JSON.stringify({ op: "retire", table, record_id: id, site_id: siteId }),
+    ],
+  );
+  // Something else has that key, so nothing was retired and Hum can't say.
+  if (!(await isRetired(tx, table, personId, id)))
+    return { error: "not_found" };
+  return { outcome: "not_saved" };
 }
 
 interface KitJobRow extends KitState {

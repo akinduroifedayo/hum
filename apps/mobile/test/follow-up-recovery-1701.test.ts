@@ -7,6 +7,7 @@ import type { Json, Receipt, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
+  enteredRows,
   inboxCopy,
   notAppliedReason,
   notAppliedRowTitle,
@@ -19,6 +20,7 @@ import {
   jobsToChoose,
   notAppliedChoices,
   recordedLines,
+  reviewOf,
 } from "../src/inbox/model.ts";
 import { workOrdersOf } from "../src/work-orders/store.ts";
 
@@ -763,4 +765,96 @@ it("reads what a build before this one kept as refused for other work, and guide
   hears(store, unanswered(store));
   bytesIn(store);
   assert.equal(job(store).movedTo, undefined);
+});
+
+// Moving what was recorded (#1701) and correcting a failed component (#1725)
+// are two ways out of a refusal. Which one a row has goes by its table, so no
+// row has both and neither needs to win.
+it("gives a row one way out: what was recorded moves, a close-out's component is corrected", () => {
+  const { store, order } = refusedFollowUp(kept);
+  pull(
+    store,
+    numbered(kept, "WO-1060", { follow_up_step_id: step }),
+    numbered(id(90), "WO-1090", {}),
+  );
+  const component = { kind: "asset", asset_id: id(91), text: "Seal jaw" };
+  // Typed offline on the refused follow-up, and on a job Hum has.
+  const closeOuts = [order, id(90)].map((job) =>
+    store.create(
+      "work_order_closeout",
+      site,
+      { component, note: "Split" },
+      undefined,
+      job,
+    ),
+  );
+  const complete = store.command("work_order", order, {
+    kind: "complete",
+    from: "in_progress",
+  });
+  store.applyReceipts(
+    [...closeOuts.map((c) => c.change_id), complete].map((change_id, i) => ({
+      change_id,
+      outcome: "refused",
+      ...(i === 1
+        ? { reason: "invalid", detail: "work_order_closeout_entry_invalid" }
+        : { reason: "unknown_record" }),
+    })),
+  );
+  const items = itemsOf(store);
+  assert.deepEqual(
+    items.map((i) => [
+      i.refusal.change.table,
+      i.move !== undefined,
+      notAppliedChoices(i.refusal).correct,
+      i.lines !== undefined && enteredRows(i.refusal) !== null,
+    ]),
+    [
+      ["work_order", true, false, false],
+      ["work_order_time", true, false, false],
+      ["media", true, false, false],
+      ["comment", true, false, false],
+      // On a job Hum never had there is nothing to correct it on.
+      ["work_order_closeout", false, false, false],
+      ["work_order_closeout", false, true, false],
+      ["work_order", false, false, false],
+    ],
+  );
+  const reasonOf = (i: number) =>
+    notAppliedReason((items[i] as NotApplied).refusal);
+  assert.equal(reasonOf(0), "Another work order answered this step first.");
+  assert.match(reasonOf(5), /Seal jaw/);
+  // Each job's page opens its own row.
+  const inbox = inboxOf(store, site, ["Technician"], new Map(), alex);
+  assert.equal(
+    reviewOf(store, inbox, "work_order", id(90))?.itemId,
+    closeOuts[1]?.change_id,
+  );
+  assert.equal(
+    reviewOf(store, inbox, "work_order", order)?.itemId,
+    items[0]?.id,
+  );
+  // Moving the entries leaves both close-outs where they are.
+  const move = items[0]?.move?.entries.map((e) => e.change.change_id) ?? [];
+  assert.equal(store.moveEntries(move, kept).length, 4);
+  assert.deepEqual(
+    itemsOf(store).map((i) => i.refusal.change.table),
+    ["work_order", "work_order_closeout", "work_order_closeout", "work_order"],
+  );
+});
+
+it("keeps a comment and its photo here while the job isn't available, and moves the rest", () => {
+  const { store, comment, move } = movable();
+  store.refuseRecord(site, "work_order", kept);
+  const asked = entriesOf(store);
+  const sent = move(asked);
+  const left = store
+    .notApplied()
+    .filter(({ change }) =>
+      [change.record_id, change.fields.comment_id].includes(comment),
+    );
+  assert.equal(left.length, 2);
+  assert.equal(sent.length, asked.length - 2);
+  store.confirmRecord(site, "work_order", kept);
+  assert.equal(move(left.map((r) => r.change)).length, 2);
 });

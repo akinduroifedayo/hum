@@ -26,7 +26,7 @@ const { WorkChartPanel } = await import(
   "../src/reports/work/WorkChartPanel.tsx"
 );
 const { parseWorkReport, endDay } = await import("@hum/session/work-report");
-const { workDaysAt, workFigure } = await import(
+const { workAxisText, workDaysAt, workFigure } = await import(
   "@hum/session/work-report-words"
 );
 const { workChart } = await import("@hum/session/work-report-chart");
@@ -71,9 +71,9 @@ class El extends EventTarget {
   get clientWidth() {
     return room;
   }
-  // A letter or a digit is 8 wide here.
+  // A letter or a digit is 8 wide here, until the text is made larger.
   get offsetWidth() {
-    return this.textContent.length * 8;
+    return this.textContent.length * letter;
   }
   getBoundingClientRect() {
     return { left: 0, top: 0, width: this.offsetWidth, height: 16 };
@@ -123,6 +123,7 @@ Object.assign(page, {
   defaultView: window,
 });
 let room = 850;
+let letter = 8;
 const watching = new Set<() => void>();
 Object.assign(globalThis, {
   ResizeObserver: class {
@@ -146,14 +147,14 @@ mock.method(console, "error", (...said: unknown[]) =>
 after(() => mock.restoreAll());
 
 /** The report for some dates, with `scale` times the work and its own line. */
-function answer(from: string, to: string, scale: number) {
+function answer(from: string, to: string, scale: number, today = TODAY) {
   const query = new URLSearchParams({
     from,
     to,
     series: "day,week",
     quiet_days: "7",
   });
-  const body = wire(query, `${TODAY}T18:00:00.000Z`);
+  const body = wire(query, `${today}T18:00:00.000Z`);
   const grown = <Bucket extends { to: string }>(each: Bucket) => ({
     ...each,
     new: 3 * scale,
@@ -231,8 +232,19 @@ async function chart() {
     return figures;
   };
   await draw();
+  /** The days named under the chart, from the left, and where each begins. */
+  const days = () =>
+    inTree(box)
+      .filter((el) => el.className.split(" ").includes("wkr-label"))
+      .map((el) => ({
+        text: el.textContent,
+        from: Number.parseFloat(String(el.style.left)),
+        wide: el.offsetWidth,
+      }))
+      .sort((a, b) => a.from - b.from);
   return {
     holds,
+    days,
     change: async (next: Partial<typeof now>) => {
       now = { ...now, ...next };
       await draw();
@@ -245,6 +257,29 @@ async function chart() {
     },
     end: () => act(async () => root.unmount()),
   };
+}
+
+/**
+ * Days are evenly apart, so a date is as far from the next as its day is. Only
+ * the last can be left of that, to end where the chart does (#1786).
+ */
+function standsAtItsOwn(
+  days: { text: string; from: number; wide: number }[],
+  width: number,
+) {
+  const time = (text: string) =>
+    Date.parse(`${/\d{4}/.test(text) ? text : `${text} 2027`} UTC`);
+  const [first, ...rest] = days;
+  const [second] = rest;
+  if (!first || !second || Number.isNaN(time(first.text))) return;
+  const day =
+    (second.from - first.from) / (time(second.text) - time(first.text));
+  for (const [n, { text, from, wide }] of rest.entries())
+    assert.ok(
+      Math.abs(from - first.from - day * (time(text) - time(first.text))) < 1 ||
+        (n === rest.length - 1 && Math.abs(from + wide - width) < 0.01),
+      `${text} stands at its own day`,
+    );
 }
 
 describe("One chart, changed while it stays on the page (#1707)", () => {
@@ -278,6 +313,75 @@ describe("One chart, changed while it stays on the page (#1707)", () => {
       await at.change({ ...answer(days.from, days.to, 30), dates: days });
       at.holds(`filter cleared at ${wide}`);
     }
+    await at.end();
+  });
+
+  it("leaves out a day sooner than let it run into the next", async () => {
+    const at = await chart();
+    // Early in a year, most days under the chart have last year's with them.
+    for (const wide of [1100, 850, 324, 258, 180])
+      for (const [from, to] of [
+        ["2026-12-07", "2027-01-05"],
+        ["2026-12-20", "2026-12-31"],
+        ["2026-10-12", "2027-01-05"],
+        ["2026-07-20", "2027-01-05"],
+      ] as const) {
+        await at.resize(wide);
+        await at.change({
+          ...answer(from, to, 2, "2027-01-05"),
+          dates: { from, to },
+        });
+        const days = at.days();
+        assert.ok(days.length > 0, `${from} to ${to} at ${wide}`);
+        for (const { text, from, wide: words } of days)
+          assert.ok(from + words <= wide + 14, `${text} ends by ${wide}`);
+        standsAtItsOwn(days, wide);
+        const { read, report } = answer(from, to, 2, "2027-01-05");
+        const named = workChart(read, report).labels.at(-1);
+        assert.ok(named);
+        assert.ok(
+          days
+            .at(-1)
+            ?.text.startsWith(
+              workAxisText(named.day, named.size, "2027-01-05"),
+            ),
+          `${from} to ${to} ends with its last date at ${wide}`,
+        );
+        for (const [n, day] of days.slice(0, -1).entries()) {
+          const next = days[n + 1];
+          assert.ok(
+            next && day.from + day.wide < next.from,
+            `${day.text} runs into ${next?.text} at ${wide}`,
+          );
+        }
+      }
+    await at.end();
+  });
+
+  it("measures its words again when only the text gets larger", async () => {
+    const at = await chart();
+    await at.resize(850);
+    const dates = { from: "2026-12-03", to: "2027-01-01" };
+    await at.change({ ...answer(dates.from, dates.to, 2, dates.to), dates });
+    const before = at.days();
+    try {
+      letter = 16;
+      await at.resize(850);
+      const after = at.days();
+      assert.ok(after.length < before.length, "fewer have room");
+      for (const { text, from, wide } of after)
+        assert.ok(from + wide <= 850 + 14, `${text} ends by the edge`);
+      standsAtItsOwn(after, 850);
+      const newest = ({ text }: { text: string }) => text.startsWith("31 Dec");
+      assert.ok(before.some(newest));
+      const last = after.at(-1);
+      assert.ok(last && newest(last), "the last date always shows");
+      assert.equal(last.from + last.wide, 850, "and ends where the chart does");
+    } finally {
+      letter = 8;
+    }
+    await at.resize(850);
+    assert.deepEqual(at.days(), before, "and they come back");
     await at.end();
   });
 
