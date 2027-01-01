@@ -4,6 +4,8 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
+An asset's `latest_stop` and `downtime` now also say why the machine stopped and whether it failed, as separate answers. `stop_reason` is the site's reason with the words it had then, and null when nobody recorded one; the key `unknown` means someone said the reason is unknown. `failed` is `yes`, `no` or `unknown`: it is `unknown` until someone answers, and no other field sets it. `component` is the part affected, when known: an asset inside the machine or a name from the site's list. The new read `GET /api/sites/:siteId/stop-reasons` lists the site's reasons, retired ones too. Agents get it as the MCP tool `list_stop_reasons`.
+
 A gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.
 
 `GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.

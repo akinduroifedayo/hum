@@ -535,7 +535,7 @@ describe("who answers, and who corrects", () => {
       ["reader", 403],
       ["planner", 403],
       ["tech", 403],
-      ["requester", 404],
+      ["requester", 403],
     ] as const)
       assert.equal((await p.command(who, stop.id, yes)).status, status, who);
     const elsewhere = await plant();
@@ -617,6 +617,85 @@ describe("who answers, and who corrects", () => {
     });
     assert.equal(again.body.error, "downtime_already_answered");
     assert.equal((await p.row(stop.id)).failed, "unknown");
+  });
+
+  it("words each answer in the history, an explicit Unknown too, and none nobody gave", async () => {
+    const p = await plant();
+    const key = (await p.named("Jam")).Jam as string;
+    await p.saveReasons((was) =>
+      was.map((r) => ({ ...r, name: "Infeed blocked" })),
+    );
+    const stop = p.stop();
+    await p.record("operator", stop);
+    await p.command("operator", stop.id, {
+      kind: "downtime_classify",
+      failed: "unknown",
+    });
+    await p.command("operator", stop.id, {
+      kind: "downtime_classify",
+      stop_reason: { key, text: "Jam" },
+      component: { kind: "asset", asset_id: p.bearing.id, text: "Bearing" },
+    });
+    await p.command("supervisor", stop.id, {
+      kind: "downtime_correct",
+      from_version: 3,
+      reason: "Checked with the operator",
+      stopped_at: stop.stopped_at,
+      restarted_at: stop.restarted_at,
+      failed: "unknown",
+    });
+    const { entries } = await p.ok(
+      "admin",
+      "GET",
+      `/api/sites/${p.site.id}/audit`,
+    );
+    const worded = entries
+      .filter((e: Answer) =>
+        /Downtime|Stop reasons/.test(JSON.stringify(e.action)),
+      )
+      .map((e: Answer) => [
+        e.action,
+        e.fields
+          .filter((f: Answer) =>
+            /fail|Why it stopped|component|Stop reason/i.test(f.name),
+          )
+          .map((f: Answer) => [f.name, f.before, f.after]),
+      ]);
+    assert.deepEqual(worded, [
+      [
+        "Downtime corrected",
+        [["Did this machine fail?", "Unknown", "Unknown"]],
+      ],
+      [
+        "Downtime details added",
+        [
+          ["Failed component", null, "Drive-end bearing"],
+          ["Why it stopped", null, "Jam"],
+        ],
+      ],
+      ["Downtime details added", [["Did this machine fail?", null, "Unknown"]]],
+      ["Downtime recorded", []],
+      ["Stop reasons changed", [["Stop reason", "Jam", "Infeed blocked"]]],
+      ["Stop reasons changed", [["Stop reason", null, "Jam"]]],
+    ]);
+  });
+
+  it("gives the asset's own read the answers, and who gave them only in its history", async () => {
+    const p = await plant();
+    await p.record(
+      "operator",
+      p.stop({
+        failed: "yes",
+        stop_reason: { key: "unknown", text: "Unknown reason" },
+      }),
+    );
+    const { asset } = await p.ok("reader", "GET", `/api/assets/${p.motor.id}`);
+    assert.equal(asset.latest_stop.failed, "yes");
+    assert.equal(asset.latest_stop.stop_reason.key, "unknown");
+    assert.ok(!("answered" in asset.latest_stop));
+    assert.equal(asset.downtime, null);
+    const [told] = await p.history("reader");
+    assert.equal(told?.answered.failed.by, p.people.operator.id);
   });
 
   it("lets an assigned Technician answer on their own work only", async () => {

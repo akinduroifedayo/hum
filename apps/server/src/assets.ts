@@ -150,7 +150,9 @@ const latestStop = (which: string) =>
   `(SELECT jsonb_build_object('id', d.id, 'site_id', d.site_id,
       'asset_id', d.asset_id, 'work_order_id', ${openStopOrder("d")},
       'stopped_at', d.stopped_at, 'restarted_at', d.restarted_at,
-      'planned', d.planned, 'start_uncertain', d.start_uncertain, 'version', d.version)
+      'planned', d.planned, 'start_uncertain', d.start_uncertain,
+      'stop_reason', d.stop_reason, 'failed', d.failed, 'component', d.component,
+      'version', d.version)
     FROM asset_downtime d WHERE d.asset_id = a.id AND d.site_id = a.site_id AND ${which}
     ORDER BY (d.restarted_at IS NULL) DESC, d.stopped_at DESC, d.id LIMIT 1)`;
 

@@ -1373,6 +1373,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     "import_proposal_set",
     ...[...MACHINE_TABLES].sort(),
     "pm_coverage_exception",
+    "site_stop_reasons",
     "stop_observation",
     "work_order_part_fill",
   ]);

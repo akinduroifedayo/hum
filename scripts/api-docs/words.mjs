@@ -1160,6 +1160,10 @@ export const AREAS = {
     "GET /api/sites/:siteId/hold-reasons": {
       is: "The site's reasons for putting work on hold, and how often each was used.",
     },
+    "GET /api/sites/:siteId/stop-reasons": {
+      is: "The site's reasons for a machine stopping, in the order people see them.",
+      more: "Empty until an Admin adds one. A retired reason stays in the list, because earlier stops name it. Unknown reason isn't in the list: a stop has it under the key `unknown`, and that differs from no reason recorded, which is null. A stop keeps the words its reason had when it was recorded, so match reasons by `key`. A reason never says whether the machine failed.",
+    },
     "GET /api/sites/:siteId/priority-setting": {
       is: "The site's table of priorities.",
     },

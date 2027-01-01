@@ -301,6 +301,7 @@ export const MCP_READS: readonly ReadTool[] = [
     query: ["q"],
   },
   { name: "list_hold_reasons", path: `${site}/hold-reasons` },
+  { name: "list_stop_reasons", path: `${site}/stop-reasons` },
   { name: "list_time_categories", path: `${site}/time-categories` },
   { name: "get_site_labour", path: `${site}/labour` },
   {

@@ -303,8 +303,15 @@ _Avoid_: Draft asset, pending asset, asset request
 A recorded interval between an asset stopping and restarting, or an ongoing stop. A work order can be linked, but it is optional. It is planned, unplanned or unknown, and its start can be marked as not exactly known.
 _Avoid_: Job duration
 
+**Stop reason**:
+Why a machine stopped, picked from the site's own list. A stop keeps the words the reason had when it was recorded. Unknown reason means someone said nobody knows, and differs from no reason recorded. A reason never says whether the machine failed.
+_Avoid_: Failure code, downtime code
+
 **Equipment failure**:
-A confirmed loss of the asset’s own intended function. An upstream stoppage alone does not establish failure.
+A confirmed loss of the asset’s own intended function. An upstream stoppage alone does not establish failure. Only a person's answer to "Did this machine fail?" confirms one, never that the stop was unplanned, its reason, a fault, a spare or a repair.
+
+**Disputed failure**:
+A stop that one person recorded as a failure of the machine and another didn't. It isn't a confirmed failure until a Supervisor corrects the stop.
 
 **Scheduled time lost**:
 The portion of recorded downtime that overlaps the asset’s scheduled operating time.

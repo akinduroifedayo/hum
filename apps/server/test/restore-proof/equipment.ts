@@ -638,6 +638,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       [on + 0.01, null, "unplanned", "unknown", null],
       [on - 0.5, on - 0.4, "planned", "no", jam],
       [on - 0.3, on - 0.2, "unplanned", "yes", unknown],
+      [on - 0.15, on - 0.1, "unplanned", "unknown", null],
     ] as const) {
       const sent = await api.phone(operator.token, "/sync/push", {
         op: "create",

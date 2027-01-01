@@ -45868,6 +45868,159 @@
     ]
    }
   },
+  "/api/sites/{siteId}/stop-reasons": {
+   "get": {
+    "operationId": "get-api-sites-siteid-stop-reasons",
+    "tags": [
+     "Site settings and notifications"
+    ],
+    "summary": "The site's reasons for a machine stopping, in the order people see them.",
+    "description": "Empty until an Admin adds one. A retired reason stays in the list, because earlier stops name it. Unknown reason isn't in the list: a stop has it under the key `unknown`, and that differs from no reason recorded, which is null. A stop keeps the words its reason had when it was recorded, so match reasons by `key`. A reason never says whether the machine failed.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/StopReasons"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "list_stop_reasons"
+    ]
+   }
+  },
   "/api/sites/{siteId}/priority-setting": {
    "get": {
     "operationId": "get-api-sites-siteid-priority-setting",
@@ -51173,7 +51326,7 @@
         "type": "null"
        },
        {
-        "$ref": "#/components/schemas/AssetDowntime"
+        "$ref": "#/components/schemas/CurrentStop"
        }
       ]
      },
@@ -51326,62 +51479,6 @@
      "count",
      "powers",
      "max_file_bytes"
-    ]
-   },
-   "AssetDowntime": {
-    "type": "object",
-    "properties": {
-     "id": {
-      "type": "string"
-     },
-     "site_id": {
-      "type": "string"
-     },
-     "version": {
-      "type": "number"
-     },
-     "asset_id": {
-      "type": "string"
-     },
-     "work_order_id": {
-      "description": "Null for a stop with no work order, or with one this reader can't open.",
-      "type": [
-       "null",
-       "string"
-      ]
-     },
-     "stopped_at": {
-      "type": "string"
-     },
-     "restarted_at": {
-      "type": [
-       "null",
-       "string"
-      ]
-     },
-     "planned": {
-      "type": "string",
-      "enum": [
-       "planned",
-       "unknown",
-       "unplanned"
-      ]
-     },
-     "start_uncertain": {
-      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "id",
-     "site_id",
-     "version",
-     "asset_id",
-     "work_order_id",
-     "stopped_at",
-     "restarted_at",
-     "planned",
-     "start_uncertain"
     ]
    },
    "AssetEvent": {
@@ -51787,7 +51884,7 @@
         "type": "null"
        },
        {
-        "$ref": "#/components/schemas/AssetDowntime"
+        "$ref": "#/components/schemas/CurrentStop"
        }
       ]
      },
@@ -56111,6 +56208,135 @@
      "kind",
      "id",
      "name"
+    ]
+   },
+   "CurrentStop": {
+    "description": "A stop as an asset's own read gives it. Who answered is in its history.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "work_order_id": {
+      "description": "Null for a stop with no work order, or with one this reader can't open.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "asset_id": {
+      "type": "string"
+     },
+     "planned": {
+      "type": "string",
+      "enum": [
+       "planned",
+       "unknown",
+       "unplanned"
+      ]
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "stopped_at": {
+      "type": "string"
+     },
+     "restarted_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "version": {
+      "type": "number"
+     },
+     "stop_reason": {
+      "description": "The site's reason with its words as they were given; null for none recorded.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PickValue"
+       }
+      ]
+     },
+     "failed": {
+      "description": "Whether this machine failed. Unknown until someone answers.",
+      "type": "string",
+      "enum": [
+       "no",
+       "unknown",
+       "yes"
+      ]
+     },
+     "component": {
+      "description": "The part affected, when known. A name from the site's list makes no asset.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "asset"
+          ]
+         },
+         "asset_id": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "asset_id",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "entry"
+          ]
+         },
+         "key": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "key",
+         "text"
+        ]
+       }
+      ]
+     },
+     "start_uncertain": {
+      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "work_order_id",
+     "asset_id",
+     "planned",
+     "site_id",
+     "stopped_at",
+     "restarted_at",
+     "version",
+     "start_uncertain"
     ]
    },
    "Decision": {
@@ -60552,23 +60778,27 @@
     ]
    },
    "LinkedDowntime": {
-    "description": "A stop with a work order its reader can open.",
     "type": "object",
     "properties": {
      "id": {
       "type": "string"
      },
-     "site_id": {
+     "work_order_id": {
+      "description": "Null for a stop with no work order, or with one this reader can't open.",
       "type": "string"
-     },
-     "version": {
-      "type": "number"
      },
      "asset_id": {
       "type": "string"
      },
-     "work_order_id": {
-      "description": "Null for a stop with no work order, or with one this reader can't open.",
+     "planned": {
+      "type": "string",
+      "enum": [
+       "planned",
+       "unknown",
+       "unplanned"
+      ]
+     },
+     "site_id": {
       "type": "string"
      },
      "stopped_at": {
@@ -60580,12 +60810,79 @@
        "string"
       ]
      },
-     "planned": {
+     "version": {
+      "type": "number"
+     },
+     "stop_reason": {
+      "description": "The site's reason with its words as they were given; null for none recorded.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PickValue"
+       }
+      ]
+     },
+     "failed": {
+      "description": "Whether this machine failed. Unknown until someone answers.",
       "type": "string",
       "enum": [
-       "planned",
+       "no",
        "unknown",
-       "unplanned"
+       "yes"
+      ]
+     },
+     "component": {
+      "description": "The part affected, when known. A name from the site's list makes no asset.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "asset"
+          ]
+         },
+         "asset_id": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "asset_id",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "entry"
+          ]
+         },
+         "key": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "key",
+         "text"
+        ]
+       }
       ]
      },
      "start_uncertain": {
@@ -60595,13 +60892,13 @@
     },
     "required": [
      "id",
-     "site_id",
-     "version",
-     "asset_id",
      "work_order_id",
+     "asset_id",
+     "planned",
+     "site_id",
      "stopped_at",
      "restarted_at",
-     "planned",
+     "version",
      "start_uncertain"
     ]
    },
@@ -73935,6 +74232,26 @@
      "version"
     ]
    },
+   "StopReasons": {
+    "type": "object",
+    "properties": {
+     "reasons": {
+      "description": "In the order people see them, retired ones too.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PickEntry"
+      }
+     },
+     "version": {
+      "description": "0 before the site's first save.",
+      "type": "number"
+     }
+    },
+    "required": [
+     "reasons",
+     "version"
+    ]
+   },
    "StoreroomBinSummary": {
     "type": "object",
     "properties": {
@@ -74081,6 +74398,7 @@
        "site_other_cost_setting",
        "site_priority_setting",
        "site_shift",
+       "site_stop_reasons",
        "sync_conflict",
        "work_order",
        "work_order_checkpoint",
@@ -81152,6 +81470,34 @@
    }
   },
   {
+   "name": "list_stop_reasons",
+   "title": "List stop reasons",
+   "description": "List stop reasons.",
+   "call": "GET /api/sites/:siteId/stop-reasons",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "list_time_categories",
    "title": "List time categories",
    "description": "List time categories.",
@@ -85612,7 +85958,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "A gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.\n\n`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "An asset's `latest_stop` and `downtime` now also say why the machine stopped and whether it failed, as separate answers. `stop_reason` is the site's reason with the words it had then, and null when nobody recorded one; the key `unknown` means someone said the reason is unknown. `failed` is `yes`, `no` or `unknown`: it is `unknown` until someone answers, and no other field sets it. `component` is the part affected, when known: an asset inside the machine or a name from the site's list. The new read `GET /api/sites/:siteId/stop-reasons` lists the site's reasons, retired ones too. Agents get it as the MCP tool `list_stop_reasons`.\n\nA gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.\n\n`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }
