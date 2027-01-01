@@ -7566,6 +7566,31 @@ describe("guest recovery across visits", () => {
         assert.match(checkedResult(guest) ?? "", /still in progress/);
       });
 
+    it("doesn't tell a screen reader that an answer is unavailable while only its choice is", async () => {
+      const { server, outcomes } = guardedHum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      const group = guest
+        .rows()
+        .find((e) => String(e.props.id).endsWith("-choice-note"));
+      assert.equal(group?.props.isDisabled, true);
+      // The note sits in the group, and aria-disabled covers all it holds.
+      const drawn = group?.props.render({
+        role: "radiogroup",
+        "aria-disabled": true,
+        children: null,
+      });
+      assert.equal(drawn.props["aria-disabled"], undefined);
+      guest.note("Check the gasket");
+      assert.equal(guest.shows.note, "Check the gasket");
+    });
+
     it("still says a follow-up edit Hum can't save is unsaved after a lost save", async () => {
       const { server, outcomes } = guardedHum();
       server.extra = independentProposal();

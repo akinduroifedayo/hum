@@ -282,7 +282,9 @@ export function choiceControls(
         }
         // Links and Hum move the focus here. The answer's own controls sit
         // inside, so only a radio's arrow keys may move the choice.
-        render={(props) => (
+        // While a check is due, each radio says it's off. The group mustn't:
+        // that would cover the answer, which stays open.
+        render={({ "aria-disabled": _, ...props }) => (
           <div
             {...props}
             role="radiogroup"
