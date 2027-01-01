@@ -565,7 +565,12 @@ export type AiSendResult =
         /** Who asked may not use the feature at the site now. */
         | "not_allowed"
         /** Not the destination or the data the person was shown. */
-        | "changed";
+        | "changed"
+        /**
+         * It was sent, and AI was switched off or pointed elsewhere before the
+         * answer could be used, even if it is back on. Asking again may work.
+         */
+        | "withheld";
       field?: string;
     }
   | { sent: false; reason: "unreachable" };
@@ -579,6 +584,89 @@ const SENDER_NEEDS: Partial<Record<AiFeature, Action>> = {
 };
 
 type Sent = Extract<AiSendResult, { sent: true }>;
+type Unsent = Exclude<AiSendResult, { sent: true }>;
+
+/**
+ * SQL for the site's settings as far as `features` go: it changes when AI or
+ * one of them is switched or the destination moves, so off and on again still
+ * reads as a change, and when a restore makes this another install. Another
+ * feature or a new key for the same destination leaves it. `site` is SQL.
+ */
+export function aiPeriodSql(
+  site: string,
+  features: readonly AiFeature[],
+): string {
+  // What an entry's row meant; before the first, what having none means.
+  const moved = (read: (row: string) => string) =>
+    `${read("e.before_value")} IS DISTINCT FROM ${read("e.after_value")}`;
+  const changes = [
+    moved((row) => `coalesce(${row} ->> 'mode', 'on')`),
+    moved((row) => `${row} ->> 'profile_id'`),
+    ...features.map((feature) =>
+      moved(
+        (row) =>
+          `coalesce(${row} -> 'features' ->> '${feature}', '${aiFeatureOn(feature, undefined)}')`,
+      ),
+    ),
+  ];
+  // i18n-ignore: SQL
+  const changed = changes.join(" OR ");
+  return `(SELECT concat_ws(':', (SELECT id FROM sync_epoch), max(e.id))
+    FROM site_ai_setting a JOIN audit_entry e
+      ON e.table_name = 'site_ai_setting' AND e.record_id = a.id
+    WHERE a.site_id = ${site} AND (${changed}))`;
+}
+
+export async function aiPeriod(
+  db: Db,
+  siteId: string,
+  features: readonly AiFeature[],
+): Promise<string> {
+  const { rows } = await db.query<{ period: string }>(
+    `SELECT ${aiPeriodSql("$1", features)} AS period`,
+    [siteId],
+  );
+  return rows[0]?.period ?? "";
+}
+
+/** SQL for whether an Admin has switched AI or `feature` off at `site`, itself SQL. */
+export const aiSwitchedOffSql = (site: string, feature: AiFeature) =>
+  `EXISTS (SELECT 1 FROM site_ai_setting a
+    WHERE a.site_id = ${site} AND a.deleted_at IS NULL AND (a.mode = 'off'
+      OR coalesce(a.features ->> '${feature}', '${aiFeatureOn(feature, undefined)}') = 'false'))`;
+
+/** Of each answer and receipt the gateway gave: why it may no longer be used. */
+const rechecks = new WeakMap<
+  object,
+  (client?: PoolClient) => Promise<Unsent | null>
+>();
+
+/**
+ * Why an answer the gateway gave may no longer be kept or shown, or null. Ask
+ * again after waiting for anything else. To keep one, ask with the client of
+ * the transaction that does, before it locks anything: the site's AI settings
+ * then can't change until it ends.
+ */
+export async function aiWithheld(
+  given: Sent | AiReceipt,
+  client?: PoolClient,
+): Promise<Unsent | null> {
+  return (await rechecks.get(given)?.(client)) ?? null;
+}
+
+/** `answer`, or why it may no longer be used (`aiWithheld`). */
+export async function stillUsable(
+  answer: AiSendResult,
+  client?: PoolClient,
+): Promise<AiSendResult> {
+  return (answer.sent && (await aiWithheld(answer, client))) || answer;
+}
+
+/** Whether nothing came back because AI is off for this at the site. */
+export const isAiOff = ({ reason }: Unsent) =>
+  reason === "site_off" ||
+  reason === "feature_off" ||
+  reason === "site_missing";
 
 /** Which destination got a request, and a checksum of the exact bytes it was sent. */
 export interface AiReceipt {
@@ -624,9 +712,7 @@ export interface AiGateway {
 export interface AiReceiptGateway extends AiGateway {
   send(
     ...request: Parameters<AiGateway["send"]>
-  ): Promise<
-    Exclude<AiSendResult, { sent: true }> | (Sent & { receipt: AiReceipt })
-  >;
+  ): Promise<Unsent | (Sent & { receipt: AiReceipt })>;
 }
 
 export function createAiGateway({
@@ -665,55 +751,74 @@ export function createAiGateway({
     ) {
       const features = [feature, ...also];
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
-      const answered = await withActor<
-        | { response: Response; receipt: AiReceipt }
-        | Exclude<AiSendResult, { sent: true }>
-      >(pool, "system:ai", async ({ client }) => {
+      const payload = projectPayload(feature, input);
+      const guarded = features.flatMap((each) => {
+        const action = SENDER_NEEDS[each];
+        return action ? [{ each, action }] : [];
+      });
+
+      /** Holds the settings, and says where this may go now or why nowhere. */
+      async function allowed(client: PoolClient): Promise<
+        | {
+            policy: Extract<Policy, { kind: "ready" }>;
+            data: AiPayload;
+            period: string;
+          }
+        | Unsent
+      > {
+        const no = (reason: Unsent["reason"]) =>
+          ({ sent: false, reason }) as Unsent;
         await lockSite(client, siteId, "shared");
         const site = await client.query(
           "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
           [siteId],
         );
-        if (site.rowCount === 0) return { sent: false, reason: "site_missing" };
+        if (site.rowCount === 0) return no("site_missing");
         const row = await readRow(client, siteId);
         const policy = policyFor(config, siteId, row);
-        if (policy.kind === "off") return { sent: false, reason: "site_off" };
+        if (policy.kind === "off") return no("site_off");
         const on = featuresOf(row);
-        if (!features.every((each) => on[each]))
-          return { sent: false, reason: "feature_off" };
-        if (policy.kind === "unavailable")
-          return { sent: false, reason: "unavailable" };
-        const payload = projectPayload(feature, input);
+        if (!features.every((each) => on[each])) return no("feature_off");
+        if (policy.kind === "unavailable") return no("unavailable");
         if (!payload.ok)
           return {
             sent: false,
             reason: "refused_field",
             field: payload.field,
-          };
-        const sent = JSON.stringify({ feature, data: payload.data });
-        const guarded = features.flatMap((each) => {
-          const action = SENDER_NEEDS[each];
-          return action ? [{ each, action }] : [];
-        });
+          } as const;
         if (guarded.length > 0) {
-          if (!person) return { sent: false, reason: "not_allowed" };
+          if (!person) return no("not_allowed");
           await client.query("SAVEPOINT sender");
           await holdRoles(client, person);
           for (const { action } of guarded)
             if (!(await mayStill(client, person, siteId, action)))
-              return { sent: false, reason: "not_allowed" };
+              return no("not_allowed");
           // Of the same row and policy the request below uses.
           for (const { each } of guarded)
             if (disclosure !== disclosureId(config, siteId, row, each))
-              return { sent: false, reason: "changed" };
+              return no("changed");
         }
         if (sessionId) {
           const active = await client.query(
             "SELECT 1 FROM auth_session WHERE id = $1 AND person_id = $2 AND deleted_at IS NULL",
             [sessionId, person],
           );
-          if (!active.rowCount) return { sent: false, reason: "not_allowed" };
+          if (!active.rowCount) return no("not_allowed");
         }
+        return {
+          policy,
+          data: payload.data,
+          period: await aiPeriod(client, siteId, features),
+        };
+      }
+
+      const answered = await withActor<
+        { response: Response; receipt: AiReceipt; period: string } | Unsent
+      >(pool, "system:ai", async ({ client }) => {
+        const now = await allowed(client);
+        if ("sent" in now) return now;
+        const { policy, period } = now;
+        const sent = JSON.stringify({ feature, data: now.data });
         if (still && !(await still(client)))
           return { sent: false, reason: "changed" };
         try {
@@ -737,6 +842,7 @@ export function createAiGateway({
           ]);
           return {
             response,
+            period,
             receipt: {
               profile: view(policy.profile),
               sha256: createHash("sha256").update(sent).digest("hex"),
@@ -747,13 +853,35 @@ export function createAiGateway({
         }
       });
       if ("sent" in answered) return answered;
-      const { response, receipt } = answered;
-      return {
-        sent: true,
+      const { response, receipt, period } = answered;
+      const answer = {
+        sent: true as const,
         status: response.status,
         body: await response.json().catch(() => null),
         receipt,
       };
+      // The settings were held only until the headers came. What may not be
+      // shown from here on is dropped, and nothing of it is logged.
+      const recheck = async (client: PoolClient): Promise<Unsent | null> => {
+        const now = await allowed(client);
+        if (!("sent" in now))
+          return now.period === period
+            ? null
+            : { sent: false, reason: "withheld" };
+        // The other reasons say that nothing was sent.
+        return isAiOff(now) || now.reason === "not_allowed"
+          ? now
+          : { sent: false, reason: "withheld" };
+      };
+      const ask = (client?: PoolClient) =>
+        client
+          ? recheck(client)
+          : withActor(pool, "system:ai", (tx) => recheck(tx.client));
+      const withheld = await ask();
+      if (withheld) return withheld;
+      rechecks.set(answer, ask);
+      rechecks.set(receipt, ask);
+      return answer;
     },
   };
 }

@@ -14,7 +14,7 @@ import {
   SessionViewError,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, aiPeriodSql } from "./ai.ts";
 import { readSnapshot } from "./backlog.ts";
 import { pmShared } from "./pms.ts";
 import { answer, withBody } from "./report-routes.ts";
@@ -33,8 +33,8 @@ export type ReportDraftAsks = ReturnType<typeof createReportDraftAsks>;
 interface DraftContext {
   time_zone: string;
   language: string;
-  /** The AI settings' version, so off and on again still reads as a change. */
-  settings: string | null;
+  /** What the AI settings say of report drafts: off and on again reads as a change. */
+  settings: string;
   equipment: ReportEquipmentType[];
   /** The location the author's words or their chart name. */
   place: DraftLocation | null;
@@ -110,8 +110,7 @@ export function createReportDraftAsks({
           Omit<DraftContext, "equipment" | "place">
         >(
           `SELECT s.time_zone, s.language,
-             (SELECT a.id::text || ':' || a.version::text FROM site_ai_setting a
-              WHERE a.site_id = s.id AND a.deleted_at IS NULL) AS settings
+             ${aiPeriodSql("s.id", [feature])} AS settings
            FROM site s WHERE s.id = $1 AND s.deleted_at IS NULL`,
           [site],
         );

@@ -19,7 +19,7 @@ import {
   type WorkOrderError,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, type AiSendResult, stillUsable } from "./ai.ts";
 import {
   asSystem,
   type CloseOutDrafting,
@@ -249,6 +249,11 @@ async function payloadFor(
   };
 }
 
+const failureOf = ({
+  reason,
+}: Exclude<AiSendResult, { sent: true }>): DraftFailure =>
+  reason === "site_off" || reason === "feature_off" ? "ai_off" : "unreachable";
+
 export function createCloseOutDrafts({
   pool,
   gateway,
@@ -301,9 +306,15 @@ export function createCloseOutDrafts({
           proposal: unknown;
         }
       | { state: "failed"; failed_reason: DraftFailure },
+    /** What a ready draft was read from. */
+    answer?: AiSendResult,
   ): Promise<void> {
     try {
       await withActor(pool, DRAFT_ACTOR, async (tx) => {
+        // Before any other lock, and held until the draft is kept.
+        const usable = answer && (await stillUsable(answer, tx.client));
+        if (usable && !usable.sent)
+          result = { state: "failed", failed_reason: failureOf(usable) };
         // The work order before its draft, as every other writer locks them.
         await tx.client.query(
           "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
@@ -346,11 +357,10 @@ export function createCloseOutDrafts({
     if (!sent?.sent) {
       if (sent?.reason === "refused_field")
         console.error(`close-out draft refused ${sent.field}`);
-      const reason: DraftFailure =
-        !sent || sent.reason === "site_off" || sent.reason === "feature_off"
-          ? "ai_off"
-          : "unreachable";
-      return finish(job, { state: "failed", failed_reason: reason });
+      return finish(job, {
+        state: "failed",
+        failed_reason: sent ? failureOf(sent) : "ai_off",
+      });
     }
     if (sent.status < 200 || sent.status > 299)
       return finish(job, { state: "failed", failed_reason: "unreachable" });
@@ -366,7 +376,7 @@ export function createCloseOutDrafts({
     );
     if (!answer)
       return finish(job, { state: "failed", failed_reason: "malformed" });
-    return finish(job, { state: "ready", ...answer });
+    return finish(job, { state: "ready", ...answer }, sent);
   }
 
   /** Sends the job once in this process; a second ask for the same work order waits on the first. */

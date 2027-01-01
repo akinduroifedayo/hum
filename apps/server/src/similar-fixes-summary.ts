@@ -9,7 +9,7 @@ import type {
   SimilarFixSummary,
 } from "@hum/session";
 import type { Pool } from "pg";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, aiPeriod } from "./ai.ts";
 import type { PagesOf } from "./document-pages.ts";
 import type { DocumentsService } from "./documents.ts";
 import {
@@ -503,12 +503,14 @@ export function createSimilarFixSummaries({
       if (!counted) return read(person, id, { sources });
       const { key } = counted;
       const asked = { ...found, counted };
-      let job = writing.get(key);
+      // One from before AI was switched off comes to nothing: don't wait on it.
+      const asking = `${key}:${await aiPeriod(pool, found.site, [FEATURE])}`;
+      let job = writing.get(asking);
       if (kept.has(key) || (!job && writing.size >= MAX_WRITING))
         return settled(person, id, sources);
       if (!job) {
-        job = writeFor(asked).finally(() => writing.delete(key));
-        writing.set(key, job);
+        job = writeFor(asked).finally(() => writing.delete(asking));
+        writing.set(asking, job);
       }
       // Side by side: a manual that takes longer is there the next time.
       await Promise.all([

@@ -24,7 +24,12 @@ import {
 } from "@hum/session";
 import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
-import { type AiReceipt, type AiReceiptGateway, holdAiSettings } from "./ai.ts";
+import {
+  type AiReceipt,
+  type AiReceiptGateway,
+  aiWithheld,
+  holdAiSettings,
+} from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
 import { fileId, projectHeading } from "./import-ai-input.ts";
 import {
@@ -458,7 +463,7 @@ export function createImportProposals({
     who: { person: string; site: string },
     set: { id: string; holder: string; digest: string },
     { files, types }: StoredAnswer,
-    { profile, sha256 }: AiReceipt,
+    receipt: AiReceipt,
   ) =>
     withActor(pool, who.person, async ({ client }) => {
       await holdAiSettings(client, who.site);
@@ -467,6 +472,7 @@ export function createImportProposals({
       if (lost) return lost;
       if (!(await ai.ready(who.site, "import_matching", client)))
         return "ai_off";
+      if (await aiWithheld(receipt, client)) return "withheld";
       if (!(await endClaim(client, set.id, set.holder))) throw new ClaimLost();
       await client.query(
         `INSERT INTO import_proposal_set (id, site_id, files, request_digest,
@@ -477,9 +483,9 @@ export function createImportProposals({
           who.site,
           JSON.stringify(files),
           set.digest,
-          profile.id,
-          profile.label,
-          sha256,
+          receipt.profile.id,
+          receipt.profile.label,
+          receipt.sha256,
           JSON.stringify(types),
         ],
       );
@@ -654,6 +660,7 @@ export function createImportProposals({
           matches.receipt,
         );
         if (refused === "ai_off") return byHand("ai_off");
+        if (refused === "withheld") return tryAgain("unreadable_reply");
         if (refused) return refuseProposals(refused);
         ended = true;
         return answered(answer);

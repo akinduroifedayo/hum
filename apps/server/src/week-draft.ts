@@ -18,7 +18,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, stillUsable } from "./ai.ts";
 import { crewsOf, shiftsOf } from "./schedule.ts";
 import { weekPmsAt } from "./week-pms.ts";
 import {
@@ -298,9 +298,13 @@ export function createWeekDrafts({
         ctx.orders,
         new Date(now()),
       );
-      const answer = await gateway.send(site, feature, {
+      const answered = await gateway.send(site, feature, {
         ...weekDraftPayload(ctx, pms),
       });
+      const current = await planner(person, site);
+      if ("error" in current) return current;
+      if (!current.plans) return { error: "role_refused" };
+      const answer = await stillUsable(answered);
       if (!answer.sent)
         return {
           proposal: null,

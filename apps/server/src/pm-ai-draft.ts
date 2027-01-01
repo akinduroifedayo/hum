@@ -38,7 +38,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, isAiOff, stillUsable } from "./ai.ts";
 import type { PagesOf, PagesProblem } from "./document-pages.ts";
 import { manualPages, pagesToRead, siteHistory } from "./pm-ai-context.ts";
 import type { createPmsService, PmError } from "./pms.ts";
@@ -564,14 +564,7 @@ export function createPmDraftsService({
           ? { manual_pages: manualPages(evidence.pages) }
           : { description: evidence.text }),
       });
-      if (!answer.sent)
-        return none(
-          answer.reason === "site_off" ||
-            answer.reason === "feature_off" ||
-            answer.reason === "site_missing"
-            ? "ai_off"
-            : "unavailable",
-        );
+      if (!answer.sent) return none(isAiOff(answer) ? "ai_off" : "unavailable");
       const parsed =
         answer.status >= 200 && answer.status < 300
           ? parsePmDraftAnswer(answer.body, evidence)
@@ -610,7 +603,12 @@ export function createPmDraftsService({
             )
           : [];
       try {
-        const id = await withActor(pool, SYSTEM_AI, async (tx) => {
+        const kept = await withActor(pool, SYSTEM_AI, async (tx) => {
+          const usable = await stillUsable(answer, tx.client);
+          if (!usable.sent)
+            return none(isAiOff(usable) ? "ai_off" : "unavailable");
+          const now = await builder(tx.client, person, site);
+          if ("error" in now) return now;
           const made = await createRecord(tx, "pm_ai_draft", {
             site_id: site,
             asset_id: asset.id,
@@ -637,7 +635,7 @@ export function createPmDraftsService({
             await tx.client.query("SELECT set_config('hum.actor', $1, true)", [
               person,
             ]);
-            await actAs(own, who.held, "buildPms");
+            await actAs(own, now.held, "buildPms");
             for (const { key, value } of resolvedTyped)
               await createRecord(own, "pm_ai_field", {
                 site_id: site,
@@ -647,9 +645,9 @@ export function createPmDraftsService({
                 saved_value: JSON.stringify(value),
               });
           }
-          return made.id;
+          return { id: made.id };
         });
-        return this.detail(person, site, id);
+        return "id" in kept ? this.detail(person, site, kept.id) : kept;
       } catch (err) {
         if (
           err instanceof pg.DatabaseError &&
