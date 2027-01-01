@@ -58,10 +58,12 @@ CREATE TRIGGER hum_add_only_stamp BEFORE INSERT ON checklist_finding_recheck
 -- Whether a person is making this change themselves: not Hum, an agent, an
 -- integration, a machine feed, an import or an automation rule.
 CREATE FUNCTION hum_acts_as_person() RETURNS boolean
-LANGUAGE sql STABLE AS $$
-  SELECT coalesce(nullif(current_setting('hum.source', true), ''), 'person') = 'person'
+LANGUAGE plpgsql STABLE AS $$
+BEGIN
+  RETURN coalesce(nullif(current_setting('hum.source', true), ''), 'person') = 'person'
     AND hum_actor_source(hum_current_actor()) = 'person'
-    AND EXISTS (SELECT 1 FROM person p WHERE p.id::text = hum_current_actor())
+    AND EXISTS (SELECT 1 FROM person p WHERE p.id::text = hum_current_actor());
+END;
 $$;
 
 -- Whether a work order stood Complete or Closed at a time. A reopening since
