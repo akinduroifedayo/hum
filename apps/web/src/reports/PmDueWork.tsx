@@ -34,6 +34,7 @@ import {
 } from "../pm-page-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useShowAll, useTabInView } from "./pm-focus.ts";
 import { usePmJump } from "./usePmJump.ts";
 
 type SetPage = (next: (was: PmPage) => PmPage) => void;
@@ -60,9 +61,10 @@ export function PmDueWork({
   onOpenOrder?: ((id: string, cycle: string) => void) | undefined;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const marked = usePmJump(ref, turn);
   const { query, due, more } = page;
   const { tab, all, oldestFirst } = due;
+  useTabInView(ref, tab);
+  const marked = usePmJump(ref, turn);
   // The weeks don't fit a narrow page, so it always lists by date.
   const view = narrow ? "date" : due.view;
   const { today } = work.range;
@@ -79,6 +81,7 @@ export function PmDueWork({
   const total = grid ? grid.rows.length : rows.length;
   const first = pmFirstRows(rows, all);
   const shown = grid ? pmFirstRows(grid.rows, all).length : first.length;
+  const showAll = useShowAll(ref, shown);
   const list = (): ReactNode => {
     if (total === 0)
       return (
@@ -109,42 +112,50 @@ export function PmDueWork({
         ))}
       </ul>
     ) : (
-      <table className="pmp-table is-work">
-        <thead>
-          <tr>
-            <th scope="col">{pmColumnText.machine()}</th>
-            <th scope="col">{pmColumnText.code()}</th>
-            <th
-              scope="col"
-              aria-sort={oldestFirst ? "ascending" : "descending"}
-            >
-              <button
-                type="button"
-                onClick={() => setDue({ oldestFirst: !oldestFirst })}
+      <div className="pmp-table-scroll">
+        <table
+          className="pmp-table is-work"
+          aria-label={pmPageText.dueWorkTitle()}
+        >
+          <thead>
+            <tr>
+              <th scope="col">{pmColumnText.machine()}</th>
+              <th scope="col">{pmColumnText.code()}</th>
+              <th
+                scope="col"
+                aria-sort={oldestFirst ? "ascending" : "descending"}
               >
-                {pmColumnText.due()}
-                <Icon id={oldestFirst ? "arrow-up" : "arrow-down"} size={13} />
-              </button>
-            </th>
-            <th scope="col">{pmColumnText.pm()}</th>
-            <th scope="col">{pmColumnText.outcome()}</th>
-            <th scope="col">{pmColumnText.order()}</th>
-            <td />
-          </tr>
-        </thead>
-        <tbody>
-          {first.map((c) => (
-            <DueRow
-              key={pmComplianceCycleId(c)}
-              cycle={c}
-              today={today}
-              marked={marked}
-              onOpen={onOpen}
-              onOpenOrder={onOpenOrder}
-            />
-          ))}
-        </tbody>
-      </table>
+                <button
+                  type="button"
+                  onClick={() => setDue({ oldestFirst: !oldestFirst })}
+                >
+                  {pmColumnText.due()}
+                  <Icon
+                    id={oldestFirst ? "arrow-up" : "arrow-down"}
+                    size={13}
+                  />
+                </button>
+              </th>
+              <th scope="col">{pmColumnText.pm()}</th>
+              <th scope="col">{pmColumnText.outcome()}</th>
+              <th scope="col">{pmColumnText.order()}</th>
+              <td />
+            </tr>
+          </thead>
+          <tbody>
+            {first.map((c) => (
+              <DueRow
+                key={pmComplianceCycleId(c)}
+                cycle={c}
+                today={today}
+                marked={marked}
+                onOpen={onOpen}
+                onOpenOrder={onOpenOrder}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
     );
   };
   return (
@@ -194,7 +205,10 @@ export function PmDueWork({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={() => setDue({ all: true })}
+                onClick={() => {
+                  showAll();
+                  setDue({ all: true });
+                }}
               >
                 {grid
                   ? pmPageText.showAllMachines(total)
@@ -370,7 +384,7 @@ function WeekTable({
       tabIndex={0}
       aria-label={pmPageText.byWeek()}
     >
-      <table className="pmp-week-table">
+      <table className="pmp-week-table" aria-label={pmPageText.byWeek()}>
         <thead>
           <tr>
             <th scope="col">{pmColumnText.machine()}</th>
@@ -387,7 +401,10 @@ function WeekTable({
         <tbody>
           {rows.map((row) => (
             <tr key={row.asset.id} data-row>
-              <th scope="row">{row.asset.name}</th>
+              {/* Its marks may be weeks away, out of sight to the side. */}
+              <th scope="row" data-lands>
+                {row.asset.name}
+              </th>
               <td className="pmp-code">{row.asset.code}</td>
               {row.cells.map((cell, at) => (
                 <td key={weeks[at]?.from} className={soFar(at)}>

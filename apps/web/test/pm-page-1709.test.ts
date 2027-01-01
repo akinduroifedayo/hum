@@ -201,9 +201,8 @@ describe("Show the N (#1709)", () => {
     const panel = {
       scrollIntoView: ({ behavior }: { behavior: string }) =>
         went.push(behavior),
-      querySelector: (of: string) => ({
-        focus: () => went.push(of),
-      }),
+      querySelector: (of: string) =>
+        of === '[role="tablist"]' ? null : { focus: () => went.push(of) },
     };
     const props = {
       shown: coverageOf([machine(1)]),

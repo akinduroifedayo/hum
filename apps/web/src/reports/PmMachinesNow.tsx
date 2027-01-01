@@ -21,6 +21,7 @@ import { useRef } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { type PmPage, pmFirstRows, pmGapIcons } from "../pm-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useShowAll, useTabInView } from "./pm-focus.ts";
 import { usePmJump } from "./usePmJump.ts";
 
 export type PmExceptionAct = {
@@ -47,11 +48,13 @@ export function PmMachinesNow({
   onExcept: (act: PmExceptionAct) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const marked = usePmJump(ref, turn);
   const { tab, all } = page.machines;
+  useTabInView(ref, tab);
+  const marked = usePmJump(ref, turn);
   const counts = pmCoverageTabCounts(shown);
   const rows = pmCoverageRows(shown, { tab, query: page.query });
   const first = pmFirstRows(rows, all);
+  const showAll = useShowAll(ref, first.length);
   const notCounted = pmNotCountedText(shown);
   const row = (machine: PmCoverageMachine) => ({
     machine,
@@ -61,7 +64,7 @@ export function PmMachinesNow({
     onExcept,
   });
   return (
-    <section className="pmp-panel" ref={ref}>
+    <section className="pmp-panel" data-machines ref={ref}>
       <Tabs
         className="pmp-tabs"
         selectedKey={tab}
@@ -100,23 +103,28 @@ export function PmMachinesNow({
               ))}
             </ul>
           ) : (
-            <table className="pmp-table is-machines">
-              <thead>
-                <tr>
-                  <th scope="col">{pmColumnText.machine()}</th>
-                  <th scope="col">{pmColumnText.code()}</th>
-                  <th scope="col">{pmColumnText.criticality()}</th>
-                  <th scope="col">{pmColumnText.location()}</th>
-                  <th scope="col">{pmCoverageWhyText(tab)}</th>
-                  <td />
-                </tr>
-              </thead>
-              <tbody>
-                {first.map((m) => (
-                  <MachineRow key={m.asset.id} {...row(m)} />
-                ))}
-              </tbody>
-            </table>
+            <div className="pmp-table-scroll">
+              <table
+                className="pmp-table is-machines"
+                aria-label={pmPageText.machinesTitle()}
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">{pmColumnText.machine()}</th>
+                    <th scope="col">{pmColumnText.code()}</th>
+                    <th scope="col">{pmColumnText.criticality()}</th>
+                    <th scope="col">{pmColumnText.location()}</th>
+                    <th scope="col">{pmCoverageWhyText(tab)}</th>
+                    <td />
+                  </tr>
+                </thead>
+                <tbody>
+                  {first.map((m) => (
+                    <MachineRow key={m.asset.id} {...row(m)} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {first.length < rows.length ? (
             <footer className="pmp-rest">
@@ -124,9 +132,10 @@ export function PmMachinesNow({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={() =>
-                  setPage((was) => ({ ...was, machines: { tab, all: true } }))
-                }
+                onClick={() => {
+                  showAll();
+                  setPage((was) => ({ ...was, machines: { tab, all: true } }));
+                }}
               >
                 {pmPageText.showAllMachines(rows.length)}
               </button>
@@ -195,6 +204,7 @@ function Actions({
     <button
       type="button"
       className="pmp-act"
+      data-act={kind}
       aria-label={name}
       onClick={() => onExcept({ kind, machine })}
     >

@@ -56,6 +56,7 @@ import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { CountedRows } from "./CountedRows.tsx";
 import { CycleTimeline } from "./CycleTimeline.tsx";
 import { PmComparison } from "./PmComparison.tsx";
+import { useShowAll } from "./pm-focus.ts";
 import {
   type PmCompliance,
   type PmTable,
@@ -605,7 +606,7 @@ function CrewTable({
         note={t("web.pm-compliance.crewNote")}
       />
       <div className="pmc-table-wrap">
-        <table className="pmc-table">
+        <table className="pmc-table" aria-label={t("web.pm-compliance.byCrew")}>
           <TableHead
             sort={sort}
             setSort={(sort) => setTable({ sort })}
@@ -678,7 +679,7 @@ function GroupRow({
     </>
   );
   return (
-    <li>
+    <li data-row>
       {opens ? (
         <button
           type="button"
@@ -748,6 +749,8 @@ function Breakdown({
         ),
       )
     : pmComplianceBreakdownRows(every, all || (!!sort && !narrow));
+  const list = useRef<HTMLElement>(null);
+  const showFocus = useShowAll(list, rows.length);
   const total = every.length;
   const words = pmComplianceBreakdownText(
     kind,
@@ -764,7 +767,10 @@ function Breakdown({
     <button
       type="button"
       className="hum-btn hum-btn--secondary"
-      onClick={() => setTable({ all: true })}
+      onClick={() => {
+        showFocus();
+        setTable({ all: true });
+      }}
     >
       {words.showAll}
     </button>
@@ -798,7 +804,7 @@ function Breakdown({
   );
   if (narrow)
     return (
-      <section className="pmc-plate wash-card pmc-assets">
+      <section className="pmc-plate wash-card pmc-assets" ref={list}>
         {head}
         <ul className="pmc-rows">
           {rows.map((row) => (
@@ -814,10 +820,10 @@ function Breakdown({
       </section>
     );
   return (
-    <section className="pmc-plate wash-card pmc-assets">
+    <section className="pmc-plate wash-card pmc-assets" ref={list}>
       {head}
       <div className="pmc-table-wrap">
-        <table className="pmc-table">
+        <table className="pmc-table" aria-label={words.title}>
           <TableHead
             sort={sort}
             setSort={(sort) => setTable({ sort })}
@@ -825,7 +831,7 @@ function Breakdown({
           />
           <tbody>
             {sortTotals(rows, sort).map((row) => (
-              <tr key={row.id}>
+              <tr key={row.id} data-row>
                 <th scope="row" className="pmc-name">
                   <GroupBreakdown totals={row} group={row.group} open={open}>
                     {pmComplianceGroupText(row.group)}

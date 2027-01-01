@@ -113,11 +113,6 @@ export function PmExceptionDialog({
                 {pmExceptionText.offline()}
               </p>
             )}
-            {notice && notice.kind !== "field" ? (
-              <p className="hum-field-error" role="alert">
-                {pmExceptionNoticeText(notice, as_of.time_zone, withdrawing)}
-              </p>
-            ) : null}
             {withdrawing ? (
               <>
                 <p className="pm-control-words">
@@ -158,14 +153,18 @@ export function PmExceptionDialog({
             )}
           </>
         }
-        note=""
-        actions={
-          ended ? (
-            <button type="submit" className="hum-btn hum-btn--secondary">
-              {pmExceptionText.close()}
-            </button>
+        note={
+          notice && notice.kind !== "field" ? (
+            <span className="hum-field-error" role="alert">
+              {pmExceptionNoticeText(notice, as_of.time_zone, withdrawing)}
+            </span>
           ) : (
-            <>
+            ""
+          )
+        }
+        actions={
+          <>
+            {ended ? null : (
               <button
                 type="button"
                 className="hum-btn hum-btn--ghost meter-dialog-cancel"
@@ -174,18 +173,23 @@ export function PmExceptionDialog({
               >
                 {pmControlText.cancel()}
               </button>
-              <button
-                type="submit"
-                className="hum-btn hum-btn--primary"
-                aria-busy={busy || undefined}
-                disabled={busy || !coverage.online}
-              >
-                {withdrawing
+            )}
+            {/* One button throughout, and never `disabled`: that drops focus to the page. */}
+            <button
+              type="submit"
+              className={`hum-btn hum-btn--${ended ? "secondary" : "primary"}${!ended && !busy && !coverage.online ? " is-locked" : ""}`}
+              aria-busy={busy || undefined}
+              aria-disabled={
+                (!ended && (busy || !coverage.online)) || undefined
+              }
+            >
+              {ended
+                ? pmExceptionText.close()
+                : withdrawing
                   ? pmExceptionText.withdraw()
                   : pmExceptionText.save()}
-              </button>
-            </>
-          )
+            </button>
+          </>
         }
       />
       {leave.question}

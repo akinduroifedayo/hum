@@ -202,15 +202,19 @@
 .pmp-doughnut {
   position: relative;
   display: flex;
-  flex: 0 0 160px;
+  /* Larger text gets a larger ring, so its words stay inside. */
+  --pmp-ring: max(160px, 8.5em);
+  flex: 0 0 var(--pmp-ring);
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 160px;
+  height: var(--pmp-ring);
 }
 .pmp-doughnut > svg {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .pmp-doughnut > strong {
   font-size: 28px;
@@ -375,20 +379,29 @@ button.pmp-mark {
   gap: 6px;
 }
 .pmp-bars {
+  display: grid;
   flex: 1;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  align-content: start;
   min-width: 0;
   margin: 0;
   padding: 6px 0 0;
   list-style: none;
 }
 .pmp-bars > li {
-  display: flex;
-  height: 36px;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  min-height: 36px;
   font-size: 13.5px;
 }
 .pmp-bar-name {
-  flex: 0 0 96px;
-  line-height: 36px;
+  box-sizing: border-box;
+  align-self: center;
+  min-width: 96px;
+  padding-inline-end: var(--space-sm);
+  line-height: 20px;
+  overflow-wrap: normal;
 }
 .pmp-bar-name.is-a {
   font-weight: 600;
@@ -398,11 +411,11 @@ button.pmp-mark {
 }
 .pmp-bar {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding-inline-end: 30px;
+  /* The longest bar leaves room for the longest count after it. */
+  padding-inline-end: max(30px, calc(10px + var(--pmp-digits, 2) * 1ch));
   border-inline-start: 1px solid var(--border-strong);
 }
 .pmp-bar > span {
@@ -411,6 +424,8 @@ button.pmp-mark {
   background: var(--data-series-1);
 }
 .pmp-bar > strong {
+  flex: none;
+  white-space: nowrap;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -426,14 +441,18 @@ button.pmp-mark {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 20px;
-  padding-inline: 20px;
+  padding-inline-start: 20px;
   border-bottom: 1px solid var(--border-hairline);
 }
+.pmp-panel-head > :last-child:not(.pmp-tab-list) {
+  margin-inline-end: 20px;
+}
 .pmp-panel-head .pmp-tab-list {
+  /* To the panel's edge, where a tab that doesn't fit is seen cut off. */
   flex: 0 1 auto;
   gap: 22px;
   margin-inline-end: auto;
-  padding-inline-start: 20px;
+  padding-inline: 20px;
   border-bottom: 0;
 }
 .pmp-panel-head .pmp-tab-list::before {
@@ -460,8 +479,14 @@ button.pmp-mark {
   font-size: 13.5px;
   line-height: 20px;
 }
+/* Larger text makes the table wider than its panel, which then scrolls it. */
+.pmp-table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
 .pmp-table {
   table-layout: fixed;
+  min-width: 47em;
 }
 .pmp-table :is(th, td),
 .pmp-week-table :is(th, td) {
@@ -487,6 +512,11 @@ button.pmp-mark {
   font-size: 12.5px;
   font-weight: 500;
   line-height: 18px;
+}
+/* A heading breaks between words only. */
+.pmp-table thead th,
+.pmp-week-table thead th {
+  overflow-wrap: normal;
 }
 .pmp-table tbody :is(th, td) {
   height: 40px;
@@ -525,8 +555,21 @@ button.pmp-mark {
 .pmp-table :is(th, td):nth-child(4) {
   width: 15%;
 }
+/* 9% of the table, and never less than the heading's one word. */
+.pmp-table.is-machines :is(th, td):nth-child(3) {
+  width: max((100cqw - 2px) * 0.09, 6.3em);
+}
 .pmp-table.is-machines :is(th, td):last-child {
-  width: 200px;
+  width: max(200px, 12em);
+}
+@container pmp (width < 896px) {
+  .pmp-table.is-machines :is(th, td):nth-child(3) {
+    width: max((100cqw - 2px) * 0.09, 5.7em);
+    padding-inline-end: var(--space-sm);
+  }
+  .pmp-table.is-machines :is(th, td):last-child {
+    width: max(190px, 12em);
+  }
 }
 .pmp-table.is-work :is(th, td):nth-child(6) {
   width: 10%;
@@ -825,8 +868,7 @@ li.is-marked {
   .pmp-card-head,
   .pmp-card-foot,
   .pmp-links,
-  .pmp-rest,
-  .pmp-panel-head {
+  .pmp-rest {
     padding-inline: var(--space-lg);
   }
   .pmp-card-body {
@@ -835,18 +877,28 @@ li.is-marked {
     padding: 18px var(--space-lg);
   }
   .pmp-doughnut {
-    flex-basis: 136px;
-    height: 136px;
+    --pmp-ring: max(136px, 8.5em);
+  }
+  /* Beside the ring while its words fit there, else under it. */
+  .pmp-result {
+    flex-basis: 8em;
   }
   .pmp-gaps {
     flex-basis: 100%;
   }
   .pmp-panel-head {
-    padding-top: var(--space-md);
+    padding-block-start: var(--space-md);
+    padding-inline-start: var(--space-lg);
   }
   .pmp-panel-head .pmp-tab-list {
-    flex-basis: 100%;
-    padding-inline-start: 0;
+    flex-basis: calc(100% + var(--space-lg));
+    gap: var(--space-sm);
+    max-width: none;
+    margin-inline-start: calc(-1 * var(--space-lg));
+    padding-inline: var(--space-lg);
+  }
+  .pmp-tab-list [role="tab"] {
+    font-size: 13px;
   }
   .pmp-panel-head .pmp-tab-list::before {
     display: none;

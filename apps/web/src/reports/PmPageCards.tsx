@@ -9,7 +9,7 @@ import {
   pmPageText,
   pmSplitText,
 } from "@hum/session";
-import { type ReactNode, useId } from "react";
+import { type CSSProperties, type ReactNode, useId } from "react";
 import {
   pmComplianceNothingDueText,
   pmComplianceRateText,
@@ -229,6 +229,8 @@ export function CoverCard({
   const { counts } = shown;
   const bars = pmCoverageBars(shown, site);
   const critical = bars.find((bar) => bar.level === "A")?.gaps ?? 0;
+  // Every bar leaves the longest count its room, so they keep one scale.
+  const digits = Math.max(...bars.map((bar) => String(bar.gaps).length), 1);
   return (
     <section className="pmp-card">
       <CardHead
@@ -262,7 +264,10 @@ export function CoverCard({
           ) : null}
         </div>
         {counts.gaps > 0 ? (
-          <ul className="pmp-bars">
+          <ul
+            className="pmp-bars"
+            style={{ "--pmp-digits": digits } as CSSProperties}
+          >
             {bars.map((bar) => (
               <li key={bar.level ?? "none"}>
                 <span className="sr-only">

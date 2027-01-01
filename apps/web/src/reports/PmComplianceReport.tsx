@@ -22,6 +22,7 @@ import {
 import { pmComplianceFiltered } from "../pm-compliance-filters.ts";
 import {
   PM_COMPLIANCE_MENU,
+  pmComplianceRefused,
   pmComplianceShown,
 } from "../pm-compliance-model.ts";
 import { type PmJump, pmPageShowing } from "../pm-page-model.ts";
@@ -44,6 +45,7 @@ import { PmDueWork } from "./PmDueWork.tsx";
 import { PmExceptionDialog } from "./PmExceptionDialog.tsx";
 import { type PmExceptionAct, PmMachinesNow } from "./PmMachinesNow.tsx";
 import { CardHead, CoverCard, DueCard } from "./PmPageCards.tsx";
+import { useActReturn } from "./pm-focus.ts";
 import type { RecoveryPlanning } from "./RecoveryPlan.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
 import {
@@ -145,6 +147,16 @@ export function PmComplianceReport({
     | (PmExceptionAct & { siteId: string; as_of: PmCoverageAnswer["as_of"] })
     | null
   >(null);
+  // Access that is lost takes the form with it, so no draft waits for it to
+  // return. A lost connection, a failed read or a refused save doesn't.
+  if (
+    act &&
+    (!pmc.may ||
+      act.siteId !== coverage.siteId ||
+      pmComplianceRefused(coverage.failed))
+  )
+    setAct(null);
+  const keepPlace = useActReturn(sheetPage, coverage.siteId, act !== null);
   const [jumps, setJumps] = useState({ missed: 0, gaps: 0 });
   const [said, setSaid] = useState("");
   const shown = pmc.report;
@@ -421,9 +433,10 @@ export function PmComplianceReport({
             turn={jumps.gaps}
             narrow={narrow}
             onOpen={openMachine}
-            onExcept={(next) =>
-              setAct({ ...next, siteId: coverage.siteId, as_of: cover.as_of })
-            }
+            onExcept={(next) => {
+              keepPlace(next.kind, next.machine.asset.id);
+              setAct({ ...next, siteId: coverage.siteId, as_of: cover.as_of });
+            }}
           />
         ) : null}
         {shown && facts ? (
@@ -518,7 +531,7 @@ export function PmComplianceReport({
           place={place}
         />
       ) : null}
-      {act?.siteId === coverage.siteId && act ? (
+      {act ? (
         <PmExceptionDialog
           key={`${act.kind}/${act.machine.asset.id}`}
           machine={act.machine}
@@ -528,15 +541,6 @@ export function PmComplianceReport({
           onDone={(done) => {
             setAct((was) => (was === act ? null : was));
             notify(done);
-            // The row may have left this tab, and its button with it.
-            requestAnimationFrame(() => {
-              if (document.activeElement?.closest("[data-row]")) return;
-              sheetPage.current
-                ?.querySelector<HTMLElement>(
-                  '.pmp-panel [role="tab"][aria-selected="true"]',
-                )
-                ?.focus({ preventScroll: true });
-            });
           }}
           onClose={() => setAct(null)}
         />
@@ -650,7 +654,6 @@ function ScopeButton({
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={disabled}
-        onClick={() => setOpen(!open)}
       >
         {icon ? <Icon id={icon} size={14} /> : null}
         <span>{label}</span> {face ? <strong>{face}</strong> : null}
