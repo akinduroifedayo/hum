@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { ActorTx } from "@hum/db";
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
@@ -344,7 +345,7 @@ export async function alternativeRefusal(
   },
   now: number,
 ): Promise<AlternativeRefusal | null> {
-  const { scheduled_start_time, ...where } = placement;
+  const { scheduled_start_time: _, ...where } = placement;
   const { start_time, hours, review_token } = reviewed;
   const opening: ScheduleOpening = { ...where, start_time, hours };
   const input = await inputAt(tx.client, tx.actor, site, opening, now, order);
@@ -364,11 +365,14 @@ export async function alternativeRefusal(
         ])
       : gone("job");
   }
-  // Only the start that was both offered and checked again is saved.
-  const changed: AlternativeChange[] =
-    found.placement.scheduled_start_time === scheduled_start_time
-      ? changedSince(review_token, tokenOf(tx.actor, found, opening))
-      : ["opening"];
+  // What is saved is what was sent, so all of it must be what was offered and
+  // checked again. The check itself fills in the lead a job already has.
+  const changed: AlternativeChange[] = isDeepStrictEqual(
+    found.placement,
+    placement,
+  )
+    ? changedSince(review_token, tokenOf(tx.actor, found, opening))
+    : ["opening"];
   if (!changed.length && !found.missing.length) return null;
   return {
     reason: changed.length

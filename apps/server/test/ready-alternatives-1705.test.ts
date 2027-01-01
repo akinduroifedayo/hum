@@ -515,6 +515,89 @@ describe("ready alternatives for an opening (#1705)", () => {
     assert.deepEqual(await read(fan), back);
   });
 
+  const state = (o: WorkOrder) => ({
+    status: o.status,
+    lead: o.lead_id,
+    crew: o.crew_id,
+    day: o.scheduled_day,
+    shift: o.scheduled_shift_id,
+    start: o.scheduled_start_time,
+  });
+  /** Refused as not what was offered, with nothing of it saved. */
+  async function neverSaves(body: ReturnType<typeof placing>, over: object) {
+    const [one] = body.placements;
+    assert.ok(one);
+    const was = await read(one.work_order_id);
+    const entries = await audits();
+    const sent = await confirm({ placements: [{ ...one, ...over }] });
+    const now = await read(one.work_order_id);
+    assert.deepEqual(
+      { ...state(now), written: Number(await audits()) - Number(entries) },
+      { ...state(was), written: 0 },
+      `answered ${sent.status} ${JSON.stringify(sent.json)}`,
+    );
+    assert.deepEqual(now, was);
+    assert.equal(sent.status, 409);
+    return (sent.json as Refusal).rows[0];
+  }
+
+  it("never saves a placement other than the one it offered", async () => {
+    await api(planner, "PATCH", `/api/work-orders/${fan}`, {
+      lead_id: technician,
+    });
+    const row = await offer(fan, { ...opening, lead_id: null });
+    assert.equal(row.placement.lead_id, technician);
+    const body = placing(row);
+    const others = [
+      { lead_id: null },
+      { lead_id: helper },
+      { crew_id: null },
+      { day: addDays(DAY, 1) },
+      { shift_id: randomUUID() },
+      { scheduled_start_time: "09:15" },
+    ];
+    for (const over of others) {
+      const refusal = await neverSaves(body, over);
+      assert.deepEqual(refusal?.changed, ["opening"], JSON.stringify(over));
+      if (over.lead_id === null) assert.deepEqual(refusal.missing, []);
+    }
+
+    // The lead it kept goes in as offered, and so does a retry of it.
+    const first = await confirm(body);
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    const saved = await read(fan);
+    assert.deepEqual(state(saved), {
+      status: "scheduled",
+      lead: technician,
+      crew,
+      day: DAY,
+      shift,
+      start: "09:00",
+    });
+    const entries = await audits();
+    assert.deepEqual(await confirm(body), first);
+    assert.deepEqual(await read(fan), saved);
+    assert.equal(await audits(), entries);
+    // No other placement is answered as that saved one.
+    for (const over of others) await neverSaves(body, over);
+  });
+
+  it("gives a crew a job with no lead, and a retry changes nothing", async () => {
+    const body = placing(await offer(fan, { ...opening, lead_id: null }));
+    assert.equal(body.placements[0]?.lead_id, null);
+    const first = await confirm(body);
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    const saved = await read(fan);
+    assert.deepEqual(
+      [saved.status, saved.crew_id, saved.lead_id],
+      ["scheduled", crew, null],
+    );
+    const entries = await audits();
+    assert.deepEqual(await confirm(body), first);
+    assert.equal(await audits(), entries);
+    await neverSaves(body, { lead_id: technician });
+  });
+
   it("applies two copies sent together once", async () => {
     const body = placing(await offer(fan));
     const answers = await Promise.all([confirm(body), confirm(body)]);
@@ -1276,5 +1359,27 @@ describe("ready alternatives for an opening (#1705)", () => {
       ],
     });
     assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  });
+
+  it("still clears a lead when a placement without an opening says so", async () => {
+    await api(planner, "PATCH", `/api/work-orders/${fan}`, {
+      lead_id: technician,
+    });
+    const { version } = (await read(fan)) as WorkOrder & { version: number };
+    const sent = await confirm({
+      placements: [
+        {
+          work_order_id: fan,
+          version,
+          day: DAY,
+          shift_id: shift,
+          crew_id: crew,
+          lead_id: null,
+        },
+      ],
+    });
+    assert.equal(sent.status, 200, JSON.stringify(sent.json));
+    const saved = await read(fan);
+    assert.deepEqual([saved.status, saved.lead_id], ["scheduled", null]);
   });
 });
