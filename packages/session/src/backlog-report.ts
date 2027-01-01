@@ -113,7 +113,7 @@ const choicesOf: Record<
   assignee: ({ assigned }) => assigned,
 };
 
-const isFiltered = (filters: BacklogFilters) =>
+export const isBacklogFiltered = (filters: BacklogFilters) =>
   backlogFilterFields.some((field) => filters[field] !== null);
 
 const matches = (order: BacklogOrder, filters: BacklogFilters) =>
@@ -132,7 +132,7 @@ export function backlogReport(
   { filters, presentation, sort, listed }: BacklogView,
 ): BacklogReport {
   const whole: BacklogSelection = {
-    scope: isFiltered(filters) ? "subset" : "site",
+    scope: isBacklogFiltered(filters) ? "subset" : "site",
     orders: sortBacklog(
       all.filter((order) => matches(order, filters)),
       sort,

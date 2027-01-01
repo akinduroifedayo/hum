@@ -6,6 +6,7 @@ import {
   type AskRequest,
   type AskScope,
   askCopy,
+  askSelectionQuestions,
   type BacklogOrder,
   type FirstWeekStep,
   filterBacklog,
@@ -35,6 +36,11 @@ const ASSET: AskScope = {
 const JOB: AskScope = {
   source: "work_order",
   id: "00000000-0000-4000-8000-0000000000c1",
+};
+const urgent: AskScope = {
+  source: "backlog",
+  filters: { ...openingBacklogView.filters, priority: "1" },
+  from: null,
 };
 const planner = askReaderOf(PERSON, SITE, ["planner"]);
 
@@ -399,6 +405,40 @@ describe("Ask Hum's words", () => {
           ),
           `${scope.source}: ${question}`,
         );
+  });
+
+  it("offers to inspect a Backlog selection, and to clear one with filters on (#1828)", () => {
+    const { inspect, clear } = askSelectionQuestions;
+    const offered = (scope: AskScope) =>
+      askStarters(scope, true)
+        .map(({ question }) => question)
+        .filter((text) => text === inspect || text === clear);
+    assert.deepEqual(offered(urgent), [inspect, clear]);
+    assert.deepEqual(offered(askWholeSite("backlog")), [inspect]);
+    for (const scope of [askWholeSite("home"), ASSET, JOB])
+      assert.deepEqual(offered(scope), []);
+  });
+
+  it("clears the filters, leaves its chart behind and offers the page's again (#1828)", async () => {
+    const { sent, session, read } = world();
+    let reads = 0;
+    session.start(urgent, async () => {
+      reads += 1;
+      return { state: "open", names: ["Sample chart"] };
+    });
+    await settled();
+    assert.equal(askSwitchText(read(), urgent), null);
+    const before = reads;
+    assert.ok(session.ask(askSelectionQuestions.clear));
+    await settled();
+    assert.deepEqual(sent.at(-1)?.scope, askWholeSite("backlog"));
+    session.synced();
+    await settled();
+    session.startOver();
+    await settled();
+    assert.equal(reads, before);
+    assert.deepEqual(sent.at(-1)?.scope, askWholeSite("backlog"));
+    assert.ok(askSwitchText(read(), urgent));
   });
 
   it("fits the first week's next step, with up to four questions (#1522)", () => {

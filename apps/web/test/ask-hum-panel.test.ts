@@ -10,6 +10,7 @@ import {
   askConversation,
   askCopy,
   askScopeText,
+  askSelectionQuestions,
   type BacklogOrder,
   openingBacklogView,
   parseAskRequest,
@@ -23,6 +24,7 @@ import {
   type Asked,
   type AskNow,
   type AskStart,
+  aboutNow,
   askContext,
   askedRefusal,
   askedStillStands,
@@ -306,6 +308,46 @@ describe("what an Ask Hum conversation is about", () => {
     assert.equal(fills(jobScope, true), 1);
     assert.equal(fills(jobScope, false), 0);
     assert.equal(fills(assetScope, true), 0);
+  });
+
+  it("offers to inspect a Backlog selection, and to clear one with filters on (#1828)", () => {
+    const { inspect, clear } = askSelectionQuestions;
+    const offered = (scope: AskScope) =>
+      askStarters(scope, true)
+        .map(({ text }) => text)
+        .filter((text) => text === inspect || text === clear);
+    assert.deepEqual(offered(line3), [inspect, clear]);
+    assert.deepEqual(offered(wholeSiteScope("backlog")), [inspect]);
+    for (const scope of [
+      wholeSiteScope("home"),
+      wholeSiteScope("first_week"),
+      assetScope,
+      jobScope,
+    ])
+      assert.deepEqual(offered(scope), []);
+  });
+
+  it("starts over from the page's filters once the conversation cleared its own (#1828)", async () => {
+    const { talk, sent, settle } = setup();
+    const start: AskStart = { origin: null, scope: line3 };
+    let about: AskStart | null = null;
+    const press = async () => {
+      openAsk(talk, about, start, (next) => {
+        about = next;
+        talk.start(next.scope);
+      });
+      await settle();
+    };
+    await press();
+    assert.ok(talk.ask(askSelectionQuestions.clear));
+    await settle();
+    assert.deepEqual(aboutNow(talk, about), {
+      origin: null,
+      scope: wholeSiteScope("backlog"),
+    });
+    await press();
+    assert.deepEqual(sent.at(-1)?.scope, line3);
+    assert.deepEqual(sent.at(-1)?.questions, []);
   });
 
   it("doesn't suggest the question just asked", () => {

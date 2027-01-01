@@ -10,6 +10,7 @@ import {
   askCopy,
   askDatesOf,
   askGroupFilter,
+  askSelectionQuestions,
   type BacklogChangeAnswer,
   type BacklogFilters,
   cites,
@@ -17,6 +18,7 @@ import {
   type FirstWeekQuestion,
   type FirstWeekStep,
   firstWeekQuestions,
+  isBacklogFiltered,
   type MonitorContext,
   type MonitorPin,
   openingBacklogView,
@@ -296,6 +298,14 @@ export function askStarters(
           },
           { text: t("web.ask.starter.urgent") },
           { text: t("web.ask.starter.high") },
+          ...(scope.source === "backlog"
+            ? [
+                { text: askSelectionQuestions.inspect },
+                ...(isBacklogFiltered(scope.filters)
+                  ? [{ text: askSelectionQuestions.clear }]
+                  : []),
+              ]
+            : []),
         ];
   return starters.filter(({ text }) => text !== asked);
 }
@@ -428,6 +438,20 @@ export function pressAsk(talk: AskConversation, start: () => void): void {
 }
 
 /**
+ * What the conversation is about now: what it started from, until its filters
+ * are cleared. Then it is about the list alone, and no longer its chart.
+ */
+export function aboutNow(
+  talk: AskConversation,
+  about: AskStart | null,
+): AskStart | null {
+  const now = talk.subject();
+  return now && about && !sameScope(now.scope, about.scope)
+    ? { origin: null, scope: now.scope }
+    : about;
+}
+
+/**
  * A page's own shortcut. `about` is what the conversation started from, known
  * even while a check withholds it, so a shortcut never drops a thread about
  * the same thing.
@@ -439,7 +463,8 @@ export function openAsk(
   start: (next: AskStart) => void,
 ): void {
   const now = talk.read();
-  if (now.kind === "closed" || !about || !sameStart(about, next)) start(next);
+  const held = aboutNow(talk, about);
+  if (now.kind === "closed" || !held || !sameStart(held, next)) start(next);
   else if (now.view === "minimized") talk.restore();
 }
 

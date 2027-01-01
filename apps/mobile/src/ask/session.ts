@@ -12,11 +12,13 @@ import {
   askConversation,
   askCopy,
   askScopeText,
+  askSelectionQuestions,
   type BacklogFilters,
   cites,
   type FirstWeekQuestion,
   type FirstWeekStep,
   firstWeekQuestions,
+  isBacklogFiltered,
   openingBacklogView,
   type WorkOrderDraft,
 } from "@hum/session";
@@ -327,6 +329,10 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       if (asked) {
         draftIndexGeneration += 1;
         unasked = false;
+        // Clearing the filters leaves the chart it started from behind.
+        const now = conversation.subject();
+        source = now?.source ?? null;
+        about = now?.scope ?? null;
       }
       return asked;
     },
@@ -479,7 +485,19 @@ export function askStarters(
       if (step === "pms") return Object.values(firstWeekQuestions).map(asks);
       return STEP_STARTERS[step].map((key) => asks(words[key]));
     }
-    return [words.jobs, words.p1, words.priority].map(asks);
+    return [
+      words.jobs,
+      words.p1,
+      words.priority,
+      ...(scope.source === "backlog"
+        ? [
+            askSelectionQuestions.inspect,
+            ...(isBacklogFiltered(scope.filters)
+              ? [askSelectionQuestions.clear]
+              : []),
+          ]
+        : []),
+    ].map(asks);
   }
   return [
     asks(t("mobile.ask.starter.assetJobs")),

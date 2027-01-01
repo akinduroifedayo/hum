@@ -93,8 +93,8 @@ export function useAskHum({
     context,
     /** Counts conversations, so one's unsent words never reach the next. */
     thread: thread.count,
-    /** Whether it started from one chart, which is never the whole page. */
-    aboutChart: thread.chart,
+    /** Whether it is about one chart, which is never the whole page. */
+    aboutChart: thread.chart && talk.subject()?.source !== null,
     triggerRef,
     start,
     /** A page's or record's own shortcut: its scope, restored if already open. */
