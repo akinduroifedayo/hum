@@ -1304,7 +1304,7 @@ for (const platform of platforms)
             one.asset.name === "Palletizer PZ-2"
               ? {
                   ...one,
-                  cover: "exception" as const,
+                  cover: "excepted" as const,
                   exception: {
                     id: uuid(4900),
                     version: 2,
