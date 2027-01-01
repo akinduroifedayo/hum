@@ -7180,7 +7180,7 @@ describe("guest recovery across visits", () => {
       });
 
     for (const applied of [false, true])
-      it(`leaves the page alone when a reconnect settles a lost Dismiss, applied=${applied}`, async () => {
+      it(`leaves the page alone when a reconnect settles a lost Dismiss, applied=${applied}`, async (test) => {
         const { server, sent } = recorded();
         const guest = await open(server);
         guest.note(NOTE);
@@ -7200,15 +7200,39 @@ describe("guest recovery across visits", () => {
           };
         const body = {};
         const focused: string[] = [];
+        const pane = {
+          clientHeight: 463,
+          scrollHeight: 4000,
+          scrollTop: 0,
+          getBoundingClientRect: () => ({ top: 0 }),
+        };
         Object.assign(document, {
           body,
           activeElement: body,
-          getElementById: (id: string) => ({ focus: () => focused.push(id) }),
+          scrollingElement: pane,
+          getElementById: (id: string) => ({
+            focus: () => focused.push(id),
+            parentElement: pane,
+            getBoundingClientRect: () => ({ top: 2027, bottom: 2093 }),
+          }),
         });
+        Object.assign(globalThis, {
+          getComputedStyle: () => ({ overflowY: "auto" }),
+        });
+        test.after(() =>
+          Reflect.deleteProperty(globalThis, "getComputedStyle"),
+        );
         await connection(guest, false);
         await connection(guest, true);
-        assert.ok(resultOf(guest));
+        const text = guest
+          .rows()
+          .find((e) => e.props.className === "co-recovery-result")?.props
+          .children?.props?.children;
+        assert.ok(text);
         assert.deepEqual(focused, []);
+        assert.equal(pane.scrollTop, 0);
+        // At the top of the page, far above the close-out.
+        assert.equal(guest.notice?.text, text);
         assert.deepEqual(sent.slice(-1), ["dismiss_draft"]);
       });
 

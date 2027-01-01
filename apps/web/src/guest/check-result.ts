@@ -22,6 +22,14 @@ export function reveal(element: Element | null | undefined) {
   else if (above < 0) pane.scrollTop += Math.max(above, below);
 }
 
+/** Whether any of `element` is off screen. */
+export function cutOff(element: Element): boolean {
+  if (!element.parentElement) return false;
+  const [, top, bottom] = viewOf(element);
+  const box = element.getBoundingClientRect();
+  return box.top < top || box.bottom > bottom;
+}
+
 /** Where a result that can't be seen has room beside the actions, while they
  * are on screen and must not move. */
 export function roomFor(
@@ -36,9 +44,8 @@ export function roomFor(
   );
   const first = Math.min(...buttons.map((box) => box.top));
   const last = Math.max(...buttons.map((box) => box.bottom));
+  if (last <= top || first >= bottom || !cutOff(result)) return null;
   const box = result.getBoundingClientRect();
-  if (last <= top || first >= bottom) return null;
-  if (box.top >= top && box.bottom <= bottom) return null;
   const gap = Number.parseFloat(getComputedStyle(row).rowGap) || 0;
   return first - top >= box.height + gap || first - top >= bottom - last
     ? "above"

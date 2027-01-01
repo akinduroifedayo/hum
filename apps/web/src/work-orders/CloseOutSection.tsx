@@ -115,7 +115,12 @@ import {
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
-import { reveal, roomFor, watchCheckResult } from "../guest/check-result.ts";
+import {
+  cutOff,
+  reveal,
+  roomFor,
+  watchCheckResult,
+} from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
@@ -611,12 +616,23 @@ export function CloseOutEditor({
     if (latest) missedReconnect.current = false;
     return latest;
   };
+  const told = useRef<object | null>(null);
+  const resultText = result?.lostDraft
+    ? draftSays(result.lostDraft, detail, viewer.id)
+    : (result?.text ?? "");
   useLayoutEffect(() => {
     if (finalMove || !result?.checked) return;
     const shown = document.getElementById?.(`${base}-result`);
     const room = !place && shown && roomFor(shown, saveButton.current);
     if (room) return setPlaced({ result, at: room });
-    if (!asked.current) return;
+    if (!asked.current) {
+      // Nobody pressed, so the guest can be far from it. The page stays put.
+      if (!place && shown && cutOff(shown) && told.current !== result) {
+        told.current = result;
+        notify(resultText);
+      }
+      return;
+    }
     asked.current = false;
     // Focus can already be on another input by the time the read lands.
     // Never send a repeated activation to a write action.
@@ -625,7 +641,7 @@ export function CloseOutEditor({
     if (!status) return;
     status.focus({ preventScroll: true });
     return watchCheckResult(status, saveButton.current);
-  }, [finalMove, result, base, place]);
+  }, [finalMove, result, resultText, base, place, notify]);
   const checkChoices = async (automatic = false) => {
     if (!review?.check) return;
     const latest = await checkAgain(automatic);
@@ -1484,9 +1500,7 @@ export function CloseOutEditor({
       >
         {here && !finalMove && result?.checked && (
           <p key={result.press} className="wo-note">
-            {result.lostDraft
-              ? draftSays(result.lostDraft, detail, viewer.id)
-              : result.text}
+            {resultText}
           </p>
         )}
       </div>
