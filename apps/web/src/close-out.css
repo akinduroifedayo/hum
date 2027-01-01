@@ -6,6 +6,9 @@
 .co-recovery-result:empty {
   position: absolute;
 }
+.co-actions > .co-recovery-result {
+  flex: 0 0 100%;
+}
 .co-recovery-result:focus {
   scroll-margin-block: var(--space-md);
   outline: 2px solid var(--focus-ring);

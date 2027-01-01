@@ -115,7 +115,7 @@ import {
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
-import { reveal, watchCheckResult } from "../guest/check-result.ts";
+import { reveal, roomFor, watchCheckResult } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
@@ -570,6 +570,12 @@ export function CloseOutEditor({
         JSON.stringify(edits) !== JSON.stringify(form.confirmation.edits));
   }, [review, edits, form.confirmation]);
   const [byProposal, setByProposal] = useState(false);
+  // A result Check again's place can't show, beside the actions instead.
+  const [placed, setPlaced] = useState<{
+    result: object;
+    at: "above" | "below";
+  } | null>(null);
+  const place = placed && placed.result === result ? placed.at : null;
   const checkRegion = useRef<HTMLDivElement>(null);
   // The guest's own edit may move the page. HoldPlace lets only that through.
   const [ownEdits, countEdit] = useReducer((n: number) => n + 1, 0);
@@ -599,7 +605,11 @@ export function CloseOutEditor({
     return latest;
   };
   useLayoutEffect(() => {
-    if (finalMove || !asked.current || !result?.checked) return;
+    if (finalMove || !result?.checked) return;
+    const shown = document.getElementById?.(`${base}-result`);
+    const room = !place && shown && roomFor(shown, saveButton.current);
+    if (room) return setPlaced({ result, at: room });
+    if (!asked.current) return;
     asked.current = false;
     // Focus can already be on another input by the time the read lands.
     // Never send a repeated activation to a write action.
@@ -608,7 +618,7 @@ export function CloseOutEditor({
     if (!status) return;
     status.focus({ preventScroll: true });
     return watchCheckResult(status, saveButton.current);
-  }, [finalMove, result, base]);
+  }, [finalMove, result, base, place]);
   const checkChoices = async (automatic = false) => {
     if (!review?.check) return;
     const latest = await checkAgain(automatic);
@@ -836,7 +846,11 @@ export function CloseOutEditor({
     firstFieldRef.current?.focus();
   }, []);
 
+  const wasChecking = useRef(false);
   useEffect(() => {
+    // Only a press moves the focus here, never the end of its check.
+    const ended = wasChecking.current;
+    wasChecking.current = !!review?.check;
     if (!review) return;
     // The comparison now explains the refusal, including after the last
     // choice unlocks the actions. Do not repeat the old inline warning.
@@ -844,6 +858,7 @@ export function CloseOutEditor({
     refused.current = null;
     if (typeof document === "undefined") return;
     if (
+      !ended &&
       !asked.current &&
       !result?.checked &&
       (review.action || review.check) &&
@@ -1444,23 +1459,25 @@ export function CloseOutEditor({
 
   // Keep the result beside the group that contained Check again, even
   // when confirming the proposal removes its controls.
-  const atProposal = review?.check ? choices?.inProposal : byProposal;
-  const recoveryStatus = guest && (
-    <div
-      className="co-recovery-result"
-      role="status"
-      id={`${base}-result`}
-      tabIndex={result?.checked ? -1 : undefined}
-    >
-      {!finalMove && result?.checked && (
-        <p key={result.press} className="wo-note">
-          {result.lostDraft
-            ? draftSays(result.lostDraft, detail, viewer.id)
-            : result.text}
-        </p>
-      )}
-    </div>
-  );
+  const atProposal = review?.check ? choices?.inProposal : byProposal && !place;
+  const below = place === "below" && !review?.check;
+  const recoveryStatus = (here: boolean) =>
+    guest && (
+      <div
+        className="co-recovery-result"
+        role="status"
+        id={here ? `${base}-result` : undefined}
+        tabIndex={here && result?.checked ? -1 : undefined}
+      >
+        {here && !finalMove && result?.checked && (
+          <p key={result.press} className="wo-note">
+            {result.lostDraft
+              ? draftSays(result.lostDraft, detail, viewer.id)
+              : result.text}
+          </p>
+        )}
+      </div>
+    );
   const partsError = errors.parts;
   const settingFailed = setting.kind === "failed";
 
@@ -1510,7 +1527,7 @@ export function CloseOutEditor({
           />
         ) : null}
 
-        {atProposal && recoveryStatus}
+        {atProposal && recoveryStatus(true)}
       </div>
       {setting.kind === "loading" ? (
         <p className="co-muted" role="status">
@@ -1798,7 +1815,7 @@ export function CloseOutEditor({
             shown={!!result?.checked}
           />
         ) : null}
-        {!atProposal && recoveryStatus}
+        {!atProposal && recoveryStatus(!below)}
         {finalMove === "check" ? (
           <div className="co-choice-summary" role="alert">
             <strong className="co-choice-line">
@@ -1872,6 +1889,7 @@ export function CloseOutEditor({
           {words.cancel}
         </button>
         {choices?.link}
+        {recoveryStatus(below)}
         {finalMove ||
         (online && pending && !completed && choices?.locked) ? null : (
           <p className="co-after">

@@ -29,7 +29,7 @@ Object.assign(globalThis, {
 const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
-const { reveal, watchCheckResult } = await import(
+const { reveal, roomFor, watchCheckResult } = await import(
   "../src/guest/check-result.ts"
 );
 const { authCopy } = await import("../src/auth-copy.ts");
@@ -7070,6 +7070,39 @@ describe("guest recovery across visits", () => {
         assert.equal(guest.shows.note, NOTE);
       });
 
+    for (const applied of [false, true])
+      it(`leaves the page alone when a reconnect settles a lost Dismiss, applied=${applied}`, async () => {
+        const { server, sent } = recorded();
+        const guest = await open(server);
+        guest.note(NOTE);
+        server.write({ note: "Staff" });
+        server.fail.edit = CHANGED;
+        await guest.press(words.saveForLater);
+        delete server.fail.edit;
+        guest.choice("note").onChange();
+        server.fail.confirm = DOWN;
+        find(guest, words.draft.dismiss)?.onClick();
+        await guest.settled();
+        assert.ok(find(guest, CHECK));
+        if (applied)
+          server.extra.closeout_draft = {
+            ...server.extra.closeout_draft,
+            state: "dismissed",
+          };
+        const body = {};
+        const focused: string[] = [];
+        Object.assign(document, {
+          body,
+          activeElement: body,
+          getElementById: (id: string) => ({ focus: () => focused.push(id) }),
+        });
+        await connection(guest, false);
+        await connection(guest, true);
+        assert.ok(resultOf(guest));
+        assert.deepEqual(focused, []);
+        assert.deepEqual(sent.slice(-1), ["dismiss_draft"]);
+      });
+
     it("stops saying a proposal hasn't been dismissed once it has", async () => {
       const { server, sent } = recorded();
       const guest = await compared(server);
@@ -8483,6 +8516,40 @@ describe("guest recovery across visits", () => {
             );
             assert.ok(at() + height <= view.top + view.height || height > 400);
           }
+      });
+
+      it("puts a result with no room to show on the side of the actions that has it", () => {
+        page({ check: null, action: 500, scroll: 0 });
+        const box = (top: number, height: number) => ({
+          getBoundingClientRect: () => ({ top, bottom: top + height, height }),
+        });
+        const where = (
+          result: [number, number],
+          tops: number[],
+          view = 463,
+        ) => {
+          const pane = {
+            ...box(0, view),
+            clientHeight: view,
+            scrollHeight: 9000,
+          };
+          const row = {
+            parentElement: pane,
+            querySelectorAll: () => tops.map((top) => box(top, 44)),
+          };
+          return roomFor(
+            { parentElement: pane, ...box(...result) } as unknown as Element,
+            { parentElement: row } as unknown as Element,
+          );
+        };
+        // Firefox at 320px with text at 200%: 186px, and 112px above.
+        assert.equal(where([-90, 186], [112, 162, 212]), "below");
+        // Dismiss's result, in a proposal far above the actions.
+        assert.equal(where([-766, 66], [191, 191, 241]), "above");
+        assert.equal(where([10, 66], [112, 162, 212]), null);
+        assert.equal(where([-766, 66], [900, 900, 950]), null);
+        // Neither side fits: the side that shows more.
+        assert.equal(where([-90, 300], [170, 220, 270]), "above");
       });
 
       it("moves no action on screen to reveal a result", () => {

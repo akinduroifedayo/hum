@@ -22,6 +22,29 @@ export function reveal(element: Element | null | undefined) {
   else if (above < 0) pane.scrollTop += Math.max(above, below);
 }
 
+/** Where a result that can't be seen has room beside the actions, while they
+ * are on screen and must not move. */
+export function roomFor(
+  result: Element,
+  action: Element | null,
+): "above" | "below" | null {
+  const row = action?.parentElement;
+  if (!row || !result.parentElement) return null;
+  const [, top, bottom] = viewOf(row);
+  const buttons = [...row.querySelectorAll(":scope > button")].map((button) =>
+    button.getBoundingClientRect(),
+  );
+  const first = Math.min(...buttons.map((box) => box.top));
+  const last = Math.max(...buttons.map((box) => box.bottom));
+  const box = result.getBoundingClientRect();
+  if (last <= top || first >= bottom) return null;
+  if (box.top >= top && box.bottom <= bottom) return null;
+  const gap = Number.parseFloat(getComputedStyle(row).rowGap) || 0;
+  return first - top >= box.height + gap || first - top >= bottom - last
+    ? "above"
+    : "below";
+}
+
 /** Earlier sections (including Similar past fixes) may finish loading after
  * the check. Reveal only a clipped result, only while it owns focus, and
  * never by moving an action that is on screen. */
