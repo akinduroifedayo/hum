@@ -660,7 +660,7 @@ export function createMachineIngest({
         body,
         async (client, feed, events, signals, receivedAt) => {
           if (feed.state !== "on") return refuse("feed_off");
-          const { rows } = await client.query<SavedRow>(
+          const earlier = await client.query<SavedRow>(
             `SELECT e.id, e.event_id, e.sent, e.received_at, e.result, e.reason,
                     m.number AS mapping, m.unit, e.evidence, e.evidence_reason,
                     v.number AS evidence_mapping, v.unit AS evidence_unit
@@ -669,7 +669,8 @@ export function createMachineIngest({
              WHERE e.feed_id = $1 AND e.event_id = ANY($2::text[])`,
             [feedId, events.flatMap((e) => e.eventId ?? [])],
           );
-          const saved = new Map(rows.map((row) => [row.event_id, row]));
+          const saved = new Map(earlier.rows.map((row) => [row.event_id, row]));
+          const rows: object[] = [];
           const again = new Map<
             string,
             { repeats: number; conflicts: number }
@@ -719,29 +720,20 @@ export function createMachineIngest({
               observedAt,
             });
             const id = ids.shift() ?? randomUUID();
-            await client.query(
-              `INSERT INTO machine_event (id, site_id, feed_id, event_id, sent, observed_at,
-                 received_at, result, reason, signal_id, mapping_id, asset_id,
-                 evidence, evidence_reason, evidence_mapping_id)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-              [
-                id,
-                siteId,
-                feedId,
-                eventId,
-                JSON.stringify(sent),
-                observedAt,
-                receivedAt,
-                result,
-                reason,
-                signal?.id ?? null,
-                signal?.mapping_id ?? null,
-                signal?.asset_id ?? null,
-                judged.evidence,
-                judged.reason,
-                judged.as?.mapping_id ?? null,
-              ],
-            );
+            rows.push({
+              id,
+              event_id: eventId,
+              sent,
+              observed_at: observedAt,
+              result,
+              reason,
+              signal_id: signal?.id ?? null,
+              mapping_id: signal?.mapping_id ?? null,
+              asset_id: signal?.asset_id ?? null,
+              evidence: judged.evidence,
+              evidence_reason: judged.reason,
+              evidence_mapping_id: judged.as?.mapping_id ?? null,
+            });
             const row: SavedRow = {
               id,
               event_id: eventId,
@@ -759,6 +751,21 @@ export function createMachineIngest({
             saved.set(eventId, row);
             receipts.push(receiptOf(row, false));
           }
+          // All at once, in the order sent.
+          if (rows.length > 0)
+            await client.query(
+              `INSERT INTO machine_event (id, site_id, feed_id, event_id, sent, observed_at,
+                 received_at, result, reason, signal_id, mapping_id, asset_id,
+                 evidence, evidence_reason, evidence_mapping_id)
+               SELECT id, $1, $2, event_id, sent, observed_at, $3, result, reason, signal_id,
+                 mapping_id, asset_id, evidence, evidence_reason, evidence_mapping_id
+               FROM jsonb_to_recordset($4::jsonb) AS e(id uuid, event_id text, sent jsonb,
+                 observed_at timestamptz, result text, reason text, signal_id uuid,
+                 mapping_id uuid, asset_id uuid, evidence text, evidence_reason text,
+                 evidence_mapping_id uuid)
+               ORDER BY id`,
+              [siteId, feedId, receivedAt, JSON.stringify(rows)],
+            );
           for (const [id, { repeats, conflicts }] of again)
             await client.query(
               `INSERT INTO machine_event_repeat AS r (machine_event_id, repeats, conflicts, last_at)
