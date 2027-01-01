@@ -862,7 +862,7 @@ export function WorkJobs({
         {notice === "changed" && !changedAtFoot && !keeps ? changed : null}
       </header>
       {!list && notice === null && (moves.busy || !report.waits) ? (
-        <div className="wkr-jobs-wait" ref={wait}>
+        <div ref={wait} className="wkr-jobs-wait">
           <SkeletonLines
             rows={8}
             label={t("session.work-report.loadingJobs")}
