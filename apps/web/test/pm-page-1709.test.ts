@@ -315,20 +315,22 @@ describe("marks (#1709)", () => {
       cycle(3, "2026-12-09", { outcome: "late", done_on: "2026-12-12" }),
       cycle(4, "2026-12-10", { outcome: "skipped", done_on: null }),
     ]);
-    const html = renderToStaticMarkup(
-      createElement(PmDueWork, {
-        work,
-        facts: pmDueFacts(work),
-        dates: "",
-        page: openingPmPage,
-        setPage: nothing,
-        turn: 0,
-        narrow: false,
-        onOpen: nothing,
-      }),
-    );
-    const late = [...html.matchAll(/<td class="pmp-late">([^<]+)</g)];
-    assert.deepEqual(late.map(([, due]) => due).sort(), ["7 Dec", "8 Dec"]);
+    for (const narrow of [false, true]) {
+      const html = renderToStaticMarkup(
+        createElement(PmDueWork, {
+          work,
+          facts: pmDueFacts(work),
+          dates: "",
+          page: openingPmPage,
+          setPage: nothing,
+          turn: 0,
+          narrow,
+          onOpen: nothing,
+        }),
+      );
+      const late = [...html.matchAll(/class="pmp-late">(?:Due )?([^<]+)</g)];
+      assert.deepEqual(late.map(([, due]) => due).sort(), ["7 Dec", "8 Dec"]);
+    }
   });
 
   it("draws every mark of one week as its own button, named in full", () => {

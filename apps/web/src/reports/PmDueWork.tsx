@@ -334,7 +334,11 @@ function DueItem({
         <span className="pmp-row-meta">
           <span className="pmp-code">{cycle.asset.code}</span>
           <span>{cycle.pm.name}</span>
-          <span>{pmPageText.dueDates(pmDueText(cycle, today))}</span>
+          <span
+            className={pmMarkOpen(pmMarkKind(cycle)) ? "pmp-late" : undefined}
+          >
+            {pmPageText.dueDates(pmDueText(cycle, today))}
+          </span>
         </span>
         <Outcome cycle={cycle} today={today} />
       </div>
