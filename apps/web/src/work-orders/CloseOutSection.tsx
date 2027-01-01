@@ -4,6 +4,7 @@ import {
   type CloseOut,
   type CloseOutRole,
   type CloseOutSetting,
+  type CloseOutValueField,
   type CloseOutValues,
   type ComponentsKnown,
   type ConfirmReason,
@@ -115,10 +116,12 @@ import { watchCheckResult } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
+  newerEdits,
   readGuest,
   refreshGuest,
   selectedDraft,
 } from "../guest/close-out-choices.ts";
+import { HoldPlace } from "../guest/HoldPlace.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { OfflineNote, TryAgain } from "../shell/States.tsx";
@@ -411,6 +414,8 @@ export function CloseOutEditor({
     text: string;
     checked: boolean;
     version: number | undefined;
+    /** The comparison it was shown with. A newer one replaces it. */
+    revision?: number;
   } | null>(null);
   // The external store can release the final move before onCheck returns,
   // including on a reconnect. Render its receipt in the same commit that
@@ -423,14 +428,23 @@ export function CloseOutEditor({
       !finalMove &&
       order.status === "in_progress"
     )
-      setLocalResult({
-        press: 1,
+      setLocalResult((last) => ({
+        press: (last?.press ?? 0) + 1,
         checked: true,
         version: held?.version,
+        revision: form.review?.revision ?? 0,
         text: t("web.guestChoice.checkedInProgress"),
-      });
+      }));
   }
-  const result = localResult?.version === held?.version ? localResult : null;
+  // What a check found stays true when staff save something else, so only a
+  // newer comparison replaces it. Save's own feedback is about one version.
+  const result =
+    localResult &&
+    (localResult.checked
+      ? (form.review?.revision ?? 0) <= (localResult.revision ?? 0)
+      : localResult.version === held?.version)
+      ? localResult
+      : null;
   // Closing a comparison and wrapping the result can both move the actions.
   // Keep the next tap on Save even if the browser already anchored the scroll.
   useLayoutEffect(() => {
@@ -486,6 +500,8 @@ export function CloseOutEditor({
     text: string;
     saveOnly?: boolean;
     confirmed?: boolean;
+    /** What the unanswered press sent. */
+    sent?: CloseOutValues | undefined;
   } | null>(null);
   useLayoutEffect(() => {
     if (!receipt || (receipt.confirmed && form.confirmation)) return;
@@ -496,23 +512,28 @@ export function CloseOutEditor({
       press: (last?.press ?? 0) + 1,
       checked: true,
       version: held?.version,
-      text:
-        (isCloseOutDirty(held, form.draft) ||
-          form.followUpEdit !== undefined) &&
-        (!receipt.confirmed || newer.current)
-          ? t("web.guestChoice.newer", {
-              result: receipt.saveOnly
-                ? t("web.guestChoice.earlier")
-                : receipt.text,
-            })
-          : receipt.text,
+      revision: form.review?.revision ?? 0,
+      text: (
+        receipt.confirmed
+          ? dirty && newer.current
+          : form.followUpEdit !== undefined ||
+            newerEdits(form, receipt.sent, editedSince.current)
+      )
+        ? t("web.guestChoice.newer", {
+            result: receipt.saveOnly
+              ? t("web.guestChoice.earlier")
+              : receipt.text,
+          })
+        : receipt.text,
     }));
   }, [receipt, held, form]);
   // Changes to the saved list or a proposal disappearing can make the
   // draft dirty without the guest changing anything after Confirm all.
   const newer = useRef(false);
+  const editedSince = useRef<ReadonlySet<CloseOutValueField>>(new Set());
   useLayoutEffect(() => {
     if (!review?.check) return;
+    editedSince.current = review.unanswered?.edited ?? new Set();
     newer.current =
       !!review.unanswered?.edited.size ||
       (!!form.confirmation &&
@@ -520,25 +541,18 @@ export function CloseOutEditor({
   }, [review, edits, form.confirmation]);
   const [byProposal, setByProposal] = useState(false);
   const [checkHeight, setCheckHeight] = useState(0);
-  const [editingHeight, setEditingHeight] = useState(0);
   const checkRegion = useRef<HTMLDivElement>(null);
-  const checkReturn = useRef<{ proposalTop?: number | undefined } | null>(null);
+  // A guest pressed Check again and has no result yet. A reconnect that
+  // finishes that check still owes them the focus.
+  const asked = useRef(false);
   // Hum came back while a check begun before that was still pending.
   const missedReconnect = useRef(false);
   const startCheck = (automatic: boolean) => {
     missedReconnect.current = false;
     const button = document.getElementById?.(`${base}-check`);
     setByProposal(!finalMove && review?.action?.press === "confirm_draft");
-    setEditingHeight(0);
     setCheckHeight(button?.parentElement?.offsetHeight ?? 0);
-    checkReturn.current = automatic
-      ? null
-      : {
-          proposalTop:
-            review?.action?.press === "confirm_draft"
-              ? button?.getBoundingClientRect?.().top
-              : undefined,
-        };
+    if (!automatic) asked.current = true;
     setLocalResult(null);
     setChecking(true);
   };
@@ -548,20 +562,18 @@ export function CloseOutEditor({
     const latest = await onCheck();
     setChecking(false);
     if (latest) missedReconnect.current = false;
-    else checkReturn.current = null;
     return latest;
   };
   useLayoutEffect(() => {
-    if (finalMove || !checkReturn.current || !result?.checked) return;
-    const { proposalTop } = checkReturn.current;
-    checkReturn.current = null;
+    if (finalMove || !asked.current || !result?.checked) return;
+    asked.current = false;
     // Focus can already be on another input by the time the read lands.
     // Never send a repeated activation to a write action.
     if (document.activeElement !== document.body) return;
     const status = document.getElementById?.(`${base}-result`);
     if (!status) return;
     status.focus({ preventScroll: true });
-    return watchCheckResult(status, proposalTop);
+    return watchCheckResult(status);
   }, [finalMove, result, base]);
   const checkChoices = async (automatic = false) => {
     if (!review?.check) return;
@@ -604,6 +616,7 @@ export function CloseOutEditor({
       (action.press !== "confirm_draft" || decided?.state === "ready")
     )
       setReceipt({
+        sent: review.unanswered.expected,
         saveOnly: action.press === "save",
         text:
           action.press === "complete" && latest.closeout?.confirmed_at
@@ -612,6 +625,7 @@ export function CloseOutEditor({
       });
     else if (latest.work_order.status === "in_progress")
       setReceipt({
+        sent: review.unanswered?.expected,
         text:
           review.unanswered &&
           !seenMatches(review.unanswered.expected, latest.closeout)
@@ -755,7 +769,7 @@ export function CloseOutEditor({
     refused.current = null;
     if (typeof document === "undefined") return;
     if (
-      !checkReturn.current &&
+      !asked.current &&
       !result?.checked &&
       (review.action || review.check) &&
       // i18n-ignore: CSS selector for controls that retain focus.
@@ -783,19 +797,9 @@ export function CloseOutEditor({
 
   const edit = (next: CloseOutDraft) => {
     if (submitted) return;
-    // Clearing the receipt while typing must not collapse the last row
-    // and pull the actions under the guest's finger at the scroll limit.
-    if (result?.checked && !byProposal && checkRegion.current) {
-      const region = checkRegion.current;
-      const pane = scrollParent(region);
-      if (
-        pane.scrollTop > 0 &&
-        pane.scrollHeight - pane.scrollTop - pane.clientHeight <
-          region.offsetHeight
-      )
-        setEditingHeight(region.offsetHeight);
-    }
-    setLocalResult(null);
+    // A check's result outlives typing. Taking it away would pull the
+    // actions up to where Check again was.
+    setLocalResult((last) => (last?.checked ? last : null));
     setForm((form) => {
       const changed = saveForLater
         ? editCloseOutForm(form, next)
@@ -942,7 +946,10 @@ export function CloseOutEditor({
       document.activeElement?.id === `${base}-${press}`
     )
       pressedControl.current = document.activeElement;
-    setEditingHeight(0);
+    asked.current = false;
+    setCheckHeight(0);
+    if (saveButton.current?.parentElement?.style)
+      saveButton.current.parentElement.style.paddingBottom = "";
     attempt.current = {
       press,
       partial: false,
@@ -1294,8 +1301,6 @@ export function CloseOutEditor({
   // Keep the result beside the group that contained Check again, even
   // when confirming the proposal removes its controls.
   const atProposal = review?.check ? choices?.inProposal : byProposal;
-  const regionHeight =
-    checking || result?.checked ? checkHeight : editingHeight;
   const recoveryStatus = guest && (
     <div
       className="co-recovery-result"
@@ -1631,9 +1636,22 @@ export function CloseOutEditor({
       <div
         ref={checkRegion}
         className="co-check-region"
-        data-reserved={(!!regionHeight && !atProposal) || undefined}
-        style={{ minHeight: (!atProposal && regionHeight) || undefined }}
+        data-reserved={(!!checkHeight && !atProposal) || undefined}
+        style={{ minHeight: (!atProposal && checkHeight) || undefined }}
       >
+        {guest ? (
+          <HoldPlace
+            checking={checking || !!receipt || finalMove === "check"}
+            answer={[detail, checking, receipt, localResult, finalMove]}
+            action={saveButton}
+            region={checkRegion}
+            check={`${base}-check`}
+            result={`${base}-result`}
+            atProposal={!!atProposal}
+            shown={!!result?.checked}
+            onShort={setCheckHeight}
+          />
+        ) : null}
         {!atProposal && recoveryStatus}
         {finalMove === "check" ? (
           <div className="co-choice-summary" role="alert">

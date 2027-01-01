@@ -17,6 +17,7 @@ import {
   closeOutChanges,
   draftOfCloseOut,
   editCloseOutForm,
+  quantityWaits,
   reenteredParts,
   savedSince,
   seenOf,
@@ -256,6 +257,22 @@ export function checkedChoices(form: CloseOutForm): CloseOutForm {
       ? { ...review, fields, check: false, revision: review.revision + 1 }
       : undefined,
   };
+}
+
+/** Whether the guest changed an answer after the press that Hum never
+ * answered and hasn't saved it. What staff saved since is not their edit. */
+export function newerEdits(
+  form: CloseOutForm,
+  sent: CloseOutValues | undefined,
+  edited: ReadonlySet<Field>,
+): boolean {
+  const now = valuesOfDraft(form.draft);
+  const since = closeOutChanges(sent ?? seenOf(form.held), now);
+  return (Object.keys(closeOutChanges(form.held, now)) as Field[]).some(
+    (key) =>
+      key in since &&
+      (edited.has(key) || (key === "parts_used" && quantityWaits(form.draft))),
+  );
 }
 
 export interface Confirmation {

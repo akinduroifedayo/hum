@@ -24,6 +24,7 @@ Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
 Object.assign(globalThis, {
   requestAnimationFrame: (run: () => void) => setImmediate(run),
 });
+const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
@@ -270,7 +271,10 @@ function seen(tree: unknown): Drawn[] {
 }
 
 /** The guest's work order page as the browser keeps it: one editor per key. */
-async function open(server: ReturnType<typeof hum>) {
+async function open(
+  server: ReturnType<typeof hum>,
+  nodeOf?: Parameters<typeof mount>[2],
+) {
   // A link another test followed stays in the address.
   history.replaceState(null, "", "/");
   const signedIn = {
@@ -306,7 +310,10 @@ async function open(server: ReturnType<typeof hum>) {
     }
     const same = editor?.key === found.key ? editor : null;
     same?.at.update(found.props);
-    editor = same ?? { key: found.key, at: mount(found.type, found.props) };
+    editor = same ?? {
+      key: found.key,
+      at: mount(found.type, found.props, nodeOf),
+    };
     return editor.at.tree();
   };
   /** A form the guest can use now, not one kept out of sight. */
@@ -7054,11 +7061,20 @@ describe("guest recovery across visits", () => {
           assert.equal(more(), 1);
           assert.equal(document.activeElement, field);
           assert.equal(guest.shows.note, "Check the gasket");
-          // The follow-up is automatic, so its result takes no focus either.
+          // The guest pressed Check again, so the follow-up that answers it
+          // owes them the focus. Focus they moved to a field stays there.
           const focused = on === "a field" ? field : body;
           Object.assign(document, { activeElement: focused });
           await answer();
-          assert.equal(document.activeElement, focused);
+          if (on === "a field") assert.equal(document.activeElement, field);
+          else
+            assert.equal(
+              document.activeElement?.id,
+              guest
+                .rows()
+                .find((e) => e.props.className === "co-recovery-result")?.props
+                .id,
+            );
           assert.equal(guest.shows.note, "Check the gasket");
           assert.equal(server.stored?.note, NOTE);
           assert.equal(supplied.length, 1);
@@ -7225,6 +7241,365 @@ describe("guest recovery across visits", () => {
         }
       });
     }
+    // A model of the page: a comparison above the actions that closes with the
+    // check, and a scroll position the page's end can cut. It proves the
+    // correction, not the layout: only a browser shows where a tap lands.
+    for (const press of [words.saveForLater, words.complete])
+      for (const [place, rest, fromEnd] of [
+        ["at the end of the page", 1600, 0],
+        ["65px from the end", 1600, 65],
+        ["far from the end", 1600, 500],
+        ["on a page too short to scroll back", 300, 65],
+      ] as const)
+        it(`keeps the actions in place when a check after ${press} closes the comparison, ${place}`, async () => {
+          const { server, outcomes, supplied } = guardedHum();
+          server.write({
+            problem: leaking,
+            cause: wear,
+            remedy: replaced,
+            parts_used: [],
+          });
+          const view = 460;
+          const below = 150;
+          const page = { compared: false, region: 0, at: 0 };
+          const above = () => rest + (page.compared ? 287 : 0);
+          const furthest = () =>
+            Math.max(0, above() + page.region + below - view);
+          const pane = {
+            clientHeight: view,
+            get scrollHeight() {
+              return above() + page.region + below;
+            },
+            get scrollTop() {
+              page.at = Math.min(page.at, furthest());
+              return page.at;
+            },
+            set scrollTop(to: number) {
+              page.at = Math.max(0, Math.min(to, furthest()));
+            },
+          };
+          const actions = () => above() + page.region - pane.scrollTop;
+          let place: { at: InstanceType<typeof HoldPlace>; was: Props } | null =
+            null;
+          const guest = await open(server, (element) => {
+            if (element.props.className === "co-check-region") {
+              // As React calls it: before this change to the page, and after.
+              const next = elements(element).find(
+                (e) => nameOf(e) === "HoldPlace",
+              )?.props as InstanceType<typeof HoldPlace>["props"];
+              const was = place?.was as typeof next;
+              const at = place?.at ?? new HoldPlace(next);
+              (at as { props: unknown }).props = next;
+              const top = was ? at.getSnapshotBeforeUpdate(was) : null;
+              place = { at, was: next };
+              const inside = elements(element).map((e) => e.props.className);
+              page.compared = inside.includes("co-choice-summary");
+              page.region = Math.max(
+                element.props.style?.minHeight ?? 0,
+                page.compared ? 187 : 0,
+              );
+              const region = { parentElement: pane, offsetHeight: page.region };
+              next.region.current = region as HTMLElement;
+              if (was) at.componentDidUpdate(was, null, top);
+              return region;
+            }
+            return {
+              parentElement: pane,
+              focus: () => {},
+              getBoundingClientRect: () => ({ top: actions() }),
+            };
+          });
+          Object.assign(globalThis, {
+            getComputedStyle: () => ({ overflowY: "auto" }),
+          });
+          Object.assign(document, {
+            body: {},
+            activeElement: null,
+            getElementById: () => ({
+              focus: () => {},
+              parentElement: { offsetHeight: 187 },
+            }),
+          });
+          try {
+            guest.note(NOTE);
+            server.write({ note: "Staff" });
+            guest.ask();
+            await guest.settled();
+            guest.choice("note").onChange();
+            outcomes.push("commit-and-lose");
+            await guest.press(press);
+            guest.rows();
+            assert.equal(page.compared, true);
+            pane.scrollTop = furthest() - fromEnd;
+            const before = actions();
+            const sent = supplied.length;
+            await guest.press("Check again");
+            guest.rows();
+            assert.ok(checkedResult(guest));
+            assert.equal(page.compared, false);
+            assert.equal(actions(), before);
+            assert.equal(supplied.length, sent);
+            // A later press on Complete still works at once.
+            assert.equal(guest.control(words.complete).disabled, false);
+          } finally {
+            Reflect.deleteProperty(globalThis, "getComputedStyle");
+          }
+        });
+    for (const path of ["save", "complete", "confirm"] as const)
+      for (const retry of ["overlapping", "after the failure"])
+        for (const where of ["the page", "a field"])
+          it(`gives a manual check's ${retry} reconnect its focus: ${path}, focus on ${where}`, async () => {
+            const { server, outcomes } = guardedHum();
+            server.write({
+              problem: leaking,
+              cause: wear,
+              remedy: replaced,
+              parts_used: [],
+            });
+            if (path === "confirm") {
+              server.extra = independentProposal();
+              server.works.confirmCloseOut = async () => {
+                server.extra.closeout_draft.state = "confirmed";
+                server.write({ confirmed_at: "2026-12-30T09:05:00.000Z" });
+                return DOWN;
+              };
+            }
+            const guest = await open(server);
+            guest.note(NOTE);
+            server.write({ note: "Staff" });
+            guest.ask();
+            await guest.settled();
+            guest.choice("note").onChange();
+            if (path !== "confirm") outcomes.push("commit-and-lose");
+            if (path === "confirm") {
+              guest.draft("ConfirmAll");
+              await guest.settled();
+            } else
+              await guest.press(
+                path === "save" ? words.saveForLater : words.complete,
+              );
+            const body = {};
+            const field = { id: "elsewhere", matches: () => true };
+            const connect = async (value: boolean) => {
+              Object.defineProperty(navigator, "onLine", {
+                value,
+                configurable: true,
+              });
+              guest.renderShell();
+              await guest.settled();
+            };
+            Object.assign(document, {
+              body,
+              activeElement: body,
+              getElementById: (id: string) => ({
+                focus: () => Object.assign(document, { activeElement: { id } }),
+              }),
+            });
+            server.hold = true;
+            guest.tap("Check again");
+            await guest.settled();
+            await connect(false);
+            if (retry === "overlapping") await connect(true);
+            server.waiting.shift()?.(DOWN);
+            await guest.settled();
+            if (retry === "after the failure") await connect(true);
+            // The warning leaves the page, and its focus with it.
+            Object.assign(document, {
+              activeElement: where === "a field" ? field : body,
+            });
+            server.hold = false;
+            server.waiting.shift()?.();
+            await guest.settled();
+            assert.ok(checkedResult(guest));
+            const id = guest
+              .rows()
+              .find((e) => e.props.className === "co-recovery-result")
+              ?.props.id;
+            assert.equal(
+              document.activeElement?.id,
+              where === "a field" ? field.id : id,
+            );
+          });
+
+    for (const [what, seen] of [
+      ["in view", true],
+      ["scrolled out of view", false],
+    ] as const)
+      it(`puts a proposal's result where Check again was, ${what}`, () => {
+        // The proposal above the result closes, so the page loses its height.
+        const page = { lost: 0 };
+        const pane = {
+          scrollTop: 900,
+          clientHeight: 700,
+          scrollHeight: 3000,
+          getBoundingClientRect: () => ({ top: 50 }),
+        };
+        const at = (place: number) => ({
+          parentElement: pane,
+          getBoundingClientRect: () => ({
+            top: place - page.lost - pane.scrollTop,
+            bottom: place - page.lost - pane.scrollTop + 44,
+          }),
+        });
+        const button = at(seen ? 1300 : 300);
+        const result = at(seen ? 1300 : 300);
+        const before = button.getBoundingClientRect().top;
+        Object.assign(globalThis, {
+          getComputedStyle: () => ({ overflowY: "auto" }),
+        });
+        const realDocument = globalThis.document;
+        Object.assign(globalThis, {
+          document: {
+            getElementById: (id: string) => (id === "check" ? button : result),
+          },
+        });
+        try {
+          const last = {
+            checking: true,
+            answer: [1],
+            action: { current: null },
+            region: { current: null },
+            check: "check",
+            result: "result",
+            atProposal: true,
+            shown: false,
+            onShort: () => assert.fail("nothing to fill"),
+          };
+          const place = new HoldPlace(last);
+          const next = { ...last, checking: false, answer: [2], shown: true };
+          (place as { props: unknown }).props = next;
+          const top = place.getSnapshotBeforeUpdate(last);
+          page.lost = 207;
+          place.componentDidUpdate(last, null, top);
+          assert.equal(pane.scrollTop, seen ? 693 : 900);
+          if (seen) assert.equal(result.getBoundingClientRect().top, before);
+        } finally {
+          if (realDocument)
+            Object.assign(globalThis, { document: realDocument });
+          else Reflect.deleteProperty(globalThis, "document");
+          Reflect.deleteProperty(globalThis, "getComputedStyle");
+        }
+      });
+
+    it("takes no focus for a reconnect check nobody pressed, and keeps its result through typing", async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      const body = {};
+      Object.assign(document, { body, activeElement: body });
+      for (const value of [false, true]) {
+        Object.defineProperty(navigator, "onLine", {
+          value,
+          configurable: true,
+        });
+        guest.renderShell();
+        await guest.settled();
+      }
+      assert.equal(checkedResult(guest), words.savedForLater);
+      assert.equal(document.activeElement, body);
+      guest.note(`${NOTE}.`);
+      guest.note(`${NOTE}..`);
+      assert.equal(checkedResult(guest), words.savedForLater);
+      assert.equal(supplied.length, 1);
+      // The next action clears it.
+      await guest.press(words.saveForLater);
+      assert.ok(
+        !guest.rows().some((e) => e.props.children === words.savedForLater),
+      );
+    });
+
+    for (const typed of [false, true])
+      it(`says newer edits aren't saved only for the guest's own: typed=${typed}`, async () => {
+        const { server, outcomes } = guardedHum();
+        const guest = await open(server);
+        guest.note(NOTE);
+        server.write({ note: "Staff" });
+        guest.ask();
+        await guest.settled();
+        guest.choice("note").onChange();
+        outcomes.push("commit-and-lose");
+        await guest.press(words.saveForLater);
+        server.write({ note: "Staff rewrote it", cause: wear });
+        if (typed) guest.note("Check the gasket");
+        await guest.press("Check again");
+        const says = checkedResult(guest) ?? "";
+        assert.match(says, /saved answers differ/);
+        assert.equal(/newer edits aren’t saved/.test(says), typed);
+        // Their answer is still offered beside the saved one.
+        assert.equal(guest.shows.note, typed ? "Check the gasket" : NOTE);
+        assert.equal(guest.choice("note").checked, false);
+      });
+
+    for (const compared of [false, true])
+      it(`keeps the final move's result when staff changed an answer, comparison first: ${compared}`, async () => {
+        const { server } = guardedHum();
+        server.write({
+          problem: leaking,
+          cause: wear,
+          remedy: replaced,
+          parts_used: [],
+        });
+        const guest = await open(server);
+        guest.note(NOTE);
+        if (compared) {
+          server.write({ note: "Staff" });
+          guest.ask();
+          await guest.settled();
+          guest.choice("note").onChange();
+        }
+        server.fail.move = DOWN;
+        await guest.press(words.complete);
+        server.write({ note: "Staff changed this" });
+        await guest.press("Check again");
+        assert.match(checkedResult(guest) ?? "", /still in progress/);
+        assert.equal(guest.shows.note, "Staff changed this");
+        server.write({ cause: leaking });
+        guest.ask();
+        await guest.settled();
+        assert.match(checkedResult(guest) ?? "", /still in progress/);
+      });
+
+    it("still says a follow-up edit Hum can't save is unsaved after a lost save", async () => {
+      const { server, outcomes } = guardedHum();
+      server.extra = independentProposal();
+      server.extra.closeout_draft.proposal.follow_up = {
+        title: "Inspect guard",
+      };
+      server.works.confirmCloseOut = async () => {
+        server.extra.closeout_draft.state = "confirmed";
+        server.write({ confirmed_at: "2026-12-30T09:05:00.000Z" });
+        return DOWN;
+      };
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      guest.draft("ConfirmAll");
+      await guest.settled();
+      guest.proposal().onEdits({
+        ...guest.proposal().edits,
+        follow_up: { title: "Check guard fit." },
+      });
+      await guest.press("Check again");
+      assert.match(String(guest.alert()), /Check guard fit/);
+      guest.note("Check the gasket");
+      server.write({ note: "Staff again" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      await guest.press("Check again");
+      assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
+    });
     // A read finishing must not turn a repeated activation into a write.
     // The browser checks separately cover hit testing and scroll clamping.
     for (const path of ["proposal", "preliminary save", "final move"]) {
@@ -8363,8 +8738,9 @@ describe("guest recovery across visits", () => {
     assert.equal(server.stored?.note, NOTE);
     assert.equal(checkedResult(guest), words.savedForLater);
     assert.equal(guest.shows.note, NOTE);
+    // Typing keeps the result, so the actions don't move up under a tap.
     guest.note("Later inspection");
-    assert.equal(checkedResult(guest), undefined);
+    assert.equal(checkedResult(guest), words.savedForLater);
     assert.equal(supplied.length, 1);
     assert.ok(
       !guest.rows().some((e) => e.props.className === "co-choice-summary"),
