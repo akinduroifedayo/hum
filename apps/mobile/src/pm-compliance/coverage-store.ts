@@ -2,6 +2,7 @@ import {
   type PmCoverageAnswer,
   type PmExceptionFailure,
   type PmExceptionRequest,
+  pmCoverageHolds,
   pmExceptionRereads,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
@@ -47,8 +48,15 @@ export function coverageStore({
   let view: PmCoverageAnswer | null = null;
   let status: LoadStatus = "idle";
   let version = 0;
-  /** An answer counts only while nothing newer was asked or forgotten. */
-  let asked = 0;
+  /** Replaced when what was read stops being now: nothing from before counts. */
+  let life = {};
+  /** Loads and saves in the order they were sent. */
+  let sent = 0;
+  let newest = 0;
+  /** What sent the view on show. */
+  let shown = 0;
+  /** The last save's own view, to check a load that was out at the time. */
+  let landed: PmCoverageAnswer | null = null;
   let closed = false;
   const set = (next: PmCoverageAnswer | null, as: LoadStatus) => {
     view = next;
@@ -66,17 +74,28 @@ export function coverageStore({
     return true;
   };
   const read = async (): Promise<PmCoverageAnswer | null> => {
-    const turn = ++asked;
+    if (closed) return null;
+    const at = life;
+    sent += 1;
+    const turn = sent;
+    newest = turn;
     if (view === null) set(null, "loading");
-    const answer = await api.read();
-    if (closed || turn !== asked) return null;
-    if (answer.kind === "ok") {
+    for (;;) {
+      const before = landed;
+      const answer = await api.read();
+      if (closed || at !== life || turn !== newest) return null;
+      if (answer.kind !== "ok") {
+        signedOut(answer);
+        set(null, "failed");
+        return null;
+      }
+      // A save landed while this was out, and it may have been read before it.
+      if (landed && landed !== before && !pmCoverageHolds(answer.value, landed))
+        continue;
+      shown = turn;
       set(answer.value, "ok");
       return answer.value;
     }
-    signedOut(answer);
-    set(null, "failed");
-    return null;
   };
   return {
     view: () => view,
@@ -86,24 +105,36 @@ export function coverageStore({
       return status;
     },
     forget: () => {
-      asked += 1;
+      life = {};
       set(null, "idle");
     },
     write: async (request) => {
-      const turn = ++asked;
+      const at = life;
+      sent += 1;
+      const turn = sent;
       const answer = await api.write(request);
-      if (closed)
-        return { ok: false, error: { error: "no_connection" }, now: null };
       if (answer.kind === "ok") {
-        // A view forgotten meanwhile stays gone: it is read on the way back.
-        if (turn === asked) set(answer.value, "ok");
+        if (closed) return { ok: true };
+        landed = answer.value;
+        if (at === life && shown < turn) {
+          shown = turn;
+          set(answer.value, "ok");
+        } else if (view && !pmCoverageHolds(view, answer.value)) {
+          // The newer load on show is from before this save, so it is repeated.
+          set(null, "loading");
+          void read();
+        }
         return { ok: true };
       }
       const error: PmExceptionFailure =
         answer.kind === "refused" ? answer.error : { error: "no_connection" };
-      if (signedOut(answer) || !pmExceptionRereads(error))
-        return { ok: false, error, now: null };
-      return { ok: false, error, now: await read() };
+      const refused = { ok: false as const, error, now: null };
+      if (closed || signedOut(answer) || !pmExceptionRereads(error))
+        return refused;
+      // The view it was about is gone, and the way back reads its own.
+      if (at !== life) return refused;
+      if (error.error === "role_refused") set(null, "loading");
+      return { ...refused, now: await read() };
     },
     subscribe: (listener) => {
       listeners.add(listener);

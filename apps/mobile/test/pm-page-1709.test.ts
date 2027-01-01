@@ -4,10 +4,7 @@ import * as session from "@hum/session";
 import { humTheme, phoneType } from "@hum/tokens";
 import type { Answer } from "../src/auth/api.ts";
 import { coverageApi } from "../src/pm-compliance/coverage-api.ts";
-import {
-  type CoverageStore,
-  coverageStore,
-} from "../src/pm-compliance/coverage-store.ts";
+import { coverageStore } from "../src/pm-compliance/coverage-store.ts";
 import * as pages from "../src/pm-compliance/page-model.ts";
 import { type Look, platforms } from "./draw-part.ts";
 import {
@@ -63,7 +60,7 @@ describe("coverage is only ever about now", () => {
       reply(said);
       await new Promise(setImmediate);
     };
-    return { store, out, answer, waiting: () => replies.length };
+    return { store, out, replies, answer, waiting: () => replies.length };
   };
 
   it("shows nothing once the connection goes, or a read fails", async () => {
@@ -97,7 +94,7 @@ describe("coverage is only ever about now", () => {
     void store.load();
     const saved = store.write(create);
     await answer(ok());
-    assert.equal(store.view(), null, "the read was asked before the write");
+    assert.equal(store.view(), view, "nothing is saved yet");
     await answer(ok(next));
     assert.deepEqual(await saved, { ok: true });
     assert.equal(store.view(), next);
@@ -120,6 +117,160 @@ describe("coverage is only ever about now", () => {
       assert.ok(!result.ok);
       assert.equal(result.now, reads ? view : null);
     }
+  });
+
+  /** The view once `create` is saved. */
+  const landed = coverageOf(
+    machines.map((machine) =>
+      machine.asset.id === uuid(71)
+        ? {
+            ...machine,
+            cover: "excepted" as const,
+            exception: {
+              id: uuid(90),
+              version: 1,
+              reason: "Run to failure.",
+              by_name: "Site supervisor",
+              at: view.as_of.at,
+            },
+          }
+        : machine,
+    ),
+  );
+  const conflict = no("pm_exception_changed", {
+    by_name: "Robin Vale",
+    at: view.as_of.at,
+  });
+  const outcomes: [string, Said, boolean][] = [
+    ["a late save", ok(landed), true],
+    ["a late refusal", no("asset_covered"), false],
+    ["a late lost role", no("role_refused"), false],
+    ["a late conflict", conflict, false],
+    ["no answer", lost, false],
+  ];
+  /** A store with a view on show and a save that Hum hasn't answered. */
+  const saving = async () => {
+    const page = held();
+    void page.store.load();
+    await page.answer(ok());
+    return { ...page, saved: page.store.write(create) };
+  };
+  for (const [name, said, good] of outcomes) {
+    it(`stays gone after ${name} from before the connection went`, async () => {
+      const { store, answer, waiting, saved } = await saving();
+      store.forget();
+      await answer(said);
+      assert.equal(waiting(), 0, "it starts no read");
+      assert.equal(store.view(), null);
+      assert.equal(store.status(), "idle");
+      const result = await saved;
+      assert.equal(result.ok, good, "the form hears what happened");
+      if (said.kind === "refused" && !result.ok)
+        assert.deepEqual(result, { ok: false, error: said.error, now: null });
+    });
+
+    it(`leaves the load after a reconnect to win over ${name}`, async () => {
+      const { store, replies, answer, waiting, saved } = await saving();
+      store.forget();
+      const load = store.load();
+      await answer(said);
+      assert.equal(store.view(), null);
+      assert.equal(waiting(), 1, "only the new load is out");
+      assert.equal((await saved).ok, good);
+      const now = coverageOf(landed.machines);
+      await answer(ok(now));
+      assert.equal(await load, "ok");
+      assert.equal(store.view(), now);
+      assert.equal(replies.length, 0);
+    });
+
+    it(`is not touched by ${name} once closed`, async () => {
+      const { store, out, answer, waiting, saved } = await saving();
+      const before = store.version();
+      store.close();
+      await answer(said);
+      assert.equal((await saved).ok, good);
+      assert.equal(waiting(), 0);
+      assert.equal(store.version(), before);
+      assert.deepEqual(out, []);
+    });
+  }
+
+  it("drops the read after a refusal when the connection goes under it", async () => {
+    for (const leave of ["forget", "close"] as const) {
+      const { store, answer, waiting, saved } = await saving();
+      await answer(conflict);
+      assert.equal(waiting(), 1);
+      store[leave]();
+      const before = store.version();
+      await answer(ok());
+      assert.deepEqual(await saved, {
+        ok: false,
+        error: {
+          error: "pm_exception_changed",
+          by_name: "Robin Vale",
+          at: view.as_of.at,
+        },
+        now: null,
+      });
+      assert.equal(store.version(), before);
+      assert.equal(waiting(), 0);
+    }
+  });
+
+  it("starts nothing once closed, and says nothing of that session", async () => {
+    const { store, out, answer, waiting, saved } = await saving();
+    store.close();
+    void store.load();
+    assert.equal(waiting(), 1);
+    await answer(no("session_ended"));
+    assert.equal((await saved).ok, false);
+    assert.deepEqual(out, []);
+  });
+
+  it("never shows a newer load from before a save that landed meanwhile", async () => {
+    for (const gone of [false, true]) {
+      const { store, answer, waiting, saved } = await saving();
+      if (gone) store.forget();
+      const load = store.load();
+      await answer(ok(landed));
+      assert.deepEqual(await saved, { ok: true });
+      assert.equal(store.view(), gone ? null : landed);
+      await answer(ok());
+      assert.notEqual(store.view(), view, "from before the save");
+      assert.equal(waiting(), 1, "it asks again");
+      await answer(ok(landed));
+      assert.equal(await load, "ok");
+      assert.equal(store.view(), landed);
+    }
+  });
+
+  it("drops a newer view from before a save that lands after it", async () => {
+    for (const gone of [false, true]) {
+      const { store, replies, answer, waiting, saved } = await saving();
+      if (gone) store.forget();
+      void store.load();
+      replies.reverse();
+      await answer(ok());
+      assert.equal(store.view(), view);
+      await answer(ok(landed));
+      assert.deepEqual(await saved, { ok: true });
+      assert.equal(store.view(), null);
+      assert.equal(waiting(), 1);
+      await answer(ok(landed));
+      assert.equal(store.view(), landed);
+    }
+  });
+
+  it("is not left loading by a save that failed over its load", async () => {
+    const { store, answer } = held();
+    const load = store.load();
+    const saved = store.write(create);
+    await answer(ok());
+    await answer(lost);
+    assert.equal((await saved).ok, false);
+    assert.equal(await load, "ok");
+    assert.equal(store.view(), view);
   });
 
   it("says the session ended", async () => {
@@ -693,6 +844,58 @@ describe("documenting an exception on a phone", () => {
     assert.equal(sent.length, 2);
     assert.deepEqual(sent[1], sent[0]);
   });
+
+  for (const [name, late, ends] of [
+    ["a save", ok(after), true],
+    [
+      "a conflict",
+      no("pm_exception_changed", { by_name: "Robin Vale", at: view.as_of.at }),
+      false,
+    ],
+    ["no answer", lost, false],
+  ] as const)
+    it(`keeps coverage gone and due work in place when ${name} comes after the connection went`, async () => {
+      let reply: (answer: Said) => void = () => {};
+      const sent: session.PmExceptionRequest[] = [];
+      const over = {
+        except: (request: session.PmExceptionRequest) => {
+          sent.push(request);
+          return new Promise<Said>((done) => {
+            reply = done;
+          });
+        },
+      } as unknown as Partial<PmSite>;
+      const seen: string[][] = [];
+      const { lines, messages } = await page(over, [
+        ...writing,
+        goOffline,
+        said(seen),
+        () => reply(late),
+        said(seen),
+        ({ props }) => {
+          props.online = true;
+        },
+        ...(ends ? [] : ["Save exception"]),
+      ]);
+      for (const offline of seen) {
+        assert.ok(!offline.includes("# Machines now"));
+        has(offline, "Coverage is live, so it needs a connection.");
+        has(under(offline, DUE), "Loaded 22 Dec 2026, 09:00");
+        assert.equal(workRows(offline).length, 4);
+      }
+      assert.equal(workRows(lines).length, 4);
+      has(lines, "# Machines now");
+      if (ends) {
+        assert.deepEqual(messages, ["Exception saved for Palletizer PZ-2"]);
+        return;
+      }
+      assert.ok(
+        seen[1]?.some((line) => / = {3}Run to failure\. {2}$/.test(line)),
+        seen[1]?.join("\n"),
+      );
+      assert.equal(sent.length, 2);
+      assert.deepEqual(sent[1], sent[0], "the same save, with the same id");
+    });
 
   it("says each refusal in plain words and keeps what was typed", async () => {
     for (const [said, words, ends] of [
