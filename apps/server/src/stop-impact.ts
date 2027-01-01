@@ -54,13 +54,13 @@ export interface StopImpactAnswer extends Omit<StopImpact, "assets"> {
     ends_at: string;
     so_far: boolean;
   };
-  /** Stops in the dates with no reason recorded. */
+  /** Stops listed below with no reason recorded. */
   uncoded_stops: number;
   /**
    * Each machine's own time and failures. Never add the times up: one failure
    * can stop several machines at once, and their sum isn't time a line lost.
    */
-  assets: (Omit<AssetImpact, "asset_id"> & {
+  assets: (Omit<AssetImpact, "asset_id" | "stop_ids"> & {
     asset: { id: string; code: string | null; name: string };
     stops: StopEvidence[];
   })[];
@@ -110,7 +110,8 @@ export function createStopImpactService({
         const as_of = clock.toISOString();
         const { period } = reliabilityPeriods(range, clock, at.time_zone);
         // An earlier stop can join one that began in the dates only by
-        // reaching them, so none that ended before is needed.
+        // reaching them, so none that ended before is needed. One that ended
+        // just as they began is left out below when nothing goes on from it.
         const { rows } = await client.query<
           Omit<Row, "stopped_at" | "restarted_at" | "reached_at"> & {
             stopped_at: Date;
@@ -189,10 +190,12 @@ export function createStopImpactService({
           ),
           { from: period.starts_at, to: period.ends_at, asOf: as_of },
         );
-        const shown = assets.map(({ asset_id, ...impact }) => ({
+        const shown = assets.map(({ asset_id, stop_ids, ...impact }) => ({
           asset: names.get(asset_id) ?? { id: asset_id, code: null, name: "" },
           ...impact,
-          stops: evidence.get(asset_id) ?? [],
+          stops: (evidence.get(asset_id) ?? []).filter(({ id }) =>
+            stop_ids.includes(id),
+          ),
         }));
         return {
           site_id: site,

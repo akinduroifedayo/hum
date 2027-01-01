@@ -208,6 +208,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     "who recorded each stop, for a person correcting or linking one; a key reads the asset's current stop and the downtime numbers",
   ],
   [
+    /^\/api\/sites\/:siteId\/stop-impact$/,
+    "who recorded and answered each stop, and who disagreed; a key reads the asset's current stop and the downtime numbers",
+  ],
+  [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
     "helps a person type an estimate; a key reads the stored estimated cost",
   ],

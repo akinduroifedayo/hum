@@ -1024,7 +1024,7 @@ Its tools, each one API call that returns its JSON answer word for word:
 - People and agents: `list_people`, `get_person`, `get_agent`, `list_guests`.
 - Activity and flags: `list_asset_photos`, `get_asset_activity`, `get_location_activity`, `list_conflicts`, `list_flags`, `list_asset_flags`.
 - Scheduling: `get_week`, `get_week_draft`, `get_recovery_plan`, `list_week_pms`, `list_week_conflicts`, `get_bin_count_assignment`, `get_work_order_close_out_settings`.
-- Proposals and checklists: `get_proposal`, `list_work_order_proposals`, `list_asset_proposals`, `list_location_proposals`, `list_request_proposals`, `get_checklist`, `list_checklist_templates`, `get_close_out_settings`, `list_part_suggestions`, `list_hold_reasons`.
+- Proposals and checklists: `get_proposal`, `list_work_order_proposals`, `list_asset_proposals`, `list_location_proposals`, `list_request_proposals`, `get_checklist`, `list_checklist_templates`, `get_close_out_settings`, `list_part_suggestions`, `list_hold_reasons`, `list_stop_reasons`.
 - Time and costs: `list_time_categories`, `get_site_labour`, `get_work_order_cost`, `list_time_sheet_people`, `list_other_cost_categories`, `list_other_costs`, `get_asset_cost`, `list_asset_cost_lines`, `get_location_cost`.
 - Kitting and planning: `get_part_kitting`, `get_pick_list`, `list_part_reservations`, `get_part_kit`, `get_priority_setting`, `get_schedule_setup`, `list_asset_work_orders`.
 - Documents and media: `list_asset_documents`, `list_location_documents`, `list_asset_type_documents`, `list_pm_documents`, `list_part_documents`, `list_work_order_documents`, `get_document`, `list_document_parts`, `list_phone_documents`, `list_media_parts`, `get_media_peaks`.

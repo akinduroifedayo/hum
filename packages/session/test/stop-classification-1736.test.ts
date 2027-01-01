@@ -254,6 +254,21 @@ describe("affected assets, their impact and their failures", () => {
     assert.equal(seen.affected_assets, 1);
   });
 
+  it("names only the stops of an interruption it counts", () => {
+    const named = (...stops: ImpactStop[]) =>
+      stopImpact(stops, within).assets.map((a) => a.stop_ids);
+    // It ended as the dates began, and no later stop touches it.
+    const before = stop(1, { stopped_at: at(-90), restarted_at: at(-60) });
+    const later = stop(2, { stopped_at: at(0), restarted_at: at(20) });
+    assert.deepEqual(named(before, later), [[later.id]]);
+    assert.deepEqual(named(before), []);
+    // One that starts at that moment goes on with it: both are the evidence.
+    const next = stop(3, { stopped_at: at(-60), restarted_at: at(-50) });
+    assert.deepEqual(named(before, next, later), [
+      [before.id, next.id, later.id],
+    ]);
+  });
+
   it("keeps an unanswered stop apart from a No", () => {
     const seen = stopImpact(
       [stop(1, {}), stop(2, { asset_id: id(2), failed: "no" })],

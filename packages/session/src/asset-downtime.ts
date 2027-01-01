@@ -41,9 +41,10 @@ export interface AssetDowntime extends NewAssetDowntime {
   answered?: AnswerStamps;
 }
 
-/** A stop with a work order its reader can open. */
 /** A stop as an asset's own read gives it. Who answered is in its history. */
 export type CurrentStop = Omit<AssetDowntime, "answered">;
+
+/** A stop with a work order its reader can open. */
 export type LinkedDowntime = CurrentStop & { work_order_id: string };
 
 export type DowntimeCommand =

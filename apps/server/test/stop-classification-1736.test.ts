@@ -214,7 +214,6 @@ async function plant() {
     },
   };
 }
-type Plant = Awaited<ReturnType<typeof plant>>;
 
 /** An undone work order: today's only one a person at the site can't open. */
 async function hide(order: string) {
@@ -777,6 +776,53 @@ describe("the impact read", () => {
       ),
     );
     assert.equal((await p.impact("reader")).status, 404);
+  });
+
+  it("leaves out a stop that ended as the dates began, unless the next one goes on with it", async () => {
+    const p = await plant();
+    const at = (day: number, hour: number) => {
+      const date = new Date(Date.now() - day * 86_400_000);
+      date.setUTCHours(hour, 0, 0, 0);
+      return date.toISOString();
+    };
+    const from = at(2, 0).slice(0, 10);
+    const dates = `from=${from}&to=${from}`;
+    // No reason recorded on either: both would count as uncoded.
+    const before = p.stop({ stopped_at: at(3, 22), restarted_at: at(2, 0) });
+    const later = p.stop({ stopped_at: at(2, 9), restarted_at: at(2, 10) });
+    await p.record("operator", before);
+    assert.deepEqual((await p.impact("reader", dates)).body.assets, []);
+    await p.record("operator", later);
+    const seen = async () => {
+      const { body } = await p.impact("reader", dates);
+      const [asset] = body.assets;
+      return {
+        uncoded: body.uncoded_stops,
+        started: asset.stops_started,
+        carried: asset.carried_in,
+        hours: asset.stopped_ms / 3_600_000,
+        stops: asset.stops.map((s: Answer) => s.id),
+        keys: Object.keys(asset).includes("stop_ids"),
+      };
+    };
+    assert.deepEqual(await seen(), {
+      uncoded: 1,
+      started: 1,
+      carried: 0,
+      hours: 1,
+      stops: [later.id],
+      keys: false,
+    });
+    const next = p.stop({ stopped_at: at(2, 0), restarted_at: at(2, 1) });
+    await p.record("operator", next);
+    assert.deepEqual(await seen(), {
+      uncoded: 3,
+      started: 1,
+      carried: 1,
+      hours: 2,
+      stops: [before.id, next.id, later.id],
+      keys: false,
+    });
   });
 
   it("confirms no failure two people answered differently", async () => {

@@ -29,6 +29,8 @@ export interface AssetImpact {
   confirmed_failures: number;
   unknown_failures: number;
   disputed_failures: number;
+  /** The stops behind these numbers: every one in an interruption they count. */
+  stop_ids: string[];
 }
 
 export interface StopImpact {
@@ -123,6 +125,7 @@ export function stopImpact(
         confirmed_failures: count("yes"),
         unknown_failures: count("unknown"),
         disputed_failures: count("disputed"),
+        stop_ids: within.flatMap((each) => each.stops.map(({ id }) => id)),
       },
     ];
   });

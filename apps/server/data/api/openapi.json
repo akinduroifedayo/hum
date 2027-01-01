@@ -60778,6 +60778,7 @@
     ]
    },
    "LinkedDowntime": {
+    "description": "A stop with a work order its reader can open.",
     "type": "object",
     "properties": {
      "id": {
