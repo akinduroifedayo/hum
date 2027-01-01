@@ -1457,6 +1457,60 @@ describe("what a PM draft reads and never writes (#525)", () => {
     }
   });
 
+  it("leaves the page's only interval empty when it is another component's (#1798)", async () => {
+    const site = await freshSite();
+    const was = pages;
+    pages = {
+      pages: [
+        {
+          page: 42,
+          text: "Belt service\nReplace the inlet filter every 30 days. Order parts 14 days ahead. Use filter element AF-220 (1 off).",
+        },
+      ],
+    };
+    answer = () => {
+      const made = fromManual() as Body;
+      made.body.fields.title = {
+        value: "Belt service",
+        ...cite(42, "Belt service", "The manual names the job."),
+      };
+      made.body.fields.interval_days = {
+        value: 30,
+        ...cite(42, "every 30 days", "The manual gives the interval."),
+      };
+      made.body.fields.lead_days = {
+        value: 14,
+        ...cite(42, "14 days ahead", "The manual gives the lead time."),
+      };
+      return made;
+    };
+    try {
+      let draft = await draftOf(site);
+      const empty = field(draft, "interval_days");
+      assert.deepEqual(
+        [empty.state, empty.value, empty.ai_value, empty.source],
+        ["no_support", null, null, null],
+      );
+      assert.equal(field(draft, "title").value, "Belt service");
+      assert.equal(field(draft, "lead_days").value, 14);
+      draft = await chooseFilter(site, draft);
+      const before = await pmCount(site);
+      await approve(site, draft, {}, 400);
+      assert.equal(await pmCount(site), before);
+      draft = await decide(site, draft, "interval_days", "edit", 60);
+      draft = await decide(site, draft, "interval_days", "clear");
+      assert.equal(field(draft, "interval_days").state, "no_support");
+      draft = await decide(site, draft, "interval_days", "edit", 90);
+      const saved = await approve(site, draft);
+      assert.equal(saved.pm.interval_days, 90);
+      assert.equal(saved.pm.lead_days, 14);
+      assert.equal(saved.pm.title, "Belt service");
+    } finally {
+      pages = was;
+      answer = fromManual;
+    }
+  });
+
   it("offers no procedure when the asset has two", async () => {
     const site = await freshSite();
     await procedure(site, "Lockout: electrical");

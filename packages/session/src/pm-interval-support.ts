@@ -473,9 +473,10 @@ interface Evidence {
   /** Its place among the page's clauses: one can give several lengths. */
   clause: number;
   job: Job;
-  /** What the lines before it are about, when it names nothing itself. */
+  /** What the line before it is about, for when it names nothing itself. */
   context: Set<string>;
-  heading: boolean;
+  /** What its heading names, when that is one numbered machine and no work. */
+  machine: Set<string>;
 }
 
 const within = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
@@ -483,28 +484,39 @@ const within = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
 const meets = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
   [...a].some((one) => b.has(one));
 
-/** How surely the evidence is about this job: 0 is another job, 3 is this one. */
+const settled = ({ work }: Job) => work.size > 0 && !work.has(ANY_WORK);
+/** Said in languages that have no words to compare. */
+const foreign = (a: Job, b: Job) =>
+  a.languages.size > 0 &&
+  b.languages.size > 0 &&
+  !meets(a.languages, b.languages);
+/** Names and numbers of single machines: "pump 2", "AC-2". */
+const numbersIn = (things: ReadonlySet<string>) =>
+  new Set([...things].filter((thing) => /\p{N}/u.test(thing)));
+
+/**
+ * How surely the evidence is about this job: 3 is this one, 0 isn't shown to
+ * be. What it names itself must be what the job is for, however general the
+ * work is and whatever the heading or the rest of the page says.
+ */
 function likeness(
   job: Job,
-  { job: other, context, heading }: Evidence,
-  onPage: ReadonlySet<string>,
+  { job: other, context, machine }: Evidence,
 ): number {
   const exact = within(job.work, other.work) && within(other.work, job.work);
-  const settled = (work: Set<number>) => work.size > 0 && !work.has(ANY_WORK);
-  if (settled(job.work) && settled(other.work) && !meets(job.work, other.work))
-    return 0;
+  const sameWork =
+    settled(job) && settled(other) && meets(job.work, other.work);
+  if (settled(job) && settled(other) && !sameWork) return 0;
   const things = other.things.size > 0 ? other.things : context;
-  if (job.things.size === 0 || things.size === 0)
-    return job.things.size === things.size && exact ? 3 : 1;
+  if (things.size === 0)
+    return job.things.size === 0 && exact ? 3 : sameWork ? 1 : 0;
   if (!meets(job.things, things)) {
-    const named = other.things.size > 0 || heading;
-    // Words in two languages can't be told apart, and a service of the whole
-    // machine can take in a job on any part of it.
-    const comparable =
-      (meets(job.things, onPage) && !meets(job.things, context)) ||
-      (settled(job.work) && meets(job.languages, other.languages));
-    return named && comparable ? 0 : 1;
+    // A service of a machine takes in a part named under that machine's number.
+    const whole = !settled(job) && meets(job.things, machine);
+    return whole || (sameWork && foreign(job, other)) ? 1 : 0;
   }
+  const [mine, its] = [numbersIn(job.things), numbersIn(things)];
+  if (mine.size > 0 && its.size > 0 && !meets(mine, its)) return 0;
   const [holds, held] = [
     within(job.things, things),
     within(things, job.things),
@@ -741,7 +753,7 @@ function evidenceIn(page: string): Evidence[] {
   const found: Evidence[] = [];
   const passages = passagesOf(page);
   let clause = 0;
-  let heading = new Set<string>();
+  let machine = new Set<string>();
   let last: Job = jobOf("");
   let columns: string[] | undefined;
   for (const [at, { start, end, row, instructs, lead }] of passages.entries()) {
@@ -770,8 +782,8 @@ function evidenceIn(page: string): Evidence[] {
           turnedDown(length.reader, lead + said.slice(-NEAR), after, next),
         clause,
         job,
-        context: new Set([...heading, ...last.things]),
-        heading: heading.size > 0,
+        context: last.things,
+        machine,
       });
     };
     if (row) {
@@ -840,8 +852,12 @@ function evidenceIn(page: string): Evidence[] {
         job.things.size > 0 &&
         !/[.!?;]["')]*\s*$/.test(part) &&
         (part.match(WORDS) ?? []).length <= 6;
-      if (isHeading) heading = job.things;
-      if (isHeading || job.things.size > 0) last = job;
+      if (isHeading)
+        machine =
+          job.work.size === 0 && numbersIn(job.things).size > 0
+            ? job.things
+            : new Set();
+      if (job.things.size > 0) last = job;
     }
   }
   return found;
@@ -851,7 +867,11 @@ const OR = re(
   `^,? ?${either(LANGUAGES.map(({ or }) => or).join("|"))}(?:\\p{L}+ ){0,3}$`,
 );
 
-/** What the PM is for, in the drafted title and the words that title cites. */
+/**
+ * What the PM is for: the drafted title and the words it cites, or "" when
+ * those don't stand. Without `quote`, a weak likeness has nothing to back it
+ * and is let through when no other interval could be this job's.
+ */
 export interface DraftedJob {
   title: string;
   quote?: string;
@@ -860,9 +880,8 @@ export interface DraftedJob {
 /**
  * Whether the quoted words say that the job comes round every `days` days. A
  * month counts as 30 days and a year as 365. Hours and other use never count,
- * nor does a length with nothing that makes it recur, nor another job's. When
- * it can't be told whose length it is, it counts only if nothing else that
- * could be this job has another.
+ * nor does a length with nothing that makes it recur, nor another job's, even
+ * when it is the only interval there.
  */
 export function intervalSupported(
   days: number,
@@ -875,24 +894,31 @@ export function intervalSupported(
   const page = laidOutText(text).toLowerCase();
   const flat = page.replace(/\s/g, " ");
   const all = evidenceIn(page);
-  const onPage = thingsIn(flat);
   const jobIn = (words: string) => {
     const plain = laidOutText(words).toLowerCase().replace(/\s/g, " ");
     return jobOf(without(plain, lengthsIn(plain)));
   };
   const title = drafted && jobIn(drafted.title);
-  const cited = drafted?.quote ? jobIn(drafted.quote) : undefined;
+  const cited = drafted?.quote === undefined ? undefined : jobIn(drafted.quote);
   const known = new Map<Evidence, number>();
   const like = (one: Evidence, other: Evidence): number => {
     if (!title) {
       const things = one.job.things.size > 0 ? one.job.things : one.context;
-      return likeness({ ...one.job, things }, other, onPage);
+      return likeness({ ...one.job, things }, other);
     }
     let sure = known.get(other);
     if (sure === undefined) {
-      sure = likeness(title, other, onPage);
-      if (sure === 1 && cited)
-        sure = Math.max(1, likeness(cited, other, onPage));
+      const named = (job: Job) =>
+        job.work.size + job.things.size > 0 ? likeness(job, other) : 0;
+      sure = named(title);
+      // A title that says too little, or says it in another language, is for
+      // what its cited words name, and those have to settle it.
+      const silent = title.things.size === 0 || foreign(title, other.job);
+      if (cited && (sure === 1 || silent)) {
+        const work = settled(title) ? title.work : cited.work;
+        const backed = named({ ...cited, work });
+        sure = backed > 1 ? backed : 0;
+      }
       known.set(other, sure);
     }
     return sure;

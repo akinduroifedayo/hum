@@ -367,7 +367,7 @@ const check = (
       days,
       quote,
       text,
-      title ? { title, quote: titleQuote } : undefined,
+      title === undefined ? undefined : { title, quote: titleQuote },
     ),
     want,
     `${days} from "${quote}"${title ? ` for "${title}"` : ""} in ${JSON.stringify(text)}`,
@@ -1148,5 +1148,189 @@ describe("the same rules in other words", () => {
     const began = performance.now();
     check(false, 30, "every 30 days", text, "Belt inspection");
     assert.ok(performance.now() - began < 5_000);
+  });
+});
+
+describe("only the PM's own component supports it", () => {
+  const all = (told: readonly Told[]) => {
+    for (const one of told) check(...one);
+  };
+  const FILTER = "Belt service\nReplace the inlet filter every 30 days.";
+  const LONE = "Inspect the gearbox every 30 days.";
+  const BELT = "Belt service";
+
+  test("a general title over a clause that names another component", () => {
+    all([[false, 30, "every 30 days", FILTER, BELT, BELT]]);
+  });
+  test("a general action put first changes nothing", () => {
+    all([[false, 30, "every 30 days", FILTER, "Service the belt", BELT]]);
+  });
+  test("the only interval on the page is another component's", () => {
+    all([[false, 30, "every 30 days", LONE, BELT, BELT]]);
+  });
+
+  test("another component alone in prose, with or without a belt heading", () => {
+    for (const title of [BELT, "Belt maintenance", "Belt", "Belt inspection"])
+      for (const heading of [
+        "",
+        "Belt\n",
+        "Belt service\n",
+        "Belt service\n\n",
+      ])
+        for (const quote of [undefined, "Belt service"])
+          all([[false, 30, "every 30 days", heading + LONE, title, quote]]);
+  });
+  test("another component alone in a table, with or without a belt heading", () => {
+    for (const heading of ["", "Belt\n", "Belt service\n\n"])
+      for (const row of ["Inspect gearbox | 30 days", "Gearbox | 30 days"])
+        all([
+          [false, 30, row, `${heading}Task | Interval\n${row}`, BELT, BELT],
+        ]);
+  });
+  test("a nearer component outranks the heading", () => {
+    all([
+      [
+        false,
+        30,
+        "every 30 days",
+        "Belt service\nCheck the gearbox.\nEvery 30 days.",
+        BELT,
+        BELT,
+      ],
+    ]);
+  });
+  test("a title that names no component claims none", () => {
+    all([
+      [false, 30, "every 30 days", LONE, "Routine service"],
+      [false, 30, "every 30 days", LONE, ""],
+      [false, 30, "every 30 days", "Every 30 days.", ""],
+    ]);
+  });
+  test("numbered components are told apart", () => {
+    all([
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect pump 2 every 30 days.",
+        "Pump 1 inspection",
+      ],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Inspect pump 1 every 30 days.",
+        "Pump 1 inspection",
+      ],
+    ]);
+  });
+  test("a title in another language is settled by the words it cites", () => {
+    all([
+      [
+        false,
+        30,
+        "every 30 days",
+        LONE,
+        "Revisión de la correa",
+        "Belt service",
+      ],
+      [false, 30, "every 30 days", LONE, "Mantenimiento de la correa"],
+      [
+        true,
+        30,
+        "every 30 days",
+        LONE,
+        "Mantenimiento del reductor",
+        "Inspect the gearbox",
+      ],
+    ]);
+  });
+
+  test("a weak likeness needs the title's cited words behind it", () => {
+    all([
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect the outlet filter every 30 days.",
+        "Inlet filter inspection",
+        "Inlet filter",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Belt B-12\nReplace the inlet filter every 30 days.",
+        BELT,
+        "Belt B-12",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect every 30 days.",
+        "Belt inspection",
+        "Belt",
+      ],
+      [false, 30, "every 30 days", LONE, "Revisión de la correa", ""],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Inspect the drive belt every 30 days.",
+        "Conveyor belt inspection",
+        "Inspect the drive belt",
+      ],
+    ]);
+  });
+
+  const MIXED = [
+    "Belt service\nReplace the inlet filter every 30 days. Replace the belt every 90 days.",
+    "Belt service\nReplace the belt every 90 days. Replace the inlet filter every 30 days.",
+  ];
+  test("mixed components: the filter's interval is refused in either order", () => {
+    for (const page of MIXED)
+      all([
+        [false, 30, "every 30 days", page, BELT, BELT],
+        [
+          false,
+          30,
+          "Replace the inlet filter every 30 days.",
+          page,
+          BELT,
+          BELT,
+        ],
+      ]);
+  });
+  test("mixed components: the belt's own interval is supported in either order", () => {
+    for (const page of MIXED)
+      for (const title of [BELT, "Belt replacement"])
+        all([[true, 90, "Replace the belt every 90 days.", page, title, BELT]]);
+  });
+  test("a matching heading supports a clause that names no component", () => {
+    all([
+      [true, 30, "Every 30 days", "Belt service\nEvery 30 days.", BELT, BELT],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Belt service\nInspect every 30 days.",
+        BELT,
+        BELT,
+      ],
+    ]);
+  });
+  test("a component's own interval is supported, alone or under another heading", () => {
+    all([
+      [true, 30, "every 30 days", FILTER, "Filter service", BELT],
+      [
+        true,
+        90,
+        "every 90 days",
+        "Replace the belt every 90 days.",
+        BELT,
+        BELT,
+      ],
+    ]);
   });
 });

@@ -330,6 +330,38 @@ test("case 8: another job's interval is left empty, and a person types it", () =
   );
 });
 
+test("the page's only interval is left empty when it is another component's", () => {
+  const evidence: PmDraftEvidence = {
+    kind: "pages",
+    pages: [
+      {
+        page: 43,
+        text: "Belt service\nReplace the inlet filter every 30 days. Order parts 5 days ahead. The service takes 2 hours. Use Belt B-12.\n- Check belt tension",
+      },
+    ],
+  };
+  for (const title of ["Belt service", "Service the belt"]) {
+    const proposal = proposalOf(
+      answer({
+        fields: {
+          title: { value: title, ...cite("Belt service") },
+          interval_days: { value: 30, ...cite("every 30 days") },
+          lead_days: { value: 5, ...cite("5 days ahead") },
+          estimated_hours: { value: 2, ...cite("takes 2 hours") },
+        },
+        checklist: [step("Check belt tension", "Check belt tension")],
+        parts: [{ name: "Belt B-12", quantity: 1, ...cite("Belt B-12") }],
+      }),
+      evidence,
+    );
+    assert.deepEqual(fieldOf(proposal, "interval_days"), EMPTY_INTERVAL);
+    assert.deepEqual(
+      proposal.fields.filter((f) => f.value !== null).map((f) => f.key),
+      ["title", "lead_days", "estimated_hours", "checklist.1", "parts.1"],
+    );
+  }
+});
+
 test("decisions count, and the approved input is what stands", () => {
   const proposal = proposalOf(answer());
   const fields = pmDraftFields(proposal, [
