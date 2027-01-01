@@ -158,9 +158,7 @@ describe("the Work report on a phone", () => {
       const { drawn, show } = await page(phone, [], { heading });
       const button = (of: typeof drawn) =>
         of.parts.find(({ props }) => props.label === "Try again" && props.state)
-          ?.props.state as
-          | { busy?: boolean; disabled?: boolean }
-          | undefined;
+          ?.props.state as { busy?: boolean; disabled?: boolean } | undefined;
       assert.equal(button(drawn)?.busy, false);
       press(drawn, "Try again");
       const reading = await show();
