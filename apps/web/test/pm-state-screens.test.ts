@@ -273,7 +273,11 @@ describe("stale list", () => {
 });
 
 describe("PM list", () => {
-  it("shows the state, what the state leaves out, and the way to the stale list", () => {
+  it("shows the state, what the state leaves out, and the way to the stale list", (t) => {
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: Date.UTC(2026, 11, 10, 12),
+    });
     const html = page({
       screen: "list",
       rows: [
