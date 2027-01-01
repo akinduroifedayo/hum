@@ -472,6 +472,7 @@ describe("Document exception (#1709)", () => {
       press,
       field,
       type: (value: string) => field()?.onChange({ target: { value } }),
+      refusal: () => find((e) => e.props.role === "alert")?.props,
       alert: () =>
         elements(find((e) => e.props.role === "alert"))
           .map((e) => e.props.children)
@@ -494,6 +495,17 @@ describe("Document exception (#1709)", () => {
     assert.equal(dialog.sent.length, 2);
     assert.deepEqual(dialog.sent[0], dialog.sent[1]);
     assert.equal(dialog.done.length, 1);
+  });
+
+  it("says a refusal in red with its icon, never in amber", async () => {
+    for (const error of ["unreachable", "asset_covered", "role_refused"]) {
+      const dialog = form([{ ok: false, error: { error }, now: null }]);
+      dialog.type("Runs only in harvest season");
+      await dialog.press();
+      assert.ok(dialog.alert().length > 20, "the words say it");
+      // The shared line under a field: redline words, and its own alert icon.
+      assert.equal(dialog.refusal()?.className, "hum-field-error");
+    }
   });
 
   it("asks for a reason before it sends anything", async () => {

@@ -114,12 +114,9 @@ export function PmExceptionDialog({
               </p>
             )}
             {notice && notice.kind !== "field" ? (
-              <div className="pm-form-note is-alert" role="alert">
-                <Icon id="alert" size={16} />
-                <p>
-                  {pmExceptionNoticeText(notice, as_of.time_zone, withdrawing)}
-                </p>
-              </div>
+              <p className="hum-field-error" role="alert">
+                {pmExceptionNoticeText(notice, as_of.time_zone, withdrawing)}
+              </p>
             ) : null}
             {withdrawing ? (
               <>
