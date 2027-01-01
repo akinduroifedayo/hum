@@ -44,7 +44,6 @@ import {
   rowOf,
 } from "../record-place.ts";
 import {
-  type Edge,
   type Focus,
   focusAfterRefusal,
   focusNow,
@@ -52,15 +51,17 @@ import {
   inSight,
   keepStill,
   noticeAfter,
-  noticeEdge,
   onlyHumKeepsStill,
   onlyThePage,
   onPersonScroll,
   onRecord,
+  ownHeight,
   plannedScroll,
   putOutOfSight,
   type Stay,
+  tallerBy,
   tookFocus,
+  useNoticeEdge,
   useOneUpdate,
   whatTheyAreOn,
   windowSize,
@@ -70,6 +71,7 @@ import {
   PartChanging,
   usePartChanged,
 } from "../whole-press.ts";
+import { shows } from "../would-move.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { jobsThatFit } from "./work-place.ts";
 import type { MovesList } from "./work-read.ts";
@@ -82,8 +84,6 @@ const statusIcon = (row: WorkMoveRead): IconId =>
       ? "clock"
       : workOrderStatusIcon[row.status];
 
-/** As high as `.wkr-held` is. */
-const NOTICE = 48;
 /** On a job, this key goes to `Refresh list`. */
 const REFRESH_KEY = "R";
 
@@ -289,22 +289,74 @@ export function WorkJobs({
    * is theirs, as it is once they scroll (Ife, 2026-12-31, #1786).
    */
   const letsIn = useRef<(next: MovesList) => boolean>(() => true);
+  /** Whether what shows apart from the rows keeps its place too. */
+  const staysAround = (
+    scrolls: number,
+    over: number,
+    ends: boolean,
+    taller: () => number,
+  ) => {
+    const jobs = section.current;
+    const part = (name: string) => jobs?.querySelector(name);
+    const moves = (by: number) => Math.abs(by) >= 0.5;
+    if ((moves(scrolls) || moves(over)) && shows(part(".wkr-jobs-top")))
+      return false;
+    if (moves(over - scrolls) && shows(part(".wkr-kinds"))) return false;
+    // `Show more` goes with the last job, or comes under it.
+    const last = jobs?.querySelectorAll("[data-record]") ?? [];
+    const more = showMore.current?.isConnected ? showMore.current : null;
+    if ((more !== null) === ends && shows(more ?? last[last.length - 1]))
+      return false;
+    const panel = jobs?.parentElement;
+    if (!jobs || !panel || close) return true;
+    // The report and the rest of the page scroll with the jobs beside them.
+    const [beside, ...around] = [
+      panel.querySelector<HTMLElement>(":scope > .wkr-report"),
+      ...(panel.parentElement?.children ?? []),
+    ];
+    const others = [
+      beside,
+      // Words only said, and the bar, have no place among them.
+      ...around.filter(
+        (each) =>
+          each !== panel &&
+          // i18n-ignore: a CSS selector
+          !each.matches(".sr-only, .wkr-coming, .wkr-held"),
+      ),
+    ];
+    if (moves(scrolls)) return !others.some(shows);
+    const after = others.at(-1);
+    const was = panel.clientHeight;
+    const will = Math.max(
+      beside?.offsetHeight ?? 0,
+      ownHeight(jobs) + taller(),
+    );
+    return !(moves(will - was) && shows(after));
+  };
   letsIn.current = (next) => {
     const tall = (el: HTMLElement | null) => el?.offsetHeight ?? 0;
     const over = tall(countsToCome.current) - tall(counts.current);
     // Rows a person scrolled are theirs: Hum has no scroll to make up with.
     if (keepsRows.current) return over === 0;
-    if (!left || !placed.current || !stay.current) return true;
+    const returns = left !== null && placed.current && stay.current !== null;
+    // Another choice of theirs, or a return with no row to keep still yet.
+    if (!returns && (left || report.own.current)) return true;
     const keys = next.rows.map(moveKey);
     const all = keys.slice(0, toDraw(keys));
     const ends = all.length === keys.length && next.cursor === null;
+    const under = ends ? -tall(showMore.current) : 0;
+    const scrolls = plannedScroll(
+      section.current,
+      stay.current ?? onlyThePage(section.current),
+      all,
+      { over, from: counts.current, under },
+    );
     const keep =
-      keys.includes(left.record) &&
-      plannedScroll(section.current, stay.current, all, {
-        over,
-        from: counts.current,
-        under: ends ? -tall(showMore.current) : 0,
-      }) !== null;
+      scrolls !== null &&
+      (returns ? keys.includes(left?.record ?? "") : scrolls === 0) &&
+      staysAround(scrolls, over, ends, () =>
+        tallerBy(section.current, all, { over, under }),
+      );
     if (keep) return true;
     stay.current = null;
     letBrowser.current?.();
@@ -520,24 +572,20 @@ export function WorkJobs({
   /** Rows that stay, with a notice that lies over them and moves none. */
   const keeps = moves.differs || (notice === "changed" && keepsRows.current);
   const [noticeAt, setNoticeAt] = useState<{ row: string | null } | null>(null);
-  const [edge, setEdge] = useState<Edge>("bottom");
+  const edge = useNoticeEdge(keeps, section, refresh);
+  /** Room for the bar under the rows, where that moves nothing below them. */
+  const [spare, setSpare] = useState(false);
   useLayoutEffect(() => {
     if (!keeps) return;
-    const look = () =>
-      setEdge((was) =>
-        noticeEdge(section.current, refresh.current, NOTICE, was),
-      );
+    setSpare(
+      close !== undefined ||
+        !shows(section.current?.parentElement?.nextElementSibling),
+    );
+  }, [keeps, close]);
+  useLayoutEffect(() => {
+    if (!keeps) return;
     setNoticeAt({ row: noticeAfter(section.current) });
-    look();
-    const all = { capture: true, passive: true };
-    // Not when focus leaves: a press on the notice itself does that first, and
-    // the button would go from under it.
-    const heard = ["scroll", "focusin", "resize"];
-    for (const type of heard) window.addEventListener(type, look, all);
-    return () => {
-      for (const type of heard) window.removeEventListener(type, look, all);
-      setNoticeAt(null);
-    };
+    return () => setNoticeAt(null);
   }, [keeps]);
   const changedAtFoot = notice === "changed" && moves.foundByMore;
   const failedAtFoot = notice === "failed" && moves.foundByMore;
@@ -723,7 +771,7 @@ export function WorkJobs({
       // What its controls are for, but a job and the way out: an answer can
       // bring other dates while one is pressed.
       data-of={title}
-      data-spare={returned || keeps || undefined}
+      data-spare={returned || (keeps && spare) || undefined}
     >
       <PartChanging of={changes} />
       <header className="wkr-jobs-head">

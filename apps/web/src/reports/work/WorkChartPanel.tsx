@@ -33,6 +33,7 @@ import {
   memo,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
@@ -76,7 +77,8 @@ const BESIDE = 14;
 function useRoom() {
   const [box, setBox] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(0);
-  useEffect(() => {
+  // In the same turn as it is drawn, so its first width is its own.
+  useLayoutEffect(() => {
     if (!box) return;
     const measure = () => setWidth(box.clientWidth);
     measure();

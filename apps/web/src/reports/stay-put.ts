@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { areaOf, pageTop, type RecordPlace, rowOf } from "./record-place.ts";
 
 /** Something on the page, and where it was on screen. */
@@ -374,6 +380,37 @@ export interface Grows {
   under: number;
 }
 
+/** How tall each row is now, and will be, by its name. */
+function sizesOf(section: HTMLElement | null) {
+  const rows = rowsOf(section);
+  const names = rows.map(nameOf);
+  const was = new Map(rows.map((row) => [nameOf(row), heightOf(row)]));
+  const will = new Map(was);
+  for (const el of section?.querySelectorAll<HTMLElement>("[data-coming]") ??
+    [])
+    will.set(el.dataset.coming ?? "", heightOf(el));
+  return { rows, names, was, will };
+}
+const sum = (sizes: Map<string, number>, of: readonly string[]) =>
+  of.reduce((all, name) => all + (sizes.get(name) ?? 0), 0);
+
+/** How much taller the list gets once these rows take the others' place. */
+export function tallerBy(
+  section: HTMLElement | null,
+  next: readonly string[],
+  { over, under }: Pick<Grows, "over" | "under">,
+): number {
+  const { names, was, will } = sizesOf(section);
+  return over + sum(will, next) - sum(was, names) + under;
+}
+
+/** How tall a part is by what is in it, where it's stretched beside another. */
+export function ownHeight(part: HTMLElement): number {
+  const last = (part.lastElementChild ?? part).getBoundingClientRect().bottom;
+  const pad = Number.parseFloat(getComputedStyle(part).paddingBottom) || 0;
+  return last - topOf(part) + pad;
+}
+
 /**
  * How far Hum will scroll to keep what the person is on still once these rows
  * take the place of those there. Null unless every row that shows then keeps
@@ -389,16 +426,11 @@ export function plannedScroll(
   grows: Grows,
 ): number | null {
   const area = areaOf(section);
-  const rows = rowsOf(section);
   if (!area || !section) return 0;
+  const { rows, names, was, will } = sizesOf(section);
   const page = area === document.scrollingElement ? 0 : topOf(area);
   const end = page + area.clientHeight;
   const boxes = rows.map((row) => row.getBoundingClientRect());
-  const names = rows.map(nameOf);
-  const was = new Map(boxes.map((box, n) => [names[n], box.bottom - box.top]));
-  const will = new Map(was);
-  for (const el of section.querySelectorAll<HTMLElement>("[data-coming]"))
-    will.set(el.dataset.coming, heightOf(el));
   const shows = boxes.map(({ top, bottom }) => bottom > page && top < end);
   const [first, last] = [shows.indexOf(true), shows.lastIndexOf(true)];
   const [above, below] = [boxes[first], boxes[last]];
@@ -416,8 +448,6 @@ export function plannedScroll(
   }
 
   // How far down each goes, and then how far Hum can scroll to make up for it.
-  const sum = (sizes: typeof was, of: readonly string[]) =>
-    of.reduce((all, name) => all + (sizes.get(name) ?? 0), 0);
   const goes = (row: string) =>
     grows.over +
     sum(will, next.slice(0, next.indexOf(row))) -
@@ -604,4 +634,33 @@ export function noticeEdge(
   const { top, bottom } = el.getBoundingClientRect();
   const covered = top < end && bottom > end - height;
   return covered && top >= Math.max(0, start) + height ? "top" : "bottom";
+}
+
+/** How high the notice is, as `.wkr-held` has it. */
+const NOTICE = 48;
+
+/** The edge the notice is at, for as long as it shows. */
+export function useNoticeEdge(
+  isThere: boolean,
+  section: RefObject<HTMLElement | null>,
+  button: RefObject<HTMLElement | null>,
+): Edge {
+  const [edge, setEdge] = useState<Edge>("bottom");
+  useLayoutEffect(() => {
+    if (!isThere) return;
+    const look = () =>
+      setEdge((was) =>
+        noticeEdge(section.current, button.current, NOTICE, was),
+      );
+    look();
+    const all = { capture: true, passive: true };
+    // Not when focus leaves: a press on the notice itself does that first, and
+    // the button would go from under it.
+    const heard = ["scroll", "focusin", "resize"];
+    for (const type of heard) window.addEventListener(type, look, all);
+    return () => {
+      for (const type of heard) window.removeEventListener(type, look, all);
+    };
+  }, [isThere, section, button]);
+  return edge;
 }

@@ -119,15 +119,20 @@ export function WorkTable({
   report,
   at,
   place,
+  whole = false,
   onOpen,
 }: {
   report: DatedWorkReport;
   at: WorkDaysAt;
   place: WorkPlace;
+  /** Every row shows from the start. */
+  whole?: boolean;
   onOpen: Open;
 }) {
   /** The dates every row is shown for. */
-  const [allOf, setAllOf] = useState<string | null>(null);
+  const [allOf, setAllOf] = useState<string | null>(
+    whole ? datesOf(report) : null,
+  );
   const all = allOf === datesOf(report);
   const size = workRowSize(dayCount(report));
   const rows = rowsOf(report).toReversed();

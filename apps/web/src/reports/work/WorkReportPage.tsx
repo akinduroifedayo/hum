@@ -3,13 +3,17 @@ import { t as web } from "@hum/i18n/web";
 import { t as part } from "@hum/i18n/web-ui";
 import { backlogCopy } from "@hum/session";
 import {
+  type DatedWorkReport,
   dayCount,
+  WORK_ROWS,
   type WorkEnd,
+  type WorkReportRead,
   workDays,
   workFilterCount,
   workRowSize,
 } from "@hum/session/work-report";
 import {
+  type WorkDaysAt,
   type WorkNowKind,
   workDaysAt,
   workFileName,
@@ -24,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Drawer } from "@/drawer.tsx";
 import { STOPS } from "../../activity-return-dom.ts";
 import { saveFile } from "../../audit/useAuditExport.ts";
@@ -40,9 +45,11 @@ import {
   showWhole,
   tookFocus,
   useHadFocus,
+  useNoticeEdge,
   useOneUpdate,
 } from "../stay-put.ts";
 import { Changing, useWholePresses } from "../whole-press.ts";
+import { movesPage, roomFor } from "./moves-page.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
@@ -55,6 +62,8 @@ import "./work-report.css";
 
 /** The drawer shows this many jobs before `Show more`. */
 const DRAWER_ROOM = 0;
+const rowsDrawn = (page: HTMLElement | null) =>
+  page?.querySelectorAll(".wkr-table tbody tr").length ?? 0;
 
 /** The Work report (#1707): what came in, what went out and what is left. */
 export function WorkReportPage({
@@ -215,19 +224,41 @@ export function WorkReportPage({
   }, [widened, setDrawer]);
   useOneUpdate(hadFocus);
 
+  /** Newer figures are kept back, and no jobs show to say so over. */
+  const waits = report.held && !beside && !drawer && !awaiting;
+  const refresh = useRef<HTMLButtonElement>(null);
+  const edge = useNoticeEdge(waits, page, refresh);
+
   const [left, setLeft] = useState<HTMLElement | null>(null);
   const [room, setRoom] = useState(0);
   useEffect(() => {
     if (!left) return;
     const measure = () => {
-      const head = page.current?.querySelector(".wkr-jobs-head");
-      setRoom(left.offsetHeight - (head?.clientHeight ?? 0) - 44);
+      setRoom(roomFor(left.offsetHeight, page.current));
     };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(left);
     return () => watch.disconnect();
   }, [left]);
+
+  /** The figures just read, laid out unseen to see what they would move. */
+  const [coming, setComing] = useState<WorkReportRead | null>(null);
+  const unseen = useRef<HTMLDivElement>(null);
+  const mayShow = useEffectEvent((next: WorkReportRead) => {
+    if (!page.current || !read || !shown) return true;
+    flushSync(() => setComing(next));
+    const moves = movesPage(page.current, unseen.current);
+    setComing(null);
+    return !moves;
+  });
+  const { mayShow: asks } = report;
+  useLayoutEffect(() => {
+    asks.current = (next) => mayShow(next);
+    return () => {
+      asks.current = () => true;
+    };
+  }, [asks]);
 
   const shown = awaiting ? null : report.report;
   const at = read && workDaysAt(read);
@@ -287,6 +318,43 @@ export function WorkReportPage({
       />
     ) : null;
 
+  const figures = (
+    read: WorkReportRead,
+    shown: DatedWorkReport,
+    at: WorkDaysAt,
+    whole?: boolean,
+  ) => (
+    <>
+      <WorkAnswer report={shown} at={at} place={place} onOpen={openJobs} />
+      <WorkChartPanel
+        read={read}
+        report={shown}
+        row={report.row}
+        at={at}
+        dates={days}
+        moving={moving !== null}
+        onMove={report.moveTo}
+        onSettle={report.settle}
+        onDates={report.chooseDates}
+        onChoose={chooseDay}
+      />
+      <WorkTable
+        report={shown}
+        at={at}
+        place={place}
+        whole={whole}
+        onOpen={openJobs}
+      />
+    </>
+  );
+  const rightNow = (read: WorkReportRead) => (
+    <WorkRightNow
+      now={read.now}
+      timeZone={timeZone}
+      filtered={workFilterCount(place.filters) > 0}
+      onOpen={onOpenNow}
+    />
+  );
   return (
     <Changing of={changes}>
       <main
@@ -364,41 +432,55 @@ export function WorkReportPage({
         {read && shown && at ? (
           <div className="wkr-panel">
             <div className="wkr-report" ref={setLeft}>
-              <WorkAnswer
-                report={shown}
-                at={at}
-                place={place}
-                onOpen={openJobs}
-              />
-              <WorkChartPanel
-                read={read}
-                report={shown}
-                row={report.row}
-                at={at}
-                dates={days}
-                moving={moving !== null}
-                onMove={report.moveTo}
-                onSettle={report.settle}
-                onDates={report.chooseDates}
-                onChoose={chooseDay}
-              />
-              <WorkTable
-                report={shown}
-                at={at}
-                place={place}
-                onOpen={openJobs}
-              />
+              {figures(read, shown, at)}
             </div>
             {beside ? jobs() : null}
           </div>
         ) : null}
-        {read ? (
-          <WorkRightNow
-            now={read.now}
-            timeZone={timeZone}
-            filtered={workFilterCount(place.filters) > 0}
-            onOpen={onOpenNow}
-          />
+        {read ? rightNow(read) : null}
+        {coming?.report ? (
+          <div
+            className="wkr-coming"
+            aria-hidden
+            inert
+            ref={unseen}
+            style={{ width: left?.parentElement?.offsetWidth }}
+          >
+            <div
+              className="wkr-report"
+              style={{ width: left?.getBoundingClientRect().width }}
+            >
+              {figures(
+                coming,
+                coming.report,
+                workDaysAt(coming),
+                rowsDrawn(page.current) > WORK_ROWS,
+              )}
+            </div>
+            {rightNow(coming)}
+          </div>
+        ) : null}
+        <p className="sr-only" role="status">
+          {waits ? t("session.work-report.listChanged") : null}
+        </p>
+        {waits ? (
+          <div className="wkr-held" data-edge={edge}>
+            <div className="wkr-changed">
+              <p>{t("session.work-report.listChanged")}</p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                ref={refresh}
+                onClick={() => {
+                  // This button goes with the notice.
+                  heading.current?.focus();
+                  report.moves.refresh();
+                }}
+              >
+                {t("session.work-report.refreshList")}
+              </button>
+            </div>
+          </div>
         ) : null}
         {!beside && shown && at && size ? (
           <Drawer

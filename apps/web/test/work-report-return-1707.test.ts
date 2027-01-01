@@ -492,6 +492,7 @@ const reportNode = {
   parentElement: null,
   querySelector: (): unknown => null,
   querySelectorAll: (): unknown[] => [figure],
+  contains: () => false,
 };
 
 function open(reader = "a", siteId = SITE) {
@@ -5190,6 +5191,142 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
           stays(at, was);
           assert.deepEqual(place(), still);
         });
+  });
+
+  // What would move is measured in a browser (`would-move-1786.test.ts` has the
+  // comparison). Here the page is told what it found.
+  describe("An update nobody asked for (#1786)", () => {
+    const shownBar = (at: ReturnType<typeof open>) =>
+      at
+        .page()
+        .filter(
+          ({ type, props }) => type === "div" && props.className === "wkr-held",
+        );
+    for (const wide of [true, false])
+      describe(wide ? "beside" : "in the drawer", () => {
+        it("is held with its jobs when its figures would move", async () => {
+          const { at, finish } = await loading(3, { wide });
+          const was = now();
+          const { read } = at.control;
+          let asked = 0;
+          at.control.mayShow.current = () => {
+            asked += 1;
+            return false;
+          };
+          await finish();
+          assert.equal(asked, 1);
+          assert.equal(at.control.held, true);
+          assert.equal(at.control.read, read, "the figures stay");
+          stays(at, was);
+          // The list's own bar is the only one.
+          assert.equal(shownBar(at).length, 0);
+          assert.equal(focusName(), "job012:0");
+          assert.deepEqual(pages, [0], "no list is read for figures not shown");
+
+          await pressRefresh(at);
+          await at.settle();
+          assert.equal(asked, 1, "their own press comes in");
+          assert.equal(at.control.held, false);
+          assert.notEqual(at.control.read, read);
+          assert.equal(at.control.moves.differs, false);
+          assert.equal(drawnRows[0], "new001:0");
+          assert.equal(focusName(), "jobs heading");
+        });
+
+        it("comes in by itself when nothing would move", async () => {
+          const { at, finish } = await loading(3, { wide });
+          const { read } = at.control;
+          at.control.mayShow.current = () => true;
+          await finish();
+          assert.equal(at.control.held, false);
+          assert.notEqual(at.control.read, read);
+          assert.equal(at.control.moves.differs, false);
+          assert.equal(drawnRows[0], "new001:0");
+        });
+
+        it("lets safe figures in over jobs that are held", async () => {
+          const { at, finish } = await loading(3, {
+            wide,
+            next: run("job", 250).filter(({ id }) => id !== "job014"),
+          });
+          const was = now();
+          const { read } = at.control;
+          at.control.mayShow.current = () => true;
+          await finish();
+          assert.equal(at.control.held, false);
+          assert.notEqual(at.control.read, read);
+          stays(at, was);
+        });
+
+        for (const [what, choose] of [
+          [
+            "a kind",
+            (at: ReturnType<typeof open>) =>
+              at.control.show({ ...at.control.place, kind: "new" }),
+          ],
+          [
+            "the same choice",
+            (at: ReturnType<typeof open>) => at.control.show(at.control.place),
+          ],
+          [
+            "dates",
+            (at: ReturnType<typeof open>) =>
+              at.control.chooseDates({ from: "2026-12-10", to: "2026-12-29" }),
+          ],
+        ] as const)
+          it(`comes in once they choose ${what}`, async () => {
+            const { at, finish } = await loading(3, { wide });
+            const { read } = at.control;
+            at.control.mayShow.current = () => false;
+            await finish();
+            assert.equal(at.control.held, true);
+            choose(at);
+            await at.settle();
+            assert.equal(at.control.held, false);
+            assert.notEqual(at.control.read, read);
+            assert.equal(at.control.moves.differs, false);
+          });
+
+        it("goes at once when they may no longer see it", async () => {
+          const { at, finish } = await loading(3, { wide });
+          at.control.mayShow.current = () => false;
+          await finish();
+          assert.equal(at.control.held, true);
+          refused = true;
+          at.go(false);
+          at.go(true);
+          await at.settle();
+          assert.equal(at.control.read, null);
+          assert.equal(at.control.held, false);
+          assert.deepEqual(drawnRows, []);
+        });
+      });
+
+    it("says so at the foot of the report where no jobs show", async () => {
+      beside = false;
+      work = run("job", 20);
+      const at = open();
+      await at.settle();
+      const { read } = at.control;
+      at.control.mayShow.current = () => false;
+      at.go(false);
+      at.go(true);
+      await at.settle();
+      assert.equal(at.control.held, true);
+      assert.equal(at.control.read, read);
+      const [bar, ...more] = shownBar(at);
+      assert.ok(bar);
+      assert.equal(more.length, 0);
+      const button = one(bar, "button");
+      assert.match(JSON.stringify(bar.props.children), /This list has changed/);
+      button.props.onClick();
+      assert.equal(focusName(), "page heading");
+      await at.settle();
+      assert.equal(at.control.held, false);
+      assert.notEqual(at.control.read, read);
+      assert.equal(shownBar(at).length, 0);
+      assert.equal(focusName(), "page heading");
+    });
   });
 
   it("updates by itself when the window changed size and moved the page", async () => {
