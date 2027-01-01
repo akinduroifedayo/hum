@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { migrate } from "@hum/db";
 import { dropDatabase } from "@hum/db/testing";
 import pg from "pg";
@@ -23,14 +23,17 @@ import {
 } from "./world.ts";
 
 /**
- * The evaluation database (#1808): made new by every reset, and dropped only
- * when this file made it. The mark is PostgreSQL's own comment on the
- * database, so nothing in Hum's tables says what the copy is for.
+ * The evaluation database and its login (#1808): made new by every reset, and
+ * dropped only when this file made them. Each is marked with PostgreSQL's own
+ * comment, so nothing in Hum's tables says what the copy is for. Logins belong
+ * to the whole server, so the login needs its own proof.
  */
 const KIND = "hum-evaluation-site";
+const LOGIN_KIND = "hum-evaluation-login";
 const NAME = /^hum_eval_[a-z0-9_]{1,40}$/;
 /** The same for every command, so one never locks out another that is open. */
 const APP_PASSWORD = "hum-eval-app";
+const TOKEN = /^[0-9a-f]{32}$/;
 const LOCAL = new Set(["localhost", "127.0.0.1", "::1"]);
 
 interface Mark {
@@ -38,12 +41,22 @@ interface Mark {
   version: number;
   profile: ProfileName;
   state: "building" | "ready";
+  /** The same as on the login made with it. */
+  token: string;
   digest?: string;
   /**
    * Kept here and not in a table, so no route, sync or export can send it. It
    * lists every planted record alike, so it gives away no question or answer.
    */
   records?: Records;
+}
+
+interface LoginMark {
+  kind: typeof LOGIN_KIND;
+  database: string;
+  /** The login's own number, so the comment proves nothing on another one. */
+  oid: number;
+  token: string;
 }
 
 export interface Target {
@@ -89,10 +102,7 @@ async function readMark(admin: pg.Client, name: string): Promise<Mark | null> {
     [name],
   );
   if (!rows[0]) return null;
-  let mark: Partial<Mark> | null = null;
-  try {
-    mark = JSON.parse(rows[0].mark ?? "null");
-  } catch {}
+  const mark = parsed<Mark>(rows[0].mark);
   if (mark?.kind !== KIND)
     throw new RefusedTarget(
       `${name} exists, but the evaluation reset did not make it.`,
@@ -105,28 +115,130 @@ const setMark = (admin: pg.Client, name: string, mark: Mark) =>
     `COMMENT ON DATABASE ${admin.escapeIdentifier(name)} IS ${admin.escapeLiteral(JSON.stringify(mark))}`,
   );
 
-async function drop(admin: pg.Client, name: string) {
-  // A command that just finished takes a moment to let go. A running Hum
-  // doesn't, and is never cut off.
-  for (let tries = 0; await inUse(admin, name); tries++) {
-    if (tries === 20)
-      throw new RefusedTarget(`${name} is in use. Stop Hum, then reset again.`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  await dropDatabase(admin, name);
-  await admin.query(`DROP ROLE IF EXISTS ${appRole(name)}`);
-}
-
-async function inUse(admin: pg.Client, name: string): Promise<boolean> {
-  const { rowCount } = await admin.query(
-    `SELECT 1 FROM pg_stat_activity
-     WHERE datname = $1 AND backend_type = 'client backend'`,
-    [name],
-  );
-  return rowCount !== 0;
-}
-
 const appRole = (name: string) => `${name}_app`;
+
+/** What a comment of ours holds. Anything else reads as nothing. */
+function parsed<T>(comment: string | null): Partial<T> | null {
+  try {
+    return JSON.parse(comment ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+/** The mark on the login, or null when there is no login of that name. */
+async function readLogin(
+  admin: pg.Client,
+  name: string,
+): Promise<LoginMark | null> {
+  const role = appRole(name);
+  const { rows } = await admin.query<{ oid: number; mark: string | null }>(
+    `SELECT oid, shobj_description(oid, 'pg_authid') AS mark
+     FROM pg_roles WHERE rolname = $1`,
+    [role],
+  );
+  if (!rows[0]) return null;
+  const mark = parsed<LoginMark>(rows[0].mark);
+  if (
+    mark?.kind !== LOGIN_KIND ||
+    mark.database !== name ||
+    mark.oid !== rows[0].oid ||
+    !TOKEN.test(mark.token ?? "")
+  )
+    throw new RefusedTarget(
+      `the login ${role} exists, and nothing proves the evaluation reset made it. See "A login it can't prove" in docs/evaluation-site.md.`,
+    );
+  return mark as LoginMark;
+}
+
+/** Both marks, read before anything is changed. Either may be missing. */
+async function readBoth(admin: pg.Client, name: string) {
+  const mark = await readMark(admin, name);
+  const login = await readLogin(admin, name);
+  if (mark && login && mark.token !== login.token)
+    throw new RefusedTarget(
+      `${name} and the login ${login.database}_app were not made together.`,
+    );
+  return { mark, login };
+}
+
+/**
+ * A copy carries this name until it is marked, and again while it is dropped.
+ * It is on the login before the copy is made, so a reset cut short is known.
+ */
+const unfinished = (token: string) => `hum_eval_${token}`;
+
+const rename = (admin: pg.Client, from: string, to: string) =>
+  admin.query(
+    `ALTER DATABASE ${admin.escapeIdentifier(from)} RENAME TO ${admin.escapeIdentifier(to)}`,
+  );
+
+/** Drops our database and our login, or refuses and leaves both. */
+async function drop(admin: pg.Client, target: Target) {
+  const { name } = target;
+  const role = admin.escapeIdentifier(appRole(name));
+  const { mark, login } = await readBoth(admin, name);
+  // A second connection, as no database can be dropped inside a transaction.
+  const held = await connect(target);
+  try {
+    await held.query("BEGIN");
+    if (login) {
+      // Nobody can replace the login once it is changed here. Then it is read
+      // again, and a refusal takes the change back.
+      await held.query(`ALTER ROLE ${role} NOLOGIN`);
+      const now = await readLogin(held, name);
+      if (now?.oid !== login.oid)
+        throw new RefusedTarget(`the login ${appRole(name)} was replaced.`);
+    }
+    const token = login?.token ?? randomBytes(16).toString("hex");
+    if (login) await dropDatabase(admin, unfinished(token));
+    if (mark) {
+      try {
+        // PostgreSQL renames only a database nobody is connected to, and turns
+        // away whoever was still arriving. So the drop cuts nobody off.
+        await rename(admin, name, unfinished(token));
+      } catch (error) {
+        // object_in_use
+        if ((error as { code?: string }).code !== "55006") throw error;
+        throw new RefusedTarget(
+          `${name} is in use. Stop Hum, then reset again.`,
+        );
+      }
+      await dropDatabase(admin, unfinished(token));
+    }
+    if (login) await held.query(`DROP ROLE ${role}`);
+    await held.query("COMMIT");
+  } finally {
+    // Ending it takes back whatever was not committed.
+    await held.end();
+  }
+}
+
+/** Makes the login, marked in the same step. Fails if the name is taken. */
+async function makeLogin(admin: pg.Client, name: string, token: string) {
+  const role = admin.escapeIdentifier(appRole(name));
+  await admin.query("BEGIN");
+  try {
+    await admin.query(`CREATE ROLE ${role} NOLOGIN`);
+    const { rows } = await admin.query<{ oid: number }>(
+      "SELECT oid FROM pg_roles WHERE rolname = $1",
+      [appRole(name)],
+    );
+    const mark = {
+      kind: LOGIN_KIND,
+      database: name,
+      oid: rows[0]?.oid ?? 0,
+      token,
+    } satisfies LoginMark;
+    await admin.query(
+      `COMMENT ON ROLE ${role} IS ${admin.escapeLiteral(JSON.stringify(mark))}`,
+    );
+    await admin.query("COMMIT");
+  } catch (error) {
+    await admin.query("ROLLBACK");
+    throw error;
+  }
+}
 
 export interface ResetResult {
   digest: string;
@@ -142,13 +254,21 @@ export async function resetEvaluationSite(
   const started = performance.now();
   const admin = await connect(target);
   try {
-    await readMark(admin, target.name);
-    await drop(admin, target.name);
+    await drop(admin, target);
+    const token = randomBytes(16).toString("hex");
+    await makeLogin(admin, target.name, token);
+    const making = unfinished(token);
     await admin.query(
-      `CREATE DATABASE ${admin.escapeIdentifier(target.name)} TEMPLATE template0`,
+      `CREATE DATABASE ${admin.escapeIdentifier(making)} TEMPLATE template0`,
     );
-    const mark = { kind: KIND, version: EVALUATION_VERSION, profile } as const;
-    await setMark(admin, target.name, { ...mark, state: "building" });
+    const mark = {
+      kind: KIND,
+      version: EVALUATION_VERSION,
+      profile,
+      token,
+    } as const;
+    await setMark(admin, making, { ...mark, state: "building" });
+    await rename(admin, making, target.name);
     const owner = new pg.Pool({ connectionString: urlOf(target) });
     try {
       // Migrating an empty database gives it its own `sync_epoch`, so a phone
@@ -157,6 +277,8 @@ export async function resetEvaluationSite(
     } finally {
       await owner.end();
     }
+    await readBoth(admin, target.name);
+    await ensureAppLogin(urlOf(target), appRole(target.name), APP_PASSWORD);
     const site = await open(target);
     try {
       const { counts, records } = await seedEvaluation(site, profile);
@@ -178,11 +300,11 @@ export async function resetEvaluationSite(
   }
 }
 
-/** Drops an evaluation database, under the same refusals as a reset. */
+/** Drops an evaluation database and its login, under the same refusals as a reset. */
 export async function removeEvaluationSite(target: Target): Promise<void> {
   const admin = await connect(target);
   try {
-    if (await readMark(admin, target.name)) await drop(admin, target.name);
+    await drop(admin, target);
   } finally {
     await admin.end();
   }
@@ -191,13 +313,15 @@ export async function removeEvaluationSite(target: Target): Promise<void> {
 /** Opens a seeded copy behind Hum's real app, with no AI attached. */
 export async function openEvaluationSite(target: Target) {
   const admin = await connect(target);
-  let mark: Mark | null;
+  let made: Awaited<ReturnType<typeof readBoth>>;
   try {
-    mark = await readMark(admin, target.name);
+    made = await readBoth(admin, target.name);
   } finally {
     await admin.end();
   }
+  const { mark, login } = made;
   if (
+    !login ||
     mark?.state !== "ready" ||
     mark.version !== EVALUATION_VERSION ||
     !mark.records
@@ -211,12 +335,11 @@ export async function openEvaluationSite(target: Target) {
   };
 }
 
+/** Only connects: the reset set the login up, and nothing here changes it. */
 async function open(target: Target) {
   const url = urlOf(target);
-  const role = appRole(target.name);
-  await ensureAppLogin(url, role, APP_PASSWORD);
   const appUrl = new URL(url);
-  appUrl.username = role;
+  appUrl.username = appRole(target.name);
   appUrl.password = APP_PASSWORD;
   const owner = new pg.Pool({ connectionString: url });
   // The app runs as Hum's ordinary login, which can't go past the triggers.

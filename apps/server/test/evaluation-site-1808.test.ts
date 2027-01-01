@@ -480,6 +480,9 @@ describe("reset", () => {
     // In use: refused, and still there.
     await assert.rejects(resetEvaluationSite(target, "small"), RefusedTarget);
     assert.equal(await epoch(), before);
+    const other = await openEvaluationSite(target);
+    await other.pool.query("SELECT 1");
+    await other.close();
     await site.close();
 
     const again = await resetEvaluationSite(target, "small");
@@ -547,6 +550,96 @@ describe("reset", () => {
       }
     } finally {
       for (const name of made) await dropDatabase(admin, name);
+    }
+  });
+
+  it("never touches a login it can't prove it made", async () => {
+    const mine = { ...target, name: `hum_eval_login_${suffix}` };
+    const role = `${mine.name}_app`;
+    const roleNow = async () =>
+      (
+        await admin.query(
+          `SELECT a.*, shobj_description(oid, 'pg_authid') AS comment
+           FROM pg_authid a WHERE rolname = $1`,
+          [role],
+        )
+      ).rows[0];
+    const databaseNow = async () =>
+      (
+        await admin.query(
+          `SELECT d.*, shobj_description(oid, 'pg_database') AS mark
+           FROM pg_database d WHERE datname = $1`,
+          [mine.name],
+        )
+      ).rows[0];
+    const inside = async <T>(use: (db: pg.Client) => Promise<T>) => {
+      const db = new pg.Client({ connectionString: urlOf(mine) });
+      await db.connect();
+      try {
+        return await use(db);
+      } finally {
+        await db.end();
+      }
+    };
+    const refusedUntouched = async () => {
+      const held = [await roleNow(), await databaseNow()];
+      for (const act of [
+        () => resetEvaluationSite(mine, "small"),
+        () => removeEvaluationSite(mine),
+        () => openEvaluationSite(mine),
+      ])
+        await assert.rejects(act, (error: Error) => {
+          assert.ok(error instanceof RefusedTarget, error.stack);
+          assert.match(error.message, /login/);
+          return true;
+        });
+      assert.deepEqual([await roleNow(), await databaseNow()], held);
+    };
+    const unrelated = `CREATE ROLE ${role} NOLOGIN CONNECTION LIMIT 3 PASSWORD 'theirs'`;
+    try {
+      // No database yet, and someone already uses the name.
+      await admin.query(unrelated);
+      await admin.query(`COMMENT ON ROLE ${role} IS 'sentinel'`);
+      await refusedUntouched();
+      assert.equal(await databaseNow(), undefined);
+      await admin.query(`DROP ROLE ${role}`);
+
+      // Ours was replaced between two resets, even with our comment copied.
+      const made = await resetEvaluationSite(mine, "small");
+      assert.equal(made.digest, first.digest);
+      const ours = await roleNow();
+      await inside((db) => db.query(`DROP OWNED BY ${role}`));
+      await admin.query(`DROP ROLE ${role}`);
+      await admin.query(unrelated);
+      await refusedUntouched();
+      await admin.query(
+        `COMMENT ON ROLE ${role} IS ${admin.escapeLiteral(ours.comment)}`,
+      );
+      await refusedUntouched();
+      await inside(async (db) => {
+        const { rows } = await db.query("SELECT count(*)::int AS n FROM asset");
+        assert.equal(rows[0].n, first.counts.assets);
+      });
+      await admin.query(`DROP ROLE ${role}`);
+
+      // Cut short with a database and no login: ours, so it starts over.
+      const again = await resetEvaluationSite(mine, "small");
+      assert.equal(again.digest, first.digest);
+
+      // Cut short with the login made and the database not yet marked.
+      const { token } = JSON.parse((await roleNow()).comment);
+      await dropDatabase(admin, mine.name);
+      await admin.query(`CREATE DATABASE hum_eval_${token} TEMPLATE template0`);
+      await removeEvaluationSite(mine);
+      assert.equal(await roleNow(), undefined);
+      const { rows } = await admin.query(
+        "SELECT 1 FROM pg_database WHERE datname = $1",
+        [`hum_eval_${token}`],
+      );
+      assert.deepEqual(rows, []);
+    } finally {
+      await dropDatabase(admin, mine.name);
+      await admin.query(`DROP ROLE IF EXISTS ${role}`);
     }
   });
 });
