@@ -1,0 +1,671 @@
+operation,target path,task,basis,permissions.ts lines,client or sync evidence,behavior
+OP-001,Read,inspect file,route,328,,untested
+OP-002,Read,check masked samples,route,329,,untested
+OP-003,Read,ask about counts,route,331,,untested
+OP-004,Propose,match columns,route,330,,untested
+OP-005,Propose,resolve duplicates,route,330,,untested
+OP-006,Propose,correct values,route,330,,untested
+OP-007,Guide,upload import attachment,route,326,,untested
+OP-008,Guide,approve import,derived or manual · import review before commit,,,untested
+OP-009,Guide,commit import,route,325,,untested
+OP-010,Read,read request,route,1083 1084,,untested
+OP-011,Read,find duplicates,route,644,mobile requests/useSuggestions.ts | web requests/useSuggestions.ts,untested
+OP-012,Read,compare urgency,route,644,mobile requests/useSuggestions.ts | web requests/useSuggestions.ts,untested
+OP-013,Propose,submit request,route,640 1113,sync request | mobile requests/offline.ts,untested
+OP-014,Propose,triage,route,1092,,untested
+OP-015,Propose,convert to work order,route,1092,sync request,untested
+OP-016,Propose,decline,route,1092,sync request,untested
+OP-017,Propose,reopen request,target only,,,untested
+OP-018,Read,find similar fixes,route,285 685,,untested
+OP-019,Read,inspect causes,derived or manual · repair analysis,,,untested
+OP-020,Read,compare repairs,derived or manual · repair comparison,,,untested
+OP-021,Propose,link related work,target only,,,untested
+OP-022,Read,search manual,route,1042 1043 1044 1045 1046 1058,,untested
+OP-023,Read,open source page,route,1048,,untested
+OP-024,Read,compare revisions,client or sync,,web pms/pm-drafts/PmDraftReview.tsx,untested
+OP-025,Propose,attach manual,route,1047,,untested
+OP-026,Propose,edit metadata,target only,,,untested
+OP-027,Guide,upload technical document,route,1047,,untested
+OP-028,Guide,remove document,target only,,,untested
+OP-029,Read,open checklist,route,776,,untested
+OP-030,Read,compare readings,derived or manual · compare existing readings,,,untested
+OP-031,Propose,draft template,route,244 781,,untested
+OP-032,Propose,record findings,route,799,sync checklist_finding_response,untested
+OP-033,Propose,raise follow-up,route,648,,untested
+OP-034,Guide,perform inspection,derived or manual · physical check,,,untested
+OP-035,Guide,attest completion,route,793,sync checklist_signoff,untested
+OP-036,Read,review close-out evidence,derived or manual · source and attachment review,,,untested
+OP-037,Read,read transcript,derived or manual · transcript review,,,untested
+OP-038,Propose,draft close-out,derived or manual · verified media triggers draft,,,untested
+OP-039,Propose,edit fields,route,758,sync work_order_closeout | sync work_order_closeout,untested
+OP-040,Propose,mark Complete,route,713,sync work_order,untested
+OP-041,Guide,record voice,client or sync,,sync media | mobile work-orders/voice-capture.ts,untested
+OP-042,Guide,take photo,client or sync,,sync equipment_flag_photo | sync media,untested
+OP-043,Guide,confirm draft,route,766,sync work_order_closeout,untested
+OP-044,Guide,close,route,714,sync work_order,untested
+OP-045,Read,check readiness,client or sync,,mobile work-orders/WeekConflicts.tsx,untested
+OP-046,Read,simulate move,route,914,mobile work-orders/WeekConflicts.tsx | web planner/Conflicts.tsx,untested
+OP-047,Read,compare weeks,route,912,,untested
+OP-048,Propose,schedule,route,708,sync work_order,untested
+OP-049,Propose,reschedule,route,699,,untested
+OP-050,Propose,unschedule,route,699,,untested
+OP-051,Propose,assign,route,699,sync work_order,untested
+OP-052,Propose,reassign,route,699,sync work_order,untested
+OP-053,Propose,level capacity,target only,,,untested
+OP-054,Guide,publish schedule,target only,,,untested
+OP-055,Read,inspect PM,route,214 216,,untested
+OP-056,Read,verify interval,route,245,web pms/pm-drafts/PmDraftSource.tsx,untested
+OP-057,Propose,create PM,route,215,,untested
+OP-058,Propose,edit PM,route,217,,untested
+OP-059,Propose,add route stop,route,260,,untested
+OP-060,Propose,change checklist,route,240,,untested
+OP-061,Propose,skip cycle,route,218,sync pm,untested
+OP-062,Propose,disable,route,222,,untested
+OP-063,Propose,enable,route,226,,untested
+OP-064,Guide,approve revision,route,255,,untested
+OP-065,Read,locate part,route,1142 1179,,untested
+OP-066,Read,check balance,derived or manual · parts and bin balances,,,untested
+OP-067,Read,compare bins,derived or manual · bin comparison,,,untested
+OP-068,Propose,create part,route,1143,,untested
+OP-069,Propose,edit part,route,1194,,untested
+OP-070,Propose,issue,route,1171,sync part_movement | mobile parts/part-issue-queue.ts,untested
+OP-071,Propose,return,route,1175,sync part_movement,untested
+OP-072,Propose,transfer,route,1310,sync part_transfer_site | mobile parts/transfer-queue.ts,untested
+OP-073,Propose,adjust balance,target only,,,untested
+OP-074,Guide,count stock,route,1137,sync part_bin_count,untested
+OP-075,Guide,confirm opening balance,route,1323,,untested
+OP-076,Read,check availability,derived or manual · availability from parts and reservations,,,untested
+OP-077,Read,find shortages,route,361,,untested
+OP-078,Propose,reserve,route,877,sync work_order,untested
+OP-079,Propose,release reservation,route,877,,untested
+OP-080,Propose,prepare kit,derived or manual · kit preparation,,,untested
+OP-081,Propose,record pickup,route,892,sync work_order | mobile work-orders/part-kit-queue.ts,untested
+OP-082,Read,calculate labor,route,828,,untested
+OP-083,Read,inspect costs,route,829 860 870 872 1170,,untested
+OP-084,Read,compare spend,route,871,,untested
+OP-085,Propose,record labor,route,754,sync work_order_time,untested
+OP-086,Propose,correct time,target only,,,untested
+OP-087,Propose,record expense,route,861,sync work_order_other_cost,untested
+OP-088,Read,ask question,route,312,,untested
+OP-089,Read,narrow selection,route,312,,untested
+OP-090,Read,compare scopes,route,312,,untested
+OP-091,Read,inspect sources,route,418 449,,untested
+OP-092,Read,refresh results,derived or manual · repeat authorized read,,,untested
+OP-093,Propose,save conversation,target only,,,untested
+OP-094,Propose,share investigation,target only,,,untested
+OP-095,Propose,start watch,target only,,,untested
+OP-096,Guide,clear private history,target only,,,untested
+OP-097,Read,run report,route,415,,untested
+OP-098,Read,filter,derived or manual · report filters,,,untested
+OP-099,Read,drill down,client or sync,,web reports/CyclePlot.tsx,untested
+OP-100,Read,compare periods,derived or manual · period comparison,,,untested
+OP-101,Propose,draft chart,route,406,,untested
+OP-102,Propose,save view,route,334 377,,untested
+OP-103,Propose,schedule report,route,395,,untested
+OP-104,Guide,send report,derived or manual · scheduled or manual delivery,,,untested
+OP-105,Guide,export,route,426 429,,untested
+OP-106,Read,calculate downtime,route,668,,untested
+OP-107,Read,inspect reliability,derived or manual · reliability measures,,,untested
+OP-108,Read,compare failure modes,derived or manual · failure grouping,,,untested
+OP-109,Propose,record stop,route,669,sync asset_downtime,untested
+OP-110,Propose,correct duration,route,674,sync asset_downtime,untested
+OP-111,Propose,classify cause,route,674,sync asset_downtime,untested
+OP-112,Read,review setup progress,route,497 992,,untested
+OP-113,Read,explain next task,route,997,,untested
+OP-114,Guide,open setup control,derived or manual · setup navigation,,,untested
+OP-115,Guide,finish onboarding,route,498,,untested
+OP-116,Read,search hierarchy,route,561 575,,untested
+OP-117,Read,inspect asset,route,577,,untested
+OP-118,Propose,create asset,route,576,sync asset,untested
+OP-119,Propose,edit asset,route,580,sync asset,untested
+OP-120,Propose,move asset,route,582,sync asset,untested
+OP-121,Propose,create location,route,563,sync location,untested
+OP-122,Propose,edit location,route,564,sync location,untested
+OP-123,Propose,flag equipment,route,627,sync equipment_flag,untested
+OP-124,Guide,archive asset,route,583,sync asset,untested
+OP-125,Read,find by code,route,615,,untested
+OP-126,Read,read custom field,target only,,,untested
+OP-127,Propose,draft label,derived or manual · label preview,,,untested
+OP-128,Propose,set custom value,target only,,,untested
+OP-129,Guide,scan code,client or sync,,mobile labels/ScanScreen.tsx | mobile flags/scan.ts | mobile parts/scan-sheet.tsx,untested
+OP-130,Guide,print label,route,616,sync label_print | web labels/PrintLabels.tsx,untested
+OP-131,Guide,configure field,target only,,,untested
+OP-132,Read,read comment,route,483,,untested
+OP-133,Read,translate,target only,,,untested
+OP-134,Read,review shift,route,420 421,,untested
+OP-135,Propose,add comment,route,484 494,sync comment,untested
+OP-136,Propose,edit comment,route,489 495,sync comment_version,untested
+OP-137,Propose,draft handover,route,422,,untested
+OP-138,Guide,withdraw comment,route,489 496,sync comment_version,untested
+OP-139,Guide,send handover,target only,,,untested
+OP-140,Read,read work order,route,637 684 939,,untested
+OP-141,Read,check dependencies,derived or manual · work links,,,untested
+OP-142,Propose,create work order,route,648,sync work_order,untested
+OP-143,Propose,edit work order,route,699,sync work_order,untested
+OP-144,Propose,change priority,route,730,sync work_order,untested
+OP-145,Propose,link work,target only,,,untested
+OP-146,Propose,add task,route,777,,untested
+OP-147,Propose,start,route,712,sync work_order,untested
+OP-148,Propose,hold,route,751,sync work_order,untested
+OP-149,Propose,resume,route,752,sync work_order,untested
+OP-150,Propose,cancel,route,722,sync work_order,untested
+OP-151,Propose,reopen work order,route,726,sync work_order,untested
+OP-152,Read,compare recurrence,derived or manual · PM history,,,untested
+OP-153,Read,review recovery,route,466,,untested
+OP-154,Propose,revise PM,derived or manual · revise via PM edit,,,untested
+OP-155,Propose,raise work,route,230,,untested
+OP-156,Propose,prepare recovery,route,467,,untested
+OP-157,Read,read meter history,route,595,,untested
+OP-158,Read,find gaps,derived or manual · reading gaps,,,untested
+OP-159,Propose,record reading,route,594 598,sync meter_reading,untested
+OP-160,Propose,correct reading,target only,,,untested
+OP-161,Propose,configure meter,route,593 596,,untested
+OP-162,Guide,verify physical reading,derived or manual · physical check,,,untested
+OP-163,Read,compare vendors,route,1283 1289,,untested
+OP-164,Read,check order,route,1232,,untested
+OP-165,Propose,create vendor,route,1284,,untested
+OP-166,Propose,edit vendor,route,1290,,untested
+OP-167,Propose,request purchase,route,1224,,untested
+OP-168,Propose,draft order,route,1275,,untested
+OP-169,Propose,record receipt,route,1238,,untested
+OP-170,Guide,approve purchase,route,1271 1273 1279,,untested
+OP-171,Guide,send order,target only,,,untested
+OP-172,Read,open briefing,derived or manual · Home presentation,,,untested
+OP-173,Read,filter backlog,route,269,,untested
+OP-174,Read,compare targets,route,274,,untested
+OP-175,Propose,save filter,route,314,,untested
+OP-176,Propose,change target,route,275 475,,untested
+OP-177,Read,inspect feed,route,968 971,,untested
+OP-178,Read,review signal gaps,route,986,,untested
+OP-179,Guide,configure feed,route,969 972,,untested
+OP-180,Guide,test feed,route,982,,untested
+OP-181,Guide,enable feed,route,977,,untested
+OP-182,Guide,rotate key,target only,,,untested
+OP-183,Read,compare authorized sites,route,359,,untested
+OP-184,Read,drill into site,route,360,,untested
+OP-185,Read,normalize metrics,target only,,,untested
+OP-186,Guide,switch organization,target only,,,untested
+OP-187,Read,explain rule,route,296,,untested
+OP-188,Read,preview 30 days,route,298,,untested
+OP-189,Read,inspect delivery,route,1002,,untested
+OP-190,Propose,draft rule,route,297 299,,untested
+OP-191,Propose,edit rule,route,302,,untested
+OP-192,Propose,snooze finding,target only,,,untested
+OP-193,Propose,dismiss finding,route,308 455 457,,untested
+OP-194,Guide,activate rule,route,306,,untested
+OP-195,Guide,disable rule,route,305,,untested
+OP-196,Guide,change contact settings,route,999,,untested
+OP-197,Read,locate approved procedure,route,1058,,untested
+OP-198,Read,check approval status,route,284,,untested
+OP-199,Guide,view verbatim,derived or manual · trusted document display,,,untested
+OP-200,Guide,perform lockout,derived or manual · physical control,,,untested
+OP-201,Guide,sign permit,derived or manual · trusted sign-off,,,untested
+OP-202,Guide,approve procedure,route,1059,,untested
+OP-203,Read,inspect sync status,client or sync,,mobile sync/lane.ts,untested
+OP-204,Read,compare versions,route,619,web conflicts/FieldReview.tsx,untested
+OP-205,Propose,draft late entry,derived or manual · offline entry,,,untested
+OP-206,Guide,retry sync,client or sync,,mobile sync/lane.ts,untested
+OP-207,Guide,resolve conflict,client or sync,,sync sync_conflict | web conflicts/FieldReview.tsx,untested
+OP-208,Guide,discard pending edit,client or sync,,mobile SignedIn.tsx | mobile comments/Thread.tsx,untested
+OP-209,Read,inspect audit,route,610,mobile audit/local.ts,untested
+OP-210,Read,review brief,route,286 288,,untested
+OP-211,Read,compare proposal revisions,route,741,,untested
+OP-212,Guide,approve,route,290,,untested
+OP-213,Guide,reject,route,256 290 748,,untested
+OP-214,Guide,confirm subset,target only,,,untested
+OP-215,Guide,undo,route,324 749,sync sync_conflict | web conflicts/useProposalUndo.ts | web conflicts/useDecisionUndo.ts,untested
+OP-216,Read,explain own access,route,516,,untested
+OP-217,Read,preview impact,target only,,,untested
+OP-218,Guide,invite person,route,536,,untested
+OP-219,Guide,assign role,route,543,,untested
+OP-220,Guide,change site policy,target only,,,untested
+OP-221,Guide,revoke access,route,540,,untested
+OP-222,Guide,recover account,route,541,,untested
+OP-223,Read,inspect usage,target only,,,untested
+OP-224,Read,inspect memory,target only,,,untested
+OP-225,Read,review knowledge evidence,target only,,,untested
+OP-226,Propose,propose correction,target only,,,untested
+OP-227,Propose,draft knowledge claim,target only,,,untested
+OP-228,Guide,configure provider,route,1018,,untested
+OP-229,Guide,set budget,target only,,,untested
+OP-230,Guide,suspend AI,target only,,,untested
+OP-231,Guide,consent to interview,target only,,,untested
+OP-232,Guide,publish claim,target only,,,untested
+OP-233,Guide,withdraw claim,target only,,,untested
+OP-234,Read,explain allowed operations,target only,,,untested
+OP-235,Read,inspect grant effects,target only,,,untested
+OP-236,Guide,create key,route,547,,untested
+OP-237,Guide,revoke key,route,548,,untested
+OP-238,Guide,migrate grant,route,549,,untested
+OP-239,Guide,configure agent,route,544,,untested
+OP-240,Read,explain status,derived or manual · status explanation,,,untested
+OP-241,Guide,configure webhook,route,959 964,,untested
+OP-242,Guide,download full export,route,528,,untested
+OP-243,Guide,restore backup,route,499 500,,untested
+OP-244,Guide,manage Cloud account,target only,,,untested
+OP-245,Read,PM versions,route,234 235,,untested
+OP-246,Guide,apply PM version,route,236,,untested
+OP-247,Guide,accept interval,route,246,,untested
+OP-248,Guide,dismiss interval,route,248,,untested
+OP-249,Guide,detach procedure,route,250,,untested
+OP-250,Read,review PM draft,route,251 253,,untested
+OP-251,Propose,generate PM draft,route,252,,untested
+OP-252,Propose,revise PM draft,route,254,,untested
+OP-253,Read,inspect route,route,257 259,,untested
+OP-254,Propose,create route,route,258,,untested
+OP-255,Propose,edit route,route,260,,untested
+OP-256,Read,view PM tolerance,route,261,,untested
+OP-257,Guide,set PM tolerance,route,262,,untested
+OP-258,Read,analyze work movement,route,266,,untested
+OP-259,Read,list movement jobs,route,267,,untested
+OP-260,Read,inspect moves,route,268,,untested
+OP-261,Read,backlog history,route,270,,untested
+OP-262,Read,view backlog limits,route,271,,untested
+OP-263,Guide,set backlog limits,route,272,,untested
+OP-264,Read,inspect approval rules,route,276,,untested
+OP-265,Guide,set approval policy,route,277,,untested
+OP-266,Guide,create approval rule,route,278,,untested
+OP-267,Guide,reorder approval rules,route,279,,untested
+OP-268,Guide,replace approval rule,route,280,,untested
+OP-269,Guide,edit approval rule,route,281,,untested
+OP-270,Guide,remove approval rule,route,282,,untested
+OP-271,Read,list approvals,route,283,,untested
+OP-272,Guide,mark approval seen,route,289,,untested
+OP-273,Guide,reassign approval,route,291,,untested
+OP-274,Propose,submit for approval,route,292,,untested
+OP-275,Guide,review rule draft,route,300,,untested
+OP-276,Guide,reorder rules,route,301,,untested
+OP-277,Guide,delete rule,route,303,,untested
+OP-278,Read,inspect rule runs,route,304,,untested
+OP-279,Read,compare backlog,route,307,,untested
+OP-280,Guide,set backlog insights,route,309,,untested
+OP-281,Read,analyze backlog causes,route,310,,untested
+OP-282,Read,backlog follow up,route,311,,untested
+OP-283,Read,list backlog views,route,313,,untested
+OP-284,Guide,remove backlog view,route,315,,untested
+OP-285,Read,list compliance views,route,316,,untested
+OP-286,Propose,save compliance view,route,317,,untested
+OP-287,Guide,remove compliance view,route,318,,untested
+OP-288,Read,view import matches,route,319,,untested
+OP-289,Guide,save import match,route,320,,untested
+OP-290,Read,list imports,route,321,,untested
+OP-291,Read,inspect import,route,322,,untested
+OP-292,Read,preview import undo,route,323,,untested
+OP-293,Guide,cancel import upload,route,327,,untested
+OP-294,Read,preview import,route,329,,untested
+OP-295,Read,import summary,route,332,,untested
+OP-296,Read,list overview views,route,333,,untested
+OP-297,Guide,remove overview view,route,335,,untested
+OP-298,Read,view pins,route,336,,untested
+OP-299,Guide,pin home item,route,337,,untested
+OP-300,Guide,unpin home item,route,338,,untested
+OP-301,Guide,adjust pin filters,route,339,,untested
+OP-302,Read,view report pins,route,341,,untested
+OP-303,Guide,pin report,route,342,,untested
+OP-304,Guide,adjust report pin,route,343,,untested
+OP-305,Read,view home filters,route,344,,untested
+OP-306,Guide,set home filters,route,345,,untested
+OP-307,Read,view widgets,route,346,,untested
+OP-308,Guide,set widgets,route,347,,untested
+OP-309,Read,list layouts,route,349,,untested
+OP-310,Guide,name layout,route,350,,untested
+OP-311,Guide,delete layout,route,351,,untested
+OP-312,Guide,set start layout,route,352,,untested
+OP-313,Guide,set phone layout,route,353,,untested
+OP-314,Read,view layout,route,354,,untested
+OP-315,Guide,save layout,route,355,,untested
+OP-316,Read,review layout draft,route,356,,untested
+OP-317,Guide,edit layout draft,route,357,,untested
+OP-318,Guide,discard layout draft,route,358,,untested
+OP-319,Read,view monitor,route,362,,untested
+OP-320,Read,monitor pins,route,363,,untested
+OP-321,Read,home defaults,route,366 367,,untested
+OP-322,Guide,set home default,route,368,,untested
+OP-323,Guide,clear home default,route,369,,untested
+OP-324,Read,view home start,route,370,,untested
+OP-325,Guide,change home start,route,371,,untested
+OP-326,Read,list reports,route,372,,untested
+OP-327,Read,view report,route,373,,untested
+OP-328,Read,inspect report figures,route,374,,untested
+OP-329,Propose,edit report,route,375,,untested
+OP-330,Read,list report views,route,376,,untested
+OP-331,Read,report permissions,route,378 440,,untested
+OP-332,Guide,grant report access,route,379,,untested
+OP-333,Guide,revoke report access,route,380,,untested
+OP-334,Read,report sharing,route,381,,untested
+OP-335,Guide,set audience,route,382,,untested
+OP-336,Propose,update report block,route,383,,untested
+OP-337,Guide,remove report block,route,384,,untested
+OP-338,Read,report history,route,385 386,,untested
+OP-339,Guide,restore report version,route,387,,untested
+OP-340,Read,report dependencies,route,388,,untested
+OP-341,Guide,trash report,route,389,,untested
+OP-342,Read,list trashed reports,route,390,,untested
+OP-343,Guide,restore report,route,391,,untested
+OP-344,Read,list schedules,route,393,,untested
+OP-345,Read,preview delivery,route,394,,untested
+OP-346,Guide,pause schedule,route,396,,untested
+OP-347,Guide,resume schedule,route,397,,untested
+OP-348,Read,report deliveries,route,398,,untested
+OP-349,Guide,retry delivery,route,399,,untested
+OP-350,Read,list report drafts,route,401,,untested
+OP-351,Propose,save report draft,route,402,,untested
+OP-352,Guide,discard report draft,route,403,,untested
+OP-353,Guide,publish report,route,404,,untested
+OP-354,Read,report templates,route,407,,untested
+OP-355,Propose,save report template,route,408,,untested
+OP-356,Read,report formulas,route,410,,untested
+OP-357,Propose,save formula,route,411,,untested
+OP-358,Read,combination fields,route,413,,untested
+OP-359,Propose,combine reports,route,414,,untested
+OP-360,Read,view run,route,416,,untested
+OP-361,Read,opened run,route,417,,untested
+OP-362,Guide,cancel report run,route,419,,untested
+OP-363,Guide,delete handover,route,423,,untested
+OP-364,Read,summarize handover,route,424,,untested
+OP-365,Read,report exports,route,425 427,,untested
+OP-366,Guide,cancel export,route,428,,untested
+OP-367,Read,browse library,route,433,,untested
+OP-368,Propose,update library item,route,434,,untested
+OP-369,Propose,save folder,route,435,,untested
+OP-370,Guide,delete folder,route,436,,untested
+OP-371,Read,view folder access,route,437,,untested
+OP-372,Guide,grant folder access,route,438,,untested
+OP-373,Guide,revoke folder access,route,439,,untested
+OP-374,Read,list transfers,route,443,,untested
+OP-375,Guide,transfer reports,route,444,,untested
+OP-376,Read,report activity,route,445,,untested
+OP-377,Read,list snapshots,route,446,,untested
+OP-378,Read,view snapshot,route,447,,untested
+OP-379,Propose,save snapshot,route,448,,untested
+OP-380,Read,snapshot readers,route,450,,untested
+OP-381,Guide,share snapshot,route,451,,untested
+OP-382,Guide,revoke snapshot access,route,452,,untested
+OP-383,Read,explain run,route,454,,untested
+OP-384,Read,explain compliance,route,456,,untested
+OP-385,Read,view compliance,route,458,,untested
+OP-386,Read,inspect PM coverage,route,459,,untested
+OP-387,Propose,add coverage exception,route,460,,untested
+OP-388,Propose,edit coverage exception,route,461,,untested
+OP-389,Guide,withdraw exception,route,463,,untested
+OP-390,Read,inspect PM cycles,route,465,,untested
+OP-391,Guide,confirm PM recovery,route,471,,untested
+OP-392,Guide,cancel restore,route,503,,untested
+OP-393,Guide,check restore,route,504,,untested
+OP-394,Guide,confirm restore,route,505,,untested
+OP-395,Read,restore progress,route,506,,untested
+OP-396,Guide,finish restore,route,507,,untested
+OP-397,Guide,sign in,route,508,,untested
+OP-398,Guide,sign out,route,512,,untested
+OP-399,Read,list sites,route,521,,untested
+OP-400,Read,list full exports,route,525,,untested
+OP-401,Guide,inspect export manifest,route,526,,untested
+OP-402,Guide,start full export,route,527,,untested
+OP-403,Read,review restored export,route,529,,untested
+OP-404,Guide,acknowledge restore,route,530,,untested
+OP-405,Read,review disabled features,route,531,,untested
+OP-406,Guide,create site,route,532,,untested
+OP-407,Guide,edit site,route,533,,untested
+OP-408,Guide,view directory,route,534,,untested
+OP-409,Guide,update email,route,535,,untested
+OP-410,Guide,create person,route,537,,untested
+OP-411,Guide,view person,route,538,,untested
+OP-412,Guide,issue access link,route,539,,untested
+OP-413,Guide,restore access,route,542,,untested
+OP-414,Read,inspect agent,route,545,,untested
+OP-415,Guide,set agent roles,route,546,,untested
+OP-416,Guide,set agent read only,route,550,,untested
+OP-417,Guide,review guests,route,553,,untested
+OP-418,Guide,invite guest,route,554,,untested
+OP-419,Read,guest jobs,route,555,,untested
+OP-420,Guide,open access link,route,559,,untested
+OP-421,Guide,accept access link,route,560,,untested
+OP-422,Read,inspect location,route,562,,untested
+OP-423,Read,inspect asset type,route,565 570,,untested
+OP-424,Propose,create asset type,route,566,,untested
+OP-425,Propose,edit asset type,route,571,,untested
+OP-426,Read,view asset photos,route,578 579,,untested
+OP-427,Propose,change asset state,route,581,sync asset,untested
+OP-428,Guide,restore asset,route,585,sync asset,untested
+OP-429,Propose,score criticality,route,586,sync asset,untested
+OP-430,Read,check nameplate availability,route,588,,untested
+OP-431,Read,read nameplate,route,589,,untested
+OP-432,Read,list meters,route,590,,untested
+OP-433,Guide,decide meter exception,route,602,,untested
+OP-434,Read,asset activity,route,606,,untested
+OP-435,Read,location activity,route,607,,untested
+OP-436,Guide,export audit,route,611,,untested
+OP-437,Read,list audit exports,route,612,,untested
+OP-438,Guide,download audit export,route,613,,untested
+OP-439,Guide,hold conflict undo,route,621,,untested
+OP-440,Read,inspect flags,route,626 636,,untested
+OP-441,Propose,edit flag,route,629,sync equipment_flag,untested
+OP-442,Guide,withdraw flag,route,630,sync equipment_flag,untested
+OP-443,Propose,create asset from flag,route,631,sync equipment_flag,untested
+OP-444,Propose,attach flag to asset,route,632,sync equipment_flag,untested
+OP-445,Guide,dismiss flag,route,633,sync equipment_flag,untested
+OP-446,Read,view flag photo,route,635,,untested
+OP-447,Read,review week draft,route,654,,untested
+OP-448,Propose,draft week,route,655,,untested
+OP-449,Guide,confirm week,route,659,,untested
+OP-450,Read,review recovery plan,route,663,,untested
+OP-451,Guide,confirm week recovery,route,664,,untested
+OP-452,Propose,link downtime,route,674,sync asset_downtime,untested
+OP-453,Propose,unlink downtime,route,674,sync asset_downtime,untested
+OP-454,Read,estimate job cost,route,686,,untested
+OP-455,Read,read fix summary,route,687,,untested
+OP-456,Read,generate fix summary,route,689,,untested
+OP-457,Read,count assignment,route,690,,untested
+OP-458,Propose,assign bin count,route,694,,untested
+OP-459,Read,view closeout rules,route,698 804,,untested
+OP-460,Propose,plan work,route,704,sync work_order,untested
+OP-461,Propose,move work back,route,718,sync work_order,untested
+OP-462,Read,review agent proposals,route,736 740 742 744 745 746,,untested
+OP-463,Guide,confirm proposal,route,747,,untested
+OP-464,Guide,hold proposal undo,route,750,,untested
+OP-465,Guide,hold work undo,route,753,sync work_order,untested
+OP-466,Guide,confirm closeout,route,759,sync work_order_closeout,untested
+OP-467,Guide,confirm closeout for other,route,760,sync work_order_closeout,untested
+OP-468,Guide,confirm draft for other,route,767,sync work_order_closeout,untested
+OP-469,Guide,dismiss draft,route,771,,untested
+OP-470,Guide,retry draft,route,772,,untested
+OP-471,Propose,edit step,route,778,,untested
+OP-472,Guide,remove step,route,779,,untested
+OP-473,Propose,reorder steps,route,780,,untested
+OP-474,Propose,apply template,route,782,,untested
+OP-475,Read,list templates,route,783,,untested
+OP-476,Propose,edit template,route,784,,untested
+OP-477,Propose,record checkpoint,route,785,sync checkpoint_result,untested
+OP-478,Propose,record checklist result,route,789,sync checklist_result,untested
+OP-479,Guide,set closeout rules,route,805,,untested
+OP-480,Read,suggest parts,route,809,,untested
+OP-481,Read,hold reasons,route,810,,untested
+OP-482,Guide,set hold reasons,route,811,,untested
+OP-483,Read,time categories,route,816,,untested
+OP-484,Read,view labor settings,route,817,,untested
+OP-485,Guide,edit labor settings,route,822,,untested
+OP-486,Guide,set labor rate,route,823,,untested
+OP-487,Guide,view timesheet,route,830,,untested
+OP-488,Guide,select timesheet people,route,834,,untested
+OP-489,Guide,export timesheet,route,838,,untested
+OP-490,Guide,list timesheet exports,route,842,,untested
+OP-491,Guide,download timesheet,route,846,,untested
+OP-492,Guide,categorize time,route,850,,untested
+OP-493,Read,expense categories,route,855,,untested
+OP-494,Guide,set expense categories,route,856,,untested
+OP-495,Propose,correct expense,route,865,,untested
+OP-496,Read,view kitting settings,route,873,,untested
+OP-497,Guide,set kitting rules,route,874,,untested
+OP-498,Read,pick list,route,875,,untested
+OP-499,Read,inspect reservations,route,876,,untested
+OP-500,Propose,move reservation,route,877,sync work_order,untested
+OP-501,Read,preview reservation,route,878,,untested
+OP-502,Guide,resolve reservation,route,880,,untested
+OP-503,Read,view shortage fills,route,881,,untested
+OP-504,Propose,fill shortage,route,882,,untested
+OP-505,Read,preview shortage fill,route,886,,untested
+OP-506,Guide,resolve shortage,route,890,,untested
+OP-507,Read,view kit,route,891,,untested
+OP-508,Propose,mark kit ready,route,893,sync work_order,untested
+OP-509,Guide,choose readiness checks,route,894,sync work_order,untested
+OP-510,Guide,verify readiness,route,898,sync work_order,untested
+OP-511,Read,view priority settings,route,903,,untested
+OP-512,Guide,set priority policy,route,907,,untested
+OP-513,Read,schedule setup,route,911,,untested
+OP-514,Read,week PMs,route,913,,untested
+OP-515,Guide,lock week,route,915,,untested
+OP-516,Guide,unlock week,route,919,,untested
+OP-517,Guide,create shift,route,923,,untested
+OP-518,Guide,edit shift,route,927,,untested
+OP-519,Guide,create crew,route,931,,untested
+OP-520,Guide,edit crew,route,935,,untested
+OP-521,Read,view AI settings,route,940,,untested
+OP-522,Read,view AI acceptance,route,941,,untested
+OP-523,Guide,view mail settings,route,946,,untested
+OP-524,Guide,view waiting mail,route,947,,untested
+OP-525,Guide,configure mail,route,948,,untested
+OP-526,Guide,test mail,route,949,,untested
+OP-527,Guide,disable mail,route,950,,untested
+OP-528,Guide,view webhook deliveries,route,952 953,,untested
+OP-529,Guide,resend webhook,route,954,,untested
+OP-530,Guide,test webhook,route,955,,untested
+OP-531,Guide,pause webhook,route,956,,untested
+OP-532,Guide,resume webhook,route,957,,untested
+OP-533,Guide,list webhooks,route,958,,untested
+OP-534,Guide,view webhook accounts,route,960,,untested
+OP-535,Guide,view private addresses,route,961,,untested
+OP-536,Guide,set private addresses,route,962,,untested
+OP-537,Guide,inspect webhook,route,963,,untested
+OP-538,Guide,rotate webhook secret,route,965,,untested
+OP-539,Guide,enable webhook,route,966,,untested
+OP-540,Guide,delete webhook,route,967,,untested
+OP-541,Guide,feed senders,route,970,,untested
+OP-542,Guide,remove feed,route,973,,untested
+OP-543,Guide,add signal,route,974,,untested
+OP-544,Guide,edit signal,route,975,,untested
+OP-545,Guide,remove signal,route,976,,untested
+OP-546,Guide,disable feed,route,978,,untested
+OP-547,Read,view events,route,979 980,,untested
+OP-548,Read,feed tests,route,981,,untested
+OP-549,Read,open inbox,route,987,,untested
+OP-550,Read,waiting notifications,route,988,,untested
+OP-551,Read,read notification,route,989,,untested
+OP-552,Read,linked jobs,route,990,,untested
+OP-553,Guide,mark read,route,991,,untested
+OP-554,Guide,update setup step,route,993,,untested
+OP-555,Guide,hide setup,route,994,,untested
+OP-556,Guide,acknowledge setup,route,995,,untested
+OP-557,Read,view contact settings,route,998,,untested
+OP-558,Read,notification defaults,route,1000,,untested
+OP-559,Guide,set notification defaults,route,1001,,untested
+OP-560,Guide,review delivery recipients,route,1003,,untested
+OP-561,Guide,register push,route,1004,,untested
+OP-562,Guide,unregister push,route,1005,,untested
+OP-563,Read,push mode,route,1011,,untested
+OP-564,Guide,set push mode,route,1012,,untested
+OP-565,Guide,view push log,route,1013,,untested
+OP-566,Guide,set AI features,route,1014,,untested
+OP-567,Guide,play media,route,1030,,untested
+OP-568,Guide,report missing media,route,1032,,untested
+OP-569,Guide,delete media,route,1037,,untested
+OP-570,Guide,upload revision,route,1049,,untested
+OP-571,Guide,archive document,route,1050,,untested
+OP-572,Propose,annotate document,route,1051,mobile documents/offline-notes.ts,untested
+OP-573,Guide,download document,route,1057,,untested
+OP-574,Guide,record document use,route,1063,,untested
+OP-575,Guide,keep on phone,route,1067,,untested
+OP-576,Read,offline document list,route,1071,,untested
+OP-577,Guide,open public label,route,1075,,untested
+OP-578,Guide,public label photo,route,1076,,untested
+OP-579,Guide,submit public request,route,1077,,untested
+OP-580,Guide,track public request,route,1078,,untested
+OP-581,Guide,stop request email,route,1079,,untested
+OP-582,Guide,view request photo,route,1082,,untested
+OP-583,Read,my requests,route,1085,,untested
+OP-584,Read,my request labels,route,1086,,untested
+OP-585,Guide,view request email,route,1088,,untested
+OP-586,Read,request codes,route,1089,,untested
+OP-587,Guide,pause asset requests,route,1090,,untested
+OP-588,Guide,pause location requests,route,1091,,untested
+OP-589,Propose,merge request,route,1092,sync request,untested
+OP-590,Guide,review request refusal,route,1096,,untested
+OP-591,Guide,open requester label,route,1100,,untested
+OP-592,Guide,match requester label,route,1107,,untested
+OP-593,Read,list storerooms,route,1126,,untested
+OP-594,Propose,create storeroom,route,1127,,untested
+OP-595,Propose,create bin,route,1128,,untested
+OP-596,Propose,set count priority,route,1132,,untested
+OP-597,Guide,set count threshold,route,1136,,untested
+OP-598,Read,available serials,route,1148,,untested
+OP-599,Read,serial repair,route,1152,,untested
+OP-600,Read,serial spares,route,1153,,untested
+OP-601,Read,inspect spare cycle,route,1154,,untested
+OP-602,Propose,record serial removal,route,1155,sync serial_spare_repair_cycle,untested
+OP-603,Propose,record repair cost,route,1159,,untested
+OP-604,Guide,inspect serial spare,route,1163,sync serial_spare_action,untested
+OP-605,Guide,release serial spare,route,1163,sync serial_spare_action,untested
+OP-606,Read,issue history,route,1168 1169,,untested
+OP-607,Read,view stock alert,route,1180,,untested
+OP-608,Read,part usage,route,1184,,untested
+OP-609,Read,suggest stock target,route,1185,,untested
+OP-610,Propose,set stock target,route,1190,,untested
+OP-611,Propose,assign bin,route,1199,,untested
+OP-612,Read,asset parts,route,1203,,untested
+OP-613,Propose,link asset part,route,1204,,untested
+OP-614,Guide,unlink asset part,route,1208,,untested
+OP-615,Read,type parts,route,1212,,untested
+OP-616,Propose,link type part,route,1213,,untested
+OP-617,Guide,unlink type part,route,1217,,untested
+OP-618,Read,purchase policy,route,1221,,untested
+OP-619,Guide,set purchase policy,route,1222,,untested
+OP-620,Read,list purchase requests,route,1223,,untested
+OP-621,Read,preview purchase,route,1225,,untested
+OP-622,Read,preview direct purchase,route,1226,,untested
+OP-623,Read,view purchase request,route,1228,,untested
+OP-624,Read,view purchase suggestion,route,1229,,untested
+OP-625,Read,list receivable orders,route,1231,,untested
+OP-626,Propose,set service date,route,1233,,untested
+OP-627,Propose,set line service date,route,1236,,untested
+OP-628,Guide,close order balance,route,1240,,untested
+OP-629,Propose,return to supplier,route,1242,,untested
+OP-630,Read,review held amendment,route,1244,,untested
+OP-631,Guide,resolve held amendment,route,1246,,untested
+OP-632,Read,view allocated order,route,1248,,untested
+OP-633,Propose,create allocated order,route,1250,,untested
+OP-634,Read,preview allocation,route,1251,,untested
+OP-635,Propose,edit allocation,route,1253,,untested
+OP-636,Read,preview line,route,1255,,untested
+OP-637,Propose,receive line,route,1257,,untested
+OP-638,Guide,close line balance,route,1259,,untested
+OP-639,Propose,return line to supplier,route,1261,,untested
+OP-640,Read,review line amendment,route,1263,,untested
+OP-641,Guide,resolve line amendment,route,1265,,untested
+OP-642,Propose,receive allocated order,route,1267,,untested
+OP-643,Guide,test allocated dispatch,route,1269,,untested
+OP-644,Propose,edit order,route,1277,,untested
+OP-645,Guide,test order dispatch,route,1281,,untested
+OP-646,Read,part vendors,route,1295,,untested
+OP-647,Propose,link vendor,route,1296,,untested
+OP-648,Propose,edit vendor link,route,1300,,untested
+OP-649,Guide,unlink vendor,route,1304,,untested
+OP-650,Read,transfer history,route,1308 1309,,untested
+OP-651,Propose,rate transfer,route,1314,,untested
+OP-652,Guide,receive transfer,route,1318,sync part_transfer_site,untested
+OP-653,Read,opening balances,route,1322,,untested
+OP-654,Guide,accept conflict,client or sync,,sync sync_conflict,untested
+OP-655,Guide,reject conflict,client or sync,,sync sync_conflict,untested
+OP-656,Guide,attach media,client or sync,,sync media,untested
+OP-657,Propose,edit sent request,client or sync,,sync request,untested
+OP-658,Read,filter equipment,client or sync,,mobile assets/EquipmentFilter.tsx,untested
+OP-659,Read,filter work orders,client or sync,,mobile work-orders/WorkFilterSheet.tsx,untested
+OP-660,Read,filter requests,client or sync,,mobile requests/filter.ts,untested
+OP-661,Guide,enable live transcript,client or sync,,mobile work-orders/speech.ts,untested
+OP-662,Guide,discard offline note,client or sync,,mobile documents/offline-notes.ts,untested
+OP-663,Guide,store local document,client or sync,,mobile documents/phone-copies.ts,untested
+OP-664,Guide,undo read,client or sync,,mobile inbox/use-read-undo.ts,untested
+OP-665,Guide,navigate import grid,client or sync,,web import/RecordGrid.tsx,untested
+OP-666,Guide,copy access link,client or sync,,web people/CopyLink.tsx,untested
+OP-667,Guide,manage unsent photos,client or sync,,web guest/unsent-photos.ts,untested
+OP-668,Guide,choose main photo,client or sync,,web locations/MainPhotoDialog.tsx,untested
+OP-669,Guide,prepare nameplate photo,client or sync,,web nameplate-photo.ts,untested
+OP-670,Read,filter compliance,client or sync,,web pm-compliance-filters.ts,untested

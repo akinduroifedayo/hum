@@ -79,7 +79,7 @@ export interface PmCoveragePlan {
   covers: boolean;
 }
 
-interface PmCoverageRow {
+export interface PmCoverageRow {
   asset: PmCoverageAsset;
   criticality: CriticalityLevel | null;
   plans: PmCoveragePlan[];
@@ -144,7 +144,14 @@ export type PmCoverageError =
   /** Someone else's exception or change came first. */
   | { error: "pm_exception_changed"; by_name: string; at: string };
 
-const LEVELS: readonly (CriticalityLevel | null)[] = ["A", "B", "C", "D", null];
+/** Critical first; null is a machine nobody has scored. */
+export const PM_COVERAGE_LEVELS: readonly (CriticalityLevel | null)[] = [
+  "A",
+  "B",
+  "C",
+  "D",
+  null,
+];
 const COVERS: readonly PmCover[] = ["gap", "excepted", "covered"];
 const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -154,7 +161,8 @@ const byName = (a: PmCoverageRow, b: PmCoverageRow) =>
   natural.compare(a.asset.code, b.asset.code) ||
   (a.asset.id < b.asset.id ? -1 : 1);
 const byLevel = (a: PmCoverageRow, b: PmCoverageRow) =>
-  LEVELS.indexOf(a.criticality) - LEVELS.indexOf(b.criticality);
+  PM_COVERAGE_LEVELS.indexOf(a.criticality) -
+  PM_COVERAGE_LEVELS.indexOf(b.criticality);
 
 export function pmCoverage(facts: PmCoverageFacts): PmCoverage {
   const plansOf = new Map<string, PmCoveragePlanFacts[]>();
