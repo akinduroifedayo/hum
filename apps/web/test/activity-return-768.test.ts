@@ -1232,7 +1232,7 @@ describe("Forward after the reader moves on", () => {
     const named = shell.slice(shell.indexOf("    shows: requestView"));
     assert.match(
       named.slice(0, named.indexOf("  });")),
-      /shows: requestView\s+\? `request:\$\{[^`]+\}`\s+: page === "work-orders"\s+\? `work_order:\$\{orderShown \?\? ""\}`\s+: page === "assets"\s+\? assets\.activeAsset\s+\? `asset:\$\{assets\.activeAsset\.id\}`\s+: `location:\$\{locations\.state\.selected \?\? ""\}`\s+: page === "parts" && activePartActivitySource\s+\? "part-activity"\s+: page === "automation-rules" && ruleOpening\.rule\s+\? `automation_rule:\$\{ruleOpening\.rule\}`\s+: page,\s+settling:\s+workOrderOpening !== null \|\| pendingAsset !== null \|\| assets\.rechecking,/,
+      /shows: requestView\s+\? `request:\$\{[^`]+\}`\s+: page === "work-orders"\s+\? `work_order:\$\{orderShown \?\? ""\}`\s+: page === "assets"\s+\? assets\.activeAsset\s+\? `asset:\$\{assets\.activeAsset\.id\}`\s+: `location:\$\{locations\.state\.selected \?\? ""\}`\s+: page === "parts" && activePartActivitySource\s+\? "part-activity"\s+: page === "automation-rules" && ruleOpening\.rule\s+\? `automation_rule:\$\{ruleOpening\.rule\}`\s+: showsWorkReport\s+\? "work-report"\s+: page,\s+settling:\s+workOrderOpening !== null \|\| pendingAsset !== null \|\| assets\.rechecking,/,
     );
     assert.match(shell, /onSelected=\{setOrderShown\}/);
     assert.match(
