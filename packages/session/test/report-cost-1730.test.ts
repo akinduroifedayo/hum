@@ -6,11 +6,16 @@ import {
   explainReportChart,
 } from "../src/chart-insight.ts";
 import {
+  groupReportChart,
   isReportCostChart,
   newReportChart,
   projectReportChart,
   reportCostResult,
 } from "../src/report-builder.ts";
+import {
+  connectReportCharts,
+  selectReportGroup,
+} from "../src/report-connections.ts";
 import {
   compareMaintenanceCost,
   type MaintenanceCost,
@@ -343,6 +348,26 @@ describe("money in more than one currency", () => {
     assert.deepEqual(total, { value: 10, records: 2, counted: 2 });
     assert.deepEqual([other_currencies, completeness], [[], "complete"]);
     assert.equal(shown(cost([free("quick")])).total.value, 0);
+  });
+
+  it("still says a selected part has no target of its own", () => {
+    const by = groupReportChart(newReportChart("a", "cost_total"), "kind");
+    const total = newReportChart("b", "cost_total");
+    assert.ok(isReportCostChart(by) && isReportCostChart(total));
+    const target = (of: MaintenanceCost) => {
+      const results = [by, total].map((chart) => reportCostResult(chart, of));
+      const [source] = results;
+      assert.ok(source);
+      const [, part] = connectReportCharts(
+        { connections: [{ from: "a", to: "b", effect: "filter" }] },
+        results,
+        selectReportGroup(source, "parts"),
+      );
+      assert.equal(part?.effect, "filter");
+      return part.shown.target?.state;
+    };
+    assert.equal(target({ ...mixed, monthly_target: "50" }), "whole_site_only");
+    assert.equal(target(mixed), undefined);
   });
 
   it("states the target in one order, whatever the money is in", () => {

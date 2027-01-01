@@ -739,6 +739,86 @@ it("names each cost's source record, day and currency, and keeps a credit a numb
     );
 });
 
+const own = posting(1, { amount: "100.0000" });
+const IN_EUROS = {
+  ...COST,
+  currency: "USD",
+  postings: [
+    own,
+    posting(2, { amount: "900.0000", currency: "EUR", kind: "services" }),
+    posting(3, { amount: "1500.0000", currency: "JPY", kind: "services" }),
+  ],
+};
+
+it("labels each charge in its own currency and says what the total leaves out", () => {
+  const chart = groupReportChart(newReportChart(id(9), "cost_total"), "kind");
+  const from = input([ofCost(chart, IN_EUROS)], {
+    siteTargets: { ...NO_SITE_TARGETS, currency: "USD", cost: "150.00" },
+  });
+  const left = "Not included, in another currency: €900.00 · ¥1,500";
+  const rows = rowsOf(reportSummaryCsv(from));
+  const row = (group: string) => {
+    const found = rows.find(({ Group }) => Group === group);
+    assert.ok(found, group);
+    return [
+      found.Value,
+      found.Unit,
+      found["Records counted"],
+      found.Exclusions,
+    ];
+  };
+  const [total] = rows;
+  assert.deepEqual(row(total?.Group ?? ""), ["100", "USD", "1", left]);
+  assert.deepEqual(row("Parts"), ["100", "USD", "1", ""]);
+  assert.deepEqual(row("Services"), [
+    "",
+    "USD",
+    "0",
+    `No figure in USD; ${left}`,
+  ]);
+  assert.deepEqual(
+    rowsOf(reportDetailCsv(from)).map((each) => [
+      each.Amount,
+      each.Currency,
+      each["Counted in the figure"],
+      each.Note,
+    ]),
+    [
+      ["100", "USD", "Yes", ""],
+      ...["EUR", "JPY"].map((currency) => [
+        currency === "EUR" ? "900" : "1500",
+        currency,
+        "No",
+        "In another currency, so it isn’t in the USD total",
+      ]),
+    ],
+  );
+  const pdf = pdfText(from);
+  assert.ok(pdf.includes(left) && pdf.includes(`Services: ${left}`));
+  const tables = JSON.stringify(reportPdfContent(from).blocks);
+  for (const amount of ["€900.00", "¥1,500", "No figure in USD"])
+    assert.ok(tables.includes(amount), amount);
+  assert.doesNotMatch(tables, /\$(900|1,500|1,000)/);
+});
+
+it("states why rounded figures differ from the exact records", () => {
+  const thirds = {
+    ...COST,
+    postings: [
+      posting(1, { amount: "0.0040" }),
+      posting(2, { amount: "0.0040", kind: "services" }),
+    ],
+  };
+  const chart = groupReportChart(newReportChart(id(9), "cost_total"), "kind");
+  const [total] = rowsOf(reportSummaryCsv(input([ofCost(chart, thirds)])));
+  assert.equal(total?.Value, "0.01");
+  assert.match(
+    total?.Exclusions ?? "",
+    /Before rounding, the records add up to €0\.008/,
+  );
+  assert.match(total?.Exclusions ?? "", /the groups add up to €0\.00/);
+});
+
 it("leaves labour out of every file for a reader who may not see it", () => {
   const cost = withoutLabourCost(COST);
   const from = input([

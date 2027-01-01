@@ -186,6 +186,7 @@ it("sends stops, charges and parts, but never who a labour charge is for", async
                 source: "purchase",
                 kind: "services",
                 name: "Sample Calibration",
+                currency: "USD",
               },
             ],
           },
@@ -223,13 +224,24 @@ it("sends stops, charges and parts, but never who a labour charge is for", async
     },
   );
   assert.equal(await summary, "One stop is on record.");
-  const sources: { kind: string; to?: unknown; item?: unknown }[] = JSON.parse(
-    bodies[0] ?? "",
-  ).data.sources.map((source: string) => JSON.parse(source));
+  const sources: {
+    kind: string;
+    to?: unknown;
+    item?: unknown;
+    currency?: unknown;
+  }[] = JSON.parse(bodies[0] ?? "").data.sources.map((source: string) =>
+    JSON.parse(source),
+  );
   assert.equal(sources.find(({ kind }) => kind === "asset_stop")?.to, null);
   assert.deepEqual(
     sources.filter(({ kind }) => kind === "charge").map(({ item }) => item),
     [null, "Sample Calibration"],
+  );
+  assert.deepEqual(
+    sources
+      .filter(({ kind }) => kind === "charge")
+      .map(({ currency }) => currency),
+    ["EUR", "USD"],
   );
   assert.match(bodies[0] ?? "", /Sample Mixer/);
   assert.match(bodies[0] ?? "", /Sample Bearing/);
