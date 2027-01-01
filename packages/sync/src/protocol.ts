@@ -130,7 +130,7 @@ export type Receipt = (
   | {
       change_id: string;
       outcome: "applied" | "merged" | "conflict";
-      /** The asset stop Hum already held, which took this one: an on-the-spot create, a recorded stop, or a restart or an answer sent under the ID of either. */
+      /** The asset stop Hum already held, which took this one: an on-the-spot create, a recorded stop, or a restart or an answer sent under the ID of either. An answer always names its stop, its own ID too, so nothing has to guess it. */
       downtime_id?: string;
       record_version: number;
       field_versions: Record<string, number>;

@@ -1745,11 +1745,15 @@ export function createSyncService({
       return {
         change_id: change.change_id,
         outcome: "applied",
+        // An answer always names the stop it went to. The phone may not know
+        // that its report has become a stop of its own (#1736).
         ...(entry.table === "asset_downtime" &&
-          (parsed.kind === "downtime_restart" ||
-            parsed.kind === "downtime_classify") &&
           result.row.id &&
-          result.row.id !== change.record_id && { downtime_id: result.row.id }),
+          (parsed.kind === "downtime_classify" ||
+            (parsed.kind === "downtime_restart" &&
+              result.row.id !== change.record_id)) && {
+            downtime_id: result.row.id,
+          }),
         record_version: result.row.version,
         field_versions: result.row.field_versions,
         conflicts: [],

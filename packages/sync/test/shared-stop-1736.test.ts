@@ -126,6 +126,22 @@ describe("an answer under a report filed with another stop", () => {
     assert.deepEqual(p.store.commandsShown(TABLE), []);
   });
 
+  it("stays on the report when the receipt names it, whatever its create said", () => {
+    const p = phone();
+    p.share();
+    const id = p.send(answer);
+    // Another phone made the report a stop of its own, at version 4 by now.
+    p.store.applyReceipts([p.applied(id, 4, p.mine)]);
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(p.commands(), [["downtime_classify", p.mine, true]]);
+      assert.deepEqual([...p.store.sharedStops()], []);
+      p.reopen();
+    }
+    p.pull(1, {}, STOP);
+    p.pull(4, { failed: "yes" }, p.mine);
+    assert.deepEqual(p.commands(), []);
+  });
+
   it("finds the stop itself when the receipt doesn't name one", () => {
     const p = phone();
     p.share();

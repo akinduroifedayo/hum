@@ -35,7 +35,8 @@ describe("a failed motor and the healthy conveyor it stops", () => {
   it("shows two affected assets, one motor failure, no conveyor failure and no 40 minutes", async () => {
     const p = await plant();
     const key = await p.named("Mechanical fault", "Upstream interruption");
-    const span = { stopped_at: ago(40), restarted_at: ago(20) };
+    const { stopped_at, restarted_at } = p.stop();
+    const span = { stopped_at, restarted_at };
     const motor = await p.record(
       "operator",
       p.stop({

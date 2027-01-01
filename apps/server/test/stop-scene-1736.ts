@@ -107,16 +107,20 @@ export async function stopScene(h: SyncHarness, timeZone = "UTC") {
     });
   };
   await grant("operator");
-  const stop = (over: Record<string, Json> = {}) => ({
-    id: randomUUID(),
-    asset_id: machines.motor.id,
-    work_order_id: null,
-    stopped_at: ago(40),
-    restarted_at: ago(20),
-    planned: "unplanned",
-    start_uncertain: false,
-    ...over,
-  });
+  const stop = (over: Record<string, Json> = {}) => {
+    // Read once, so it is 20 minutes long and not a millisecond more.
+    const now = Date.now();
+    return {
+      id: randomUUID(),
+      asset_id: machines.motor.id,
+      work_order_id: null,
+      stopped_at: new Date(now - 40 * MINUTE).toISOString(),
+      restarted_at: new Date(now - 20 * MINUTE).toISOString(),
+      planned: "unplanned",
+      start_uncertain: false,
+      ...over,
+    };
+  };
   const reasons = `/api/sites/${site.id}/stop-reasons`;
   /** Saves the list with each name added or changed, and gives each reason's key by name. */
   const saveReasons = async (

@@ -2439,7 +2439,11 @@ export class DeviceStore {
              AND json_extract(receipt, '$.downtime_id') IS NOT NULL`,
         )
         // One that is a stop of its own by now shows as itself (#1736).
-        .filter((row) => !this.serverRecord("asset_downtime", row.record_id))
+        .filter(
+          ({ record_id }) =>
+            !this.serverRecord("asset_downtime", record_id) &&
+            !this.namedAsItself(record_id),
+        )
         .map(({ record_id, ...shared }) => [record_id, shared]),
     );
   }
@@ -2451,12 +2455,27 @@ export class DeviceStore {
   isOwnStop(report: string, before = Number.MAX_SAFE_INTEGER): boolean {
     return (
       this.serverRecord("asset_downtime", report) !== undefined ||
+      this.namedAsItself(report) ||
       this.db.get(
         `SELECT 1 FROM outbox WHERE table_name = 'asset_downtime'
            AND record_id = ? AND seq < ? AND state = 'sent'
            AND json_extract(receipt, '$.outcome') = 'applied'
            AND json_extract(change, '$.fields.kind') = 'downtime_restart'`,
         [report, before],
+      ) !== undefined
+    );
+  }
+
+  /** Hum's receipt for an answer named this report as the stop that took it. */
+  private namedAsItself(report: string): boolean {
+    return (
+      this.db.get(
+        `SELECT 1 FROM outbox WHERE table_name = 'asset_downtime'
+           AND record_id = ? AND state = 'sent'
+           AND json_extract(receipt, '$.outcome') = 'applied'
+           AND json_extract(receipt, '$.downtime_id') = record_id
+           AND json_extract(change, '$.fields.kind') = 'downtime_classify'`,
+        [report],
       ) !== undefined
     );
   }
