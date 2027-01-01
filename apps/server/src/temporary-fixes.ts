@@ -2,7 +2,11 @@ import type { ActorTx } from "@hum/db";
 import {
   decideTemporaryFix,
   fixesAskedOn,
+  type LateReason,
   mayWorkOn,
+  parseTemporaryFixFields,
+  roundOf,
+  sameTemporaryFixCommand,
   type TemporaryFix,
   type TemporaryFixCommand,
   type TemporaryFixDecision,
@@ -10,11 +14,16 @@ import {
   type TemporaryFixOrder,
   type TemporaryFixReceipt,
   type TemporaryFixRecord,
+  type TemporaryFixRefusal,
   temporaryFixAccess,
   temporaryFixEventOf,
   temporaryFixes,
+  temporaryFixJudgedBy,
+  temporaryFixWaitsOn,
+  type WaitingTemporaryFix,
   workOrderPlanOf,
 } from "@hum/session";
+import type { Change } from "@hum/sync";
 import type { Pool, PoolClient } from "pg";
 import {
   actAs,
@@ -29,8 +38,12 @@ import { crewsOf } from "./schedule.ts";
 
 // Temporary fixes kept in PostgreSQL (#1726, `0265`). `@hum/session` judges a
 // command and works out what is outstanding. This file loads what it needs,
-// under the locks a decision needs, and keeps the answer. No route calls it
-// yet. Contractor guests get `not_found`: nothing gives them this.
+// under the locks a decision needs, and keeps the answer. Phones send theirs
+// through the sync push (`syncTemporaryFix`), which keeps one that comes too
+// late in the review queue: a `sync_conflict` row, with what was said in its
+// `sync_change`. It is no record here until its accept is final, and every
+// read below takes it along as waiting. No web route calls this yet.
+// Contractor guests get `not_found`: nothing gives them this.
 
 type Db = Pool | PoolClient;
 
@@ -89,6 +102,24 @@ function recordOf(row: RecordRow): TemporaryFixRecord {
   }
 }
 
+/** What a phone's change says about a temporary fix, or null when it can't be read. */
+export const temporaryFixOf = (
+  change: Pick<Change, "op" | "record_id" | "fields" | "made_at">,
+): TemporaryFixCommand | null =>
+  change.op === "create"
+    ? parseTemporaryFixFields(change.record_id, change.fields, change.made_at)
+    : null;
+
+/**
+ * The late entries about temporary fixes that wait for a decision, or for one
+ * to become final: until then a reviewer can take it back, and an accepted
+ * record isn't written.
+ */
+// i18n-ignore: SQL, never shown
+const WAITING = `sync_conflict c JOIN sync_change ch ON ch.change_id = c.change_id
+  WHERE c.site_id = $2 AND c.table_name = '${TABLE}' AND c.route = 'review_queue'
+    AND (c.status = 'open' OR c.undo_until IS NOT NULL)`;
+
 /**
  * The records and events behind the fixes made on or linked to one work order,
  * or every fix at the site, read in one statement so they fit together. `open`
@@ -102,6 +133,7 @@ async function evidenceOf(
   workOrderId: string | null,
 ): Promise<
   TemporaryFixEvidence & {
+    waiting: readonly WaitingTemporaryFix[];
     open: ReadonlySet<string>;
     here: ReadonlySet<string>;
   }
@@ -114,6 +146,7 @@ async function evidenceOf(
   const { rows } = await db.query<{
     records: RecordRow[];
     events: unknown[];
+    waiting: { review_id: string; change: Change }[];
     open: string[];
     here: string[];
   }>(
@@ -132,6 +165,10 @@ async function evidenceOf(
           AND (r.repair_id IS NULL OR r.repair_id IN (SELECT id FROM live))) AS records,
        (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.sync_seq), '[]') FROM work_order_event e
         WHERE e.work_order_id IN (SELECT id FROM live)) AS events,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('review_id', c.id, 'change', ch.payload)
+                                  ORDER BY c.sync_seq), '[]')
+        FROM ${WAITING}
+          AND lower(ch.payload -> 'fields' ->> 'work_order_id') IN (SELECT id::text FROM live)) AS waiting,
        ARRAY(SELECT id::text FROM live WHERE open) AS open,
        ARRAY(SELECT id::text FROM live WHERE open AND site_id = $2) AS here`,
     [personId, siteId, ...(workOrderId ? [workOrderId] : [])],
@@ -146,9 +183,37 @@ async function evidenceOf(
         throw new Error("work_order_event row does not read as an event");
       return event;
     }),
+    waiting: found.waiting.map(({ review_id, change }) => {
+      // Only one that read was routed to review.
+      const command = temporaryFixOf(change);
+      if (!command)
+        throw new Error("waiting temporary fix does not read as a statement");
+      return { review_id, command };
+    }),
     open: new Set(found.open),
     here: new Set(found.here),
   };
+}
+
+const ordersIn = (command: TemporaryFixCommand): string[] => [
+  command.fix.work_order_id,
+  ...("repair_id" in command ? [command.repair_id] : []),
+];
+
+/**
+ * Locks the work orders a statement names in the order `lockOrders` does, for
+ * a caller that goes on to lock one of them alone.
+ */
+export async function lockTemporaryFixOrders(
+  tx: ActorTx,
+  siteId: string,
+  command: TemporaryFixCommand,
+): Promise<void> {
+  await tx.client.query(
+    `SELECT 1 FROM work_order WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     ORDER BY id FOR NO KEY UPDATE`,
+    [ordersIn(command), siteId],
+  );
 }
 
 /**
@@ -224,6 +289,132 @@ async function receiptOf(
     : null;
 }
 
+/** The review entry a statement's id has, decided or not: the record's own id. */
+async function entryOf(db: Db, siteId: string, id: string) {
+  const { rows } = await db.query<{
+    id: string;
+    client_person_id: string;
+    late_reason: LateReason;
+    late_at: Date;
+    change: Change;
+  }>(
+    `SELECT c.id, c.client_person_id, c.late_reason, c.late_at, ch.payload AS change
+     FROM sync_conflict c JOIN sync_change ch ON ch.change_id = c.change_id
+     WHERE c.site_id = $1 AND c.table_name = '${TABLE}' AND c.route = 'review_queue'
+       AND c.record_id = $2
+     ORDER BY c.sync_seq LIMIT 1`,
+    [siteId, id],
+  );
+  return rows[0];
+}
+
+/**
+ * Locks what a statement is judged on, in the order `applyTemporaryFix` names,
+ * and asks who may send it. One id at a time passes, by either route: its
+ * receipt and its review entry are both looked for only after that wait.
+ */
+async function holdStatement(
+  tx: ActorTx,
+  siteId: string,
+  command: TemporaryFixCommand,
+) {
+  await holdRoles(tx.client, tx.actor);
+  const { orders, held } = await lockOrders(tx, siteId, ordersIn(command));
+  const refused = temporaryFixAccess(command, { site_id: siteId, orders });
+  if (refused) return refused;
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('temporary-fix-id:' || $1::uuid::text, 0))",
+    [command.id],
+  );
+  return {
+    orders,
+    held,
+    receipt: await receiptOf(tx.client, command.id),
+    entry: await entryOf(tx.client, siteId, command.id),
+  };
+}
+
+/** What a phone's statement is to Hum before it is kept. */
+export type TemporaryFixArrival =
+  | TemporaryFixRefusal
+  /** Hum has it, or the same mark or link: `applyTemporaryFix` says so. */
+  | { arrived: "kept" }
+  /** New, and late only if its work order makes it so. */
+  | { arrived: "new" }
+  /** It waits already, or was decided, as this entry. */
+  | { arrived: "before"; review_id: string }
+  /** It is late for a reason of its own, whatever its work order is now. */
+  | { arrived: "late"; reason: LateReason; at: Date };
+
+/**
+ * Whether a phone's statement can be kept now, before `lateness` asks about
+ * its work order. Besides what makes any entry late, it is late when:
+ *
+ * - it speaks of a round that ended and was followed by another: the work
+ *   order is open again, and its finish then is no longer being written;
+ * - it rests on a mark or a link that itself waits for review.
+ *
+ * One nobody could ever accept is refused here, so it isn't left to wait.
+ */
+export async function arrivalOf(
+  tx: ActorTx,
+  siteId: string,
+  command: TemporaryFixCommand,
+  now: () => number = Date.now,
+): Promise<TemporaryFixArrival> {
+  const held = await holdStatement(tx, siteId, command);
+  if ("error" in held) return held;
+  if (held.receipt) return { arrived: "kept" };
+  if (held.entry) {
+    const said = temporaryFixOf(held.entry.change);
+    return said &&
+      held.entry.client_person_id === tx.actor &&
+      sameTemporaryFixCommand(said, command)
+      ? { arrived: "before", review_id: held.entry.id }
+      : { error: "id_taken" };
+  }
+  const evidence = await evidenceOf(
+    tx.client,
+    tx.actor,
+    siteId,
+    command.fix.work_order_id,
+  );
+  const decision = decideTemporaryFix(command, {
+    ...evidence,
+    person: { id: tx.actor, name: "" },
+    site_id: siteId,
+    now: new Date(now()).toISOString(),
+    orders: held.orders,
+    receipt: null,
+    late: true,
+  });
+  if ("error" in decision) {
+    const waits = temporaryFixWaitsOn(command, evidence);
+    if (!waits) return decision;
+    const rests = await entryOf(tx.client, siteId, waits.command.id);
+    if (!rests) throw new Error("waiting temporary fix has no entry");
+    return { arrived: "late", reason: rests.late_reason, at: rests.late_at };
+  }
+  if (!decision.write) return { arrived: "kept" };
+  const judged = temporaryFixJudgedBy(command);
+  const round =
+    command.kind === "mark"
+      ? command.fix.round
+      : command.kind === "answer"
+        ? command.repair_round
+        : null;
+  if (judged === null || round === null) return { arrived: "new" };
+  // A link still to be made isn't in the evidence, but then it has no round.
+  const { round: current, finished } = roundOf(judged, evidence.events);
+  return round < current
+    ? {
+        arrived: "late",
+        reason: "completed",
+        at: new Date(finished[round] ?? now()),
+      }
+    : { arrived: "new" };
+}
+
 /**
  * One statement about a temporary fix, from the person whose transaction this
  * is. It is judged and kept in that transaction: the record with its receipt,
@@ -235,36 +426,42 @@ async function receiptOf(
  * assignment are read after those waits, so access taken away first is gone
  * here, and access taken away second waits for this. Who may send the command
  * is asked before a stored answer is repeated, as `applyFindingResponse` does.
+ *
+ * `late` is one a supervisor accepted: it is kept for the round it names,
+ * whatever became of the work orders, and moves none of them. Without it, one
+ * that waits for review, or was decided there, can't be sent around that.
  */
 export async function applyTemporaryFix(
   tx: ActorTx,
   siteId: string,
   command: TemporaryFixCommand,
   now: () => number = Date.now,
+  {
+    late = false,
+    madeAt = null,
+  }: { late?: boolean; madeAt?: Date | null } = {},
 ): Promise<TemporaryFixDecision> {
-  await holdRoles(tx.client, tx.actor);
-  const repairId = "repair_id" in command ? command.repair_id : null;
-  const source = command.fix.work_order_id;
-  const { orders, held } = await lockOrders(
-    tx,
-    siteId,
-    repairId ? [source, repairId] : [source],
-  );
-  const refused = temporaryFixAccess(command, { site_id: siteId, orders });
-  if (refused) return refused;
-
-  const receipt = await receiptOf(tx.client, command.id);
+  const statement = await holdStatement(tx, siteId, command);
+  if ("error" in statement) return statement;
+  const { orders, held, receipt, entry } = statement;
+  if (entry && !receipt && !late) return { error: "id_taken" };
   const { rows: people } = await tx.client.query<{ name: string }>(
     "SELECT name FROM person WHERE id = $1",
     [tx.actor],
   );
   const decision = decideTemporaryFix(command, {
-    ...(await evidenceOf(tx.client, tx.actor, siteId, source)),
+    ...(await evidenceOf(
+      tx.client,
+      tx.actor,
+      siteId,
+      command.fix.work_order_id,
+    )),
     person: { id: tx.actor, name: people[0]?.name ?? "" },
     site_id: siteId,
     now: new Date(now()).toISOString(),
     orders,
     receipt,
+    late,
   });
   if (receipt || "error" in decision) return decision;
 
@@ -293,6 +490,7 @@ export async function applyTemporaryFix(
       : record.kind === "link"
         ? ["planWorkOrders", "startAndCompleteWork"]
         : "startAndCompleteWork",
+    madeAt ? { siteId, madeAt } : undefined,
   );
   const made = await tx.client.query<{ row: RecordRow }>(
     `INSERT INTO ${TABLE} AS r (id, site_id, work_order_id, round, kind, repair_id,
@@ -322,6 +520,11 @@ export interface SeenTemporaryFix extends TemporaryFix {
    * calling it outstanding would be false and send someone to fix it again.
    */
   resolved_out_of_sight: boolean;
+  /**
+   * It is outstanding, and something waiting for review about work this reader
+   * can't open is why, or part of why. That is all Hum says of it.
+   */
+  doubt_out_of_sight: boolean;
 }
 
 /** Takes out the repairs this reader can't open, with who and what they said. */
@@ -336,7 +539,10 @@ export function asSeen(
     ...fix,
     repair_ids: fix.repair_ids.filter((id) => open.has(id)),
     support,
+    doubts: fix.doubts.filter((d) => open.has(d.repair_id)),
     resolved_out_of_sight: !fix.outstanding && support.length === 0,
+    doubt_out_of_sight:
+      fix.outstanding && fix.doubts.some((d) => !open.has(d.repair_id)),
   };
 }
 

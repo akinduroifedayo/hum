@@ -7,6 +7,7 @@ import type {
   TemporaryFixCommand,
   TemporaryFixDecision,
 } from "@hum/session";
+import type { Change } from "@hum/sync";
 import { applyTemporaryFix } from "../src/temporary-fixes.ts";
 import {
   noCloseOutRequired,
@@ -67,13 +68,36 @@ export const resolve = (fix: FixRef, over: Partial<Said<"resolve">> = {}) =>
     ...over,
   }) as const;
 
+/** The change a phone sends for a command: its id is the record's. */
+export function changeOf(
+  command: TemporaryFixCommand,
+  site_id: string,
+  over: Partial<Change> = {},
+): Change {
+  const { id, at, fix, ...said } = command;
+  return {
+    change_id: randomUUID(),
+    table: "temporary_fix_record",
+    record_id: id,
+    site_id,
+    op: "create",
+    fields: { ...fix, ...said, decided_at: at } as Change["fields"],
+    base: {},
+    made_at: at,
+    made_offline: true,
+    ...over,
+  };
+}
+
 export const kept = (sent: Sent) => {
   assert.ok("record" in sent, JSON.stringify(sent));
   return sent.record;
 };
 
-export async function startPlant() {
-  const h = await startSyncHarness();
+export async function startPlant(
+  options: Parameters<typeof startSyncHarness>[0] = {},
+) {
+  const h = await startSyncHarness(options);
   const site = (await h.createSite("Sample Works", [])).id;
   const otherSite = (await h.createSite("Sample Mill", [])).id;
   await noCloseOutRequired(h.appPool, site);
@@ -237,7 +261,7 @@ export async function startPlant() {
    * goes first: each is waiting for the row before the next one starts.
    */
   async function inTurn<T extends unknown[]>(
-    table: "person" | "work_order",
+    table: "person" | "work_order" | "sync_conflict",
     id: string,
     ...acts: { [K in keyof T]: () => Promise<T[K]> }
   ): Promise<T> {

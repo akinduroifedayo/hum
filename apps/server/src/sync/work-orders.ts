@@ -7,10 +7,12 @@ import {
   parsePriorityChange,
   parseReadinessCommand,
   parseWorkOrderMove,
+  temporaryFixJudgedBy,
 } from "@hum/session";
 import type { Change } from "@hum/sync";
 import { applyCloseOutCommand } from "../close-out.ts";
 import { lockPartReservations } from "../part-reservation-store.ts";
+import { lockTemporaryFixOrders, temporaryFixOf } from "../temporary-fixes.ts";
 import { applyWorkOrderOrPriority, importedDays } from "../work-orders.ts";
 import {
   createdForWorkOrder,
@@ -260,7 +262,28 @@ export const WORK_ORDER_ADAPTERS = {
     review: { late: true },
     inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
   }),
-  temporary_fix_record: defineTableAdapter("temporary_fix_record"),
+  // What a phone said about a temporary fix (#1726). `syncTemporaryFix` asks
+  // more of whether it is late. It is judged by, and shows on, the work order
+  // whose work it speaks of: the repair, for a link or an answer. A
+  // supervisor's resolution is about none, so only its author's access makes
+  // it late.
+  temporary_fix_record: defineTableAdapter("temporary_fix_record", {
+    review: {
+      late: true,
+      reviewOrder: async (_tx, change) => {
+        const command = temporaryFixOf(change);
+        return command && temporaryFixJudgedBy(command);
+      },
+      lockBeforeAccept: async (tx, _conflict, sent) => {
+        const command = temporaryFixOf(sent);
+        if (command) await lockTemporaryFixOrders(tx, sent.site_id, command);
+      },
+    },
+    inbox: {
+      recordSql: entryWorkOrderSql("repair_id", "work_order_id"),
+      workOrderOf: recordWorkOrder,
+    },
+  }),
   work_order_other_cost: defineTableAdapter("work_order_other_cost", {
     pull: { more: () => " || jsonb_build_object('amount', x.amount::text)" },
     review: entry,

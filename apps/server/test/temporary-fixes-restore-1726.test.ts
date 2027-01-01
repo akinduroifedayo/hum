@@ -10,15 +10,18 @@ import {
   parseWorkOrderMove,
   roundOf,
   type TargetFinish,
+  type TemporaryFixCommand,
   type TemporaryFixEvent,
   temporaryFixEventOf,
   type WorkOrder,
   workOrderEventOf,
 } from "@hum/session";
+import type { Change } from "@hum/sync";
 import type pg from "pg";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
+import { createSyncService, REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import {
   applyTemporaryFix,
   temporaryFixesAt,
@@ -28,6 +31,7 @@ import { restoreDatabase } from "./restore-db.ts";
 import { exported, limits, server } from "./restore-fixture.ts";
 import {
   answer,
+  changeOf,
   kept,
   link,
   mark,
@@ -351,8 +355,115 @@ describe("the order of events (#1726)", () => {
   });
 });
 
+describe("late evidence that waits (#1726)", () => {
+  const luis = () => ({
+    person_id: p.person("Luis"),
+    device_id: "luis-late",
+    client: "phone" as const,
+  });
+  const sent = async (command: TemporaryFixCommand) => {
+    const change = changeOf(command, p.site);
+    const [receipt] = await p.h.sync.push(luis(), [change]);
+    assert.ok(receipt?.outcome === "late", JSON.stringify(receipt));
+    return { change, review: receipt.review_id };
+  };
+  const decision = (review: string, fields: Change["fields"]): Change => ({
+    change_id: randomUUID(),
+    table: "sync_conflict",
+    record_id: review,
+    site_id: p.site,
+    op: "command",
+    fields,
+    base: {},
+    made_at: new Date().toISOString(),
+  });
+  const priya = () => ({
+    person_id: p.person("Priya"),
+    device_id: "priya-web",
+    client: "web" as const,
+  });
+
+  it("keeps its doubt through an export and restore, and is decided there", async (t) => {
+    const closed = async (yes: boolean) => {
+      const made = await p.linked();
+      if (yes) kept(await p.send("Luis", answer(made.fix, made.repair)));
+      await p.complete(made.repair, "Luis");
+      await p.close(made.repair);
+      return made;
+    };
+    const open = await closed(true);
+    const pending = await closed(true);
+    const turned = await closed(true);
+    const unsaid = await closed(false);
+    const mine = { work_order_id: open.repair, round: 0 };
+    const waits = await sent(mark(mine));
+    const decided = await sent(
+      mark({ work_order_id: pending.repair, round: 0 }),
+    );
+    await sent(answer(turned.fix, turned.repair, { answer: "no" }));
+    const yes = await sent(answer(unsaid.fix, unsaid.repair));
+    // Accepted, and not yet final when the export is made.
+    const [accepted] = await p.h.sync.push(priya(), [
+      decision(decided.review, { kind: "accept", seen: 0 }),
+    ]);
+    assert.equal(accepted?.outcome, "applied");
+
+    const to = await restored(t);
+    const at = async (pool: pg.Pool) => {
+      const read = await temporaryFixesAt(pool, p.person("Vera"), p.site);
+      assert.ok("fixes" in read);
+      return read.fixes;
+    };
+    const of = async (pool: pg.Pool, order: string) =>
+      (await at(pool)).find((f) => f.fix.work_order_id === order);
+    assert.deepEqual(await at(to.app), await at(p.h.appPool));
+    for (const { order } of [open, pending, turned, unsaid])
+      assert.equal((await of(to.app, order))?.outstanding, true);
+    assert.deepEqual((await of(to.app, open.order))?.doubts, [
+      { review_id: waits.review, repair_id: open.repair },
+    ]);
+    assert.equal((await of(to.app, pending.order))?.doubts.length, 1);
+
+    let skew = 0;
+    const there = createSyncService({
+      pool: to.app,
+      now: () => Date.now() + skew,
+    });
+    // The phone that sent it asks the restored Hum again: one entry still.
+    const [again] = await there.push(luis(), [
+      { ...waits.change, change_id: randomUUID(), queued_install: null },
+    ]);
+    assert.equal(
+      again?.outcome === "late" && again.review_id,
+      waits.review,
+      JSON.stringify(again),
+    );
+    for (const [review, fields] of [
+      [waits.review, { kind: "reject", reason: "It was the lasting part" }],
+      [yes.review, { kind: "accept", seen: 0 }],
+    ] as const) {
+      const [receipt] = await there.push(priya(), [
+        { ...decision(review, fields), queued_install: null },
+      ]);
+      assert.equal(receipt?.outcome, "applied", JSON.stringify(receipt));
+    }
+    skew = REVIEW_UNDO_GRACE_MS + 1;
+    await there.finalizeDue();
+    assert.equal((await of(to.app, open.order))?.outstanding, false);
+    assert.equal((await of(to.app, unsaid.order))?.outstanding, false);
+    const { rows } = await to.admin.query(
+      `SELECT r.created_by, w.status FROM temporary_fix_record r
+       JOIN work_order w ON w.id = r.repair_id WHERE r.id = $1`,
+      [yes.change.record_id],
+    );
+    assert.deepEqual(rows, [
+      { created_by: p.person("Luis"), status: "closed" },
+    ]);
+  });
+});
+
 describe("a phone (#1726)", () => {
-  it("pulls every statement, and can't send one yet", async () => {
+  it("pulls every statement, and sends its own", async () => {
     const { order, repair } = await p.linked();
     const phone = await p.h.device(p.person("Luis"), "luis");
     await phone.engine.pull();
@@ -361,23 +472,17 @@ describe("a phone (#1726)", () => {
       .filter((r) => r.data.work_order_id === order);
     assert.deepEqual(rows.map((r) => r.data.kind).sort(), ["link", "mark"]);
     assert.equal(rows.length, 2);
-    const [receipt] = await p.h.sync.push(
-      { person_id: p.person("Luis"), device_id: phone.id, client: "phone" },
-      [
-        {
-          change_id: randomUUID(),
-          table: "temporary_fix_record",
-          record_id: randomUUID(),
-          site_id: p.site,
-          op: "create",
-          fields: { work_order_id: repair, round: 0, kind: "mark" },
-          base: {},
-          made_at: new Date().toISOString(),
-          made_offline: true,
-        },
-      ],
+    const { record_id } = phone.store.create("temporary_fix_record", p.site, {
+      work_order_id: repair,
+      round: 0,
+      kind: "mark",
+    });
+    phone.store.queueSaved();
+    assert.equal(await phone.engine.push(), true);
+    const { records } = await p.stored(repair);
+    assert.deepEqual(
+      records.map((r) => [r.id, r.kind, r.created_by]),
+      [[record_id, "mark", p.person("Luis")]],
     );
-    assert.equal(receipt?.outcome, "refused", JSON.stringify(receipt));
-    assert.equal((await p.stored(repair)).records.length, 0);
   });
 });
