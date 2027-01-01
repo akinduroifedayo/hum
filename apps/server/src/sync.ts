@@ -4710,8 +4710,12 @@ export function createSyncService({
         if (guestLogin.rowCount) {
           const site = guest.rows[0];
           const drafts = !!site && (await drafting(site.site_id, client));
+          // Only their own work's: another draft is nothing to their phone.
+          const theirs = new Set(site?.assigned.split(","));
           const hidden = site
-            ? await hiddenDraftsAt(client, site.site_id, drafts)
+            ? (await hiddenDraftsAt(client, site.site_id, drafts)).filter(
+                (id) => theirs.has(id),
+              )
             : [];
           const guestEpoch = site
             ? guestViewEpoch(epoch, site.assigned, hidden)

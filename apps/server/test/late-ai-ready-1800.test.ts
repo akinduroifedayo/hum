@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { withActor } from "@hum/db";
+import { type ActorTx, withActor } from "@hum/db";
 import type { AiFeature, CloseOutValues, DraftProposal } from "@hum/session";
 import type { Change, Json } from "@hum/sync";
 import { createAiGateway } from "../src/ai.ts";
+import { closeIfAutomatic, NO_DRAFTING } from "../src/close-out.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { createSyncService } from "../src/sync.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import { applyWorkOrderCommand } from "../src/work-orders.ts";
 import {
   type DraftFixture,
   GOOD_ANSWER,
@@ -547,6 +549,150 @@ describe("a ready close-out draft", () => {
     assert.equal(await f.draftOf(wo), null, "its answer came too late");
   });
 
+  /** Hum's own pool, held still once after it has picked what to send again. */
+  const pausedAfter = (picks: RegExp) => {
+    const signal = () => {
+      let say = () => {};
+      const said = new Promise<void>((resolve) => {
+        say = resolve;
+      });
+      return { said, say };
+    };
+    const picked = signal();
+    const go = signal();
+    const { appPool } = f.h;
+    const pool = new Proxy(appPool, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (typeof value !== "function") return value;
+        if (key !== "query") return value.bind(target);
+        return async (sql: string, values?: unknown[]) => {
+          const rows = await target.query(sql, values);
+          if (!picks.test(sql)) return rows;
+          picked.say();
+          await go.said;
+          return rows;
+        };
+      },
+    });
+    return { pool, picked: picked.said, go: go.say };
+  };
+
+  it("picked by the sweep, then closed by hand and reopened, is neither sent again nor changed", async () => {
+    const wo = await f.inProgress();
+    const asked = f.sent.length;
+    f.reply.next = "hold";
+    const recording = f.record(wo);
+    try {
+      await f.waitForRequest(asked);
+      const before = await stored(wo);
+      assert.equal(before.state, "drafting");
+      const { pool, picked, go } = pausedAfter(
+        /FROM closeout_draft d\s+JOIN work_order/,
+      );
+      let sends = 0;
+      const sweeper = createCloseOutDrafts({
+        pool,
+        gateway: createAiGateway({
+          pool: f.h.appPool,
+          config: MANAGED,
+          fetch: async () => {
+            sends += 1;
+            return Response.json(GOOD_ANSWER);
+          },
+        }),
+        now: () => Date.now() + 10 * 60 * 1000,
+      });
+      const sweeping = sweeper.sweep();
+      await picked;
+      await unlocked("off");
+      await closedByHand(wo);
+      await done("Supervisor", wo, "reopen", {
+        from: "closed",
+        reason: "Leak is back",
+      });
+      await unlocked("on");
+      go();
+      assert.equal(await sweeping, 0);
+      await sweeper.idle();
+      assert.equal(sends, 0);
+      assert.deepEqual(await stored(wo), before);
+
+      // Nor by the first request's own answer, another note, or Try again.
+      f.reply.next = { status: 200, body: GOOD_ANSWER };
+      f.release();
+      await recording;
+      assert.deepEqual(await stored(wo), before, "its own answer");
+      const sent = f.sent.length;
+      await f.record(wo);
+      assert.deepEqual(await stored(wo), before, "another note");
+      const again = await post("Dana", wo, "close-out/draft/retry", {});
+      assert.equal(again.body.error, "work_order_closeout_draft_missing");
+      assert.equal(f.sent.length, sent);
+      assert.deepEqual(await stored(wo), before, "Try again");
+    } finally {
+      f.reply.next = { status: 200, body: GOOD_ANSWER };
+      f.release();
+      await recording;
+    }
+  });
+
+  it("whose first request fails after the work was closed by hand and reopened stays as it was", async () => {
+    const wo = await f.inProgress();
+    const asked = f.sent.length;
+    f.reply.next = "hold";
+    const recording = f.record(wo);
+    await f.waitForRequest(asked);
+    const before = await stored(wo);
+    await unlocked("off");
+    await closedByHand(wo);
+    await done("Supervisor", wo, "reopen", {
+      from: "closed",
+      reason: "Leak is back",
+    });
+    f.reply.next = { status: 500, body: {} };
+    f.release();
+    await recording;
+    f.reply.next = { status: 200, body: GOOD_ANSWER };
+    assert.deepEqual(await stored(wo), before);
+  });
+
+  it("leaves a guest's phone alone when it is on work that isn't theirs", async () => {
+    const theirs = await drafted();
+    const other = await f.inProgress();
+    await f.record(other);
+    assert.equal((await f.draftOf(other))?.state, "ready");
+    const pull = async (cursors: Record<string, string>) => {
+      const res = await f.h.app.request("http://hum.test/api/sync/pull", {
+        method: "POST",
+        headers: callHeaders(f.h.bearer(guest.token)),
+        body: JSON.stringify({ cursors }),
+      });
+      return { status: res.status, body: (await res.json()) as Loose };
+    };
+    const cursor = async () => {
+      let cursors: Record<string, string> = {};
+      for (let more = true; more; ) {
+        const { body } = await pull(cursors);
+        more = body.pages[0].more;
+        cursors = { [f.site.id]: body.pages[0].cursor };
+      }
+      return cursors;
+    };
+    // Only the other draft is hidden for good: closed by hand, AI off.
+    const held = await cursor();
+    await set({ mode: "off" });
+    const off = await pull(held);
+    assert.notEqual(off.status, 200, "theirs is hidden");
+    await closedByHand(other);
+    await on();
+    assert.equal((await pull(held)).status, 200, "only the other is hidden");
+    await set({ mode: "off" });
+    await closedByHand(theirs);
+    await on();
+    assert.notEqual((await pull(held)).status, 200, "theirs is hidden again");
+  });
+
   it("of a type that closes by itself lets Complete close it while AI is off", async () => {
     await noCloseOutRequired(f.h.pool, f.site.id);
     await closeOutRuleAt(f.h.pool, f.site.id, "breakdown", {
@@ -566,5 +712,63 @@ describe("a ready close-out draft", () => {
       from: "complete",
     });
     assert.equal(byHand.work_order?.status, "closed");
+  });
+
+  it("names itself to the Close gate only while it is closed, also after a refused write", async () => {
+    const rule = (close_automatically: boolean) =>
+      closeOutRuleAt(f.h.pool, f.site.id, "breakdown", {
+        required: [],
+        close_automatically,
+      });
+    await rule(false);
+    const wo = await drafted();
+    const other = await drafted();
+    await set({ mode: "off" });
+    await f.h.pool.query(`
+      CREATE FUNCTION test_refuse_close() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'test_refused' USING ERRCODE = 'P0001'; END $$;
+      CREATE TRIGGER zz_test_refuse_close BEFORE UPDATE ON work_order
+        FOR EACH ROW WHEN (NEW.status = 'closed') EXECUTE FUNCTION test_refuse_close()`);
+    const named = async (tx: ActorTx) =>
+      (
+        await tx.client.query(
+          "SELECT coalesce(current_setting('hum.closeout_draft_hidden', true), '') AS id",
+        )
+      ).rows[0].id;
+    await done("Dana", wo, "complete", { from: "in_progress" });
+    await rule(true);
+    try {
+      await withActor(f.h.appPool, f.h.admin, async (tx) => {
+        assert.equal(await closeIfAutomatic(tx, wo, NO_DRAFTING), false);
+        assert.equal(await named(tx), "", "a refused automatic close");
+        await tx.client.query("SAVEPOINT one");
+        await assert.rejects(
+          applyWorkOrderCommand(
+            tx,
+            f.id("Supervisor"),
+            wo,
+            { kind: "close", from: "complete" },
+            undefined,
+            null,
+            Date.now,
+            NO_DRAFTING,
+          ),
+          /test_refused/,
+        );
+        await tx.client.query("ROLLBACK TO SAVEPOINT one");
+        assert.equal(await named(tx), "", "a refused Close");
+      });
+    } finally {
+      await f.h.pool.query("DROP FUNCTION test_refuse_close CASCADE");
+    }
+    await withActor(f.h.appPool, f.h.admin, async (tx) => {
+      assert.equal(await closeIfAutomatic(tx, wo, NO_DRAFTING), true);
+      assert.equal(await named(tx), "", "after it closed");
+      const { rows } = await tx.client.query(
+        "SELECT hum_closeout_refusal(w) AS why FROM work_order w WHERE id = $1",
+        [other],
+      );
+      assert.equal(rows[0].why, "work_order_closeout_unconfirmed");
+    });
   });
 });

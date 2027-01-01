@@ -82,6 +82,15 @@ const outlivedSql = (draft: string) =>
     SELECT 1 FROM work_order_event e WHERE e.work_order_id = ${draft}.id
       AND e.kind = 'closed' AND e.sync_seq > ${draft}.sync_seq))`;
 
+/** Whether the work order's draft is such a one. To act on it, lock the work order first. */
+async function outlived(db: Db, workOrderId: string): Promise<boolean> {
+  const found = await db.query(
+    `SELECT 1 FROM closeout_draft d WHERE d.id = $1 AND ${outlivedSql("d")}`,
+    [workOrderId],
+  );
+  return (found.rowCount ?? 0) > 0;
+}
+
 /**
  * Why a draft is hidden, or null: nobody has decided it, and AI or Structured
  * close-out is off at its site, or its work was Closed without it. A hidden
@@ -95,11 +104,7 @@ export async function draftHidden(
 ): Promise<"ai_off" | "outlived" | null> {
   if (!draft || !draftHoldsClose(draft.state)) return null;
   if (!(await drafting(draft.site_id, db))) return "ai_off";
-  const outlived = await db.query(
-    `SELECT 1 FROM closeout_draft d WHERE d.id = $1 AND ${outlivedSql("d")}`,
-    [draft.id],
-  );
-  return outlived.rowCount ? "outlived" : null;
+  return (await outlived(db, draft.id)) ? "outlived" : null;
 }
 
 /** The work order's draft as people may see it: null for a hidden one. */
@@ -197,6 +202,9 @@ async function setDrafting(
   if (!digest) return null;
   const draft = await readDraft(tx.client, workOrderId);
   if (!decide(draft, digest)) return null;
+  // Closed without it since it was picked: a write would make it look newer
+  // than that Close, and bring it back.
+  if (await outlived(tx.client, workOrderId)) return null;
   const written = draft
     ? await updateRecord<RecordFields>(tx, "closeout_draft", workOrderId, {
         state: "drafting",
@@ -388,9 +396,8 @@ export function createCloseOutDrafts({
         );
         const row = current.rows[0];
         if (row?.state !== "drafting" || row.version !== job.version) return;
-        const draft = await readDraft(tx.client, job.workOrderId);
-        if ((await draftHidden(tx.client, draft, drafting)) === "outlived")
-          return;
+        // Closed without it meanwhile: it stays as it was, also once reopened.
+        if (await outlived(tx.client, job.workOrderId)) return;
         await updateRecord(
           tx,
           "closeout_draft",
