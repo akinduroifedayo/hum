@@ -219,6 +219,21 @@ export function hasMoved(
   return put.some((off) => Math.abs(off) <= 1) ? "known" : "unknown";
 }
 
+/**
+ * A press on a scrollbar gives focus to what is around the part that scrolls,
+ * and in a dialog that is the dialog, so Tab would start at its top. Focus
+ * stays where it was instead. What scrolls covers all of it but the scrollbar.
+ */
+export function scrollbarPressed(event: {
+  target: EventTarget;
+  currentTarget: Element;
+  preventDefault: () => void;
+}) {
+  const { target, currentTarget: part } = event;
+  if (target === part && part.scrollHeight > part.clientHeight)
+    event.preventDefault();
+}
+
 /** How many of a list's rows must be drawn: to the one with focus and the one kept still. */
 export function rowsToDraw(
   { marks, focused }: Stay,

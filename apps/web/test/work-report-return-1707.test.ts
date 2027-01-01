@@ -560,6 +560,11 @@ function open(reader = "a", siteId = SITE) {
     settle,
     jobs,
     go,
+    /** What the drawer holds. */
+    drawer: () =>
+      elements(whole.tree())
+        .find((each) => nameOf(each) === "Drawer")
+        ?.props.children({ close() {} }),
     /** The same page for another site, reader or role. */
     asFor: (who: Omit<typeof given, "active">) => {
       given = { ...given, ...who };
@@ -2681,6 +2686,32 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         instead = () => undefined;
       }
     });
+  });
+
+  it("keeps focus where it is when the drawer's own scrollbar is pressed", async () => {
+    const { at } = await loading(3, { wide: false });
+    const body = elements(at.drawer()).find(
+      ({ props }) => props.className === "wkr-drawer-body",
+    );
+    /** Whether the press still gives focus to what is under it. */
+    const gives = (scrolls: boolean, on: "itself" | "a row") => {
+      let gives = true;
+      const currentTarget = {
+        clientHeight: 800,
+        scrollHeight: scrolls ? 5000 : 800,
+      };
+      body?.props.onMouseDown?.({
+        currentTarget,
+        target: on === "itself" ? currentTarget : {},
+        preventDefault: () => {
+          gives = false;
+        },
+      });
+      return gives;
+    };
+    assert.equal(gives(true, "itself"), false, "its scrollbar");
+    assert.equal(gives(true, "a row"), true);
+    assert.equal(gives(false, "itself"), true, "what is under a short list");
   });
 
   describe("A known loss of access waits for no frame", () => {

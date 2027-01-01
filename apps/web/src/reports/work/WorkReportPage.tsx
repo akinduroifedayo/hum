@@ -30,6 +30,7 @@ import { Icon } from "../../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../../shell/States.tsx";
 import { overviewCsv } from "../overview/overview-file.ts";
 import { openerPlace, returnToOpener } from "../record-place.ts";
+import { scrollbarPressed } from "../stay-put.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
@@ -312,7 +313,8 @@ export function WorkReportPage({
           overlayClassName="wkr-drawer-over"
         >
           {({ close }) => (
-            <div className="wkr-drawer-body">
+            // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps focus where it is
+            <div className="wkr-drawer-body" onMouseDown={scrollbarPressed}>
               {jobs(
                 <button
                   type="button"
