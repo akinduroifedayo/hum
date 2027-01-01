@@ -27,7 +27,7 @@ const FIRST_ANSWER = "0260_checklist_first_answer.sql";
 /** Come after both (#1709, #1705), and change nothing of theirs. */
 const LATER = [
   "0261_pm_coverage_exceptions.sql",
-  "0262_work_under_way_lock.sql",
+  "0267_work_under_way_lock.sql",
 ];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),
