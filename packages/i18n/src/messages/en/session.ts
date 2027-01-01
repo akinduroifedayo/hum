@@ -4230,6 +4230,7 @@ export const session = {
   "session.work-report.noKind": "None in these dates.",
   "session.work-report.notStarted": "These dates haven’t started yet.",
   "session.work-report.changed": "Work changed while loading.",
+  "session.work-report.listChanged": "This list has changed.",
   "session.work-report.refreshList": "Refresh list",
   "session.work-report.listFailed": "These jobs didn’t load.",
   "session.work-report.showMore": "Show {n} more",

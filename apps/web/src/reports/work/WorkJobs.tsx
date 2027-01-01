@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Kbd } from "@/kbd.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -36,21 +37,23 @@ import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import type { IconId } from "../../shell-model.ts";
 import { workOrderStatusIcon } from "../../work-order-status-icon.ts";
 import {
-  pageTop,
   recordPlace,
   returnToRecord,
   rowOf,
   toPageTop,
 } from "../record-place.ts";
 import {
+  type Edge,
   type Focus,
   focusNow,
   focusRecord,
-  followScroll,
   hasScrolled,
   inSight,
   keepStill,
+  noticeAfter,
+  noticeEdge,
   onlyHumKeepsStill,
+  onPersonScroll,
   onRecord,
   putOutOfSight,
   rowsToDraw,
@@ -73,6 +76,11 @@ function startAt(heading: HTMLElement | null) {
   toPageTop(heading, 0);
   heading?.focus({ preventScroll: true });
 }
+
+/** As high as `.wkr-held` is. */
+const NOTICE = 48;
+/** On a job, this key goes to `Refresh list`. */
+const REFRESH_KEY = "R";
 
 /** What had focus has gone from the page. */
 export const focusIsLost = () =>
@@ -102,7 +110,7 @@ export function WorkJobs({
   onOpenOrder: ((place: WorkReturn, id: string) => void) | undefined;
 }) {
   const heading = useId();
-  const { moves, place, show, today, online } = report;
+  const { moves, place, show, today, online, keepsRows } = report;
   const { list, current, notice } = moves;
   const section = useRef<HTMLElement>(null);
   const name = useRef<HTMLHeadingElement>(null);
@@ -156,31 +164,8 @@ export function WorkJobs({
   };
   const watch = useRef(watchFocus);
   watch.current = watchFocus;
-  /** Their own scroll, which the page can hear of after Hum has scrolled it. */
-  const theirs = useRef<ReturnType<typeof followScroll> | null>(null);
-  useLayoutEffect(() => {
-    const scrolling = () => {
-      if (!stay.current) return;
-      moved.current ??= "scrolled";
-      stay.current = whatTheyAreOn(section.current);
-    };
-    theirs.current = followScroll(
-      () => section.current,
-      scrolling,
-      (toTop) => {
-        // They had reached the top. The new rows are what moves the rest.
-        const was = focusNow(section.current);
-        toTop();
-        focused.current = was && { ...was, scroll: pageTop(section.current) };
-        scrolling();
-        watch.current(stay.current !== null);
-      },
-    );
-    return () => theirs.current?.stop();
-  }, []);
   const humScrolled = (by: number) => {
     if (focused.current) focused.current.scroll += by;
-    theirs.current?.scrolledByHum(by);
   };
   const old = !current || (left !== null && !readSince);
   const fits = jobsDrawn(
@@ -192,7 +177,44 @@ export function WorkJobs({
   // What they are on can be further down the new list. It is drawn at once, as
   // a row that goes for one drawing takes focus with it.
   const needs = left && stay.current ? rowsToDraw(stay.current, keys) : 0;
-  const drawn = needs > fits ? rows.length : fits;
+  /** As many rows as they had when they scrolled: none leaves by itself. */
+  const had = useRef(0);
+  /** They scrolled in this return, and their list is still the one shown. */
+  const scrolled = useRef(false);
+  const drawn =
+    needs > fits
+      ? rows.length
+      : Math.max(
+          fits,
+          keepsRows.current ? Math.min(had.current, rows.length) : 0,
+        );
+  /**
+   * A person scrolls before the new rows are in. They keep the rows they have,
+   * and the page is theirs: from here Hum writes no scroll position, and the
+   * browser keeps what they see still if the page around it changes.
+   */
+  const letBrowser = useRef<(() => void) | null>(null);
+  const scrolls = useRef(() => {});
+  scrolls.current = () => {
+    if (!left || readSince || rows.length === 0 || keepsRows.current) return;
+    if (report.where !== left.where) return;
+    keepsRows.current = true;
+    scrolled.current = true;
+    had.current = drawn;
+    moved.current ??= "scrolled";
+    stay.current = null;
+    letBrowser.current?.();
+  };
+  useLayoutEffect(
+    () =>
+      onPersonScroll(
+        () => section.current,
+        () => scrolls.current(),
+        () =>
+          stay.current !== null && hasScrolled(section.current, stay.current),
+      ),
+    [],
+  );
   useLayoutEffect(() => {
     if (!left) return;
     const forget = () => {
@@ -203,6 +225,19 @@ export function WorkJobs({
     };
     // Another choice has its own list, which starts where the person is.
     if (report.where !== left.where) return forget();
+    // A refusal took the place away, and the rows with it.
+    if (!report.recordPlace.current && !readSince) {
+      const to = (close ? name : pageHeading).current;
+      if (focusIsLost()) moved.current ? focusHeading(to) : startAt(to);
+      return forget();
+    }
+    if (moved.current && !stay.current) {
+      // The page is theirs. Focus can still have gone with a row.
+      if (!readSince) return;
+      if (moved.current === "scrolled" && focusIsLost())
+        focusHeading(name.current);
+      return forget();
+    }
     // Their scroll can be ahead of its event.
     if (stay.current && hasScrolled(section.current, stay.current))
       moved.current ??= "scrolled";
@@ -249,17 +284,21 @@ export function WorkJobs({
       for (const type of heard) window.removeEventListener(type, look, all);
     };
   }, []);
-  useLayoutEffect(
-    () => (left ? onlyHumKeepsStill(section.current) : undefined),
-    [left],
-  );
+  useLayoutEffect(() => {
+    if (!left || keepsRows.current) return;
+    letBrowser.current = onlyHumKeepsStill(section.current);
+    return () => {
+      letBrowser.current?.();
+      letBrowser.current = null;
+    };
+  }, [left, keepsRows]);
   useEffect(() => {
     if (!left) return;
     const note = () => {
       stay.current = whatTheyAreOn(section.current);
     };
     // Hum's own scroll leaves the page where `stay` has it, however late this is.
-    const scrolled = () => {
+    const follow = () => {
       if (!stay.current || !hasScrolled(section.current, stay.current)) return;
       moved.current ??= "scrolled";
       note();
@@ -281,7 +320,7 @@ export function WorkJobs({
     };
     // With no row to show yet, they have moved on once they act.
     const act = (event: Event) => {
-      if (stay.current || isAgain(event)) return;
+      if (stay.current || keepsRows.current || isAgain(event)) return;
       report.recordPlace.current = null;
       setLeft(null);
     };
@@ -300,7 +339,7 @@ export function WorkJobs({
     const all = { capture: true, passive: true };
     const heard: [string, (event: Event) => void][] = [
       ...STOPS.map((type) => [type, act] as [string, typeof act]),
-      ["scroll", scrolled],
+      ["scroll", follow],
       ["pointerdown", chose],
       ["focusin", chose],
       ["focusout", unfocused],
@@ -313,6 +352,27 @@ export function WorkJobs({
     };
   }, [left, report.recordPlace]);
 
+  /** Rows that stay, with a notice that lies over them and moves none. */
+  const keeps = moves.differs || (notice === "changed" && keepsRows.current);
+  const [noticeAt, setNoticeAt] = useState<{ row: string | null } | null>(null);
+  const [edge, setEdge] = useState<Edge>("bottom");
+  useLayoutEffect(() => {
+    if (!keeps) return;
+    const look = () =>
+      setEdge((was) =>
+        noticeEdge(section.current, refresh.current, NOTICE, was),
+      );
+    setNoticeAt({ row: noticeAfter(section.current) });
+    look();
+    const all = { capture: true, passive: true };
+    const heard = ["scroll", "focusin", "focusout", "resize"];
+    for (const type of heard) window.addEventListener(type, look, all);
+    return () => {
+      for (const type of heard) window.removeEventListener(type, look, all);
+      scrolled.current = false;
+      setNoticeAt(null);
+    };
+  }, [keeps]);
   const changedAtFoot = notice === "changed" && moves.foundByMore;
   const failedAtFoot = notice === "failed" && moves.foundByMore;
   const wasFailed = useRef(false);
@@ -330,13 +390,17 @@ export function WorkJobs({
           : null;
     next?.focus({ preventScroll: true });
   }, [changedAtFoot, failedAtFoot]);
+  const words = moves.differs
+    ? t("session.work-report.listChanged")
+    : t("session.work-report.changed");
   const changed = (
-    <div className="wkr-changed" role="status">
-      <p>{t("session.work-report.changed")}</p>
+    <div className="wkr-changed" role={keeps ? undefined : "status"}>
+      <p>{words}</p>
       <button
         type="button"
         className="hum-btn hum-btn--secondary"
         ref={refresh}
+        aria-keyshortcuts={keeps ? REFRESH_KEY : undefined}
         onClick={() => {
           // This button goes with the notice, and the list starts again.
           name.current?.focus();
@@ -344,9 +408,20 @@ export function WorkJobs({
         }}
       >
         {t("session.work-report.refreshList")}
+        {keeps ? <Kbd aria-hidden="true">{REFRESH_KEY}</Kbd> : null}
       </button>
     </div>
   );
+
+  /** `R` on a job goes to `Refresh list`. Only a press there refreshes. */
+  const toRefresh = (event: KeyboardEvent) => {
+    if (!keeps || event.repeat || event.nativeEvent.isComposing) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+      return;
+    if (event.key.toUpperCase() !== REFRESH_KEY) return;
+    event.preventDefault();
+    refresh.current?.focus({ preventScroll: true });
+  };
 
   /**
    * Nothing in the drawer comes before the heading, so Shift+Tab would go
@@ -364,6 +439,19 @@ export function WorkJobs({
   };
 
   const shown = rows.slice(0, drawn);
+  // Its row can go later. It stays in the list then, at the end.
+  const last = shown.at(-1);
+  const after =
+    !last || noticeAt?.row === null
+      ? null
+      : (shown.map(moveKey).find((row) => row === noticeAt?.row) ??
+        moveKey(last));
+  const bar = (row: string | null) =>
+    keeps && noticeAt && after === row ? (
+      <li key="held" className="wkr-held" data-edge={edge}>
+        {changed}
+      </li>
+    ) : null;
   const held = rows.length - shown.length;
   const more = list
     ? held ||
@@ -375,7 +463,9 @@ export function WorkJobs({
       className="wkr-jobs"
       ref={section}
       aria-labelledby={heading}
-      aria-busy={moves.busy || old}
+      aria-busy={moves.busy || (old && !keeps)}
+      data-keeps={keeps ? edge : undefined}
+      data-spare={left !== null || keeps || scrolled.current || undefined}
     >
       <header className="wkr-jobs-head">
         <div className="wkr-jobs-top">
@@ -404,6 +494,8 @@ export function WorkJobs({
               ) : (
                 <span />
               )}
+              {/* Said once, from a place that was here before it. */}
+              {keeps ? <span className="sr-only">{words}</span> : null}
             </p>
           </div>
           {place.row && !close ? (
@@ -431,7 +523,7 @@ export function WorkJobs({
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        {notice === "changed" && !changedAtFoot ? changed : null}
+        {notice === "changed" && !changedAtFoot && !keeps ? changed : null}
       </header>
       {!list && notice === null ? (
         <div className="wkr-jobs-wait">
@@ -445,11 +537,13 @@ export function WorkJobs({
         <p className="wkr-none">{workJobsEmpty(list.totals, kind)}</p>
       ) : null}
       <ul className="wkr-list" data-old={old || undefined}>
-        {shown.map((row, n) => (
+        {bar(null)}
+        {shown.flatMap((row, n) => [
           <li key={moveKey(row)} data-record={moveKey(row)}>
             <button
               type="button"
               disabled={!onOpenOrder}
+              onKeyDown={toRefresh}
               onClick={() =>
                 onOpenOrder?.(
                   {
@@ -484,14 +578,15 @@ export function WorkJobs({
                   {workStatusText(row)}
                 </span>
               </span>
-              {kind === "returned" && !old ? (
+              {kind === "returned" ? (
                 <span className="wkr-job-path">
                   {workPath(row, timeZone, today)}
                 </span>
               ) : null}
             </button>
-          </li>
-        ))}
+          </li>,
+          bar(moveKey(row)),
+        ])}
       </ul>
       {notice === "failed" ? (
         <div className="wkr-list-failed" role="alert" ref={failure}>
@@ -522,18 +617,19 @@ export function WorkJobs({
             disabled={!online}
           />
         </div>
-      ) : changedAtFoot ? (
+      ) : changedAtFoot && !keeps ? (
         <div className="wkr-foot">{changed}</div>
-      ) : more > 0 && notice !== "changed" ? (
+      ) : more > 0 && (keeps || notice !== "changed") ? (
         <button
           type="button"
           className="wkr-more is-jobs"
           ref={showMore}
           aria-disabled={
-            moves.busy || !current || (held === 0 && (!online || old))
+            !(keeps && held) &&
+            (moves.busy || !current || (held === 0 && (!online || old)))
           }
           onClick={() => {
-            if (!current) return;
+            if (!current && !keeps) return;
             if (held) {
               // They push this button down themselves.
               focused.current = null;

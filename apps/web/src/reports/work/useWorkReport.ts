@@ -21,6 +21,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { setAddress } from "../../order-address.ts";
 import { createWorkReportApi } from "../../work-report-api.ts";
 import type { OpenerPlace } from "../record-place.ts";
@@ -44,8 +45,10 @@ import {
   readRefused,
   readSignedOut,
   readsOn,
+  sameRows,
   settleRead,
   staleAnswer,
+  stillThere,
 } from "./work-read.ts";
 import {
   hasReturn,
@@ -67,6 +70,10 @@ function dropReturn() {
   const { state } = window.history;
   if (hasReturn(state)) setAddress(undefined, withReturn(state, null));
 }
+
+/** The start of the browser's next frame, once it has told of any scroll. */
+const nextFrame = () =>
+  new Promise((done) => requestAnimationFrame(() => done(undefined)));
 
 /** The Work report's place, figures and jobs, kept while a work order is open. */
 export function useWorkReport({
@@ -106,9 +113,18 @@ export function useWorkReport({
   }, []);
   // Another site or reader, or leaving the page, ends a move on its way.
   useEffect(() => () => moveTo(null), [visit, active, moveTo]);
+  /**
+   * Someone back from a job has scrolled its list. From then on they keep the
+   * rows they have, until they ask for the new ones or for another list.
+   */
+  const keepsRows = useRef(false);
+  const [attempt, setAttempt] = useState(0);
   const show = useCallback(
     (next: WorkPlace) => {
       moveTo(null);
+      // The same choice again reads its list again too.
+      if (keepsRows.current) setAttempt((n) => n + 1);
+      keepsRows.current = false;
       setChoices((n) => n + 1);
       setRefusedAt(null);
       setChosen({ siteId, place: next });
@@ -179,7 +195,6 @@ export function useWorkReport({
     read: ReadState<WorkReportRead>;
   }>({ visit, read: nothingRead });
   const read = readOf.visit === visit ? readOf.read : nothingRead;
-  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   // Hum's day once it has answered, whatever this computer's clock says.
   const today = siteToday(
@@ -237,6 +252,20 @@ export function useWorkReport({
     today,
   );
   const reading = active && may && online;
+  // Another reader, role or site: what was kept for the last one goes, here
+  // and in history, unless this entry's place is the new one's own.
+  const visited = useRef(visit);
+  useEffect(() => {
+    if (visited.current === visit) return;
+    visited.current = visit;
+    if (!keepsRows.current) return;
+    keepsRows.current = false;
+    lastOpened.current = null;
+    if (!readReturn(window.history.state, where)) {
+      recordPlace.current = null;
+      dropReturn();
+    }
+  }, [visit, where]);
   useEffect(() => {
     void attempt;
     if (!reading) return;
@@ -289,7 +318,9 @@ export function useWorkReport({
         ? { stretch, asOf, filters, kind: place.kind }
         : null,
     settled,
+    gone: readRefused(read.failed?.error),
     back: recordPlace,
+    keepsRows,
     where,
     onStale: reload,
     onRefused: forgetPlace,
@@ -320,6 +351,7 @@ export function useWorkReport({
     setDrawer,
     moves,
     recordPlace,
+    keepsRows,
     where,
     address,
     leave,
@@ -345,7 +377,9 @@ function useMoves({
   visit,
   ask,
   settled,
+  gone,
   back,
+  keepsRows,
   where,
   onStale,
   onRefused,
@@ -356,7 +390,10 @@ function useMoves({
   visit: string;
   ask: MovesAsk | null;
   settled: boolean;
+  /** The reader may not read the report at all. */
+  gone: boolean;
   back: RefObject<WorkReturn | null>;
+  keepsRows: RefObject<boolean>;
   /** The choices on the page now, as `WorkReturn.where` has them. */
   where: string;
   /** The figures these jobs belong to have changed. */
@@ -368,6 +405,8 @@ function useMoves({
     null,
   );
   const [notice, setNotice] = useState<MovesNotice>(null);
+  /** The list has been read again and differs from the rows that stay. */
+  const [differs, setDiffers] = useState(false);
   /** `Show more` found what the notice says, so it shows in that place. */
   const [foundByMore, setFoundByMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -412,30 +451,35 @@ function useMoves({
   useEffect(() => {
     readAgain.current = false;
   }, [selection]);
+  useEffect(() => {
+    if (!gone) return;
+    keepsRows.current = false;
+    setList(null);
+  }, [gone, keepsRows]);
 
   const refused = useCallback(
     (error: string, by: "more" | "back" | null = null) => {
       setBusy(false);
       const gone = readSignedOut(error) || readRefused(error);
-      if (gone) setList(null);
-      if (readSignedOut(error)) {
+      if (gone) {
+        keepsRows.current = false;
+        setList(null);
         latest.current.onRefused();
-        return latest.current.onSignedOut();
       }
+      if (readSignedOut(error)) return latest.current.onSignedOut();
       const stale =
         staleAnswer(error) || (by === "back" && error === "records_changed");
       if (stale && !readAgain.current) {
         readAgain.current = true;
         return latest.current.onStale();
       }
-      if (gone) latest.current.onRefused();
       setFoundByMore(by === "more");
       setNotice(movesChanged(error) ? "changed" : "failed");
       // After any other failure Try again goes on looking for the job's row.
       if (by !== "more" && (gone || movesChanged(error)))
         setEnded((n) => n + 1);
     },
-    [],
+    [keepsRows],
   );
 
   useEffect(() => {
@@ -443,15 +487,24 @@ function useMoves({
     const now = latest.current.ask;
     if (!key || !asOf || !now || !settled) return;
     const mine = ++turn.current;
-    const { list: was, where } = latest.current;
+    const { list: kept, where } = latest.current;
+    // Another reader's rows are never these.
+    const was = kept?.visit === visit ? kept : null;
     // Another choice since is not where the job was opened from.
     if (back.current?.where !== where) back.current = null;
     const place = back.current;
     setBusy(true);
-    setNotice(null);
+    // A notice beside rows that stay does too: it is still true.
+    if (!keepsRows.current) {
+      setNotice(null);
+      setDiffers(false);
+    }
     void (async () => {
       let next: MovesList | null = null;
       const asked = new Set<string>();
+      // Rows that stay are each looked for, so one the reader lost goes.
+      const goesOn = (list: MovesList) =>
+        readsOn(list, was, place, keepsRows.current ? was?.rows : []);
       do {
         if (next?.cursor) asked.add(next.cursor);
         const result = await api.moves(
@@ -464,16 +517,40 @@ function useMoves({
           ? moreMoves(next, result.value)
           : firstMoves(key, now.asOf, result.value);
         next = endedAt(next, asked, result.value.moves.length);
-      } while (readsOn(next, was, place));
-      setBusy(false);
-      setEnded((n) => n + 1);
-      setList({ ...next, visit });
+        if (goesOn(next) || !was || !(place || keepsRows.current)) continue;
+        // Whether they have scrolled is decided with all the browser has told,
+        // and drawn in that same frame, before it tells of anything more.
+        await nextFrame();
+        if (turn.current !== mine) return;
+      } while (goesOn(next));
+      const fresh = { ...next, visit };
+      flushSync(() => {
+        const rows = keepsRows.current ? latest.current.list : null;
+        const keeps = rows !== null && !sameRows(rows.rows, fresh.rows);
+        if (!keeps) keepsRows.current = false;
+        setBusy(false);
+        setNotice(null);
+        setEnded((n) => n + 1);
+        setDiffers(keeps);
+        setList(keeps ? stillThere(rows, fresh.rows) : fresh);
+      });
     })();
     return () => {
       turn.current += 1;
       setBusy(false);
     };
-  }, [api, attempt, asOf, back, key, refused, settled, siteId, visit]);
+  }, [
+    api,
+    attempt,
+    asOf,
+    back,
+    keepsRows,
+    key,
+    refused,
+    settled,
+    siteId,
+    visit,
+  ]);
 
   const more = () => {
     if (!ask || !list?.cursor || busy || list.key !== key) return;
@@ -496,7 +573,9 @@ function useMoves({
   return {
     list: list?.visit === visit ? list : null,
     /** The rows shown answer what is chosen now. */
-    current: list !== null && list.key === key,
+    current: list !== null && list.key === key && !differs,
+    /** These rows stay because the person scrolled them. Newer ones are in. */
+    differs: differs && keepsRows.current,
     ended,
     notice,
     foundByMore,
@@ -505,6 +584,8 @@ function useMoves({
     pageSize: WORK_MOVES_PAGE,
     /** Reads the figures and the jobs again, so they agree. */
     refresh: () => {
+      keepsRows.current = false;
+      setDiffers(false);
       setNotice(null);
       readAgain.current = false;
       onStale();

@@ -173,6 +173,8 @@ class Row {
   focus = () => focusOn(this);
   querySelector = () => this;
   contains = (other: unknown) => other === this;
+  // Every control but Show more is above the rows.
+  compareDocumentPosition = (other: unknown) => (other === nodes.more ? 4 : 2);
 }
 const rowNodes = new Map<string, Row>();
 const rowNode = (key: string) => {
@@ -307,7 +309,7 @@ beforeEach(() => {
       setImmediate(() => call(performance.now())),
     Element: Object,
     cancelAnimationFrame: clearImmediate,
-    Node: Object,
+    Node: Object.assign(Object, { DOCUMENT_POSITION_FOLLOWING: 4 }),
     HTMLElement: class {},
     getComputedStyle: (el: { sticks?: boolean }) => ({
       position: el.sticks ? "sticky" : "static",
@@ -414,6 +416,8 @@ function open(reader = "a", siteId = SITE) {
   let list: ReturnType<typeof mount> | null = null;
   const section = {
     parentElement: null,
+    contains: (node: unknown) =>
+      node instanceof Row || Object.values(nodes).includes(node as never),
     querySelectorAll: () => drawnRows.map(rowNode),
     querySelector: (what: string) => {
       if (what === ".wkr-close") return nodes.close;
@@ -884,13 +888,16 @@ describe("A search that can't go on (#1707, F1)", () => {
       assert.equal(focusName(), "page heading");
     });
 
-  it("puts a person back when only one answer was refused", async () => {
+  it("starts at the top when one answer was refused and the next was not", async () => {
     const at = await moved();
     instead = (n) => (n === 3 ? refusal(403, "role_refused") : undefined);
     await at.back();
-    asks(0, 100, ...starts(5));
-    assert.equal(focusName(), "job100:0");
-    assert.equal(topOf("job100:0"), 300);
+    // A refusal takes the place with it, so the row isn't looked for.
+    asks(0, 100, 0);
+    assert.equal(drawnRows[0], "new001:0");
+    assert.equal(focusName(), "page heading");
+    assert.equal(scroll, 0);
+    assert.doesNotMatch(JSON.stringify(entries), /job100/);
   });
 
   it("drops the kept rows and signs out on 401 partway", async () => {
@@ -1960,288 +1967,743 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
   });
 });
 
-describe("A scroll that is ahead of the page (#1707)", () => {
+describe("Rows that stay once a person scrolls them (#1786)", () => {
   // The browser takes the input and scrolls on its own. The page hears of both
-  // a frame later, when that scroll is added to any that Hum has made since.
+  // a frame later, so a test can put the new rows before, between or after.
   const frames = async (n = 4) => {
     for (let at = 0; at < n; at++) await new Promise((ok) => setImmediate(ok));
   };
-  const input = (type: string, more: object = {}) => {
+  const input = (type: string, more: object = {}, on?: unknown) => {
     const event = Object.assign(new Event(type), { deltaX: 0, ...more });
     // Over the list, with nothing between it and what scrolls the page.
-    const target = {
+    const target = on ?? {
       closest: () => null,
       parentElement: document.scrollingElement,
     };
     Object.defineProperty(event, "target", { value: target });
     window.dispatchEvent(event);
   };
-  const heard = () => window.dispatchEvent(new Event("scroll"));
+  const heard = () => input("scroll", {}, document.scrollingElement);
+  const key = (name: string) => input("keydown", { key: name });
   /** Back to a row part way down, with the last page of the list still to come. */
-  const loading = async (count: number, wide = true, key = "job012:0") => {
+  const loading = async (
+    count: number,
+    { wide = true, row = "job012:0", next = [] as Move[] | null } = {},
+  ) => {
     beside = wide;
     work = run("job", 250);
     const at = open();
     await at.settle();
     if (!wide) await at.openFigure();
     await at.more();
-    at.leave(key);
-    change([...work, ...run("new", count, 500)]);
+    for (let n = 0; n < 4 && !drawnRows.includes(row); n++) await at.more();
+    at.leave(row);
+    if (next?.length) change(next);
+    else if (next) change([...work, ...run("new", count, 500)]);
     let letGo = () => {};
-    figuresHeld = new Promise((done) => {
-      letGo = done;
-    });
+    const shut = () => {
+      figuresHeld = new Promise((done) => {
+        letGo = done;
+      });
+    };
+    shut();
     at.land(-1);
     await at.settle();
-    return {
-      at,
-      from: scroll,
-      top: topOf(key),
-      /** New rows are drawn, and nothing has been heard of since. */
-      draw: async () => {
-        figuresHeld = null;
-        letGo();
-        for (let n = 0; n < 200 && drawnRows[0] !== "new001:0"; n++) {
-          await new Promise((ok) => setImmediate(ok));
-          void at.control;
-          at.jobs();
-        }
-        assert.equal(drawnRows[0], "new001:0");
-      },
+    const finish = async () => {
+      figuresHeld = null;
+      letGo();
+      await at.settle();
+      assert.equal(at.control.moves.busy, false);
     };
+    return { at, from: scroll, top: topOf(row), finish, shut };
   };
+  const pressRefresh = async (at: ReturnType<typeof open>) => {
+    const button = at
+      .jobs()
+      .filter(({ props }) => props.className === "wkr-changed")
+      .flatMap(elements)
+      .find(({ type }) => type === "button");
+    assert.ok(button, "Refresh list is on the page");
+    nodes.refresh.focus();
+    button.props.onClick();
+  };
+  const list = (at: ReturnType<typeof open>) => {
+    const ul = at.jobs().find(({ type }) => type === "ul");
+    assert.ok(ul);
+    return ul;
+  };
+  /** The rows and the notice, in the order Tab meets them. */
+  const stops = (at: ReturnType<typeof open>) =>
+    elements(list(at).props.children).flatMap(({ props }) =>
+      props.className === "wkr-held" ? "notice" : (props["data-record"] ?? []),
+    );
+  const said = (at: ReturnType<typeof open>) =>
+    at.jobs().filter(({ props }) => props.className === "sr-only").length;
+  /** Nothing they see has moved, and the rows say that they are old. */
+  const stays = (
+    at: ReturnType<typeof open>,
+    was: { rows: string[]; scroll: number },
+  ) => {
+    assert.deepEqual(drawnRows, was.rows, "the same rows");
+    assert.equal(scroll, was.scroll, "Hum writes no scroll position");
+    assert.equal(list(at).props["data-old"], true);
+    assert.equal(at.control.moves.differs, true);
+    assert.equal(stops(at).filter((each) => each === "notice").length, 1);
+    assert.equal(said(at), 1);
+  };
+  const presses = (
+    at: ReturnType<typeof open>,
+    row: string,
+    more: object = {},
+    composing = false,
+  ) => {
+    const button = elements(list(at).props.children).find(
+      ({ props }) => props["data-record"] === row,
+    )?.props.children;
+    assert.ok(button, `${row} is drawn`);
+    let stopped = false;
+    button.props.onKeyDown({
+      key: "r",
+      repeat: false,
+      nativeEvent: { isComposing: composing },
+      preventDefault: () => {
+        stopped = true;
+      },
+      ...more,
+    });
+    return stopped;
+  };
+  const now = () => ({ rows: [...drawnRows], scroll });
 
+  const touch = (from: number, to: number) => {
+    input("touchstart", { touches: [{ clientX: 9, clientY: from }] });
+    input("touchmove", { touches: [{ clientX: 9, clientY: to }] });
+  };
+  /** What they do, and where the browser has the page after it. */
+  const acts: [string, (from: number) => void][] = [
+    [
+      "Page Up, all of it",
+      (from) => {
+        key("PageUp");
+        scroll = Math.max(0, from - 738);
+        heard();
+      },
+    ],
+    [
+      "Page Up, part of the way",
+      (from) => {
+        key("PageUp");
+        scroll = from - 200;
+        heard();
+      },
+    ],
+    ["Page Up, not moving yet", () => key("PageUp")],
+    [
+      "Page Up, turned round by Arrow Down",
+      (from) => {
+        key("PageUp");
+        scroll = from - 300;
+        heard();
+        key("ArrowDown");
+        scroll += 40;
+        heard();
+      },
+    ],
+    [
+      "Home",
+      () => {
+        key("Home");
+        scroll = 0;
+        heard();
+      },
+    ],
+    [
+      "End",
+      () => {
+        key("End");
+        scroll = (document.scrollingElement?.scrollHeight ?? 0) - view;
+        heard();
+      },
+    ],
+    [
+      "a wheel",
+      (from) => {
+        input("wheel", { deltaY: -120 });
+        scroll = from - 120;
+        heard();
+      },
+    ],
+    [
+      "a wheel to the top as the rows land",
+      () => {
+        input("wheel", { deltaY: -9000 });
+        scroll = 0;
+      },
+    ],
+    [
+      "a wheel heard once the page is at the top",
+      () => {
+        scroll = 0;
+        input("wheel", { deltaY: -9000 });
+        heard();
+      },
+    ],
+    [
+      "End heard once the page is at its end",
+      () => {
+        scroll = (document.scrollingElement?.scrollHeight ?? 0) - view;
+        key("End");
+        heard();
+      },
+    ],
+    [
+      "a finger",
+      (from) => {
+        touch(90, 190);
+        scroll = from - 100;
+        heard();
+      },
+    ],
+    [
+      "a held scrollbar",
+      (from) => {
+        input("pointerdown", {}, document.scrollingElement);
+        scroll = from - 60;
+        heard();
+      },
+    ],
+  ];
   for (const wide of [true, false])
     for (const count of [3, 110])
-      for (const type of ["wheel", "keydown", "touchmove"]) {
-        const how = `${type}, ${count} newer, ${wide ? "beside" : "drawer"}`;
-        const act = () => {
-          input("touchstart", { touches: [{ clientX: 9, clientY: 90 }] });
-          const touches = [{ clientX: 9, clientY: 800 }];
-          input(type, { deltaY: -900, key: "Home", touches });
-        };
-        it(`ends at the top when the rows come between a scroll and its news: ${how}`, async () => {
-          const { at, from, draw } = await loading(count, wide);
-          await draw();
-          assert.equal(scroll, from + count * ROW, "Hum held the page still");
-          scroll -= from;
-          act();
+      for (const [name, act] of acts)
+        it(`keeps them still after ${name}, ${count} newer, ${wide ? "beside" : "drawer"}`, async () => {
+          const { at, from, finish } = await loading(count, { wide });
+          act(from);
+          const was = now();
+          const focus = focusName();
+          assert.equal(at.control.moves.differs, false);
+          assert.equal(said(at), 0, "nothing is said until it is known");
+          await finish();
+          stays(at, was);
+          assert.equal(focusName(), focus, "the notice takes no focus");
           heard();
-          assert.equal(scroll, 0);
-          heard();
+          for (const call of laidOut) call();
           await at.settle(5);
-          assert.equal(scroll, 0);
+          stays(at, was);
         });
 
-        it(`ends at the top when the news comes first: ${how}`, async () => {
-          const { at, draw } = await loading(count, wide);
-          act();
-          scroll = 0;
-          heard();
-          await draw();
-          await at.settle(5);
-          assert.equal(scroll, 0);
-        });
-      }
-
-  it("ends at the top when the input is heard, but not its scroll", async () => {
-    const { from, draw } = await loading(3);
-    input("wheel", { deltaY: -900 });
-    await draw();
-    scroll -= from;
-    heard();
-    assert.equal(scroll, 0);
-  });
-
-  it("lets a scroll go on that has not reached the top, with no snap back", async () => {
-    const { at, from, top, draw } = await loading(110);
-    await draw();
-    for (const by of [60, 60, 60]) {
-      scroll -= by;
-      input("wheel", { deltaY: -by });
-      heard();
-      await frames(1);
-    }
-    await at.settle(5);
-    assert.equal(topOf("job012:0"), top + 180);
-    // The same movement reaches what was the top.
-    scroll -= from - 180;
-    heard();
-    assert.equal(scroll, 0);
-  });
-
-  it("knows a scroll made after the new rows showed", async () => {
-    const { at, from, draw } = await loading(110);
-    await draw();
-    await at.settle();
-    await frames();
-    input("wheel", { deltaY: -from });
-    scroll -= from;
-    heard();
-    assert.equal(scroll, 110 * ROW, "only as far as they went");
-  });
-
-  it("is not fooled by an input that came to nothing", async () => {
-    const { at, from, draw } = await loading(110);
-    input("wheel", { deltaY: -90 });
-    await draw();
-    await at.settle();
-    await frames();
-    input("wheel", { deltaY: -from });
-    scroll -= from;
-    heard();
-    assert.equal(scroll, 110 * ROW, "only as far as they went");
-  });
-
-  it("is not a scroll when focus moves the page", async () => {
-    const { from, draw } = await loading(110);
-    await draw();
-    scroll -= from;
-    rowNode("job002:0").focus();
-    heard();
-    assert.equal(scroll, 110 * ROW);
-  });
-
-  for (const wide of [true, false])
-    for (const count of [3, 110]) {
-      const how = `${count} newer, ${wide ? "beside" : "drawer"}`;
-      const lands = (key: string) =>
-        assert.equal(
-          focusName(),
-          count === 3 ? key : "jobs heading",
-          "on nothing unseen",
-        );
-
-      it(`minds focus when the scroll to the top is late, after a Tab: ${how}`, async () => {
-        const { at, from, draw } = await loading(count, wide);
-        // A job that shows at the top of the old list too.
-        rowNode("job008:0").focus();
-        await draw();
-        scroll -= from;
-        input("wheel", { deltaY: -900 });
+  it("keeps nothing for a page that a script scrolled, and never goes to the top", async () => {
+    for (const first of [true, false]) {
+      const { at, finish } = await loading(110);
+      const script = () => {
+        scroll = 2000;
         heard();
-        assert.equal(scroll, 0);
-        lands("job008:0");
-        opensOnEnter();
-        await at.settle(5);
-        lands("job008:0");
-      });
-
-      it(`minds focus when a Tab follows the late scroll: ${how}`, async () => {
-        const { from, draw } = await loading(count, wide);
-        input("wheel", { deltaY: -900 });
-        rowNode("job001:0").focus();
-        await draw();
-        scroll -= from;
-        heard();
-        assert.equal(scroll, 0);
-        lands("job001:0");
-        opensOnEnter();
-      });
+      };
+      if (first) script();
+      const shown = firstShown() ?? "";
+      const top = topOf(shown);
+      await finish();
+      if (!first) script();
+      await at.settle(5);
+      assert.equal(drawnRows[0], "new001:0", "the new rows show");
+      if (first) assert.equal(topOf(shown), top);
+      else assert.equal(scroll, 2000);
+      unmountAll();
+      pages = [];
     }
-
-  it("leaves focus where they scrolled away from it, however late", async () => {
-    const { from, draw } = await loading(110, true, "job100:0");
-    await draw();
-    scroll -= from;
-    input("wheel", { deltaY: -9000 });
-    heard();
-    assert.equal(scroll, 0);
-    assert.equal(focusName(), "job100:0");
   });
 
-  for (const [what, type, more] of [
-    ["Page Up", "keydown", { key: "PageUp" }],
-    ["Home", "keydown", { key: "Home" }],
-    ["a wheel", "wheel", { deltaY: -9000, deltaMode: 0 }],
-  ] as const)
-    for (const first of [true, false])
-      it(`goes to the top when the browser cuts ${what} short, heard ${first ? "before" : "after"} the draw`, async () => {
-        const { from, draw } = await loading(3);
-        if (first) input(type, more);
-        await draw();
-        scroll -= from - 8;
-        if (!first) input(type, more);
-        heard();
-        window.dispatchEvent(new Event("scrollend"));
-        assert.equal(scroll, 0);
-      });
-
-  it("goes only as far as they asked when the frame that tells of a wheel has moved already", async () => {
-    const { from, draw } = await loading(3);
+  it("does not take Tab for a scroll, though the page moves to show its stop", async () => {
+    const { at, finish } = await loading(3);
+    key("Tab");
+    scroll += 200;
+    rowNode("job030:0").focus();
     heard();
-    // Most of the way up. The position is read before the input is heard.
-    scroll -= from - 20;
-    input("wheel", { deltaY: -(from - 10), deltaMode: 0 });
-    heard();
-    await draw();
-    scroll -= 10;
-    heard();
-    window.dispatchEvent(new Event("scrollend"));
-    assert.equal(scroll, 3 * ROW + 10);
+    const top = topOf("job030:0");
+    await finish();
+    assert.equal(drawnRows[0], "new001:0");
+    assert.equal(at.control.moves.differs, false);
+    assert.equal(topOf("job030:0"), top);
+    assert.equal(focusName(), "job030:0");
   });
 
-  it("never takes Hum's own scroll for theirs", async () => {
-    const { at, top, draw } = await loading(110);
-    await draw();
-    for (let n = 0; n < 5; n++) {
-      heard();
-      window.dispatchEvent(new Event("scrollend"));
-      await frames(1);
-    }
-    await at.settle();
-    assert.equal(topOf("job012:0"), top);
-    assert.equal(focusName(), "job012:0");
-  });
-
-  const inputs: [string, () => void, boolean][] = [
-    ["a wheel up", () => input("wheel", { deltaY: -90 }), true],
-    ["Page Up", () => input("keydown", { key: "PageUp" }), true],
+  const others: [string, () => void][] = [
+    ["a finger moving across", () => touch(90, 90)],
+    ["a sideways wheel", () => input("wheel", { deltaY: 0, deltaX: 90 })],
+    ["a pinch", () => input("wheel", { deltaY: -90, ctrlKey: true })],
+    ["another key", () => key("a")],
     [
-      "a finger moving down",
+      "a scrollbar that was let go",
       () => {
-        input("touchstart", { touches: [{ clientX: 9, clientY: 90 }] });
-        input("touchmove", { touches: [{ clientX: 9, clientY: 190 }] });
+        input("pointerdown", {}, document.scrollingElement);
+        input("pointermove", { buttons: 0 });
+        heard();
       },
-      true,
     ],
     [
-      "a finger moving across",
-      () => {
-        input("touchstart", { touches: [{ clientX: 9, clientY: 90 }] });
-        input("touchmove", { touches: [{ clientX: 190, clientY: 80 }] });
-      },
-      false,
+      "an arrow key in a field of its own",
+      () =>
+        input(
+          "keydown",
+          { key: "ArrowUp" },
+          { closest: () => ({}), parentElement: null },
+        ),
     ],
-    [
-      "a sideways wheel",
-      () => input("wheel", { deltaY: 0, deltaX: 90 }),
-      false,
-    ],
-    ["a pinch", () => input("wheel", { deltaY: -90, ctrlKey: true }), false],
-    ["another key", () => input("keydown", { key: "a" }), false],
   ];
-  for (const [name, act, counts] of inputs)
-    it(`${counts ? "counts" : "does not count"} ${name} as moving, before the page shows it`, async () => {
-      const { at, draw } = await loading(3);
-      const next = topOf("job013:0");
-      change(work.filter(({ id }) => id !== "job012"));
+  for (const [name, act] of others)
+    it(`is an untouched return after ${name}`, async () => {
+      const { at, top, finish } = await loading(3);
       act();
-      await draw();
-      await at.settle();
-      // The row has gone. Only someone who hasn't moved starts at the top.
-      if (counts) assert.equal(topOf("job013:0"), next, "the nearest left");
-      else assert.equal(scroll, 0);
+      await finish();
+      assert.equal(at.control.moves.differs, false);
+      assert.equal(drawnRows[0], "new001:0");
+      assert.equal(topOf("job012:0"), top);
+      assert.equal(focusName(), "job012:0");
     });
 
-  it("does not count a wheel up that is at the top already", async () => {
-    const { at, draw } = await loading(3, true, "job001:0");
+  it("is an untouched return after a wheel up at the top already", async () => {
+    const { at, finish } = await loading(3, { row: "job001:0" });
     assert.equal(scroll, 0);
     input("wheel", { deltaY: -90 });
-    await draw();
-    await at.settle();
-    assert.equal(topOf("job001:0"), HEAD, "an untouched return");
+    await finish();
+    assert.equal(at.control.moves.differs, false);
+    assert.equal(topOf("job001:0"), HEAD);
   });
+
+  for (const row of ["job001:0", "job010:0", "job100:0", "job210:0"])
+    for (const count of [3, 110])
+      it(`updates by itself when nobody scrolls, at ${row}, ${count} newer`, async () => {
+        work = run("job", 250);
+        const at = open();
+        await at.settle();
+        await at.more();
+        await at.more();
+        await at.more();
+        at.leave(row);
+        const top = topOf(row);
+        change([...work, ...run("new", count, 500)]);
+        await at.back();
+        for (let n = 0; n < 5; n++) heard();
+        await at.settle();
+        assert.equal(drawnRows[0], "new001:0");
+        assert.equal(topOf(row), top);
+        neverLeft(row);
+        assert.equal(said(at), 0);
+      });
+
+  it("gives React each row by its own key, so none is made again", async () => {
+    const at = await opened(250);
+    // A list inside the list has no key, and its rows go by their number.
+    const nested = [list(at).props.children]
+      .flat()
+      .filter((each: unknown) => Array.isArray(each))
+      .flat()
+      .some((each: unknown) => Array.isArray(each));
+    assert.equal(nested, false);
+  });
+
+  it("never keeps a scroll made after the new rows showed", async () => {
+    const { at, finish } = await loading(110);
+    await finish();
+    const was = scroll;
+    input("wheel", { deltaY: -500 });
+    scroll -= 500;
+    heard();
+    await at.settle();
+    assert.equal(scroll, was - 500, "only as far as they went");
+    assert.equal(at.control.moves.differs, false);
+  });
+
+  it("decides in the frame that draws, with a scroll heard until then", async () => {
+    const { at, from, finish } = await loading(3);
+    const real = globalThis.requestAnimationFrame;
+    // The input is told at the start of the very frame that would draw.
+    globalThis.requestAnimationFrame = (call) =>
+      real((time) => {
+        if (!at.control.moves.differs && scroll === from) {
+          key("PageUp");
+          scroll -= 30;
+        }
+        call(time);
+      });
+    await finish();
+    assert.equal(drawnRows[0], "job001:0");
+    assert.equal(at.control.moves.differs, true);
+    assert.equal(scroll, from - 30);
+  });
+
+  describe("The notice", () => {
+    const scrolled = async (
+      row: string,
+      focus?: () => void,
+      count = 3,
+    ): Promise<ReturnType<typeof open>> => {
+      const { at, from, finish } = await loading(count, { row });
+      focus?.();
+      input("wheel", { deltaY: 60 });
+      scroll = from + 60;
+      heard();
+      await finish();
+      return at;
+    };
+    const after = (at: ReturnType<typeof open>) => {
+      const all = stops(at);
+      return all[all.indexOf("notice") - 1] ?? "the start";
+    };
+
+    for (const row of ["job012:0", "job100:0"])
+      it(`is the next stop after ${row}, and every row keeps its own`, async () => {
+        const at = await scrolled(row);
+        assert.equal(after(at), row);
+        assert.deepEqual(
+          stops(at).filter((each) => each !== "notice"),
+          run("job", 100).map(({ id }) => `${id}:0`),
+        );
+        // It stays there while they go on.
+        rowNode("job050:0").focus();
+        await at.settle();
+        assert.equal(after(at), row);
+        assert.equal(focusName(), "job050:0");
+      });
+
+    it("comes before the rows for focus above them", async () => {
+      const at = await scrolled("job012:0", () => nodes.kinds.focus());
+      assert.equal(after(at), "the start");
+      assert.equal(focusName(), "All");
+    });
+
+    it("comes before the first row that shows when nothing has focus", async () => {
+      const at = await scrolled("job012:0", pressNothing);
+      const first = firstShown() ?? "";
+      assert.equal(after(at), drawnRows[drawnRows.indexOf(first) - 1]);
+    });
+
+    it("lies at the foot, and at the top while it would cover their focus", async () => {
+      const at = await scrolled("job012:0");
+      const edge = () =>
+        elements(list(at).props.children).find(
+          ({ props }) => props.className === "wkr-held",
+        )?.props["data-edge"];
+      const put = async (row: string, top: number) => {
+        scroll += topOf(row) - top;
+        heard();
+        await at.settle(5);
+      };
+      assert.equal(edge(), "bottom");
+      rowNode("job050:0").focus();
+      await put("job050:0", view - foot - ROW);
+      assert.equal(edge(), "top");
+      // `R` and back again moves nothing.
+      presses(at, "job050:0");
+      heard();
+      await at.settle(5);
+      assert.equal(focusName(), "Refresh list");
+      assert.equal(edge(), "top");
+      rowNode("job050:0").focus();
+      await put("job050:0", 300);
+      assert.equal(edge(), "bottom");
+      await put("job050:0", 0);
+      assert.equal(edge(), "bottom");
+    });
+
+    it("says that the list changed, and the old line stays for two pages", async () => {
+      const at = await scrolled("job012:0");
+      const words = () =>
+        elements(at.jobs())
+          .filter(({ type }) => type === "p")
+          .map(({ props }) => props.children);
+      assert.ok(words().includes("This list has changed."));
+      assert.ok(!words().includes("Work changed while loading."));
+      assert.equal(at.jobs()[0]?.props["aria-busy"], false);
+      unmountAll();
+      pages = [];
+      const other = await opened(250);
+      change([...work, ...run("new", 3, 500)]);
+      await other.more();
+      const all = elements(other.jobs()).map(({ props }) => props.children);
+      assert.ok(all.includes("Work changed while loading."));
+      assert.ok(!all.includes("This list has changed."));
+    });
+
+    it("gives the new rows and the heading to Refresh list", async () => {
+      const at = await scrolled("job012:0");
+      await pressRefresh(at);
+      assert.equal(focusName(), "jobs heading");
+      await at.settle();
+      assert.equal(drawnRows[0], "new001:0");
+      assert.equal(focusName(), "jobs heading");
+      assert.equal(said(at), 0);
+      assert.equal(list(at).props["data-old"], undefined);
+    });
+
+    it("keeps the rows, as old ones, when that read fails", async () => {
+      const at = await scrolled("job012:0");
+      instead = () => refusal(500, "failed");
+      await pressRefresh(at);
+      await at.settle();
+      assert.equal(drawnRows[0], "job001:0");
+      assert.equal(list(at).props["data-old"], true);
+      assert.equal(at.control.moves.notice, "failed");
+      assert.equal(focusName(), "jobs heading");
+      instead = () => undefined;
+      at.tryAgain();
+      await at.settle();
+      assert.equal(drawnRows[0], "new001:0");
+    });
+
+    it("shows a second change that lands while it reads", async () => {
+      const at = await scrolled("job012:0");
+      change([...work, ...run("more", 2, 900)]);
+      await pressRefresh(at);
+      await at.settle();
+      assert.equal(drawnRows[0], "more001:0");
+      assert.equal(at.control.moves.differs, false);
+    });
+
+    it("stays when the list is read again by itself", async () => {
+      const at = await scrolled("job012:0");
+      const was = now();
+      change([...work, ...run("more", 2, 900)]);
+      at.control.reload();
+      for (let n = 0; n < 30; n++) {
+        await frames(1);
+        void at.control;
+        stays(at, was);
+      }
+      await at.settle();
+      stays(at, was);
+    });
+  });
+
+  describe("R on a job (#1786)", () => {
+    const held = async (row: string, count = 3) => {
+      const { at, from, finish } = await loading(count, { row });
+      input("wheel", { deltaY: 60 });
+      scroll = from + 60;
+      heard();
+      return { at, finish };
+    };
+    const refreshes = (at: ReturnType<typeof open>) =>
+      elements(at.jobs()).find(
+        ({ props }) => props["aria-keyshortcuts"] === "R",
+      );
+
+    for (const row of ["job001:0", "job010:0", "job100:0", "job210:0"])
+      for (const key of ["r", "R"])
+        it(`goes to Refresh list from ${row} with ${key}, and no further`, async () => {
+          const { at, finish } = await held(row);
+          await finish();
+          assert.ok(refreshes(at), "the button names its key");
+          const was = now();
+          pages = [];
+          rowNode(row).focus();
+          assert.equal(presses(at, row, { key }), true);
+          assert.equal(focusName(), "Refresh list");
+          await at.settle();
+          stays(at, was);
+          assert.deepEqual(pages, [], "nothing is read");
+          await pressRefresh(at);
+          await at.settle();
+          assert.equal(drawnRows[0], "new001:0");
+          assert.equal(focusName(), "jobs heading");
+          assert.equal(refreshes(at), undefined);
+        });
+
+    const others: [string, object, boolean?][] = [
+      ["Ctrl", { ctrlKey: true }],
+      ["Cmd", { metaKey: true }],
+      ["Alt", { altKey: true }],
+      ["Shift", { shiftKey: true, key: "R" }],
+      ["a key held down", { repeat: true }],
+      ["a word being composed", {}, true],
+      ["another key", { key: "t" }],
+    ];
+    for (const [name, more, composing] of others)
+      it(`leaves alone ${name}`, async () => {
+        const { at, finish } = await held("job012:0");
+        await finish();
+        rowNode("job012:0").focus();
+        assert.equal(presses(at, "job012:0", more, composing), false);
+        assert.equal(focusName(), "job012:0");
+      });
+
+    it("does nothing before a change is known, or once its read fails", async () => {
+      const { at, finish } = await held("job012:0");
+      assert.equal(refreshes(at), undefined);
+      assert.equal(presses(at, "job012:0"), false);
+      instead = () => refusal(500, "failed");
+      await finish();
+      assert.equal(refreshes(at), undefined);
+      assert.equal(presses(at, "job012:0"), false);
+      assert.equal(focusName(), "job012:0");
+    });
+
+    it("does nothing on a list that isn't held", async () => {
+      const at = await opened(250);
+      rowNode("job012:0").focus();
+      assert.equal(refreshes(at), undefined);
+      assert.equal(presses(at, "job012:0"), false);
+      change([...work, ...run("new", 3, 500)]);
+      await at.more();
+      // The line for a change between two pages has no key of its own.
+      assert.equal(refreshes(at), undefined);
+      rowNode("job012:0").focus();
+      assert.equal(presses(at, "job012:0"), false);
+      assert.equal(focusName(), "job012:0");
+    });
+  });
+
+  it("clears the mark and asks for nothing when no row has changed", async () => {
+    const { at, from, finish } = await loading(0, { next: null });
+    version += 1;
+    input("wheel", { deltaY: -60 });
+    scroll = from - 60;
+    heard();
+    const was = now();
+    await finish();
+    assert.deepEqual(now(), was);
+    assert.equal(list(at).props["data-old"], undefined);
+    assert.equal(said(at), 0);
+    assert.ok(!stops(at).includes("notice"));
+  });
+
+  for (const [status, error] of [
+    [403, "role_refused"],
+    [404, "not_found"],
+  ] as const)
+    for (const when of ["reading", "kept"] as const)
+      it(`drops the rows, the place and history at once on ${status}, ${when}`, async () => {
+        const { at, from, finish } = await loading(3);
+        input("wheel", { deltaY: -60 });
+        scroll = from - 60;
+        heard();
+        if (when === "kept") await finish();
+        instead = () => refusal(status, error);
+        if (when === "kept") {
+          at.control.reload();
+          await at.settle();
+        } else await finish();
+        assert.deepEqual(drawnRows, []);
+        assert.equal(at.control.moves.list, null);
+        assert.equal(at.control.recordPlace.current, null);
+        assert.equal(at.control.keepsRows.current, false);
+        assert.doesNotMatch(JSON.stringify(entries), /job012/);
+        assert.equal(said(at), 0);
+      });
+
+  it("drops them when the report itself is refused, for good", async () => {
+    const { at, from, finish } = await loading(3);
+    input("wheel", { deltaY: -60 });
+    scroll = from - 60;
+    heard();
+    await finish();
+    refused = true;
+    at.control.reload();
+    await at.settle();
+    assert.deepEqual(drawnRows, []);
+    assert.equal(at.control.moves.list, null);
+    assert.doesNotMatch(JSON.stringify(entries), /job012/);
+  });
+
+  it("drops one job they may no longer see, and keeps the rest", async () => {
+    const { at, from, finish } = await loading(3, {
+      next: [
+        ...run("job", 250).filter(({ id }) => id !== "job020"),
+        ...run("new", 3, 500),
+      ],
+    });
+    input("wheel", { deltaY: -60 });
+    scroll = from - 60;
+    heard();
+    await finish();
+    assert.ok(!drawnRows.includes("job020:0"));
+    assert.equal(drawnRows.length, 99);
+    assert.equal(drawnRows[0], "job001:0");
+    assert.equal(at.control.moves.differs, true);
+    // And another, while they are kept.
+    change(work.filter(({ id }) => id !== "job030"));
+    at.control.reload();
+    await at.settle();
+    assert.ok(!drawnRows.includes("job030:0"));
+    assert.equal(drawnRows.length, 98);
+  });
+
+  it("still says so when every row that stayed has gone", async () => {
+    const { at, from, finish } = await loading(3, {
+      next: run("new", 250, 500),
+    });
+    input("wheel", { deltaY: -60 });
+    scroll = from - 60;
+    heard();
+    await finish();
+    assert.deepEqual(drawnRows, []);
+    assert.deepEqual(stops(at), ["notice"]);
+    assert.equal(said(at), 1);
+    await pressRefresh(at);
+    await at.settle();
+    assert.equal(drawnRows[0], "new001:0");
+  });
+
+  it("reads on until every row that stays has been looked for", async () => {
+    const { at, from, finish } = await loading(110, { row: "job100:0" });
+    input("wheel", { deltaY: -60 });
+    scroll = from - 60;
+    heard();
+    await finish();
+    change([
+      ...work.filter(({ id }) => id !== "job100"),
+      ...run("more", 110, 900),
+    ]);
+    pages = [];
+    at.control.reload();
+    await at.settle();
+    assert.deepEqual(pages, starts(4));
+    assert.ok(!drawnRows.includes("job100:0"));
+  });
+
+  it("still opens a job that shows, and a new return updates by itself", async () => {
+    const { at, from, finish } = await loading(3);
+    input("wheel", { deltaY: -60 });
+    scroll = from - 60;
+    heard();
+    await finish();
+    assert.equal(drawnRows[0], "job001:0");
+    at.leave("job014:0");
+    assert.equal(at.control.recordPlace.current, null);
+    const top = topOf("job014:0");
+    await at.back();
+    assert.equal(drawnRows[0], "new001:0");
+    assert.equal(focusName(), "job014:0");
+    assert.equal(topOf("job014:0"), top);
+    assert.equal(said(at), 0);
+  });
+
+  const choices: [string, (at: ReturnType<typeof open>) => void][] = [
+    [
+      "dates",
+      (at) =>
+        at.control.show({
+          ...at.control.place,
+          dates: { from: "2026-12-01", to: "2026-12-29" },
+        }),
+    ],
+    ["a kind", (at) => at.control.show({ ...at.control.place, kind: "new" })],
+    ["the same again", (at) => at.control.show({ ...at.control.place })],
+  ];
+  for (const [name, choose] of choices)
+    it(`ends with another choice: ${name}`, async () => {
+      const { at, from, finish } = await loading(3);
+      input("wheel", { deltaY: -60 });
+      scroll = from - 60;
+      heard();
+      await finish();
+      choose(at);
+      assert.equal(said(at), 0);
+      await at.settle();
+      assert.equal(drawnRows[0], "new001:0");
+      assert.equal(at.control.moves.differs, false);
+      assert.equal(list(at).props["data-old"], undefined);
+    });
 });
 
 describe("Back to a report from a saved link (#1707)", () => {

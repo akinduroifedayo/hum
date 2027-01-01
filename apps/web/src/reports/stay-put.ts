@@ -261,27 +261,25 @@ export function onlyHumKeepsStill(section: HTMLElement | null): () => void {
   };
 }
 
-const LINE = 40;
-/** How far each key scrolls, up or down. A page is the least browsers use. */
-const KEYS: { readonly [key: string]: (view: number) => number } = {
-  ArrowUp: () => -LINE,
-  PageUp: (view) => -0.875 * view,
-  Home: () => Number.NEGATIVE_INFINITY,
-  ArrowDown: () => LINE,
-  PageDown: (view) => 0.875 * view,
-  End: () => Number.POSITIVE_INFINITY,
+/** The keys that scroll a page: up (-1) or down (1). */
+const KEYS: { readonly [key: string]: number } = {
+  ArrowUp: -1,
+  PageUp: -1,
+  Home: -1,
+  ArrowDown: 1,
+  PageDown: 1,
+  End: 1,
 };
-/** How far a key scrolls a page this high: up, down, or not at all. */
-function keyGoes(
-  { key, shiftKey, target }: KeyboardEvent,
-  view: number,
-): number {
+/** These have a use of their own for the keys that scroll a page. */
+const OWN_KEYS =
+  "input,select,textarea,[contenteditable],[role=slider],[role=radio],[role=spinbutton]";
+/** Which way a key scrolls the page: up, down, or not at all. */
+function keyGoes({ key, shiftKey, target }: KeyboardEvent): number {
   const on = target instanceof Element ? target : null;
-  // These have a use of their own for the keys that scroll a page.
-  if (on?.closest("input,select,textarea,[role=slider],[role=radio]")) return 0;
-  if (key !== " ") return KEYS[key]?.(view) ?? 0;
+  if (on?.closest(OWN_KEYS)) return 0;
+  if (key !== " ") return KEYS[key] ?? 0;
   if (on?.closest("button") || on?.closest("a")) return 0;
-  return (shiftKey ? -0.875 : 0.875) * view;
+  return shiftKey ? -1 : 1;
 }
 
 /** Whether something can scroll up (-1) or down (1) from where it is. */
@@ -306,64 +304,37 @@ function goesTo(area: Element, target: EventTarget | null, way: number) {
 }
 
 /**
- * Lets a person's own scroll win over Hum's, however late the page shows it.
+ * Hears when a person scrolls the page: with a wheel, a finger, a key or the
+ * scrollbar. It never says how far, or where that ends.
  *
- * The browser takes a wheel, a finger or a key and scrolls on its own. It tells
- * the page at the start of its next frame: the new `scrollTop`, then `scroll`,
- * then the frame's callbacks, with the input itself in that frame. Rows drawn in between are
- * drawn from the old `scrollTop`, and the browser adds Hum's scroll to theirs.
- * A scroll that reached the top of the old list so ends as far down as Hum
- * scrolled, or just short of it: Hum's scroll can cut the last of theirs off.
- * It is known by that: it was made before the new rows showed, and it got to
- * what was the top or was going there. So the top is where it goes.
+ * A scroll on its own isn't proof of a person. The browser restoring a place,
+ * a script, and a Tab that shows its stop all scroll too. So it takes what the
+ * person did, or for the scrollbar a scroll while a press is held: a scrollbar
+ * sends its press to what it scrolls, and nothing while it moves.
  */
-export function followScroll(
+export function onPersonScroll(
   section: () => HTMLElement | null,
-  /** Something they did that scrolls the page, heard of before it shows. */
-  onScrolling: () => void,
-  /** Runs the jump to the top, from what was the top. */
-  atOldTop: (toTop: () => void) => void,
-): { scrolledByHum: (by: number) => void; stop: () => void } {
-  /** Where the top of the list they were looking at is now, while it matters. */
-  let oldTop: number | null = null;
-  /** How far down Hum left the page. */
-  let left = 0;
-  /** When the new rows had shown: input made later is about what they see now. */
-  let shownAt = Number.POSITIVE_INFINITY;
-  let draws = 0;
-  /** Where the page was when it last heard, and where their input takes it. */
-  let heardAt = areaOf(section())?.scrollTop ?? 0;
-  let aim: number | null = null;
-  /** An input they made is still scrolling the page. */
-  let going = false;
+  scrolls: () => void,
+  /**
+   * The page isn't where Hum has it, and hasn't been told yet. A browser can
+   * have scrolled all the way by the time the page hears of the wheel.
+   */
+  ahead: () => boolean,
+): () => void {
   let finger: { x: number; y: number } | null = null;
-  // Without this event, each input is taken to have ended before the next.
-  const tellsEnd = "onscrollend" in window;
-
-  /** `far` is how far it goes, where that is known. */
-  const acts = (way: number, event: Event, far?: number) => {
+  let onBar = false;
+  const acts = (way: number, { target }: Event) => {
     const area = areaOf(section());
-    const fresh = event.timeStamp > shownAt;
-    if (fresh && !(going && tellsEnd)) oldTop = null;
-    if (!area || !goesTo(area, event.target, way)) return;
-    // `scrollTop` can already hold some of this scroll, so it isn't read here.
-    const to = ((going ? aim : null) ?? heardAt) + (far ?? 0);
-    aim =
-      far === undefined ? null : Math.min(Math.max(0, to), area.scrollHeight);
-    going = true;
-    onScrolling();
+    if (!area || way === 0) return;
+    if (ahead() || goesTo(area, target, way)) scrolls();
   };
   const hear: { [type: string]: (event: never) => void } = {
     wheel: (event: WheelEvent) => {
-      const { deltaX, deltaY, deltaMode, ctrlKey } = event;
+      const { deltaX, deltaY, ctrlKey } = event;
       const across = Math.abs(deltaX) > Math.abs(deltaY);
-      const way = ctrlKey || across ? 0 : Math.sign(deltaY);
-      acts(way, event, deltaMode ? undefined : deltaY);
+      acts(ctrlKey || across ? 0 : Math.sign(deltaY), event);
     },
-    keydown: (event: KeyboardEvent) => {
-      const far = keyGoes(event, areaOf(section())?.clientHeight ?? 0);
-      acts(Math.sign(far), event, far);
-    },
+    keydown: (event: KeyboardEvent) => acts(keyGoes(event), event),
     touchstart: ({ touches: [at] }: TouchEvent) => {
       finger = at ? { x: at.clientX, y: at.clientY } : null;
     },
@@ -373,54 +344,74 @@ export function followScroll(
       const [x, y] = [at.clientX - finger.x, at.clientY - finger.y];
       if (Math.abs(y) > Math.abs(x)) acts(-Math.sign(y), event);
     },
-    pointerdown: (event: PointerEvent) => {
-      if (event.timeStamp > shownAt) [oldTop, going, aim] = [null, false, null];
+    pointerdown: ({ target }: PointerEvent) => {
+      onBar = target === areaOf(section());
     },
-    // Focus moves the page to show itself. That is not a scroll of theirs.
-    focusin: () => {
-      if (!going) oldTop = null;
+    // Letting go of a scrollbar isn't always told. The next move is.
+    pointermove: ({ buttons }: PointerEvent) => {
+      if (!buttons) onBar = false;
     },
-    scroll: () => {
+    pointerup: () => {
+      onBar = false;
+    },
+    scroll: ({ target }: Event) => {
       const area = areaOf(section());
-      if (!area) return;
-      heardAt = area.scrollTop;
-      if (oldTop === null || left - heardAt < 1) return;
-      going = true;
-      if (Math.min(heardAt, aim ?? heardAt) > oldTop + 1) return;
-      const go = (top: number) => area.scrollTo({ top, behavior: "instant" });
-      go(oldTop);
-      oldTop = null;
-      atOldTop(() => go(0));
-    },
-    scrollend: () => {
-      [going, aim] = [false, null];
+      const page = target === document && area === document.scrollingElement;
+      if (onBar && (target === area || page) && ahead()) scrolls();
     },
   };
   const all = { capture: true, passive: true };
   for (const type in hear)
     window.addEventListener(type, hear[type] as EventListener, all);
-  return {
-    scrolledByHum(by) {
-      const area = areaOf(section());
-      if (!area || Math.abs(by) < 1) return;
-      oldTop = (oldTop ?? 0) + by;
-      heardAt = left = area.scrollTop;
-      if (aim !== null) aim += by;
-      shownAt = Number.POSITIVE_INFINITY;
-      const draw = ++draws;
-      // The next frame draws the rows. By the one after, they have shown.
-      requestAnimationFrame(() =>
-        requestAnimationFrame((at) => {
-          if (draw !== draws) return;
-          shownAt = at;
-          // A scroll begun before would have moved the page by now.
-          if (Math.abs(area.scrollTop - left) < 1) [going, aim] = [false, null];
-        }),
-      );
-    },
-    stop() {
-      for (const type in hear)
-        window.removeEventListener(type, hear[type] as EventListener, all);
-    },
+  return () => {
+    for (const type in hear)
+      window.removeEventListener(type, hear[type] as EventListener, all);
   };
+}
+
+/**
+ * The row a notice comes right after, or null for before them all: the one the
+ * person is on, so it is the next stop for Tab and every row keeps its own.
+ * With nothing focused it is the last row before those that show.
+ */
+export function noticeAfter(section: HTMLElement | null): string | null {
+  const area = areaOf(section);
+  const rows = rowsOf(section);
+  const { activeElement: el, body } = document;
+  const on = el && el !== body && section?.contains(el) ? el : null;
+  const inRow = on ? rows.findIndex((row) => row.contains(on)) : -1;
+  const shown = area ? rows.findIndex((row) => shows(area, row)) : -1;
+  const isPast = (row: HTMLElement) =>
+    on !== null &&
+    (row.compareDocumentPosition(on) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const at =
+    inRow >= 0
+      ? inRow
+      : on
+        ? rows.filter(isPast).length - 1
+        : Math.max(shown, 0) - 1;
+  const row = rows[at];
+  return row ? nameOf(row) : null;
+}
+
+export type Edge = "top" | "bottom";
+/**
+ * The edge of the page a notice lies at: the foot, or the top while it would
+ * cover what has focus there. Focus on its own button leaves it where it is.
+ */
+export function noticeEdge(
+  section: HTMLElement | null,
+  button: Element | null,
+  height: number,
+  was: Edge,
+): Edge {
+  const area = areaOf(section);
+  const { activeElement: el, body } = document;
+  if (!area || !el || el === body || !section?.contains(el)) return "bottom";
+  if (el === button) return was;
+  const start = area === document.scrollingElement ? 0 : topOf(area);
+  const end = Math.min(window.innerHeight, start + area.clientHeight);
+  const { top, bottom } = el.getBoundingClientRect();
+  const covered = top < end && bottom > end - height;
+  return covered && top >= Math.max(0, start) + height ? "top" : "bottom";
 }

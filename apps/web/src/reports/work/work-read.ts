@@ -56,8 +56,12 @@ export function readsOn(
   list: MovesList,
   was: { key: string; rows: readonly unknown[] } | null,
   back: Pick<WorkReturn, "move" | "below"> | null,
+  /** The rows a person may go on looking at: each of them is looked for. */
+  kept: readonly WorkMoveRead[] = [],
 ): boolean {
   if (list.cursor === null || list.rows.length >= list.total) return false;
+  const [last, oldest] = [list.rows.at(-1), kept.at(-1)];
+  if (last && oldest && newestMoveFirst(last, oldest) < 0) return true;
   if (!back) return was?.key === list.key && list.rows.length < was.rows.length;
   const wanted = moveKey(back.move);
   const at = list.rows.findIndex((row) => moveKey(row) === wanted);
@@ -77,6 +81,24 @@ export const endedAt = (
   list.cursor !== null && (brought === 0 || asked.has(list.cursor))
     ? { ...list, cursor: null }
     : list;
+
+/** Whether a list read again is what the rows from before already show. */
+export const sameRows = (
+  was: readonly WorkMoveRead[],
+  next: readonly WorkMoveRead[],
+): boolean =>
+  (was.length > 0 || next.length === 0) &&
+  JSON.stringify(was) === JSON.stringify(next.slice(0, was.length));
+
+/** The rows from before that the reader still has, as they were. */
+export function stillThere<T extends MovesList>(
+  was: T,
+  next: readonly WorkMoveRead[],
+): T {
+  const there = new Set(next.map(moveKey));
+  const rows = was.rows.filter((row) => there.has(moveKey(row)));
+  return rows.length === was.rows.length ? was : { ...was, rows };
+}
 
 export type MovesNotice = "changed" | "failed" | null;
 
