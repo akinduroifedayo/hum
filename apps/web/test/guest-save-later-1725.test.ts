@@ -23,6 +23,7 @@ fakeTab();
 Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
 Object.assign(globalThis, {
   requestAnimationFrame: (run: () => void) => setImmediate(run),
+  cancelAnimationFrame: (frame: NodeJS.Immediate) => clearImmediate(frame),
 });
 const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
@@ -7599,6 +7600,234 @@ describe("guest recovery across visits", () => {
       await guest.press(words.saveForLater);
       await guest.press("Check again");
       assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
+    });
+    describe("the 500 ms after a result", () => {
+      const ACTIONS = [words.complete, words.cancel];
+      /** What the page's two guarded buttons say at each render. */
+      type Seen = { held: boolean[]; off: boolean[]; result: boolean };
+      async function lost(
+        path: "save" | "complete" | "move",
+        renders: Seen[] = [],
+      ) {
+        const { server, outcomes, supplied } = guardedHum();
+        server.write({
+          problem: leaking,
+          cause: wear,
+          remedy: replaced,
+          parts_used: [],
+        });
+        let moves = 0;
+        const move = server.works.move;
+        server.works.move = async () => {
+          moves++;
+          return move();
+        };
+        const guest = await open(server, (element, drawn, discarded) => {
+          if (!discarded && element.props.className === "co-check-region") {
+            const all = elements(drawn);
+            const buttons = ACTIONS.map((name) =>
+              all.find(
+                (e) =>
+                  e.type === "button" &&
+                  [e.props.children].flat().includes(name),
+              ),
+            );
+            if (buttons.every(Boolean))
+              renders.push({
+                held: buttons.map((b) => b?.props["aria-disabled"] === true),
+                off: buttons.map((b) => !!b?.props.disabled),
+                result: !!all.find(
+                  (e) => e.props.className === "co-recovery-result",
+                )?.props.children,
+              });
+          }
+          return null;
+        });
+        guest.note(NOTE);
+        if (path === "move") server.fail.move = DOWN;
+        const lose = async () => {
+          server.write({ note: "Staff" });
+          guest.ask();
+          await guest.settled();
+          guest.choice("note").onChange();
+          outcomes.push("commit-and-lose");
+          await guest.press(
+            path === "complete" ? words.complete : words.saveForLater,
+          );
+        };
+        if (path === "move") await guest.press(words.complete);
+        else await lose();
+        const held = () =>
+          ACTIONS.map((name) => guest.control(name)["aria-disabled"] === true);
+        return { guest, server, supplied, held, lose, moves: () => moves };
+      }
+      const connect = async (
+        guest: Awaited<ReturnType<typeof open>>,
+        ...states: boolean[]
+      ) => {
+        for (const value of states) {
+          Object.defineProperty(navigator, "onLine", {
+            value,
+            configurable: true,
+          });
+          guest.renderShell();
+          await guest.settled();
+        }
+      };
+      const both = [true, true];
+      const neither = [false, false];
+
+      for (const path of ["save", "complete", "move"] as const)
+        for (const by of ["Check again", "a reconnect"])
+          it(`holds Complete and Cancel after ${path} by ${by}, then lets a new press through`, async (t) => {
+            const renders: Seen[] = [];
+            const { guest, supplied, held, moves } = await lost(path, renders);
+            t.mock.timers.enable({ apis: ["setTimeout"] });
+            renders.length = 0;
+            if (by === "Check again") await guest.press("Check again");
+            else await connect(guest, false, true);
+            assert.ok(checkedResult(guest));
+            // Every render that shows the result, and the one that ends the
+            // check, already holds both.
+            const first = renders.findIndex((r) => r.result);
+            assert.ok(first >= 0);
+            for (const r of renders.slice(first))
+              assert.deepEqual(r.held, both);
+            assert.ok(
+              renders.slice(0, first).every((r) => r.off[0] || r.held[0]),
+              "Complete is off or held until the result shows",
+            );
+            // The focus stays: neither is a natively disabled button.
+            for (const name of ACTIONS)
+              assert.equal(guest.control(name).disabled, false);
+            assert.match(
+              guest.control(words.complete).className,
+              /hum-btn--secondary is-locked/,
+            );
+            const save = guest.control(words.saveForLater);
+            assert.equal(save.disabled, false);
+            assert.equal(save["aria-disabled"], undefined);
+            const sent = { patches: supplied.length, moves: moves() };
+            t.mock.timers.tick(499);
+            await guest.settled();
+            assert.deepEqual(held(), both);
+            await guest.press(words.complete);
+            await guest.press(words.cancel);
+            assert.ok(guest.parts.includes("CloseOutEditor"));
+            const says = checkedResult(guest);
+            t.mock.timers.tick(1);
+            await guest.settled();
+            assert.deepEqual(held(), neither);
+            // Nothing was kept for later, and the result stays.
+            assert.deepEqual(
+              { patches: supplied.length, moves: moves() },
+              sent,
+            );
+            assert.ok(guest.parts.includes("CloseOutEditor"));
+            assert.equal(checkedResult(guest), says);
+            await guest.press(words.complete);
+            assert.equal(moves(), sent.moves + 1);
+          });
+
+      it("lets Cancel through on the first press after the pause", async (t) => {
+        const { guest } = await lost("save");
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        await guest.press("Check again");
+        await guest.press(words.cancel);
+        assert.ok(guest.parts.includes("CloseOutEditor"));
+        t.mock.timers.tick(500);
+        await guest.settled();
+        assert.ok(checkedResult(guest));
+        // Cancel leaves this editor, and its result goes with it.
+        await guest.press(words.cancel);
+        assert.equal(checkedResult(guest), undefined);
+      });
+
+      it("keeps the other reasons a button is off, and isn't cut short by them", async (t) => {
+        const { guest, held } = await lost("save");
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        await guest.press("Check again");
+        t.mock.timers.tick(200);
+        await connect(guest, false);
+        assert.equal(guest.control(words.complete).disabled, true);
+        t.mock.timers.tick(200);
+        await connect(guest, true);
+        assert.deepEqual(held(), both);
+        t.mock.timers.tick(99);
+        await guest.settled();
+        assert.deepEqual(held(), both);
+        await connect(guest, false);
+        t.mock.timers.tick(1);
+        await guest.settled();
+        assert.deepEqual(held(), neither);
+        assert.equal(guest.control(words.complete).disabled, true);
+        await connect(guest, true);
+      });
+
+      it("starts again for the next result, even with the same words", async (t) => {
+        const { guest, held, lose } = await lost("save");
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        await guest.press("Check again");
+        const first = checkedResult(guest);
+        t.mock.timers.tick(300);
+        await guest.settled();
+        guest.note("Later inspection");
+        await lose();
+        await guest.press("Check again");
+        assert.equal(checkedResult(guest), first);
+        t.mock.timers.tick(499);
+        await guest.settled();
+        assert.deepEqual(held(), both);
+        t.mock.timers.tick(1);
+        await guest.settled();
+        assert.deepEqual(held(), neither);
+      });
+
+      it("keeps typing and Save for later open, and ends with the job", async (t) => {
+        const { guest, supplied, held } = await lost("save");
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        await guest.press("Check again");
+        guest.note("Check the gasket");
+        t.mock.timers.tick(500);
+        await guest.settled();
+        assert.equal(guest.shows.note, "Check the gasket");
+        assert.ok(checkedResult(guest));
+        const sent = supplied.length;
+        await guest.press(words.saveForLater);
+        assert.equal(supplied.length, sent + 1);
+        guest.leave();
+        await guest.reopen();
+        assert.deepEqual(held(), neither);
+      });
+
+      it("stops its clock when the guest leaves the job", async (t) => {
+        const { guest, held } = await lost("save");
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        await guest.press("Check again");
+        t.mock.timers.tick(100);
+        guest.leave();
+        await guest.reopen();
+        assert.deepEqual(held(), neither);
+        t.mock.timers.tick(1000);
+        await guest.settled();
+        assert.deepEqual(held(), neither);
+      });
+
+      for (const path of ["save", "complete", "move"] as const)
+        it(`doesn't hold them after a failed check of ${path}, which leaves every write locked`, async (t) => {
+          const { guest, server, supplied, held, moves } = await lost(path);
+          t.mock.timers.enable({ apis: ["setTimeout"] });
+          const sent = { patches: supplied.length, moves: moves() };
+          server.fail.detail = DOWN;
+          await guest.press("Check again");
+          assert.equal(guest.control("Check again").disabled, false);
+          assert.deepEqual(held(), neither);
+          assert.equal(guest.control(words.complete).disabled, true);
+          assert.equal(guest.control(words.saveForLater).disabled, true);
+          await guest.press(words.complete);
+          await guest.press(words.saveForLater);
+          assert.deepEqual({ patches: supplied.length, moves: moves() }, sent);
+        });
     });
     // A read finishing must not turn a repeated activation into a write.
     // The browser checks separately cover hit testing and scroll clamping.

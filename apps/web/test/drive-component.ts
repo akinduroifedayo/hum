@@ -83,11 +83,13 @@ export function unmountAll() {
   page = undefined;
 }
 
-/** `nodeOf` stands in for the DOM: the node an element's ref gets. */
+/** `nodeOf` stands in for the DOM: the node an element's ref gets. It also
+ * sees all that render drew, and whether the render changed its own state,
+ * which React discards before the page shows it. */
 export function mount(
   type: Drawn["type"],
   first: Props,
-  nodeOf?: (element: Drawn) => unknown,
+  nodeOf?: (element: Drawn, drawn: unknown, discarded: boolean) => unknown,
 ): Mounted {
   let props = first;
   let stale = true;
@@ -181,7 +183,8 @@ export function mount(
         }
         if (nodeOf)
           for (const element of elements(drawn))
-            if (element.props.ref) element.props.ref.current = nodeOf(element);
+            if (element.props.ref)
+              element.props.ref.current = nodeOf(element, drawn, stale);
         for (const run of pending) run();
       }
       return drawn;

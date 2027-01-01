@@ -122,6 +122,7 @@ import {
   selectedDraft,
 } from "../guest/close-out-choices.ts";
 import { HoldPlace } from "../guest/HoldPlace.tsx";
+import { trackPresses } from "../guest/presses.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { OfflineNote, TryAgain } from "../shell/States.tsx";
@@ -190,6 +191,9 @@ type DraftBusy = "confirm" | "dismiss" | "retry" | null;
 function Provenance({ line }: { line: string | undefined }) {
   return line ? <p className="co-muted co-provenance">{line}</p> : null;
 }
+
+/** How long a check's result holds Complete and Cancel (guest web only). */
+const RESULT_HOLD_MS = 500;
 
 /**
  * Close-out in the work order sheet (#162, boards W1–W4): the site's
@@ -665,6 +669,31 @@ export function CloseOutEditor({
       saveForLater,
       memory ? !memory.hasSent() : !attempt.current && !recovery,
     );
+  // A check's result holds Complete and Cancel for a moment, so the end of a
+  // double tap can't press them. Decided in the render, so no render shows the
+  // result with either of them open. Nothing else waits, and no press is kept.
+  const shown = guest && result?.checked ? result : null;
+  const [settled, setSettled] = useState<object | null>(null);
+  const paused =
+    (!!shown && (checking || settled !== shown)) ||
+    (!!guest && !!receipt && !(receipt.confirmed && form.confirmation));
+  useEffect(() => {
+    if (!shown || checking) return;
+    let timer: ReturnType<typeof setTimeout>;
+    // From the frame that puts the result on screen.
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setSettled(shown), RESULT_HOLD_MS);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [shown, checking]);
+  const holding = useRef(paused);
+  holding.current = paused;
+  const shownNow = useRef<object | null>(null);
+  shownNow.current = shown;
+  const [presses] = useState(() => trackPresses(() => shownNow.current));
   const lock = useRef(false);
   lock.current = !!choices?.locked;
   const wrap = (key: keyof CloseOutValues, content: React.ReactNode) =>
@@ -1019,6 +1048,7 @@ export function CloseOutEditor({
   const blocked = () => busy || sending.current || canSubmit?.() === false;
   const complete = async () => {
     if (
+      holding.current ||
       lock.current ||
       !online ||
       blocked() ||
@@ -1322,6 +1352,7 @@ export function CloseOutEditor({
     <section
       className={`co-section${busy || draftBusy !== null ? " is-busy" : ""}`}
       aria-labelledby={`${base}-heading`}
+      {...(guest ? presses : undefined)}
     >
       {!online ? <OfflineNote body={words.offlineBody} /> : null}
       <div className="co-head">
@@ -1678,8 +1709,10 @@ export function CloseOutEditor({
         <button
           id={`${base}-complete`}
           type="button"
-          className={`hum-btn ${proposal?.kind === "ready" ? "hum-btn--secondary" : "hum-btn--primary"}`}
+          className={`hum-btn ${paused ? "hum-btn--secondary is-locked" : proposal?.kind === "ready" ? "hum-btn--secondary" : "hum-btn--primary"}`}
+          aria-disabled={paused || undefined}
           disabled={
+            checking ||
             choices?.locked ||
             !online ||
             busy ||
@@ -1714,10 +1747,11 @@ export function CloseOutEditor({
         ) : null}
         <button
           type="button"
-          className="hum-btn hum-btn--secondary"
+          className={`hum-btn hum-btn--secondary${paused ? " is-locked" : ""}`}
+          aria-disabled={paused || undefined}
           disabled={busy}
           onClick={() => {
-            if (!blocked()) onCancel();
+            if (!holding.current && !blocked()) onCancel();
           }}
         >
           {words.cancel}
