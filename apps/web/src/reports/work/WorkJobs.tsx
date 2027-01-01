@@ -61,13 +61,14 @@ import {
   onPersonScroll,
   onRecord,
   putOutOfSight,
-  rowsToDraw,
+  rowsKeepPlace,
   type Stay,
   whatTheyAreOn,
   windowSize,
 } from "../stay-put.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { jobsThatFit } from "./work-place.ts";
+import type { MovesList } from "./work-read.ts";
 import { backTo, jobsDrawn, moveKey, type WorkReturn } from "./work-return.ts";
 
 const statusIcon = (row: WorkMoveRead): IconId =>
@@ -146,20 +147,28 @@ export function WorkJobs({
   onOpenOrder: ((place: WorkReturn, id: string) => void) | undefined;
 }) {
   const heading = useId();
-  const { moves, place, show, today, online, keepsRows, lookAtPage } = report;
+  const { moves, place, show, today, online, keepsRows } = report;
+  const { lookAtPage, mayLetIn } = report;
   const { list, current, notice } = moves;
   const section = useRef<HTMLElement>(null);
   const name = useRef<HTMLHeadingElement>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const failure = useRef<HTMLDivElement>(null);
   const showMore = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const counts = useRef<HTMLParagraphElement>(null);
+  const countsToCome = useRef<HTMLParagraphElement>(null);
+  /** The list drawn further than it is at first, and how many of its rows. */
+  const [open, setOpen] = useState<{ of: string | null; to: number } | null>(
+    null,
+  );
   const listed = list?.key ?? null;
   const rows = list?.rows ?? [];
   const keys = rows.map(moveKey);
   // Back from a job: the list as it was left, until it has been read again.
   const [left, setLeft] = useState(() => report.recordPlace.current);
   const [endedLeft] = useState(moves.ended);
+  /** Its room under the rows then stays, as they can be at the page's end. */
+  const [returned] = useState(left !== null);
   /** The refusals this page has settled focus for. */
   const settled = useRef(moves.refusals);
   const readSince = moves.ended !== endedLeft;
@@ -171,6 +180,8 @@ export function WorkJobs({
   const given = useRef<Element | null>(null);
   /** What the person has done since. Once they chose, focus is theirs. */
   const moved = useRef<"scrolled" | "chose" | null>(null);
+  /** The press that has begun and has not been a click yet. */
+  const press = useRef<Event | null>(null);
   /** Hum is moving focus, not the person. */
   const byHum = useRef(false);
   const focusTheRow = (record: string) => {
@@ -210,24 +221,24 @@ export function WorkJobs({
     if (focused.current) focused.current.scroll += by;
   };
   const old = !current || (left !== null && !readSince);
-  /** As many rows as were drawn last. In a return none leaves by itself. */
-  const had = useRef(0);
-  /** They scrolled in this return, and their list is still the one shown. */
-  const scrolled = useRef(false);
+  /** The rows drawn last, and whether that was all there are. */
+  const had = useRef<{ keys: readonly string[]; whole: boolean }>({
+    keys: [],
+    whole: false,
+  });
   const toDraw = (keys: readonly string[]) => {
-    const fits = jobsDrawn(
-      keys,
-      jobsThatFit(room),
-      open !== null && open === listed,
-      left,
-    );
-    // What they are on can be further down the new list. It is drawn at once,
-    // as a row that goes for one drawing takes focus with it.
-    const needs = left && stay.current ? rowsToDraw(stay.current, keys) : 0;
-    const least = left || keepsRows.current ? had.current : 0;
-    return needs > fits
-      ? keys.length
-      : Math.max(fits, Math.min(least, keys.length));
+    if (open && open.of === listed) return Math.min(open.to, keys.length);
+    // A return, and a hold, end with the row they ended with: none leaves by
+    // itself, and none comes where `Show more` was.
+    let end = 0;
+    if (left || keepsRows.current) {
+      const at = new Map(keys.map((key, n) => [key, n]));
+      const last = had.current.keys.findLast((key) => at.has(key));
+      if (last !== undefined)
+        end = had.current.whole ? keys.length : 1 + (at.get(last) ?? 0);
+      if (end > 0 && (placed.current || keepsRows.current)) return end;
+    }
+    return Math.max(end, jobsDrawn(keys, jobsThatFit(room), false, left));
   };
   const drawn = toDraw(keys);
   const { swap } = moves;
@@ -243,7 +254,6 @@ export function WorkJobs({
     if (!left || readSince || rows.length === 0 || keepsRows.current) return;
     if (report.where !== left.where) return;
     keepsRows.current = true;
-    scrolled.current = true;
     moved.current ??= "scrolled";
     stay.current = null;
     letBrowser.current?.();
@@ -267,12 +277,37 @@ export function WorkJobs({
     moved.current ??= "scrolled";
     stay.current = whatTheyAreOn(section.current);
   };
+  /**
+   * Hum lets a new list in by itself only when every job that shows keeps its
+   * place and size, and the job they opened is still in it. Otherwise the page
+   * is theirs, as it is once they scroll (Ife, 2026-12-31, #1786).
+   */
+  const letsIn = useRef<(next: MovesList) => boolean>(() => true);
+  letsIn.current = (next) => {
+    if (!left || !placed.current || !stay.current) return true;
+    const keys = next.rows.map(moveKey);
+    const all = keys.slice(0, toDraw(keys));
+    const tall = (el: HTMLElement | null) => el?.offsetHeight ?? 0;
+    const ends = all.length === keys.length && next.cursor === null;
+    const keep =
+      keys.includes(left.record) &&
+      rowsKeepPlace(section.current, stay.current, all, {
+        over: tall(countsToCome.current) - tall(counts.current),
+        under: ends ? -tall(showMore.current) : 0,
+      });
+    if (keep) return true;
+    stay.current = null;
+    letBrowser.current?.();
+    return false;
+  };
   useLayoutEffect(() => {
     lookAtPage.current = () => look.current();
+    mayLetIn.current = (next) => letsIn.current(next);
     return () => {
       lookAtPage.current = () => {};
+      mayLetIn.current = () => true;
     };
-  }, [lookAtPage]);
+  }, [lookAtPage, mayLetIn]);
   const waits = left !== null && !readSince;
   useLayoutEffect(() => {
     if (!waits) return;
@@ -290,7 +325,10 @@ export function WorkJobs({
     if (swap) pageTop(section.current);
   }, [swap]);
   useLayoutEffect(() => {
-    had.current = drawn;
+    had.current = {
+      keys: keys.slice(0, drawn),
+      whole: list?.cursor === null && drawn === keys.length,
+    };
     if (settled.current !== moves.refusals) {
       settled.current = moves.refusals;
       const over = close ? null : pageHeading.current;
@@ -306,7 +344,8 @@ export function WorkJobs({
       stay.current = null;
       // Nothing that shows depends on it, so the new rows don't wait for it.
       startTransition(() => {
-        if (drawn > jobsThatFit(room)) setOpen(listed);
+        if (drawn !== Math.min(jobsThatFit(room), keys.length))
+          setOpen({ of: listed, to: drawn < keys.length ? drawn : Infinity });
         setLeft(null);
       });
     };
@@ -339,7 +378,8 @@ export function WorkJobs({
       stay.current = kept.stay;
       humScrolled(kept.by);
       // The rows drawn end too soon to scroll it back to its place.
-      if (kept.short && drawn < rows.length) return setOpen(listed);
+      if (kept.short && drawn < rows.length)
+        return setOpen({ of: listed, to: Infinity });
       if (readSince && moved.current !== "chose" && focusIsLost())
         if (!focusTheRow(left.record))
           (close ? name : pageHeading).current?.focus({ preventScroll: true });
@@ -353,6 +393,7 @@ export function WorkJobs({
       // A row that goes takes focus with it, which is no act of theirs.
       if (event.type === "focusout" && !pressed) return;
       pressed = event.type === "pointerdown";
+      if (pressed) press.current = event;
       focused.current = focusNow(section.current);
     };
     const settle = new ResizeObserver(() => {
@@ -457,7 +498,6 @@ export function WorkJobs({
     for (const type of heard) window.addEventListener(type, look, all);
     return () => {
       for (const type of heard) window.removeEventListener(type, look, all);
-      scrolled.current = false;
       setNoticeAt(null);
     };
   }, [keeps]);
@@ -481,6 +521,30 @@ export function WorkJobs({
   const words = moves.differs
     ? t("session.work-report.listChanged")
     : t("session.work-report.changed");
+  // The notice can come under a finger that is already down, for a job. Such a
+  // press is not for it, even when the browser tells of it only afterwards.
+  const shownAt = useRef(0);
+  const overRows = noticeAt !== null;
+  useLayoutEffect(() => {
+    if (!overRows) return;
+    shownAt.current = Number.POSITIVE_INFINITY;
+    const frame = requestAnimationFrame(() => {
+      shownAt.current = performance.now();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      shownAt.current = 0;
+    };
+    // At its other edge it is somewhere new.
+  }, [overRows, edge]);
+  const isForAJob = (button: HTMLElement) => {
+    const was = press.current;
+    if (!was) return false;
+    return (
+      !(was.target instanceof Node && button.contains(was.target)) ||
+      was.timeStamp < shownAt.current
+    );
+  };
   const changed = (
     <div className="wkr-changed" role={keeps ? undefined : "status"}>
       <p>{words}</p>
@@ -489,7 +553,14 @@ export function WorkJobs({
         className="hum-btn hum-btn--secondary"
         ref={refresh}
         aria-keyshortcuts={keeps ? REFRESH_KEY : undefined}
-        onClick={() => {
+        onMouseDown={(event) => {
+          if (isForAJob(event.currentTarget)) event.preventDefault();
+        }}
+        onClick={(event) => {
+          const isForThis =
+            event.detail === 0 || !isForAJob(event.currentTarget);
+          press.current = null;
+          if (!isForThis) return;
           // This button goes with the notice, and the list starts again.
           name.current?.focus();
           moves.refresh();
@@ -529,12 +600,29 @@ export function WorkJobs({
   const shown = rows.slice(0, drawn);
   const seen = new Set(shown.map(moveKey));
   // One order for both lists, so that no row moves when the new ones are let in.
-  const both = useRef<{ of: typeof swap; rows: readonly WorkMoveRead[] }>(null);
-  if (both.current?.of !== swap)
+  const both = useRef<{
+    of: typeof swap;
+    rows: readonly WorkMoveRead[];
+    /** What rows there will say, where that changes: their size can too. */
+    changes: readonly WorkMoveRead[];
+  }>(null);
+  if (both.current?.of !== swap) {
+    const next = swap?.rows.slice(0, toDraw(swap.rows.map(moveKey))) ?? [];
+    const says = new Map(
+      next.length > 0
+        ? shown.map((row) => [moveKey(row), JSON.stringify(row)])
+        : [],
+    );
     both.current = {
       of: swap,
-      rows: swap ? among(shown, swap.slice(0, toDraw(swap.map(moveKey)))) : [],
+      rows: swap ? among(shown, next) : [],
+      changes: next.filter(
+        (row) =>
+          says.has(moveKey(row)) &&
+          says.get(moveKey(row)) !== JSON.stringify(row),
+      ),
     };
+  }
   const inOrder = swap ? withRows(both.current.rows, shown) : shown;
   // Its row can go later. It stays in the list then, at the end.
   const last = shown.at(-1);
@@ -555,6 +643,40 @@ export function WorkJobs({
       (list.cursor ? Math.min(moves.pageSize, list.total - rows.length) : 0)
     : 0;
   const kind = place.kind;
+  const countsOf = (list: MovesList) =>
+    workJobsCounts(
+      { ...list, moves: list.rows, next_cursor: list.cursor },
+      kind,
+      now,
+    );
+  /** What a row says of its job. */
+  const job = (row: WorkMoveRead) => (
+    <>
+      <span className="wkr-job">
+        <span className="wkr-job-title">
+          <span>{row.title}</span>
+          <WordsBy by={row.title_by} />
+        </span>
+        <span className="wkr-job-move">
+          <b>{workKindText(row.kind)}</b>{" "}
+          {workMoveTime(row.at, timeZone, today)}
+        </span>
+      </span>
+      <span className="wkr-job is-quiet">
+        <span className="wkr-job-place">
+          {(row.asset ?? row.location)?.name}
+        </span>
+        <span className="wkr-job-now">
+          {t("session.work-report.now")}
+          <Icon id={statusIcon(row)} size={14} />
+          {workStatusText(row)}
+        </span>
+      </span>
+      {kind === "returned" ? (
+        <span className="wkr-job-path">{workPath(row, timeZone, today)}</span>
+      ) : null}
+    </>
+  );
   return (
     <section
       className="wkr-jobs"
@@ -562,7 +684,7 @@ export function WorkJobs({
       aria-labelledby={heading}
       aria-busy={moves.busy || (old && !keeps)}
       data-keeps={keeps ? edge : undefined}
-      data-spare={left !== null || keeps || scrolled.current || undefined}
+      data-spare={returned || keeps || undefined}
     >
       <header className="wkr-jobs-head">
         <div className="wkr-jobs-top">
@@ -575,15 +697,11 @@ export function WorkJobs({
             >
               {title}
             </h2>
-            <p role="status">
+            <p role="status" ref={counts}>
               {list ? (
                 // Old counts aren't shown, but keep their lines, so the rows
                 // are at their place before the new ones are in.
-                workJobsCounts(
-                  { ...list, moves: list.rows, next_cursor: list.cursor },
-                  kind,
-                  now,
-                ).map((line, n) => (
+                countsOf(list).map((line, n) => (
                   // By its place: a new element has the whole page styled again.
                   <span key={n} data-old={old || undefined}>
                     {line}
@@ -595,6 +713,13 @@ export function WorkJobs({
               {/* Said once, from a place that was here before it. */}
               {keeps ? <span className="sr-only">{words}</span> : null}
             </p>
+            {swap ? (
+              <p data-unseen aria-hidden ref={countsToCome}>
+                {countsOf(swap).map((line, n) => (
+                  <span key={n}>{line}</span>
+                ))}
+              </p>
+            ) : null}
           </div>
           {place.row && !close ? (
             <button
@@ -646,6 +771,7 @@ export function WorkJobs({
               className="wkr-row"
               data-record={unseen ? undefined : key}
               data-unseen={unseen || undefined}
+              data-coming={unseen ? key : undefined}
               aria-hidden={unseen || undefined}
             >
               <button
@@ -667,36 +793,25 @@ export function WorkJobs({
                   )
                 }
               >
-                <span className="wkr-job">
-                  <span className="wkr-job-title">
-                    <span>{row.title}</span>
-                    <WordsBy by={row.title_by} />
-                  </span>
-                  <span className="wkr-job-move">
-                    <b>{workKindText(row.kind)}</b>{" "}
-                    {workMoveTime(row.at, timeZone, today)}
-                  </span>
-                </span>
-                <span className="wkr-job is-quiet">
-                  <span className="wkr-job-place">
-                    {(row.asset ?? row.location)?.name}
-                  </span>
-                  <span className="wkr-job-now">
-                    {t("session.work-report.now")}
-                    <Icon id={statusIcon(row)} size={14} />
-                    {workStatusText(row)}
-                  </span>
-                </span>
-                {kind === "returned" ? (
-                  <span className="wkr-job-path">
-                    {workPath(row, timeZone, today)}
-                  </span>
-                ) : null}
+                {job(row)}
               </button>
             </li>,
             unseen ? null : bar(key),
           ];
         })}
+        {both.current.changes.map((row) => (
+          <li
+            key={`${moveKey(row)} to come`}
+            className="wkr-row"
+            data-unseen
+            data-coming={moveKey(row)}
+            aria-hidden
+          >
+            <button type="button" tabIndex={-1}>
+              {job(row)}
+            </button>
+          </li>
+        ))}
       </ul>
       {notice === "failed" ? (
         <div className="wkr-list-failed" role="alert" ref={failure}>
@@ -744,7 +859,7 @@ export function WorkJobs({
             if (held) {
               // They push this button down themselves.
               focused.current = null;
-              setOpen(listed);
+              setOpen({ of: listed, to: Infinity });
             } else if (!old) moves.more();
           }}
         >

@@ -41,6 +41,7 @@ import {
   firstMoves,
   type MovesList,
   type MovesNotice,
+  mayBeSame,
   moreMoves,
   movesChanged,
   nothingRead,
@@ -51,7 +52,6 @@ import {
   sameRows,
   settleRead,
   staleAnswer,
-  stillThere,
 } from "./work-read.ts";
 import {
   hasReturn,
@@ -147,8 +147,9 @@ export function useWorkReport({
   // Another site or reader, or leaving the page, ends a move on its way.
   useEffect(() => () => moveTo(null), [visit, active, moveTo]);
   /**
-   * Someone back from a job has scrolled its list. From then on they keep the
-   * rows they have, until they ask for the new ones or for another list.
+   * Someone back from a job has scrolled its list, or the new one would move
+   * the jobs they see. From then on they keep the rows they have, until they
+   * ask for the new ones or for another list.
    */
   const keepsRows = useRef(false);
   /**
@@ -156,6 +157,11 @@ export function useWorkReport({
    * asked just before rows are replaced, in the same turn.
    */
   const lookAtPage = useRef(() => {});
+  /**
+   * Whether a list just read can take the rows' place with every job that
+   * shows where it is. It is asked at the same moment.
+   */
+  const mayLetIn = useRef<(next: MovesList) => boolean>(() => true);
   const [attempt, setAttempt] = useState(0);
   const show = useCallback(
     (next: WorkPlace) => {
@@ -365,6 +371,7 @@ export function useWorkReport({
     back: recordPlace,
     keepsRows,
     lookAtPage,
+    mayLetIn,
     where,
     onStale: reload,
     onRefused: forgetPlace,
@@ -397,6 +404,7 @@ export function useWorkReport({
     recordPlace,
     keepsRows,
     lookAtPage,
+    mayLetIn,
     where,
     address,
     leave,
@@ -427,6 +435,7 @@ function useMoves({
   back,
   keepsRows,
   lookAtPage,
+  mayLetIn,
   where,
   onStale,
   onRefused,
@@ -443,6 +452,7 @@ function useMoves({
   back: RefObject<WorkReturn | null>;
   keepsRows: RefObject<boolean>;
   lookAtPage: RefObject<() => void>;
+  mayLetIn: RefObject<(next: MovesList) => boolean>;
   /** The choices on the page now, as `WorkReturn.where` has them. */
   where: string;
   /** The figures these jobs belong to have changed. */
@@ -450,14 +460,14 @@ function useMoves({
   onRefused: () => void;
   onSignedOut: () => void;
 }) {
-  const [list, setList] = useState<(MovesList & { visit: string }) | null>(
-    null,
-  );
+  const [list, setList] = useState<
+    (MovesList & { visit: string; where: string }) | null
+  >(null);
   /**
    * The rows just read, built unseen among those from before. Letting them in
    * then adds and removes nothing, so little time is left to scroll unheard.
    */
-  const [swap, setSwap] = useState<MovesList["rows"] | null>(null);
+  const [swap, setSwap] = useState<MovesList | null>(null);
   const [notice, setNotice] = useState<MovesNotice>(null);
   /** The list has been read again and differs from the rows that stay. */
   const [differs, setDiffers] = useState(false);
@@ -571,9 +581,10 @@ function useMoves({
     void (async () => {
       let next: MovesList | null = null;
       const asked = new Set<string>();
-      // Rows that stay are each looked for, so one the reader lost goes.
       const goesOn = (list: MovesList) =>
-        readsOn(list, was, place, keepsRows.current ? was?.rows : []);
+        keepsRows.current && was
+          ? mayBeSame(was, list)
+          : readsOn(list, was, place);
       do {
         if (next?.cursor) asked.add(next.cursor);
         const accessOf = askAccess();
@@ -596,7 +607,7 @@ function useMoves({
         // The new rows are built and laid out first, which is the slow part. A
         // person can start to scroll meanwhile and be heard.
         const built = next;
-        if (!keepsRows.current) flushSync(() => setSwap(built.rows));
+        if (!keepsRows.current) flushSync(() => setSwap(built));
         // A frame tells only what came before it began, and one can have begun
         // before those were built. So this takes one that began since.
         const since = performance.now();
@@ -609,15 +620,17 @@ function useMoves({
         // so it is the page itself that says whether it has moved.
         lookAtPage.current();
       } while (goesOn(next));
-      const fresh = { ...next, visit };
+      if (place && was?.where === where && !keepsRows.current)
+        keepsRows.current = !mayLetIn.current(next);
+      const fresh = { ...next, visit, where };
       flushSync(() => {
         const rows = keepsRows.current ? latest.current.list : null;
-        const keeps = rows !== null && !sameRows(rows.rows, fresh.rows);
+        const keeps = rows !== null && !sameRows(rows, fresh);
         if (!keeps) keepsRows.current = false;
         setNotice(null);
         setEnded((n) => n + 1);
         setDiffers(keeps);
-        setList(keeps ? stillThere(rows, fresh.rows) : fresh);
+        setList(keeps ? rows : fresh);
       });
       // Drawn after that: each of these has the whole page styled again.
       setBusy(false);
@@ -638,6 +651,7 @@ function useMoves({
     key,
     lookAtPage,
     lose,
+    mayLetIn,
     refused,
     settled,
     siteId,
@@ -674,7 +688,7 @@ function useMoves({
     swap,
     /** The rows shown answer what is chosen now. */
     current: list !== null && list.key === key && !differs,
-    /** These rows stay because the person scrolled them. Newer ones are in. */
+    /** These rows stay, though a newer list has been read. */
     differs: differs && keepsRows.current,
     ended,
     refusals,

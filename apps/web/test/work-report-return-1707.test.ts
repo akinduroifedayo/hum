@@ -36,8 +36,13 @@ interface Move {
   at: string;
   kind: "new" | "finished";
   priority: number;
+  /** How many lines its title takes. */
+  lines?: number;
 }
 const ROW = 57;
+/** What a line more adds to a row, and the mark of one in its title here. */
+const LINE = 20;
+const MORE = " /";
 const START = Date.parse("2026-12-20T12:00:00.000Z");
 const move = (id: string, minutes: number, more: Partial<Move> = {}): Move => ({
   id,
@@ -110,22 +115,24 @@ function answer(query: URLSearchParams): Answer {
     body: {
       ...page(all.length),
       total: all.length,
-      moves: all.slice(start, end).map(({ id, index, at, kind }) => ({
-        id,
-        code: null,
-        title: `Tighten chain ${id}`,
-        title_by: null,
-        status: "approved",
-        asset: null,
-        location: null,
-        scheduled_day: null,
-        scheduled_shift_id: null,
-        unfinished_at_start: false,
-        moves: [{ kind, at }],
-        kind,
-        at,
-        index,
-      })),
+      moves: all
+        .slice(start, end)
+        .map(({ id, index, at, kind, lines = 1 }) => ({
+          id,
+          code: null,
+          title: `Tighten chain ${id}${MORE.repeat(lines - 1)}`,
+          title_by: null,
+          status: "approved",
+          asset: null,
+          location: null,
+          scheduled_day: null,
+          scheduled_shift_id: null,
+          unfinished_at_start: false,
+          moves: [{ kind, at }],
+          kind,
+          at,
+          index,
+        })),
       next_cursor: end < all.length ? `v${version}.${end}` : null,
     },
   };
@@ -152,6 +159,24 @@ const focusOn = (on: unknown) => {
 let focus: unknown = BODY;
 let scroll = 0;
 let drawnRows: string[] = [];
+/** How tall each row is that isn't of one line. */
+let tall = new Map<string, number>();
+const heightOf = (key: string) => tall.get(key) ?? ROW;
+/** Rows laid out unseen, each with the height it will have. */
+let coming: { key: string; height: number }[] = [];
+/** Where each row starts, from the first. Worked out once for each drawing. */
+let laid = { rows: drawnRows, tall, tops: new Map<string, number>(), end: 0 };
+const layOut = () => {
+  if (laid.rows === drawnRows && laid.tall === tall) return laid;
+  const tops = new Map<string, number>();
+  let end = 0;
+  for (const key of drawnRows) {
+    tops.set(key, end);
+    end += heightOf(key);
+  }
+  laid = { rows: drawnRows, tall, tops, end };
+  return laid;
+};
 /** What was on screen at each step: where focus was, and if the rows were old. */
 let seen: { focus: string; first: string | undefined; old: boolean }[] = [];
 
@@ -168,8 +193,8 @@ class Row {
     return drawnRows.includes(this.key);
   }
   getBoundingClientRect = () => {
-    const top = HEAD + drawnRows.indexOf(this.key) * ROW - scroll + above;
-    return { top, bottom: top + ROW };
+    const top = HEAD + (layOut().tops.get(this.key) ?? -ROW) - scroll + above;
+    return { top, bottom: top + heightOf(this.key) };
   };
   focus = () => focusOn(this);
   querySelector = () => this;
@@ -298,7 +323,7 @@ beforeEach(() => {
         return view;
       },
       get scrollHeight() {
-        return Math.max(view, HEAD + drawnRows.length * ROW + under);
+        return Math.max(view, HEAD + layOut().end + under);
       },
       contains: (node: unknown) => node !== BODY && node !== around,
       get scrollTop() {
@@ -451,7 +476,18 @@ function open(reader = "a", siteId = SITE) {
     parentElement: null,
     contains: (node: unknown) =>
       node instanceof Row || Object.values(nodes).includes(node as never),
-    querySelectorAll: () => drawnRows.map(rowNode),
+    querySelectorAll: (what: string) =>
+      what === "[data-coming]"
+        ? coming.map(({ key, height }) => ({
+            dataset: { coming: key },
+            getBoundingClientRect: () => ({ top: 0, bottom: height }),
+          }))
+        : drawnRows.map(rowNode),
+    getBoundingClientRect: () => ({
+      top: above - scroll,
+      bottom: HEAD + layOut().end - scroll + above,
+    }),
+    lastElementChild: null,
     querySelector: (what: string) => {
       if (what === ".wkr-close") return nodes.close;
       const key = /data-record="([^"]+)"/.exec(what)?.[1] ?? "";
@@ -502,6 +538,22 @@ function open(reader = "a", siteId = SITE) {
     if (element.type === "section") {
       const all = elements(element);
       drawnRows = all.flatMap(({ props }) => props["data-record"] ?? []);
+      const heightOf = (row: Drawn) =>
+        ROW + LINE * (JSON.stringify(row).split(MORE).length - 1);
+      const rows = all.filter(({ type }) => type === "li");
+      tall = new Map(
+        rows.flatMap((row) =>
+          row.props["data-record"] && heightOf(row) !== ROW
+            ? [[row.props["data-record"], heightOf(row)]]
+            : [],
+        ),
+      );
+      coming = rows
+        .filter(({ props }) => props["data-coming"])
+        .map((row) => ({
+          key: row.props["data-coming"],
+          height: heightOf(row),
+        }));
       const there = (name: string) =>
         all.some((each) => String(each.props.className).includes(name));
       if (
@@ -745,7 +797,8 @@ describe("Back to a row that newer work has moved down (#1707, F1)", () => {
       const were = counts();
       assert.equal(were.length, lines);
       assert.ok(were.every(({ unseen }) => !unseen));
-      at.leave("job001:0");
+      if (!drawnRows.includes("job100:0")) await at.more();
+      at.leave("job100:0");
       change([...work, ...run("new", 3, 500)]);
       at.land(-1);
       // Fewer lines here put every row of an unscrolled page too high.
@@ -822,9 +875,9 @@ describe("Back to a row that newer work has moved down (#1707, F1)", () => {
     change(work.filter(({ id, index }) => id !== "same2" || index !== 0));
     await at.back();
     asks(...starts(2));
-    assert.ok(drawnRows.includes("same2:1"));
-    assert.equal(focusName(), "page heading");
-    assert.equal(topOf("job100:0") > 0, true);
+    assert.equal(at.control.moves.differs, true);
+    assert.equal(topOf("same2:0"), 300);
+    neverLeft("same2:0");
   });
 
   it("does not stop at a move of the same time that sorts before it", async () => {
@@ -845,16 +898,15 @@ describe("Back to a row that newer work has moved down (#1707, F1)", () => {
 });
 
 describe("Back to a row that is no longer in the list (#1707, F1)", () => {
-  const gone = (at: Awaited<ReturnType<typeof opened>>, kept: string) => {
-    assert.equal(focusName(), "page heading");
+  /** The list from before stays, with its row and focus where they were. */
+  const stays = (at: Awaited<ReturnType<typeof opened>>, last: string) => {
+    assert.equal(at.control.moves.differs, true);
+    assert.equal(drawnRows[0], "job001:0");
+    assert.equal(drawnRows.at(-1), last);
+    assert.equal(topOf("job100:0"), 300);
     assert.equal(at.control.recordPlace.current, null);
-    oldUntilRead(kept);
-    assert.equal(seen.at(-1)?.old, false, "the fresh list is current");
-    // Focus went from the row to the heading, and nowhere between.
-    assert.deepEqual(
-      [...new Set(seen.map((each) => each.focus))],
-      ["job100:0", "page heading"],
-    );
+    neverLeft("job100:0");
+    assert.ok(seen.slice(1).every(({ old }) => old));
   };
 
   it("stops past its place when it was removed", async () => {
@@ -867,9 +919,7 @@ describe("Back to a row that is no longer in the list (#1707, F1)", () => {
     await at.back();
     // Row 210 would be on the third page. The other seven are not read.
     asks(...starts(3));
-    assert.ok(!drawnRows.includes("job100:0"));
-    assert.equal(drawnRows[0], "new001:0");
-    gone(at, "job001:0");
+    stays(at, "job100:0");
   });
 
   it("stops past its place when a filter leaves it out now", async () => {
@@ -891,9 +941,7 @@ describe("Back to a row that is no longer in the list (#1707, F1)", () => {
     // The hundredth row left is older than it was.
     asks(0);
     assert.ok(queries.every((query) => query.includes("priority=1")));
-    assert.ok(!drawnRows.includes("job100:0"));
-    // Both lists start with the same row, so their first can't tell them apart.
-    gone(at, "none");
+    stays(at, "job100:0");
   });
 
   it("ends with the list when nothing older is left", async () => {
@@ -902,7 +950,20 @@ describe("Back to a row that is no longer in the list (#1707, F1)", () => {
     change([...work.slice(0, 99), ...run("new", 110, 500)]);
     await at.back();
     asks(...starts(3));
-    gone(at, "job001:0");
+    stays(at, "job100:0");
+  });
+
+  it("goes to the heading when no list from before is there to keep", async () => {
+    const first = await opened(250);
+    first.leave("job100:0");
+    unmountAll();
+    change(work.filter(({ id }) => id !== "job100"));
+    const at = open();
+    at.go(false);
+    await at.back();
+    assert.equal(focusName(), "page heading");
+    assert.equal(at.control.recordPlace.current, null);
+    assert.equal(at.control.moves.differs, false);
   });
 });
 
@@ -1014,10 +1075,10 @@ describe("A search that can't go on (#1707, F1)", () => {
     };
     await at.back();
     asks(...starts(3));
-    assert.equal(drawnRows.length, 300);
-    assert.equal(new Set(drawnRows).size, 300);
-    assert.equal(focusName(), "page heading");
-    assert.equal(at.has("wkr-more is-jobs"), undefined);
+    // Their job isn't in what was read, so the rows from before stay.
+    assert.equal(drawnRows.length, 100);
+    assert.equal(at.control.moves.differs, true);
+    neverLeft("job100:0");
   });
 
   it("stops at pages that bring no rows", async () => {
@@ -1280,16 +1341,16 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
     assert.ok(!focusName().startsWith("job"));
   });
 
-  it("goes to the heading when the row went between two rounds", async () => {
+  it("keeps the rows when theirs went between two rounds", async () => {
     const at = await opened(250);
     at.leave("job100:0");
     await at.back();
     neverLeft("job100:0");
     change(work.filter(({ id }) => id !== "job100"));
     await round(at);
-    assert.equal(focusName(), "page heading");
-    assert.equal(drawnRows.length, 100);
-    assert.equal(scroll, 0, "the page starts at the top");
+    neverLeft("job100:0");
+    assert.equal(drawnRows.at(-1), "job100:0");
+    assert.equal(topOf("job100:0"), 300);
   });
 
   it("drops the place once access has gone, here and in history", async () => {
@@ -1456,10 +1517,6 @@ const reading = async (
 
 describe("What a person is on while the list is read again (#1707)", () => {
   // Nothing says what moved the page in most of these, so the rows stay.
-  const accounted = [
-    "on Close, before the scroll to it is heard of",
-    "pressed on nothing",
-  ];
   const moves: [string, () => void][] = [
     ["scrolled to the top", () => scrollTo(0)],
     ["scrolled part way", () => scrollTo(scroll - 1500)],
@@ -1532,7 +1589,8 @@ describe("What a person is on while the list is read again (#1707)", () => {
             // Hum's own scroll is heard of late.
             window.dispatchEvent(new Event("scroll"));
             await at.settle(5);
-            const fresh = accounted.includes(name);
+            // At the top the first job shows, and new ones would push it down.
+            const fresh = name === "pressed on nothing" && scroll > 0;
             assert.equal(at.control.moves.differs, !fresh);
             assert.equal(drawnRows[0], fresh ? "new001:0" : "job001:0");
             assert.equal(focusName(), was.focus);
@@ -1586,16 +1644,10 @@ describe("What a person is on while the list is read again (#1707)", () => {
             window.dispatchEvent(new Event("scroll"));
             await at.settle(5);
             assert.equal(scroll, 0, "the page stays at the top");
-            // A scroll that came first has no reason, so the rows stay.
-            const keeps = how === "once the scroll is heard of";
-            assert.equal(at.control.moves.differs, keeps);
-            if (count === 3 || keeps) {
-              assert.equal(opensOnEnter(), "job001:0");
-              assert.ok(seen.every(({ focus }) => focus === "job001:0"));
-            } else {
-              assert.equal(opensOnEnter(), null);
-              assert.equal(focusName(), "jobs heading");
-            }
+            assert.equal(at.control.moves.differs, true);
+            assert.equal(topOf("job001:0"), HEAD);
+            assert.equal(opensOnEnter(), "job001:0");
+            assert.ok(seen.every(({ focus }) => focus === "job001:0"));
           });
 
   for (const [from, holds] of [
@@ -1637,7 +1689,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
   };
 
   for (const count of [3, 110])
-    it(`puts back a first row left from the top, untouched, ${count} newer`, async () => {
+    it(`leaves a first row at the top where it is, untouched, ${count} newer`, async () => {
       work = run("job", 250);
       const at = open();
       await at.settle();
@@ -1646,7 +1698,8 @@ describe("What a person is on while the list is read again (#1707)", () => {
       const top = topOf("job001:0");
       change([...work, ...run("new", count, 500)]);
       await at.back();
-      assert.equal(drawnRows.indexOf("job001:0"), count);
+      assert.equal(drawnRows[0], "job001:0");
+      assert.equal(at.control.moves.differs, true);
       assert.equal(topOf("job001:0"), top);
       neverLeft("job001:0");
     });
@@ -1672,7 +1725,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     });
 
   for (const count of [3, 110])
-    it(`draws a focused row below the opened one, at the top, before it says if it shows, ${count} newer`, async () => {
+    it(`keeps a focused row below the opened one, at the top, ${count} newer`, async () => {
       const finish = await shortReading("job001:0", () => [
         ...work,
         ...run("new", count, 500),
@@ -1682,13 +1735,11 @@ describe("What a person is on while the list is read again (#1707)", () => {
       seen = [];
       await finish();
       assert.equal(scroll, 0);
-      if (count === 110) return assert.equal(focusName(), "jobs heading");
       neverLeft("job009:0");
-      assert.equal(drawnRows.indexOf("job009:0"), count + 8);
       assert.equal(opensOnEnter(), "job009:0");
     });
 
-  it("keeps it drawn, and read, when the opened row has gone", async () => {
+  it("keeps the rows when the opened one has gone, wherever they went", async () => {
     const { finish } = await reading("before", run("new", 110, 500));
     change(work.filter(({ id }) => id !== "job100"));
     showsStop(HEAD + 90 * ROW, rowNode("job099:0"));
@@ -1696,29 +1747,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     await finish();
     assert.equal(focusName(), "job099:0");
     assert.equal(topOf("job099:0"), top);
-    unmountAll();
-
-    // Its page is further than the opened row's place.
-    pages = [];
-    beside = true;
-    work = run("job", 250);
-    const at = open();
-    await at.settle();
-    await at.more();
-    at.leave("job005:0");
-    change([
-      ...work.filter(({ id }) => id !== "job005"),
-      ...run("new", 110, 500),
-    ]);
-    at.land(-1);
-    at.jobs();
-    showsStop(HEAD + 90 * ROW, rowNode("job095:0"));
-    const held = topOf("job095:0");
-    seen = [];
-    await at.settle();
-    neverLeft("job095:0");
-    assert.equal(drawnRows.indexOf("job095:0"), 110 + 93);
-    assert.equal(topOf("job095:0"), held);
+    assert.ok(drawnRows.includes("job100:0"));
   });
 
   it("still returns to an untouched row at the top after Try again", async () => {
@@ -1753,16 +1782,15 @@ describe("What a person is on while the list is read again (#1707)", () => {
     assert.equal(focusName(), "jobs heading", "not a job out of view");
   });
 
-  it("holds the nearest row left when the one looked at has gone", async () => {
+  it("keeps the one looked at when it has gone", async () => {
     const { finish } = await reading("before", run("new", 110, 500));
     goesTo(scroll - 1500);
     const shown = firstShown() ?? "";
-    const next = drawnRows[drawnRows.indexOf(shown) + 1] ?? "";
-    const top = topOf(next);
+    const top = topOf(shown);
     change(work.filter(({ id }) => `${id}:0` !== shown));
     await finish();
-    assert.ok(!drawnRows.includes(shown));
-    assert.equal(topOf(next), top);
+    assert.ok(drawnRows.includes(shown));
+    assert.equal(topOf(shown), top);
   });
 
   it("does not jump to the top for a row that has gone once they scrolled", async () => {
@@ -1773,8 +1801,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     change(work.filter(({ id }) => id !== "job100"));
     await finish();
     assert.equal(topOf(shown), top);
-    // Focus went with the row. It has somewhere to go on from: these rows stay.
-    assert.equal(focusName(), "jobs heading");
+    assert.equal(focusName(), "job100:0", "its row stays, and focus with it");
   });
 
   it("nor when that scroll isn't heard of yet", async () => {
@@ -1787,7 +1814,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
       await finish();
       if (to) assert.equal(topOf(shown), top);
       else assert.equal(scroll, 0);
-      assert.equal(focusName(), "jobs heading");
+      assert.equal(focusName(), "job100:0");
       unmountAll();
       pages = [];
     }
@@ -1847,28 +1874,33 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
     return at;
   };
   const first = () => rowNode("job001:0");
+  /** At the top on the first job, which the page then pushes 171 down. */
+  const pushed = async (wide = true, height = 200) => {
+    view = height;
+    const { at, finish } = await reading("before", run("new", 3, 500), wide);
+    showsStop(0, first());
+    above = 171;
+    for (const call of laidOut) call();
+    await finish();
+    return at;
+  };
 
-  // With 3 newer the first job is from 291 to 348 down.
   for (const wide of [true, false])
-    for (const [height, stays] of [
-      [844, true],
-      [348, true],
-      [320, true],
-      [319, false],
-      [292, false],
-      [200, false],
-    ] as const)
-      it(`${stays ? "stays on" : "leaves"} a job 3 newer push down in a window ${height} high, ${wide ? "beside" : "drawer"}`, async () => {
+    for (const height of [844, 320, 200])
+      it(`leaves the first job where it is in a window ${height} high, 3 newer, ${wide ? "beside" : "drawer"}`, async () => {
         await landOn(first(), 3, { wide, height });
-        assert.equal(opensOnEnter(), stays ? "job001:0" : null);
-        if (!stays) assert.equal(focusName(), "jobs heading");
+        assert.equal(topOf("job001:0"), HEAD);
+        assert.equal(focusName(), "job001:0");
       });
 
   it("goes to Close on Shift+Tab from the heading in the drawer, and nowhere else by itself", async () => {
     const press = async (wide: boolean, more: object) => {
       unmountAll();
       pages = [];
-      const at = await landOn(first(), 110, { wide });
+      above = 0;
+      const at = await pushed(wide);
+      nodes.jobs.getBoundingClientRect = () => ({ top: 30, bottom: 60 });
+      for (const call of laidOut) call();
       assert.equal(focusName(), "jobs heading");
       const heading = at.jobs().find(({ type }) => type === "h2");
       const did: string[] = [];
@@ -1901,11 +1933,11 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
 
   it("counts what sticks over the page as out of view", async () => {
     foot = 60;
-    await landOn(first(), 3, { height: 380 });
+    await pushed(true, 380);
     assert.equal(opensOnEnter(), "job001:0", "just half of it shows");
     unmountAll();
-    pages = [];
-    await landOn(first(), 3, { height: 379 });
+    [pages, above] = [[], 0];
+    await pushed(true, 379);
     assert.equal(opensOnEnter(), null);
   });
 
@@ -1941,7 +1973,7 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
     pages = [];
     nodes.jobs.getBoundingClientRect = () => ({ top: 210, bottom: 240 });
     try {
-      await landOn(first(), 110, { height: 200 });
+      await pushed();
       assert.equal(focusName(), "job001:0");
     } finally {
       nodes.jobs.getBoundingClientRect = () => ({
@@ -1951,20 +1983,20 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
     }
   });
 
-  it("goes to the heading when the focused job itself has gone", async () => {
+  it("leaves focus on a job that has gone from the list", async () => {
     await landOn(first(), 0, {
       next: run("job", 250).filter(({ id }) => id !== "job001"),
     });
-    assert.equal(focusName(), "jobs heading");
+    assert.equal(opensOnEnter(), "job001:0");
   });
 
   it("moves focus once, and never from where they go next", async () => {
-    const at = await landOn(first(), 110);
+    const at = await pushed();
     assert.equal(focusName(), "jobs heading");
-    rowNode("new002:0").focus();
+    rowNode("job002:0").focus();
     for (const call of laidOut) call();
     await at.settle();
-    assert.equal(focusName(), "new002:0");
+    assert.equal(focusName(), "job002:0");
     nodes.close.focus();
     for (const call of laidOut) call();
     await at.settle();
@@ -2095,7 +2127,7 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       .find(({ type }) => type === "button");
     assert.ok(button, "Refresh list is on the page");
     nodes.refresh.focus();
-    button.props.onClick();
+    button.props.onClick({ detail: 0 });
   };
   const list = (at: ReturnType<typeof open>) => {
     const ul = at.jobs().find(({ type }) => type === "ul");
@@ -2310,11 +2342,9 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
               scroll = from - 12;
               if (order === "its scroll heard") heard();
             });
-            const gone = shape.startsWith("one gone") ? "job014:0" : "";
             scroll = from - 12;
-            const rows = drawnRows.filter((row) => row !== gone);
-            // A job they have lost goes at once, and what is below it moves up.
-            const still = topsOf(inView().filter((row) => !gone || row < gone));
+            const rows = [...drawnRows];
+            const still = topsOf(inView());
             scroll = from;
             await finish();
             ran();
@@ -2357,7 +2387,7 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         ran();
         const after = rows();
         assert.ok(after.every(({ props }) => !props["data-unseen"]));
-        assert.ok(drawnRows.includes("new001:0"));
+        assert.equal(drawnRows.includes("new001:0"), shape === "all above");
         const left = after.map(keyOf);
         assert.deepEqual(
           keys.filter((each) => left.includes(each)),
@@ -2934,7 +2964,8 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       const key = `job${String(row).padStart(3, "0")}:0`;
       while (!drawnRows.includes(key)) await at.more();
       at.leave(key);
-      change([...work, ...run("new", 3, 500)]);
+      // Rows that stay are read past only as far as nothing has changed.
+      change([...work, ...run("new", 3, holds && row > 100 ? -120 : 500)]);
       const asked = byHand();
       at.land(-1);
       await at.settle();
@@ -3245,8 +3276,14 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       ["not found", refusal(404, "not_found")],
       ["signed out", refusal(401, "signed_out")],
     ];
-    const begin = async (holds: boolean, row = "job012:0", count = 3) => {
-      const on = await loading(count, { row });
+    const begin = async (
+      holds: boolean,
+      row = "job012:0",
+      count = 3,
+      from = 500,
+    ) => {
+      const next = [...run("job", 250), ...run("new", count, from)];
+      const on = await loading(count, { row, next });
       if (holds) {
         input("wheel", { deltaY: -60 });
         scroll = on.from - 60;
@@ -3275,7 +3312,9 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
           await endsFor(at, frames);
         });
         it(`the jobs are ${what} on a later page, ${how}`, async () => {
-          const { at, frames, letIn } = await begin(holds, "job100:0", 110);
+          const { at, frames, letIn } = holds
+            ? await begin(holds, "job150:0", 3, -120)
+            : await begin(holds, "job100:0", 110);
           // Hum reads it all once more after a refusal, and is refused again.
           let refuses = false;
           instead = (_, start) => {
@@ -3391,15 +3430,19 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
     });
 
   it("is an untouched return after a wheel up at the top already", async () => {
-    const { at, finish } = await loading(3, { row: "job001:0" });
+    const { at, finish } = await loading(3, {
+      row: "job001:0",
+      next: [...run("job", 250), move("between", -90.5)],
+    });
     assert.equal(scroll, 0);
     input("wheel", { deltaY: -90 });
     await finish();
     assert.equal(at.control.moves.differs, false);
+    assert.ok(drawnRows.includes("between:0"));
     assert.equal(topOf("job001:0"), HEAD);
   });
 
-  for (const row of ["job001:0", "job010:0", "job100:0", "job210:0"])
+  for (const row of ["job010:0", "job100:0", "job210:0"])
     for (const count of [3, 110])
       it(`updates by itself when nobody scrolls, at ${row}, ${count} newer`, async () => {
         work = run("job", 250);
@@ -3423,27 +3466,263 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
   for (const wide of [true, false])
     for (const count of [3, 35, 110, 160])
       for (const [shape, next] of changes)
-        it(`updates by itself, untouched, ${count} newer, ${shape}, ${wide ? "beside" : "drawer"}`, async () => {
-          const { at, top, finish } = await loading(count, {
+        it(`${shape === "all above" ? "updates" : "holds"} by itself, untouched, ${count} newer, ${shape}, ${wide ? "beside" : "drawer"}`, async () => {
+          const { at, finish } = await loading(count, {
             wide,
             next: next(count),
           });
+          const was = now();
+          const still = topsOf(inView());
           await finish();
           heard();
           await at.settle(5);
-          assert.equal(drawnRows[0], "new001:0");
-          assert.equal(
-            drawnRows.includes("between:0"),
-            shape.startsWith("one b"),
-          );
-          assert.equal(
-            drawnRows.includes("job014:0"),
-            !shape.startsWith("one g"),
-          );
-          assert.equal(topOf("job012:0"), top);
-          assert.equal(at.control.moves.differs, false);
+          if (shape === "all above") {
+            assert.equal(drawnRows[0], "new001:0");
+            assert.equal(at.control.moves.differs, false);
+          } else stays(at, was);
+          assert.deepEqual(topsOf(inView()), still);
           assert.equal(focusName(), "job012:0");
         });
+
+  describe("Jobs that show keep their place (#1786)", () => {
+    // job012 is at 300 in a window 844 high, so a part of job006 and of
+    // job021 shows, and all that is between them.
+    const FIRST = 6;
+    const LAST = 21;
+    const base = () => run("job", 250);
+    const less = (...ids: string[]) =>
+      base().filter(({ id }) => !ids.includes(id));
+    const taller = (id: string) =>
+      base().map((each) => (each.id === id ? { ...each, lines: 2 } : each));
+    /** The job goes, and comes back `to` minutes from the start. */
+    const put = (id: string, to: number) => [...less(id), move(id, to)];
+    const above = (...more: Move[]) => [...more, ...run("new", 3, 500)];
+    const cases: [string, "holds" | "updates", () => Move[]][] = [
+      ["a job added between two", "holds", () => [...base(), move("x", -12.5)]],
+      ["a job gone from between", "holds", () => less("job014")],
+      ["the first that shows gone", "holds", () => less(named(FIRST))],
+      ["the last that shows gone", "holds", () => less(named(LAST))],
+      ["two that show in another order", "holds", () => put("job014", -14.5)],
+      ["one that shows moved far down", "holds", () => put("job014", -60.5)],
+      ["one from far down put between", "holds", () => put("job060", -13.5)],
+      ["a job that shows made taller", "holds", () => taller("job014")],
+      ["the opened job made taller", "holds", () => taller("job012")],
+      ["the opened job gone", "holds", () => less("job012")],
+      [
+        "a job added out of view, directly above the first that shows",
+        "updates",
+        () => [...base(), move("x", -FIRST + 1.5)],
+      ],
+      [
+        "a job added out of view, directly below the last that shows",
+        "updates",
+        () => [...base(), move("x", -LAST + 0.5)],
+      ],
+      ["jobs added above", "updates", () => above(...base())],
+      ["a job gone from above", "updates", () => less("job003")],
+      ["a job above made taller", "updates", () => taller("job003")],
+      ["a job added below", "updates", () => [...base(), move("x", -60.5)]],
+      ["a job gone from below", "updates", () => less("job060")],
+      ["a job below made taller", "updates", () => taller("job060")],
+      [
+        "changes above and below",
+        "updates",
+        () => above(...less("job003", "job060"), move("x", -70.5)),
+      ],
+    ];
+    const named = (n: number) => `job${String(n).padStart(3, "0")}`;
+    const place = () => inView().map((row) => [row, topOf(row), heightOf(row)]);
+    for (const wide of [true, false])
+      for (const count of [0, 3, 110])
+        for (const [what, does, next] of cases)
+          it(`${does}: ${what}, ${count} newer, ${wide ? "beside" : "drawer"}`, async () => {
+            const { at, finish } = await loading(3, {
+              wide,
+              next: [...next(), ...run("top", count, 900)],
+            });
+            const was = now();
+            const still = place();
+            assert.deepEqual(
+              [still[0]?.[0], still.at(-1)?.[0]],
+              [`${named(FIRST)}:0`, `${named(LAST)}:0`],
+            );
+            await finish();
+            heard();
+            await at.settle(5);
+            assert.deepEqual(place(), still);
+            assert.equal(focusName(), "job012:0");
+            neverLeft("job012:0");
+            if (does === "holds") stays(at, was);
+            else {
+              assert.equal(at.control.moves.differs, false);
+              assert.equal(said(at), 0);
+              if (count) assert.equal(drawnRows[0], "top001:0");
+            }
+          });
+
+    it("lets a job that shows say something else at the same size", async () => {
+      const { at, finish } = await loading(3, {
+        next: base().map((each) =>
+          each.id === "job014" ? { ...each, kind: "finished" as const } : each,
+        ),
+      });
+      const still = place();
+      await finish();
+      assert.equal(at.control.moves.differs, false);
+      assert.match(JSON.stringify(list(at)), /finished/i);
+      assert.deepEqual(place(), still);
+    });
+
+    // Row 100 is the last drawn, over `Show more`, at the very end of the page.
+    for (const [what, gone, does] of [
+      ["a job from above and all that were to come", 50, "holds"],
+      ["only those that were to come", 0, "updates"],
+    ] as const)
+      it(`${does} at the end of the page when what goes is ${what}`, async () => {
+        under = 487;
+        Object.assign(nodes.more, { offsetHeight: gone ? 44 : 0 });
+        try {
+          const { at, finish } = await loading(0, {
+            row: "job100:0",
+            next: run("job", 100).filter(({ id }) => id !== `job0${gone}`),
+          });
+          const still = place();
+          await finish();
+          assert.deepEqual(place(), still);
+          assert.equal(at.control.moves.differs, does === "holds");
+        } finally {
+          Object.assign(nodes.more, { offsetHeight: undefined });
+        }
+      });
+
+    it("updates at the last row drawn, and draws no further", async () => {
+      const { at, finish } = await loading(3, { row: "job100:0" });
+      const still = place();
+      await finish();
+      assert.deepEqual(place(), still);
+      assert.equal(at.control.moves.differs, false);
+      assert.equal(drawnRows.at(-1), "job100:0");
+      assert.equal(drawnRows.length, 103);
+      await at.more();
+      assert.equal(drawnRows.length, 200);
+      assert.deepEqual(place().slice(0, still.length), still);
+    });
+
+    for (const gone of [false, true])
+      it(`${gone ? "holds, as the opened job has gone," : "updates"} with no job in view`, async () => {
+        view = 110;
+        const { at, finish } = await loading(3, {
+          next: gone ? less("job012") : above(...less("job001", "job030")),
+        });
+        // The browser takes them there to show what has focus.
+        scroll = 0;
+        nodes.close.focus();
+        await finish();
+        assert.equal(scroll, 0);
+        assert.equal(at.control.moves.differs, gone);
+        assert.equal(drawnRows[0], gone ? "job001:0" : "new001:0");
+      });
+
+    for (const [shows, height] of [
+      [1, 814],
+      [0, 813],
+    ] as const)
+      it(`counts ${shows}px of a job as ${shows ? "shown" : "not shown"}`, async () => {
+        view = height;
+        const { at, finish } = await loading(3, { next: less("job021") });
+        assert.equal(topOf("job021:0"), height - shows);
+        await finish();
+        assert.equal(at.control.moves.differs, shows === 1);
+      });
+
+    describe("a press that began before the bar showed", () => {
+      const refreshed = () => pages.length > 0;
+      const pressOn = (at: ReturnType<typeof open>, detail = 1) => {
+        const button = at
+          .jobs()
+          .filter(({ props }) => props.className === "wkr-changed")
+          .flatMap(elements)
+          .find(({ type }) => type === "button");
+        assert.ok(button);
+        let kept = false;
+        Object.assign(nodes.refresh, {
+          contains: (on: unknown) => on === nodes.refresh,
+        });
+        button.props.onMouseDown({
+          currentTarget: nodes.refresh,
+          preventDefault: () => {
+            kept = true;
+          },
+        });
+        button.props.onClick({ detail, currentTarget: nodes.refresh });
+        return kept;
+      };
+      const held = async (before: () => void) => {
+        const { at, finish } = await loading(3, { next: less("job014") });
+        before();
+        await finish();
+        assert.equal(at.control.moves.differs, true);
+        pages = [];
+        return at;
+      };
+      it("is not for Refresh list, on a job", async () => {
+        const at = await held(() =>
+          input("pointerdown", {}, rowNode("job012:0")),
+        );
+        assert.equal(pressOn(at), true, "nor does it take focus");
+        await at.settle();
+        assert.equal(refreshed(), false);
+        assert.equal(focusName(), "job012:0");
+        // The next one is.
+        input("pointerdown", {}, nodes.refresh);
+        assert.equal(pressOn(at), false);
+        await at.settle();
+        assert.equal(refreshed(), true);
+      });
+      it("is not for it when the browser tells of it only afterwards", async () => {
+        const at = await held(() => {});
+        const down = new Event("pointerdown");
+        Object.defineProperties(down, {
+          target: { value: nodes.refresh },
+          timeStamp: { value: -1 },
+        });
+        window.dispatchEvent(down);
+        pressOn(at);
+        await at.settle();
+        assert.equal(refreshed(), false);
+      });
+      for (const detail of [0, 1])
+        it(`leaves a press with no pointer alone, ${detail}`, async () => {
+          const at = await held(() => {
+            if (detail === 0) input("pointerdown", {}, rowNode("job012:0"));
+          });
+          pressOn(at, detail);
+          await at.settle();
+          assert.equal(refreshed(), true);
+        });
+    });
+
+    // Both ends of a short list show.
+    for (const [what, more] of [
+      ["before the first", move("x", 5)],
+      ["after the last", move("x", -50)],
+    ] as const)
+      for (const wide of [true, false])
+        it(`holds when a job would show ${what}, ${wide ? "beside" : "drawer"}`, async () => {
+          beside = wide;
+          work = run("job", 6);
+          const at = open();
+          await at.settle();
+          if (!wide) await at.openFigure();
+          at.leave("job003:0");
+          const was = now();
+          const still = place();
+          change([...work, more]);
+          await at.back();
+          stays(at, was);
+          assert.deepEqual(place(), still);
+        });
+  });
 
   it("updates by itself when the window changed size and moved the page", async () => {
     const { at, finish } = await loading(3);
@@ -3835,60 +4114,62 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
     assert.doesNotMatch(JSON.stringify(entries), /job012/);
   });
 
-  it("drops one job they may no longer see, and keeps the rest", async () => {
-    const { at, from, finish } = await loading(3, {
-      next: [
-        ...run("job", 250).filter(({ id }) => id !== "job020"),
-        ...run("new", 3, 500),
-      ],
+  const without = (id: string, more: Move[] = []) => [
+    ...work.filter((each) => each.id !== id),
+    ...more,
+  ];
+  // Every one they have stays at its place, whether or not it shows.
+  for (const row of ["job014", "job020", "job090"])
+    it(`keeps ${row} when it has gone while the rows are held`, async () => {
+      work = run("job", 250);
+      const { at, from, finish } = await loading(3, {
+        next: without(row, run("new", 3, 500)),
+      });
+      input("wheel", { deltaY: -60 });
+      scroll = from - 60;
+      heard();
+      const was = now();
+      await finish();
+      stays(at, was);
+      // And another, while they are kept.
+      change(without("job013"));
+      at.control.reload();
+      await at.settle();
+      stays(at, was);
     });
-    input("wheel", { deltaY: -60 });
-    scroll = from - 60;
-    heard();
-    await finish();
-    assert.ok(!drawnRows.includes("job020:0"));
-    assert.equal(drawnRows.length, 99);
-    assert.equal(drawnRows[0], "job001:0");
-    assert.equal(at.control.moves.differs, true);
-    // And another, while they are kept.
-    change(work.filter(({ id }) => id !== "job030"));
-    at.control.reload();
-    await at.settle();
-    assert.ok(!drawnRows.includes("job030:0"));
-    assert.equal(drawnRows.length, 98);
-  });
 
-  it("still says so when every row that stayed has gone", async () => {
+  it("keeps the rows when every one of them has gone", async () => {
     const { at, from, finish } = await loading(3, {
       next: run("new", 250, 500),
     });
     input("wheel", { deltaY: -60 });
     scroll = from - 60;
     heard();
+    const was = now();
     await finish();
-    assert.deepEqual(drawnRows, []);
-    assert.deepEqual(stops(at), ["notice"]);
-    assert.equal(said(at), 1);
+    stays(at, was);
     await pressRefresh(at);
     await at.settle();
     assert.equal(drawnRows[0], "new001:0");
   });
 
-  it("reads on until every row that stays has been looked for", async () => {
+  it("reads no further than the first difference while rows are held", async () => {
     const { at, from, finish } = await loading(110, { row: "job100:0" });
     input("wheel", { deltaY: -60 });
     scroll = from - 60;
     heard();
     await finish();
-    change([
-      ...work.filter(({ id }) => id !== "job100"),
-      ...run("more", 110, 900),
-    ]);
+    change(run("job", 250));
     pages = [];
     at.control.reload();
     await at.settle();
-    assert.deepEqual(pages, starts(4));
-    assert.ok(!drawnRows.includes("job100:0"));
+    assert.deepEqual(pages, starts(1), "the same, so the mark goes");
+    assert.equal(at.control.moves.differs, false);
+    change(without("job150", run("more", 110, 900)));
+    pages = [];
+    at.control.reload();
+    await at.settle();
+    assert.deepEqual(pages, starts(1));
   });
 
   it("still opens a job that shows, and a new return updates by itself", async () => {

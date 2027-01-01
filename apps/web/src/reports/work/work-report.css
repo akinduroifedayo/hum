@@ -425,6 +425,7 @@
   gap: 8px;
 }
 .wkr-jobs-top > div {
+  position: relative;
   flex: 1;
   min-width: 0;
 }
@@ -492,9 +493,11 @@
   padding: 0;
   list-style: none;
 }
-/* A row to come: as wide as it will be, and in nobody's sight or way. Nothing
-   here is inherited, so letting it in lays out no more than its place. */
-.wkr-row[data-unseen] {
+/* A row or the counts to come: as wide as they will be, and in nobody's sight
+   or way. Nothing here is inherited, so letting a row in lays out no more than
+   its place. */
+.wkr-row[data-unseen],
+.wkr-jobs-top p[data-unseen] {
   position: absolute;
   top: 0;
   width: 100%;
