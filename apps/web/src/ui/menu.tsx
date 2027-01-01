@@ -242,6 +242,8 @@ export interface MenuItemProps<T = object>
   description?: ReactNode;
   /** Ends, removes or cancels something: the row is in the error colour. */
   isDestructive?: boolean;
+  /** At the row's end: the keys that do the same, or a glyph for a next step. */
+  trailing?: { keys: string } | { icon: GlyphId };
   children: ReactNode;
 }
 
@@ -249,6 +251,7 @@ export function MenuItem<T extends object>({
   icon,
   description,
   isDestructive = false,
+  trailing,
   className,
   textValue,
   children,
@@ -306,6 +309,18 @@ export function MenuItem<T extends object>({
               ) : null}
             </AriaText>
           </span>
+          {trailing ? (
+            <span
+              aria-hidden="true"
+              className="shrink-0 font-sans text-meta text-text-secondary"
+            >
+              {"keys" in trailing ? (
+                trailing.keys
+              ) : (
+                <Glyph id={trailing.icon} size={14} />
+              )}
+            </span>
+          ) : null}
         </>
       )}
     </AriaMenuItem>

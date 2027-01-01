@@ -1047,6 +1047,29 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "reports/work/WorkJobs.tsx": [
+    own(
+      "The Work report's jobs, in its panel or a drawer (#1707)",
+      [
+        cssPaint("reports/work/work-report.css", ".wkr-panel", "bg-sheet"),
+        [
+          "reports/work/WorkJobs.tsx",
+          /className="wkr-jobs-wait">\s*<SkeletonLines/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "reports/work/WorkReportPage.tsx": [
+    own(
+      "The Work report opening in its panel (#1707)",
+      [
+        cssPaint("reports/work/work-report.css", ".wkr-panel", "bg-sheet"),
+        ["reports/work/WorkReportPage.tsx", /className="wkr-panel is-waiting"/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "requests/AssetReport.tsx": [
     own(
       "Report a problem on an asset page (#905)",

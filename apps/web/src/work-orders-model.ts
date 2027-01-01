@@ -76,6 +76,7 @@ import { closeOutCopy } from "./close-out-copy.ts";
 import { closeOutRefusal, partProblemText } from "./close-out-model.ts";
 import { mediaCopy } from "./media-copy.ts";
 import { readinessCopy } from "./readiness-copy.ts";
+import { isLate } from "./work-orders/queue-groups.ts";
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
@@ -202,7 +203,18 @@ export type QueueFilters = {
   notReady: boolean;
   unplanned: boolean;
   sort: OrderSort | null;
+  /** Past its finish time, by the rule the late mark uses. */
+  late?: boolean;
+  /** What a report's filters narrowed the list to. */
+  carried?: readonly CarriedRecord[];
 };
+/** A record a report's own filter named: an asset, a location with everything in it, or a person. */
+export interface CarriedRecord {
+  field: "asset" | "location" | "assignee";
+  id: string;
+  /** Its field and name, as one part of the search box: `Asset: Pump 4`. */
+  text: string;
+}
 
 export const initialQueue: QueueFilters = {
   mine: false,
@@ -211,6 +223,114 @@ export const initialQueue: QueueFilters = {
   unplanned: false,
   sort: null,
 };
+
+/** The statuses a person picks. They replace `Late`, which the same label shows. */
+export const withStatuses = (
+  filters: QueueFilters,
+  statuses: readonly WorkOrderStatus[],
+): QueueFilters => ({ ...filters, statuses: [...statuses], late: false });
+
+/** Between two parts of the box, and never inside one: see `boxPart`. */
+const CARRIED_BETWEEN = " · ";
+const NO_BREAK = "\u00a0";
+/**
+ * A carried record as its part of the box. A name can hold a dot of its own, so
+ * the spaces around one there don't break, which looks the same.
+ */
+const boxPart = ({ text }: CarriedRecord) =>
+  text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/ (?=·)|(?<=·) /g, NO_BREAK);
+/** What a report carried in, as the search box shows it. */
+export const carriedText = (carried: readonly CarriedRecord[]) =>
+  carried.map(boxPart).join(CARRIED_BETWEEN);
+
+/**
+ * The carried records still in the search box, and the words left to search
+ * for. A part says its field, so two records of one name stay apart, and only a
+ * whole part counts, so no name is taken for another. Rows match by its id.
+ * Taken out of the box, a record no longer narrows the list. The person's own
+ * words stay as they are, to the character.
+ */
+export function carriedIn(
+  query: string,
+  carried: readonly CarriedRecord[],
+): { records: CarriedRecord[]; words: string } {
+  const left = new Map(carried.map((record) => [boxPart(record), record]));
+  const found = new Set<CarriedRecord>();
+  // No name holds a dot between ordinary spaces, so each of these is a boundary.
+  const segments = query.split(/(?<=^| )·(?= |$)/).map((text) => {
+    const part = text.trim();
+    const record = left.get(part);
+    if (!record) return text;
+    left.delete(part);
+    found.add(record);
+    return null;
+  });
+  // What is left of a half-deleted part gets back the spaces its name has.
+  const cut = [...left.keys()];
+  const typed = segments.map((text) =>
+    text !== null && cut.some((part) => part.includes(text.trim()))
+      ? text.replace(/\u00a0(?=·)|(?<=·)\u00a0/g, " ")
+      : text,
+  );
+  if (found.size === 0) return { records: [], words: typed.join("·") };
+  // The words between two records are one run, without the dots around it.
+  const runs: string[][] = [[]];
+  for (const text of typed)
+    if (text === null) runs.push([]);
+    else runs.at(-1)?.push(text);
+  const isWord = (text: string) => text.trim() !== "";
+  return {
+    records: carried.filter((record) => found.has(record)),
+    words: runs
+      .filter((run) => run.some(isWord))
+      .map((run) =>
+        run
+          .slice(run.findIndex(isWord), run.findLastIndex(isWord) + 1)
+          .join("·")
+          .replace(/^ +| +$/g, ""),
+      )
+      .join(CARRIED_BETWEEN),
+  };
+}
+
+/** Whether anything but a plain search narrows the list, so `Clear filters` shows. */
+export const queueNarrowed = (
+  filters: QueueFilters,
+  chosen: readonly Priority[],
+  query: string,
+): boolean =>
+  filters.mine ||
+  chosen.length > 0 ||
+  filters.statuses.length > 0 ||
+  filters.notReady ||
+  filters.unplanned ||
+  !!filters.late ||
+  carriedIn(query, filters.carried ?? []).records.length > 0;
+
+/** `Clear filters`: an empty box and every filter off, in the order chosen. */
+export const clearedQueue = ({ sort }: QueueFilters) => ({
+  query: "",
+  chosen: [] as Priority[],
+  filters: { ...initialQueue, sort },
+});
+
+/** A location and every one above it. */
+export function locationsHolding(
+  id: string,
+  places: ReadonlyMap<string, { parent_id?: string | null }>,
+): string[] {
+  const path: string[] = [];
+  for (
+    let next: string | null | undefined = id;
+    next && !path.includes(next);
+    next = places.get(next)?.parent_id
+  )
+    path.push(next);
+  return path;
+}
 
 export function nextOrderSort(
   sort: OrderSort | null,
@@ -255,9 +375,22 @@ export function queueOf<W extends WorkOrder>(
     personId: string;
     crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
   },
+  narrowing?: {
+    now: Date;
+    /** The location it is at and every one that holds it. */
+    locationsOf: (order: W) => readonly string[];
+  },
 ) {
   const lists = workOrderLists(orders);
   const all = lists[view];
+  const { late = false } = filters;
+  const { records, words: find } = carriedIn(query, filters.carried ?? []);
+  const isOn = (w: W, { field, id }: CarriedRecord) =>
+    field === "asset"
+      ? w.asset_id === id
+      : field === "location"
+        ? !!narrowing?.locationsOf(w).includes(id)
+        : isAssignedTo(w, id, viewer?.crews ?? []);
   const byPriority: Record<Priority, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   const byStatus = new Map<WorkOrderStatus, number>();
   let notReady = 0;
@@ -265,7 +398,9 @@ export function queueOf<W extends WorkOrder>(
   let personal = 0;
   const assigned = (w: W) =>
     !!viewer && isAssignedTo(w, viewer.personId, viewer.crews);
-  const rows = searchWorkOrders(all, query, place).filter((w) => {
+  const rows = searchWorkOrders(all, find, place).filter((w) => {
+    if (!records.every((record) => isOn(w, record))) return false;
+    const inTime = !late || (!!narrowing && isLate(w, narrowing.now));
     const status =
       filters.statuses.length === 0 || filters.statuses.includes(w.status);
     const priority = chosen.length === 0 || chosen.includes(w.priority);
@@ -273,6 +408,12 @@ export function queueOf<W extends WorkOrder>(
     const readiness = !filters.notReady || unmet;
     const planning = !filters.unplanned || w.unplanned;
     const mine = assigned(w);
+    // Picking a status ends `Late`, so its counts are of all the work.
+    if (!inTime) {
+      if (priority && readiness && planning && (!filters.mine || mine))
+        byStatus.set(w.status, (byStatus.get(w.status) ?? 0) + 1);
+      return false;
+    }
     if (status && priority && readiness && planning && mine) personal++;
     if (filters.mine && !mine) return false;
     if (status && readiness && planning) byPriority[w.priority]++;

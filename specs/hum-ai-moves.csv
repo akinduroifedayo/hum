@@ -1,0 +1,11 @@
+tool,move,method,path,operation IDs
+propose_work_order_status,plan,POST,/api/work-orders/:id/plan,OP-460
+propose_work_order_status,schedule,POST,/api/work-orders/:id/schedule,OP-048
+propose_work_order_status,start,POST,/api/work-orders/:id/start,OP-147
+propose_work_order_status,complete,POST,/api/work-orders/:id/complete,OP-040
+propose_work_order_status,close,POST,/api/work-orders/:id/close,OP-044
+propose_work_order_status,back,POST,/api/work-orders/:id/back,OP-461
+propose_work_order_status,cancel,POST,/api/work-orders/:id/cancel,OP-150
+propose_work_order_status,reopen,POST,/api/work-orders/:id/reopen,OP-151
+propose_work_order_status,hold,POST,/api/work-orders/:id/hold,OP-148
+propose_work_order_status,resume,POST,/api/work-orders/:id/resume,OP-149
