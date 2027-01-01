@@ -146,6 +146,7 @@ export function LoadFailed({
   actions,
   className,
   level = 2,
+  failures,
 }: {
   title: string;
   body: string;
@@ -162,6 +163,8 @@ export function LoadFailed({
   /** Try again keeps focus while it reads. */
   keepsFocus?: boolean;
   className?: string;
+  /** How many times it failed, so each is said, though its words are the same. */
+  failures?: number;
 }) {
   const retry = useRef(onRetry);
   retry.current = onRetry;
@@ -176,9 +179,13 @@ export function LoadFailed({
     >
       {offline ? <Icon id="wifi-off" size={20} /> : <LoadFailedPill />}
       {level === 1 ? (
-        <h1 className="hum-type-title-section">{title}</h1>
+        <h1 className="hum-type-title-section" key={failures}>
+          {title}
+        </h1>
       ) : (
-        <h2 className="hum-type-title-section">{title}</h2>
+        <h2 className="hum-type-title-section" key={failures}>
+          {title}
+        </h2>
       )}
       <p className="hum-type-body">{body}</p>
       {detail}

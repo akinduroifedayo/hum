@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, beforeEach, describe, it } from "node:test";
 import { isCovered, wouldMove } from "../src/reports/would-move.ts";
 
@@ -164,5 +165,25 @@ describe("What an answer would move (#1786)", () => {
     assert.equal(isCovered(of, drawer(560, 440)), false);
     assert.equal(isCovered(of, drawer(65, 1000)), false);
     assert.equal(isCovered(of, null), false);
+  });
+});
+
+describe("The bar with Refresh list (#1786)", () => {
+  const css = readFileSync(
+    new URL("../src/reports/work/work-report.css", import.meta.url),
+    "utf8",
+  );
+  const rule = (name: string) =>
+    css.split(`\n${name} {\n`)[1]?.split("}")[0] ?? "";
+
+  it("lies on a layer that takes no room in what scrolls", () => {
+    assert.match(rule(".wkr-held"), /position: absolute;/);
+    assert.match(rule(".wkr-held"), /inset: 0;/);
+    assert.match(rule(".wkr-held > .wkr-changed"), /position: sticky;/);
+  });
+
+  it("has its room at the foot whether it shows or not", () => {
+    assert.match(rule(".wkr-page"), /padding: 16px var\(--page-side\) 52px;/);
+    assert.match(rule(".wkr-drawer-body > .wkr-jobs"), /padding-bottom: 48px;/);
   });
 });

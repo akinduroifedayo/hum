@@ -1,10 +1,20 @@
 /* The Work report, day by day (DESIGN.md › Work report). */
-.wkr {
+/* Behind the drawer the browser keeps nothing still by its own rule. Hum moves
+   the page once as the drawer goes, if at all. */
+.wkr[data-still] {
+  overflow-anchor: none;
+}
+/* All that scrolls. The room at its foot is always there, so that the end can
+   be seen and pressed over the bar, and nothing moves when that comes. */
+.wkr-page {
+  --page-side: 24px;
+  position: relative;
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 16px;
   box-sizing: border-box;
-  padding: 16px 24px 24px;
+  padding: 16px var(--page-side) 52px;
 }
 .wkr :is(p, h1, h2, ul) {
   margin: 0;
@@ -521,48 +531,50 @@
   visibility: hidden;
 }
 
-/* Over the rows at an edge of the page, and as high as nothing, so none moves.
-   Both edges are set, so it is there wherever its own row is. An edge counts
-   from inside the page's own padding, which it reaches past. */
+/* A layer over all that scrolls. It takes no room, so the bar on it moves
+   nothing, and it can't be pressed. The browser keeps the bar at an edge of
+   what shows, in the same layout as the page, and scrolls what is under it. */
 .wkr-held {
-  --past-top: 0px;
-  --past-foot: 0px;
-  position: sticky;
+  position: absolute;
   z-index: 1;
-  top: calc(100% + var(--past-foot) - 48px);
-  bottom: calc(-1 * var(--past-foot));
-  box-sizing: border-box;
-  flex-shrink: 0;
-  height: 48px;
-  margin-bottom: -48px;
-  border-top: 1px solid var(--border-strong);
-  background: var(--bg-sheet);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
 }
 .wkr-held[data-edge="top"] {
-  top: calc(-1 * var(--past-top));
-  bottom: calc(100% + var(--past-top) - 48px);
-  border-top: 0;
-  border-bottom: 1px solid var(--border-strong);
+  justify-content: flex-start;
 }
-.wkr-panel .wkr-held,
-.wkr > .wkr-held {
-  --past-top: 16px;
-  --past-foot: 24px;
+.wkr-page > .wkr-held {
+  inset-inline: var(--page-side);
 }
-/* At the foot it can go below `Show more`, which isn't in the list. */
-[data-keeps="bottom"] > .wkr-list {
-  display: contents;
+/* As wide as the jobs beside the report, inside their card's line. */
+.wkr-panel .wkr-held {
+  inset-inline: auto calc(var(--page-side) + 1px);
+  width: 407px;
 }
-/* Its room there. It comes with the rows from before, so nothing moves later. */
-.wkr-jobs[data-spare] {
-  padding-bottom: 48px;
+/* Then what scrolls holds the bar, not the list, which ends before it does. */
+.wkr-jobs[data-keeps] > .wkr-list {
+  position: static;
 }
 .wkr-held > .wkr-changed {
-  height: 100%;
+  position: sticky;
+  bottom: 0;
+  flex-shrink: 0;
   box-sizing: border-box;
+  height: 48px;
   padding: 0 20px;
+  border-top: 1px solid var(--border-strong);
   border-radius: 0;
-  background: none;
+  background: var(--bg-sheet);
+  pointer-events: auto;
+}
+.wkr-held[data-edge="top"] > .wkr-changed {
+  top: 0;
+  bottom: auto;
+  border-top: 0;
+  border-bottom: 1px solid var(--border-strong);
 }
 @media (pointer: coarse) {
   .wkr-held .hum-key {
@@ -653,9 +665,18 @@
   --duration-drawer-exit: 200ms;
 }
 .wkr-drawer-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* As tall as the drawer at least, with the room the page has at its foot. */
+.wkr-drawer-body > .wkr-jobs {
+  position: relative;
+  flex: 1 0 auto;
+  padding-bottom: 48px;
 }
 .wkr-drawer-body .wkr-jobs-head {
   padding-inline-end: 12px;
@@ -789,8 +810,8 @@
   }
 }
 @media (max-width: 767px) {
-  .wkr {
-    padding: 16px 16px 24px;
+  .wkr-page {
+    --page-side: 16px;
   }
   .wkr-report {
     padding: 20px 16px 16px;

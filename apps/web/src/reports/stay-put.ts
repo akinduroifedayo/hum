@@ -404,9 +404,17 @@ export function tallerBy(
   return over + sum(will, next) - sum(was, names) + under;
 }
 
+/** The last thing in a part. A layer over it has no place among them. */
+function lastIn(part: Element): Element {
+  let el = part.lastElementChild;
+  while (el && getComputedStyle(el).position === "absolute")
+    el = el.previousElementSibling;
+  return el ?? part;
+}
+
 /** How tall a part is by what is in it, where it's stretched beside another. */
 export function ownHeight(part: HTMLElement): number {
-  const last = (part.lastElementChild ?? part).getBoundingClientRect().bottom;
+  const last = lastIn(part).getBoundingClientRect().bottom;
   const pad = Number.parseFloat(getComputedStyle(part).paddingBottom) || 0;
   return last - topOf(part) + pad;
 }
@@ -454,9 +462,7 @@ export function plannedScroll(
     sum(was, names.slice(0, names.indexOf(row)));
   const taller = grows.over + sum(will, next) - sum(was, names) + grows.under;
   const { bottom } = section.getBoundingClientRect();
-  const room =
-    bottom -
-    (section.lastElementChild ?? section).getBoundingClientRect().bottom;
+  const room = bottom - lastIn(section).getBoundingClientRect().bottom;
   const pad = Number.parseFloat(getComputedStyle(section).paddingBottom) || 0;
   // Beside a taller part of the page the list has room of its own to fill.
   const spare = Math.max(0, room - pad);
@@ -636,7 +642,7 @@ export function noticeEdge(
   return covered && top >= Math.max(0, start) + height ? "top" : "bottom";
 }
 
-/** How high the notice is, as `.wkr-held` has it. */
+/** How high the notice is, as the bar in `.wkr-held` has it. */
 const NOTICE = 48;
 
 /** The edge the notice is at, for as long as it shows. */

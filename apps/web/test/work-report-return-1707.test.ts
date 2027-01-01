@@ -3993,6 +3993,24 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
           for (const call of [...laidOut]) call();
           assert.equal(scroll, 0);
         });
+      it("shows the figure when the drawer gives focus back a frame later", async () => {
+        const { at } = await opened();
+        [scroll, under] = [1000, 5000];
+        figure.getBoundingClientRect = () => ({
+          top: VIEW + 1500 - scroll,
+          bottom: VIEW + 1530 - scroll,
+        });
+        focusOn(nodes.close);
+        pressNothing();
+        await at.settle();
+        await resize(at, true, null);
+        assert.equal(focus, BODY);
+        for (const call of [...laidOut]) call();
+        assert.equal(scroll, 1000, "nothing to show yet");
+        focusOn(figure);
+        await at.settle();
+        assert.equal(scroll, 1535);
+      });
       it("shows a figure that something at the foot lies over", async () => {
         const { at } = await opened();
         [scroll, under, foot] = [1000, 5000, 60];
@@ -5335,6 +5353,84 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       at.control.arrive(place);
       at.go(true);
     };
+
+    for (const which of ["the jobs", "both"] as const)
+      it(`brings in ${which} kept back with the report's Try again, and not before it works`, async () => {
+        const { at, finish } = await loading(3, { wide: true });
+        at.control.mayShow.current = () => which === "the jobs";
+        if (which === "the jobs") at.control.mayLetIn.current = () => false;
+        await finish();
+        assert.equal(at.control.held, which === "both");
+        assert.equal(at.control.moves.differs, true);
+        const was = [...drawnRows];
+        for (let n = 1; n <= 3; n++) {
+          figuresSay = refusal(500, "server");
+          at.control.tryAgain();
+          await at.settle();
+          assert.equal(at.control.failures, n, "each failure is said");
+          assert.equal(at.control.moves.differs, true, "and says so");
+          assert.deepEqual(drawnRows, was);
+        }
+        figuresSay = null;
+        at.control.tryAgain();
+        await at.settle();
+        assert.equal(at.control.failed, null);
+        assert.equal(at.control.held, false);
+        assert.equal(at.control.moves.differs, false);
+        assert.equal(drawnRows[0], "new001:0");
+      });
+
+    it("keeps the words for no jobs while newer figures are held", async () => {
+      work = [];
+      const at = open();
+      await at.settle();
+      const none = () =>
+        at
+          .jobs()
+          .filter(({ props }) => props.className === "wkr-none")
+          .map(({ props }) => props.children);
+      const was = none();
+      assert.equal(was.length, 1);
+      at.control.mayShow.current = () => false;
+      again(at);
+      await at.settle();
+      assert.equal(at.control.held, true);
+      assert.deepEqual(none(), was);
+    });
+
+    it("says each failure of the report, with figures there and with none", async () => {
+      work = run("job", 20);
+      figuresSay = refusal(500, "server");
+      const at = open();
+      const said = () =>
+        at
+          .page()
+          .filter(
+            ({ type, props }) =>
+              type === "p" &&
+              JSON.stringify(props.children)?.includes("This report didn"),
+          )
+          .map((each) => (each as { key?: unknown }).key);
+      await at.settle();
+      assert.equal(at.control.failures, 1);
+      at.control.tryAgain();
+      await at.settle();
+      assert.equal(at.control.failures, 2);
+      figuresSay = null;
+      at.control.tryAgain();
+      await at.settle();
+      assert.ok(at.control.read);
+      figuresSay = refusal(500, "server");
+      at.control.reload();
+      await at.settle();
+      const first = said();
+      at.control.tryAgain();
+      await at.settle();
+      assert.equal(first.length, 1);
+      assert.equal(said().length, 1);
+      assert.notDeepEqual(said(), first, "its words are put there again");
+    });
+
     /** Whether figures may come in, and how often that is asked. */
     const judged = (at: ReturnType<typeof open>, may = false) => {
       const asked = { times: 0 };

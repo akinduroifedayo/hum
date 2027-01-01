@@ -173,8 +173,6 @@ export function WorkJobs({
   // Back from a job: the list as it was left, until it has been read again.
   const [left, setLeft] = useState(() => report.recordPlace.current);
   const [endedLeft] = useState(report.endedAtArrival);
-  /** Its room under the rows then stays, as they can be at the page's end. */
-  const [returned] = useState(left !== null);
   /** The refusals this page has settled focus for. */
   const settled = useRef(moves.refusals);
   const readSince = moves.ended !== endedLeft;
@@ -590,15 +588,6 @@ export function WorkJobs({
   const atFoot = close !== undefined && report.waits;
   const [noticeAt, setNoticeAt] = useState<{ row: string | null } | null>(null);
   const edge = useNoticeEdge(keeps || atFoot, section, refresh);
-  /** Room for the bar under the rows, where that moves nothing below them. */
-  const [spare, setSpare] = useState(false);
-  useLayoutEffect(() => {
-    if (!keeps && !atFoot) return;
-    setSpare(
-      close !== undefined ||
-        !shows(section.current?.parentElement?.nextElementSibling),
-    );
-  }, [keeps, atFoot, close]);
   useLayoutEffect(() => {
     if (!keeps) return;
     setNoticeAt({ row: noticeAfter(section.current) });
@@ -789,7 +778,6 @@ export function WorkJobs({
       // What its controls are for, but a job and the way out: an answer can
       // bring other dates while one is pressed.
       data-of={title}
-      data-spare={returned || ((keeps || atFoot) && spare) || undefined}
     >
       <PartChanging of={changes} />
       <header className="wkr-jobs-head">
@@ -869,7 +857,7 @@ export function WorkJobs({
           />
         </div>
       ) : null}
-      {list && !old && list.total === 0 ? (
+      {list && (!old || keeps) && list.total === 0 ? (
         <p className="wkr-none">{workJobsEmpty(list.totals, kind)}</p>
       ) : null}
       {/* The rows let in look new once they are there: that takes longer. */}

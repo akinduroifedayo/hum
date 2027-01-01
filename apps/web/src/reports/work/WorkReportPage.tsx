@@ -182,6 +182,8 @@ export function WorkReportPage({
   /** The window got wide enough for the jobs, so the drawer goes by itself. */
   const widened = beside && drawer;
   const inDrawer = useRef<Element | null>(null);
+  /** The page is finding its size after that, and only Hum may scroll it. */
+  const [settling, setSettling] = useState(false);
   useLayoutEffect(() => {
     inDrawer.current = widened ? hadFocus.current : null;
   }, [widened, hadFocus]);
@@ -202,19 +204,33 @@ export function WorkReportPage({
     };
   }, [drawer, beside]);
   const afterDrawer = useEffectEvent(() => {
-    // What they let go of themselves is no longer known here.
-    if (!nothingHasFocus() || !(inDrawer.current || yetToFocus.current)) return;
     const opener = openerNow(page.current, report.opener.current);
     // Over the figures, and there at any width, as the jobs' heading isn't.
     const over = page.current?.querySelector<HTMLElement>(".wkr-headline");
     const to = opener ?? over ?? heading.current;
-    if (opener) opener.focus({ preventScroll: true });
-    else ringHeading(to);
     if (!to) return;
-    // In the same frame, once the chart has its new width too.
+    // What they let go of themselves is no longer known here. The drawer can
+    // give focus back then, and what has it shows all the same.
+    if (nothingHasFocus() && (inDrawer.current || yetToFocus.current)) {
+      if (opener) opener.focus({ preventScroll: true });
+      else ringHeading(to);
+    }
+    // In the same frame, once the chart has its new width too. After that the
+    // page is the browser's to keep still again.
+    setSettling(true);
     const settled = new ResizeObserver(() => {
       settled.disconnect();
-      if (document.activeElement === to) showWhole(page.current, to);
+      const show = () => {
+        if (document.activeElement !== to) return false;
+        showWhole(page.current, to);
+        return true;
+      };
+      const shown = show();
+      requestAnimationFrame(() => {
+        // The drawer can give focus back a frame later than this looked.
+        if (!shown) show();
+        setSettling(false);
+      });
     });
     settled.observe(to);
   });
@@ -288,12 +304,14 @@ export function WorkReportPage({
     return (
       <Changing of={changes}>
         <main className="shell-sheet pmc-sheet is-washed wkr" ref={page}>
-          {head()}
-          <EmptyView
-            className="pm-empty"
-            title={t("session.work-report.refused")}
-            body={backlogCopy.accessBody}
-          />
+          <div className="wkr-page">
+            {head()}
+            <EmptyView
+              className="pm-empty"
+              title={t("session.work-report.refused")}
+              body={backlogCopy.accessBody}
+            />
+          </div>
         </main>
       </Changing>
     );
@@ -363,136 +381,143 @@ export function WorkReportPage({
       <main
         className="shell-sheet pmc-sheet is-washed wkr"
         aria-busy={busy}
+        data-still={drawer || settling || undefined}
         ref={page}
       >
-        {head(
-          <button
-            type="button"
-            // It waits without losing focus.
-            className={`hum-btn hum-btn--secondary${shown && exports ? "" : " is-locked"}`}
-            aria-disabled={!shown || !exports || undefined}
-            onClick={() => {
-              if (!exports || !shown || !size || !at) return;
-              saveFile({
-                blob: new Blob([overviewCsv(workFileRows(shown, size, at))], {
-                  type: "text/csv;charset=utf-8",
-                }),
-                name: workFileName(shown),
-              });
-            }}
-          >
-            <Icon id="download" size={16} />
-            {web("web.reports-overview.export")}
-          </button>,
-        )}
-        <WorkControls
-          dates={moving ?? place.dates}
-          choice={report.choice}
-          moving={moving !== null}
-          days={days}
-          today={today}
-          filters={place.filters}
-          choices={choices}
-          fields={fields}
-          onDates={report.chooseDates}
-          onTyping={() => report.moveTo(null)}
-          onFilters={(filters) => show({ ...place, filters })}
-          onFilterOpen={onFilterOpen}
-        />
-        {read && !online ? (
-          <p className="pmc-offline" role="status">
-            <Icon id="wifi-off" size={16} />
-            {pmComplianceOfflineText(read.as_of, timeZone)}
-          </p>
-        ) : null}
-        {read && failed ? (
-          <div className="wkr-failed" role="alert">
-            <p>{t("session.work-report.failed")}</p>
-            <TryAgain onClick={report.tryAgain} busy={busy} keepsFocus />
-          </div>
-        ) : null}
-        {!read && (failed || !online) ? (
-          <LoadFailed
-            className="wash-card pmc-failed"
-            title={
-              online
-                ? t("session.work-report.failed")
-                : t("session.work-report.connect")
-            }
-            body=""
-            offline={!online}
-            onRetry={report.tryAgain}
-            busy={busy}
-            keepsFocus
+        <div className="wkr-page">
+          {head(
+            <button
+              type="button"
+              // It waits without losing focus.
+              className={`hum-btn hum-btn--secondary${shown && exports ? "" : " is-locked"}`}
+              aria-disabled={!shown || !exports || undefined}
+              onClick={() => {
+                if (!exports || !shown || !size || !at) return;
+                saveFile({
+                  blob: new Blob([overviewCsv(workFileRows(shown, size, at))], {
+                    type: "text/csv;charset=utf-8",
+                  }),
+                  name: workFileName(shown),
+                });
+              }}
+            >
+              <Icon id="download" size={16} />
+              {web("web.reports-overview.export")}
+            </button>,
+          )}
+          <WorkControls
+            dates={moving ?? place.dates}
+            choice={report.choice}
+            moving={moving !== null}
+            days={days}
+            today={today}
+            filters={place.filters}
+            choices={choices}
+            fields={fields}
+            onDates={report.chooseDates}
+            onTyping={() => report.moveTo(null)}
+            onFilters={(filters) => show({ ...place, filters })}
+            onFilterOpen={onFilterOpen}
           />
-        ) : null}
-        {!read && !failed && online ? <Waiting /> : null}
-        {read && !shown ? (
-          <div className="wkr-panel">
-            <p className="wkr-later">{t("session.work-report.notStarted")}</p>
-          </div>
-        ) : null}
-        {read && shown && at ? (
-          <div className="wkr-panel">
-            <div className="wkr-report" ref={setLeft}>
-              {figures(read, shown, at)}
+          {read && !online ? (
+            <p className="pmc-offline" role="status">
+              <Icon id="wifi-off" size={16} />
+              {pmComplianceOfflineText(read.as_of, timeZone)}
+            </p>
+          ) : null}
+          {read && failed ? (
+            <div className="wkr-failed" role="alert">
+              {/* Each failure is said, though its words are the same. */}
+              <p key={report.failures}>{t("session.work-report.failed")}</p>
+              <TryAgain onClick={report.tryAgain} busy={busy} keepsFocus />
             </div>
-            {beside ? jobs() : null}
-          </div>
-        ) : null}
-        {read ? rightNow(read) : null}
-        {coming ? (
-          <div
-            className="wkr-coming"
-            aria-hidden
-            inert
-            ref={unseen}
-            style={{
-              width: (
-                left?.parentElement ??
-                // i18n-ignore: a CSS selector
-                page.current?.querySelector<HTMLElement>(":scope > .wkr-now")
-              )?.offsetWidth,
-            }}
-          >
-            {shown && coming.report ? (
-              <div
-                className="wkr-report"
-                style={{ width: left?.getBoundingClientRect().width }}
-              >
-                {figures(
-                  coming,
-                  coming.report,
-                  workDaysAt(coming),
-                  rowsDrawn(page.current) > WORK_ROWS,
-                )}
+          ) : null}
+          {!read && (failed || !online) ? (
+            <LoadFailed
+              className="wash-card pmc-failed"
+              title={
+                online
+                  ? t("session.work-report.failed")
+                  : t("session.work-report.connect")
+              }
+              body=""
+              offline={!online}
+              failures={report.failures}
+              onRetry={report.tryAgain}
+              busy={busy}
+              keepsFocus
+            />
+          ) : null}
+          {!read && !failed && online ? <Waiting /> : null}
+          {read && !shown ? (
+            <div className="wkr-panel">
+              <p className="wkr-later">{t("session.work-report.notStarted")}</p>
+            </div>
+          ) : null}
+          {read && shown && at ? (
+            <div className="wkr-panel">
+              <div className="wkr-report" ref={setLeft}>
+                {figures(read, shown, at)}
               </div>
-            ) : null}
-            {rightNow(coming)}
-          </div>
-        ) : null}
-        <p className="sr-only" role="status">
-          {waits ? t("session.work-report.listChanged") : null}
-        </p>
-        {waits ? (
-          <div className="wkr-held" data-edge={edge}>
-            <div className="wkr-changed">
-              <p>{t("session.work-report.listChanged")}</p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                ref={refresh}
-                onClick={() => {
-                  // This button goes with the notice.
-                  (jobsHeading.current ?? heading.current)?.focus();
-                  report.moves.refresh();
-                }}
-              >
-                {t("session.work-report.refreshList")}
-              </button>
+              {beside ? jobs() : null}
             </div>
-          </div>
-        ) : null}
+          ) : null}
+          {read ? rightNow(read) : null}
+          {coming ? (
+            <div
+              className="wkr-coming"
+              aria-hidden
+              inert
+              ref={unseen}
+              style={{
+                width: (
+                  left?.parentElement ??
+                  // i18n-ignore: a CSS selector
+                  page.current?.querySelector<HTMLElement>(
+                    ".wkr-page > .wkr-now",
+                  )
+                )?.offsetWidth,
+              }}
+            >
+              {shown && coming.report ? (
+                <div
+                  className="wkr-report"
+                  style={{ width: left?.getBoundingClientRect().width }}
+                >
+                  {figures(
+                    coming,
+                    coming.report,
+                    workDaysAt(coming),
+                    rowsDrawn(page.current) > WORK_ROWS,
+                  )}
+                </div>
+              ) : null}
+              {rightNow(coming)}
+            </div>
+          ) : null}
+          <p className="sr-only" role="status">
+            {waits ? t("session.work-report.listChanged") : null}
+          </p>
+          {waits ? (
+            <div className="wkr-held" data-edge={edge}>
+              <div className="wkr-changed">
+                <p>{t("session.work-report.listChanged")}</p>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  ref={refresh}
+                  onClick={() => {
+                    // This button goes with the notice.
+                    (jobsHeading.current ?? heading.current)?.focus();
+                    report.moves.refresh();
+                  }}
+                >
+                  {t("session.work-report.refreshList")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
         {!beside && shown && at && size ? (
           <Drawer
             isOpen={drawer}

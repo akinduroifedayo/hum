@@ -21,7 +21,7 @@ export function movesPage(
   // i18n-ignore: a CSS selector
   const report = each(page, ".wkr-panel > .wkr-report");
   // i18n-ignore: a CSS selector
-  const now = each(page, ":scope > .wkr-now");
+  const now = each(page, ":scope > .wkr-page > .wkr-now");
   const [next, nextNow] = [
     each(unseen, ".wkr-report"),
     each(unseen, ".wkr-now"),

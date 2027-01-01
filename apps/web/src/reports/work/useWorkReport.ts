@@ -185,6 +185,10 @@ export function useWorkReport({
   const [attempt, setAttempt] = useState(0);
   /** `Try again` was pressed, so what it is under stays until that is read. */
   const [again, setAgain] = useState(false);
+  const againNow = useRef(false);
+  againNow.current = again;
+  /** How many times the figures failed to load, so each is said. */
+  const [failures, setFailures] = useState(0);
   /**
    * With nothing read before, as after a reload, the report waits for the row
    * it goes back to, so that both show at their place at once.
@@ -196,14 +200,13 @@ export function useWorkReport({
       // The same choice again reads its list again too.
       const keeps = keepsRows.current || heldNow.current || keptNow.current;
       if (keeps) setAttempt((n) => n + 1);
-      keepsRows.current = false;
+      releaseJobs.current();
       // A kind or a row asks for jobs alone: figures on their way are Hum's.
       const { dates, filters } = now.current.place;
       const isSame =
         JSON.stringify([dates, filters]) ===
         JSON.stringify([next.dates, next.filters]);
       if (keeps || !isSame) own.current = true;
-      ownJobs.current = true;
       setHeld(false);
       setAgain(false);
       setAwaits(false);
@@ -292,6 +295,7 @@ export function useWorkReport({
   signedOut.current = onSignedOut;
   const askAccess = useAccess(visit);
   const holdJobs = useRef(() => {});
+  const releaseJobs = useRef(() => {});
   /** Jobs were read and are kept back, with no list to say so over. */
   const keptNow = useRef(false);
 
@@ -409,6 +413,10 @@ export function useWorkReport({
       if (live) {
         // It draws them unseen, so before anything else here is drawn.
         const comes = !result.ok || comesIn.current(result.value);
+        // They asked for both, so the jobs kept back come in with these. Until
+        // these are here, all that was kept back still is, and says so.
+        if (result.ok && againNow.current) releaseJobs.current();
+        if (!result.ok) setFailures((n) => n + 1);
         asking.current = false;
         setBusy(false);
         setAgain(false);
@@ -520,6 +528,7 @@ export function useWorkReport({
   });
   ended.current.now = moves.ended;
   holdJobs.current = moves.hold;
+  releaseJobs.current = moves.release;
   keptNow.current = moves.kept;
   const jobsShow = beside || drawer;
   /**
@@ -528,7 +537,7 @@ export function useWorkReport({
    */
   const waits =
     (held || (jobsShow && moves.kept)) &&
-    !own.current &&
+    (!own.current || again) &&
     !(jobsShow && (moves.differs || moves.notice === "changed"));
   const awaiting =
     awaits &&
@@ -563,6 +572,7 @@ export function useWorkReport({
     settled,
     busy,
     failed,
+    failures,
     reload,
     tryAgain,
     beside,
@@ -937,6 +947,17 @@ function useMoves({
       });
   };
 
+  /** They asked for the figures and the jobs, so nothing is kept back. */
+  const release = useCallback(() => {
+    keepsRows.current = false;
+    again.current = false;
+    readAgain.current = false;
+    own.current = true;
+    setDiffers(false);
+    setKept(false);
+    setNotice((was) => (was === "changed" ? null : was));
+  }, [keepsRows, own]);
+
   return {
     list: list?.visit === visit ? list : null,
     swap,
@@ -966,15 +987,11 @@ function useMoves({
       setDiffers(true);
       setEnded((n) => n + 1);
     },
+    release,
     /** Reads the figures and the jobs again, so they agree. */
     refresh: () => {
-      keepsRows.current = false;
-      again.current = false;
-      setDiffers(false);
-      setKept(false);
+      release();
       setNotice(null);
-      readAgain.current = false;
-      own.current = true;
       onRefresh();
     },
     retry: () => {
