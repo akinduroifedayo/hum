@@ -201,20 +201,23 @@ function axisLabels(
 
 /**
  * The labels with room for their words, given the pixels each bar has and how
- * much each label takes before the next can start.
+ * much each label takes before the next can start. The last one always has
+ * room: its words start at `last`, which can be before its own day.
  */
 export function labelsThatFit(
   labels: readonly WorkAxisLabel[],
   pixels: number,
   room: number | ((label: WorkAxisLabel) => number),
+  last?: number,
 ): WorkAxisLabel[] {
   const kept: WorkAxisLabel[] = [];
   const roomFor = typeof room === "number" ? () => room : room;
   // From the newest back: it is the one that matters.
+  let next = Number.POSITIVE_INFINITY;
   for (const label of labels.toReversed()) {
-    const next = kept[0];
-    if (!next || (next.at - label.at) * pixels >= roomFor(label))
-      kept.unshift(label);
+    if ((next - label.at) * pixels < roomFor(label)) continue;
+    next = kept.length === 0 ? (last ?? label.at) : label.at;
+    kept.unshift(label);
   }
   return kept;
 }

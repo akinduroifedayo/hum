@@ -203,18 +203,27 @@ export function WorkChartPanel({
   const least = chart.labels[0]?.size === "month" ? 34 : 52;
   // A day in another year has its year too, which takes twice the room. Days
   // of one year all take the widest one's, so they stay evenly apart.
-  // One with no room there is left out: anywhere else it would stand under
-  // another day.
-  const inside = chart.labels.filter(
-    (label) => x(label.at) + 2 + wide(...axisWords(label)) <= width + BESIDE,
-  );
-  const labels = labelsThatFit(inside, slot, ({ day }) =>
-    Math.max(
-      least,
-      ...chart.labels
-        .filter((other) => other.day.slice(0, 4) === day.slice(0, 4))
-        .map((other) => wide(...axisWords(other)) + LABEL_GAP),
-    ),
+  const newest = chart.labels.at(-1);
+  // The newest always shows. With no room at its own day it ends where the
+  // chart does, and any other it would run into is left out, never moved.
+  const labelLeft = (label: WorkAxisLabel) => {
+    const own = x(label.at) + 2;
+    const words = wide(...axisWords(label));
+    return label === newest && own + words > width + BESIDE
+      ? Math.max(0, width - words)
+      : own;
+  };
+  const labels = labelsThatFit(
+    chart.labels,
+    slot,
+    ({ day }) =>
+      Math.max(
+        least,
+        ...chart.labels
+          .filter((other) => other.day.slice(0, 4) === day.slice(0, 4))
+          .map((other) => wide(...axisWords(other)) + LABEL_GAP),
+      ),
+    newest && newest.at + (labelLeft(newest) - x(newest.at) - 2) / slot,
   );
   const placed = endFigures(plot, ends, workFigure, figureWide);
   const figures = besideTip(placed, tip, figureWide);
@@ -316,7 +325,7 @@ export function WorkChartPanel({
               <span
                 key={`day-${label.day}`}
                 className={axisWords(label)[0]}
-                style={{ left: x(label.at) + 2, top: foot + 5 }}
+                style={{ left: labelLeft(label), top: foot + 5 }}
               >
                 {axisWords(label)[1]}
               </span>

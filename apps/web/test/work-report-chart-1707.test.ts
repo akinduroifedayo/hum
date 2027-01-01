@@ -26,7 +26,7 @@ const { WorkChartPanel } = await import(
   "../src/reports/work/WorkChartPanel.tsx"
 );
 const { parseWorkReport, endDay } = await import("@hum/session/work-report");
-const { workDaysAt, workFigure } = await import(
+const { workAxisText, workDaysAt, workFigure } = await import(
   "@hum/session/work-report-words"
 );
 const { workChart } = await import("@hum/session/work-report-chart");
@@ -259,8 +259,14 @@ async function chart() {
   };
 }
 
-/** Days are evenly apart, so a date is as far from the next as its day is. */
-function standsAtItsOwn(days: { text: string; from: number }[]) {
+/**
+ * Days are evenly apart, so a date is as far from the next as its day is. Only
+ * the last can be left of that, to end where the chart does (#1786).
+ */
+function standsAtItsOwn(
+  days: { text: string; from: number; wide: number }[],
+  width: number,
+) {
   const time = (text: string) =>
     Date.parse(`${/\d{4}/.test(text) ? text : `${text} 2027`} UTC`);
   const [first, ...rest] = days;
@@ -268,9 +274,10 @@ function standsAtItsOwn(days: { text: string; from: number }[]) {
   if (!first || !second || Number.isNaN(time(first.text))) return;
   const day =
     (second.from - first.from) / (time(second.text) - time(first.text));
-  for (const { text, from } of rest)
+  for (const [n, { text, from, wide }] of rest.entries())
     assert.ok(
-      Math.abs(from - first.from - day * (time(text) - time(first.text))) < 1,
+      Math.abs(from - first.from - day * (time(text) - time(first.text))) < 1 ||
+        (n === rest.length - 1 && Math.abs(from + wide - width) < 0.01),
       `${text} stands at its own day`,
     );
 }
@@ -328,7 +335,18 @@ describe("One chart, changed while it stays on the page (#1707)", () => {
         assert.ok(days.length > 0, `${from} to ${to} at ${wide}`);
         for (const { text, from, wide: words } of days)
           assert.ok(from + words <= wide + 14, `${text} ends by ${wide}`);
-        standsAtItsOwn(days);
+        standsAtItsOwn(days, wide);
+        const { read, report } = answer(from, to, 2, "2027-01-05");
+        const named = workChart(read, report).labels.at(-1);
+        assert.ok(named);
+        assert.ok(
+          days
+            .at(-1)
+            ?.text.startsWith(
+              workAxisText(named.day, named.size, "2027-01-05"),
+            ),
+          `${from} to ${to} ends with its last date at ${wide}`,
+        );
         for (const [n, day] of days.slice(0, -1).entries()) {
           const next = days[n + 1];
           assert.ok(
@@ -353,10 +371,12 @@ describe("One chart, changed while it stays on the page (#1707)", () => {
       assert.ok(after.length < before.length, "fewer have room");
       for (const { text, from, wide } of after)
         assert.ok(from + wide <= 850 + 14, `${text} ends by the edge`);
-      standsAtItsOwn(after);
+      standsAtItsOwn(after, 850);
       const newest = ({ text }: { text: string }) => text.startsWith("31 Dec");
       assert.ok(before.some(newest));
-      assert.ok(!after.some(newest), "not under an earlier day");
+      const last = after.at(-1);
+      assert.ok(last && newest(last), "the last date always shows");
+      assert.equal(last.from + last.wide, 850, "and ends where the chart does");
     } finally {
       letter = 8;
     }

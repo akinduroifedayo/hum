@@ -388,6 +388,15 @@ describe("the chart", () => {
     );
   });
 
+  it("keeps the newest day where its words had to go, and none they reach", () => {
+    // It starts a week and a bit before its own day.
+    const from = chart.labels.at(-1)!.at - 8;
+    assert.deepEqual(
+      labelsThatFit(chart.labels, 3, 18, from).map(({ day }) => day),
+      ["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14", "2026-12-28"],
+    );
+  });
+
   it("draws quiet days after dates that ended", () => {
     const ended = workChart(ENDED, ENDED.report);
     assert.equal(ended.end, 21);
