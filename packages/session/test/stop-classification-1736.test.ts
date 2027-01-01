@@ -349,17 +349,98 @@ describe("affected assets, their impact and their failures", () => {
 
   it("names only the stops of an interruption it counts", () => {
     const named = (...stops: ImpactStop[]) =>
-      stopImpact(stops, within).assets.map((a) => a.stop_ids);
+      stopImpact(stops, within).assets.map((a) => [a.outside_ids, a.stop_ids]);
     // It ended as the dates began, and no later stop touches it.
     const before = stop(1, { stopped_at: at(-90), restarted_at: at(-60) });
     const later = stop(2, { stopped_at: at(0), restarted_at: at(20) });
-    assert.deepEqual(named(before, later), [[later.id]]);
+    assert.deepEqual(named(before, later), [[[], [later.id]]]);
     assert.deepEqual(named(before), []);
-    // One that starts at that moment goes on with it: both are the evidence.
+    // One that starts at that moment goes on with it, and it adds no time.
     const next = stop(3, { stopped_at: at(-60), restarted_at: at(-50) });
     assert.deepEqual(named(before, next, later), [
-      [before.id, next.id, later.id],
+      [[before.id], [next.id, later.id]],
     ]);
+  });
+
+  describe("judges a whole interruption, whatever the dates", () => {
+    const DAY = 24 * 60;
+    /** The day the scene is in, the next, and both. */
+    const days = {
+      first: { from: at(-DAY), to: at(0), asOf: at(3 * DAY) },
+      second: { from: at(0), to: at(DAY), asOf: at(3 * DAY) },
+      both: { from: at(-DAY), to: at(DAY), asOf: at(3 * DAY) },
+    };
+    const over = (from: number, to: number | null, more = {}) => ({
+      stopped_at: at(from),
+      restarted_at: to === null ? null : at(to),
+      ...more,
+    });
+    const verdict = (stops: ImpactStop[], within: typeof days.first) => {
+      const seen = stopImpact(stops, within);
+      const [a] = seen.assets;
+      return [
+        [
+          seen.confirmed_failures,
+          seen.disputed_failures,
+          seen.unknown_failures,
+        ],
+        a?.settled_by,
+      ];
+    };
+
+    it("gives one answer on both sides of midnight", () => {
+      // Yes runs 23:50 to 00:20. One corrected to No begins at 00:05.
+      const yes = stop(1, { failed: "yes", ...over(-10, 20) });
+      const no = {
+        ...stop(2, over(5, 30)),
+        failed: "no" as const,
+        failed_received: 40n,
+      };
+      const corrected = { ...no, failed_corrected: 40n };
+      const settled = [[0, 0, 0], { [id(101)]: id(102) }];
+      assert.deepEqual(verdict([yes, corrected], days.first), settled);
+      assert.deepEqual(verdict([yes, corrected], days.both), settled);
+      assert.deepEqual(verdict([yes, no], days.first), [[0, 1, 0], {}]);
+      assert.deepEqual(verdict([yes, no], days.both), [[0, 1, 0], {}]);
+      // It began the day before, so the second day counts no onset.
+      assert.deepEqual(verdict([yes, corrected], days.second), settled);
+    });
+
+    it("counts only time in the dates, and keeps what lies outside apart", () => {
+      const yes = stop(1, { failed: "yes", ...over(-10, 20) });
+      const no = stop(2, { failed: "no", ...over(5, 30) });
+      const [first] = stopImpact([yes, no], days.first).assets;
+      assert.equal(first?.stopped_ms, 10 * MINUTE);
+      assert.deepEqual(first?.stop_ids, [yes.id]);
+      assert.deepEqual(first?.outside_ids, [no.id]);
+      const [second] = stopImpact([yes, no], days.second).assets;
+      assert.equal(second?.stopped_ms, 30 * MINUTE);
+      assert.deepEqual(second?.stop_ids, [yes.id, no.id]);
+      assert.deepEqual(second?.outside_ids, []);
+      assert.equal(second?.carried_in, 1);
+    });
+
+    it("joins a chain whose middle stop alone touches both ends", () => {
+      const chain = [
+        stop(1, { failed: "yes", ...over(-30, -5) }),
+        stop(2, over(-10, 10)),
+        stop(3, { failed: "no", ...over(8, 40) }),
+      ];
+      for (const within of [days.first, days.both])
+        assert.deepEqual(verdict(chain, within), [[0, 1, 0], {}]);
+      assert.equal(stopImpact(chain, days.first).assets[0]?.stops_started, 1);
+      assert.equal(stopImpact(chain, days.second).assets[0]?.carried_in, 1);
+    });
+
+    it("groups a stop still running by how long it ran, not by the dates' end", () => {
+      const running = stop(1, { failed: "yes", ...over(-10, null) });
+      const next = stop(2, { failed: "no", ...over(2 * DAY, 2 * DAY + 5) });
+      assert.deepEqual(verdict([running, next], days.first), [[0, 1, 0], {}]);
+      assert.equal(
+        stopImpact([running, next], days.first).assets[0]?.stopped_ms,
+        10 * MINUTE,
+      );
+    });
   });
 
   it("keeps an unanswered stop apart from a No", () => {

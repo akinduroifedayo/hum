@@ -19,6 +19,7 @@ import type { Pool, PoolClient } from "pg";
 import { openStopOrder } from "./access.ts";
 import { ACCOUNTS } from "./asset-downtime.ts";
 import { siteHistory } from "./site-history.ts";
+import { interruptionOf } from "./stop-interruption.ts";
 import { readerAt } from "./stop-reasons.ts";
 
 /** One stop behind the counts, as it was recorded. */
@@ -59,15 +60,24 @@ export interface StopImpactAnswer extends Omit<StopImpact, "assets"> {
     ends_at: string;
     so_far: boolean;
   };
-  /** Stops listed below with no reason recorded. */
+  /** Stops in the dates, as `stops` lists them below, with no reason recorded. */
   uncoded_stops: number;
   /**
    * Each machine's own time and failures. Never add the times up: one failure
    * can stop several machines at once, and their sum isn't time a line lost.
    */
-  assets: (Omit<AssetImpact, "asset_id" | "stop_ids" | "settled_by"> & {
+  assets: (Omit<
+    AssetImpact,
+    "asset_id" | "stop_ids" | "outside_ids" | "settled_by"
+  > & {
     asset: { id: string; code: string | null; name: string };
     stops: StopEvidence[];
+    /**
+     * Stops outside the dates that overlap one in them, so they are part of the
+     * same interruption and can decide whether it was a failure. No count and
+     * no time here includes them.
+     */
+    outside_period: StopEvidence[];
   })[];
 }
 
@@ -153,9 +163,7 @@ export function createStopImpactService({
         if ("problem" in range) return { error: "bad_request", ...range };
         const as_of = clock.toISOString();
         const { period } = reliabilityPeriods(range, clock, at.time_zone);
-        // An earlier stop can join one that began in the dates only by
-        // reaching them, so none that ended before is needed. One that ended
-        // just as they began is left out below when nothing goes on from it.
+        // The stops in the dates, and those joined to them on either side.
         const { rows } = await client.query<
           Omit<Row, "stopped_at" | "restarted_at" | "reached_at"> & {
             stopped_at: Date;
@@ -174,8 +182,12 @@ export function createStopImpactService({
                AND a.deleted_at IS NULL AND a.undone_at IS NULL
              LEFT JOIN person p ON p.id::text = d.created_by
              LEFT JOIN work_order w ON w.id = ${openStopOrder("d")}
-           WHERE d.site_id = $1 AND d.deleted_at IS NULL AND d.stopped_at < $3
-             AND (d.restarted_at IS NULL OR d.restarted_at >= $2)
+           WHERE d.site_id = $1 AND d.id IN (${interruptionOf(
+             `SELECT id, asset_id, stopped_at, restarted_at FROM asset_downtime
+              WHERE site_id = $1 AND deleted_at IS NULL AND stopped_at < $3
+                AND (restarted_at IS NULL OR restarted_at > $2)
+                AND tstzrange(stopped_at, restarted_at, '[]') && tstzrange($2, $3)`,
+           )})
            ORDER BY d.stopped_at, d.id`,
           [site, period.starts_at, period.ends_at],
         );
@@ -251,11 +263,18 @@ export function createStopImpactService({
           { from: period.starts_at, to: period.ends_at, asOf: as_of },
         );
         const shown = assets.map(
-          ({ asset_id, stop_ids, settled_by, ...impact }) => {
+          ({ asset_id, stop_ids, outside_ids, settled_by, ...impact }) => {
             const settled = <T extends { id: string }>(each: T) => ({
               ...each,
               failed_settled_by: settled_by[each.id] ?? null,
             });
+            const shownAs = (ids: string[]) =>
+              (evidence.get(asset_id) ?? [])
+                .filter(({ id }) => ids.includes(id))
+                .map((stop) => ({
+                  ...settled(stop),
+                  also_reported: stop.also_reported.map(settled),
+                }));
             return {
               asset: names.get(asset_id) ?? {
                 id: asset_id,
@@ -263,12 +282,8 @@ export function createStopImpactService({
                 name: "",
               },
               ...impact,
-              stops: (evidence.get(asset_id) ?? [])
-                .filter(({ id }) => stop_ids.includes(id))
-                .map((stop) => ({
-                  ...settled(stop),
-                  also_reported: stop.also_reported.map(settled),
-                })),
+              stops: shownAs(stop_ids),
+              outside_period: shownAs(outside_ids),
             };
           },
         );

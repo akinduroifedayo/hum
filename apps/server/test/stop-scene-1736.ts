@@ -26,12 +26,12 @@ const STAFF = {
 export type StopPerson = keyof typeof STAFF | "admin";
 
 /** A plant with a feed motor that drives a conveyor, and one person of each kind. */
-export async function stopScene(h: SyncHarness) {
+export async function stopScene(h: SyncHarness, timeZone = "UTC") {
   const site = await h.createSite(
     `Elm Plant ${randomUUID().slice(0, 6)}`,
     [],
     ["Viewer"],
-    "UTC",
+    timeZone,
   );
   await noCloseOutRequired(h.pool, site.id);
   const people = {} as Record<StopPerson, { id: string; token: string }>;

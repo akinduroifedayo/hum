@@ -41,8 +41,10 @@ export interface AssetImpact {
   confirmed_failures: number;
   unknown_failures: number;
   disputed_failures: number;
-  /** The stops behind these numbers: every one in an interruption they count. */
+  /** The stops in the dates that are behind these numbers. */
   stop_ids: string[];
+  /** Stops of the same interruptions that lie outside the dates. They add no time, and can decide an answer. */
+  outside_ids: string[];
   /** Each answer a correction settled, by its stop or account, with the stop that was corrected. */
   settled_by: Record<string, string>;
 }
@@ -100,17 +102,21 @@ interface Interruption {
   stops: ImpactStop[];
 }
 
-/** Accounts that overlap or touch are one interruption, as in every other downtime total. */
-function interruptions(
-  stops: readonly ImpactStop[],
-  end: number,
-): Interruption[] {
+/** When a stop ended. One still running reaches as far as any later stop. */
+const endOf = (stop: ImpactStop) =>
+  stop.restarted_at ? Date.parse(stop.restarted_at) : Number.POSITIVE_INFINITY;
+
+/**
+ * Accounts that overlap or touch are one interruption, as in every other
+ * downtime total. They join by their own times, never by the dates read.
+ */
+function interruptions(stops: readonly ImpactStop[]): Interruption[] {
   const joined: Interruption[] = [];
   for (const stop of [...stops].sort(
     (a, b) => Date.parse(a.stopped_at) - Date.parse(b.stopped_at),
   )) {
     const from = Date.parse(stop.stopped_at);
-    const to = stop.restarted_at ? Date.parse(stop.restarted_at) : end;
+    const to = endOf(stop);
     const last = joined.at(-1);
     if (last && from <= last.to) {
       last.stops.push(stop);
@@ -121,8 +127,11 @@ function interruptions(
 }
 
 /**
- * `to` is where the dates end, and a stop still running counts to `asOf` at
- * most. Assets come most stopped time first.
+ * `stops` holds whole interruptions, with their stops outside the dates: each
+ * is judged whole, and then the dates choose which count and for how long. So
+ * one that began in them reads the same whatever other dates they hold. `to` is
+ * where the dates end, and a stop still running counts to `asOf` at most.
+ * Assets come most stopped time first.
  */
 export function stopImpact(
   stops: readonly ImpactStop[],
@@ -137,12 +146,16 @@ export function stopImpact(
     else byAsset.set(stop.asset_id, [stop]);
   }
   const assets = [...byAsset].flatMap(([asset_id, own]): AssetImpact[] => {
-    const within = interruptions(own, end).filter(
+    const within = interruptions(own).filter(
       (each) => each.from < end && each.to > start,
     );
     if (within.length === 0) return [];
     const started = within.filter((each) => each.from >= start);
     const failures = started.map((each) => failureOf(each.stops).failure);
+    const inDates = (stop: ImpactStop) =>
+      Date.parse(stop.stopped_at) < end && endOf(stop) > start;
+    const ids = (keep: (stop: ImpactStop) => boolean) =>
+      within.flatMap((each) => each.stops.filter(keep).map(({ id }) => id));
     const count = (failure: Failure) =>
       failures.filter((each) => each === failure).length;
     return [
@@ -158,7 +171,8 @@ export function stopImpact(
         confirmed_failures: count("yes"),
         unknown_failures: count("unknown"),
         disputed_failures: count("disputed"),
-        stop_ids: within.flatMap((each) => each.stops.map(({ id }) => id)),
+        stop_ids: ids(inDates),
+        outside_ids: ids((stop) => !inDates(stop)),
         settled_by: Object.assign(
           {},
           ...within.map((each) => failureOf(each.stops).settled_by),

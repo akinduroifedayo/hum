@@ -609,7 +609,8 @@ describe("the impact read", () => {
         carried: asset.carried_in,
         hours: asset.stopped_ms / 3_600_000,
         stops: asset.stops.map((s: Answer) => s.id),
-        keys: Object.keys(asset).includes("stop_ids"),
+        outside: asset.outside_period.map((s: Answer) => s.id),
+        keys: Object.keys(asset).filter((key) => key.endsWith("_ids")),
       };
     };
     assert.deepEqual(await seen(), {
@@ -618,17 +619,19 @@ describe("the impact read", () => {
       carried: 0,
       hours: 1,
       stops: [later.id],
-      keys: false,
+      outside: [],
+      keys: [],
     });
     const next = p.stop({ stopped_at: at(2, 0), restarted_at: at(2, 1) });
     await p.record("operator", next);
     assert.deepEqual(await seen(), {
-      uncoded: 3,
+      uncoded: 2,
       started: 1,
       carried: 1,
       hours: 2,
-      stops: [before.id, next.id, later.id],
-      keys: false,
+      stops: [next.id, later.id],
+      outside: [before.id],
+      keys: [],
     });
   });
 
