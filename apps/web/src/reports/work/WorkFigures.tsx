@@ -72,7 +72,9 @@ export function WorkAnswer({
   return (
     <div className="wkr-answer" data-of={datesOf(report)}>
       <div>
-        <h2 className="wkr-headline">{workHeadline(report, at)}</h2>
+        <h2 className="wkr-headline" tabIndex={-1}>
+          {workHeadline(report, at)}
+        </h2>
         {why ? (
           <p className="wkr-why">
             <Words of={why} />

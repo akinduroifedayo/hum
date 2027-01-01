@@ -30,9 +30,10 @@ import { pmComplianceOfflineText } from "../../pm-compliance-copy.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../../shell/States.tsx";
 import { overviewCsv } from "../overview/overview-file.ts";
-import { openerPlace, returnToOpener } from "../record-place.ts";
+import { openerNow, openerPlace, returnToOpener } from "../record-place.ts";
 import {
   focusAfterRefusal,
+  ringHeading,
   scrollbarPressed,
   tookFocus,
   useHadFocus,
@@ -131,10 +132,27 @@ export function WorkReportPage({
   }, [lost, hadFocus]);
   // A drawer that went keeps focus off the page until its own effects end.
   useEffect(() => afterRefusal(), [lost]);
-  useOneUpdate(hadFocus);
+  /** The window got wide enough for the jobs, so the drawer goes by itself. */
+  const widened = beside && drawer;
+  const inDrawer = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    inDrawer.current = widened ? hadFocus.current : null;
+  }, [widened, hadFocus]);
+  const afterDrawer = useEffectEvent(() => {
+    if (!tookFocus(inDrawer.current)) return;
+    const opener = openerNow(page.current, report.opener.current);
+    if (opener) return opener.focus({ preventScroll: true });
+    // Over the figures, and there at any width, as the jobs' heading isn't.
+    const over = page.current?.querySelector<HTMLElement>(".wkr-headline");
+    ringHeading(over ?? heading.current);
+  });
+  // Once its own effects have ended too, as after a refusal.
   useEffect(() => {
-    if (beside) setDrawer(false);
-  }, [beside, setDrawer]);
+    if (!widened) return;
+    setDrawer(false);
+    afterDrawer();
+  }, [widened, setDrawer]);
+  useOneUpdate(hadFocus);
 
   const [left, setLeft] = useState<HTMLElement | null>(null);
   const [room, setRoom] = useState(0);

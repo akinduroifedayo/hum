@@ -51,13 +51,21 @@ export function openerPlace(
   return top === undefined ? null : { opens, nth, top };
 }
 
+/** That control on the page as it is now. */
+export function openerNow(
+  page: HTMLElement | null,
+  place: OpenerPlace | null,
+): HTMLElement | null {
+  const all = place ? openersOf(page, place.opens) : [];
+  return all[place?.nth ?? 0] ?? all[0] ?? null;
+}
+
 /** That control on the page as it is now, scrolled to where it was. */
 export function returnToOpener(
   page: HTMLElement | null,
   place: OpenerPlace | null,
 ): HTMLElement | null {
-  const all = place ? openersOf(page, place.opens) : [];
-  const opener = all[place?.nth ?? 0] ?? all[0] ?? null;
+  const opener = openerNow(page, place);
   if (place && opener) scrollBackTo(areaOf(page), opener, place.top);
   return opener;
 }

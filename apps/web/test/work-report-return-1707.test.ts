@@ -483,8 +483,8 @@ const figure = Object.assign(named("figure"), {
 });
 const reportNode = {
   parentElement: null,
-  querySelector: () => null,
-  querySelectorAll: () => [figure],
+  querySelector: (): unknown => null,
+  querySelectorAll: (): unknown[] => [figure],
 };
 
 function open(reader = "a", siteId = SITE) {
@@ -526,7 +526,7 @@ function open(reader = "a", siteId = SITE) {
       // Jobs that went with the figures are off the page before its effects run.
       const names = elements(element).map(nameOf);
       const there = names.includes("WorkJobs") || names.includes("Drawer");
-      for (const node of ofTheJobs) node.isConnected = there;
+      for (const node of [...ofTheJobs, figure]) node.isConnected = there;
       // Only the page's heading is left once the figures are refused.
       for (const node of ofTheReport) node.isConnected = control?.may === true;
       if (!there) {
@@ -3434,6 +3434,136 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
             assert.equal(focus, BODY);
             assert.equal(scroll, from, "the page stays");
           });
+
+    describe("The drawer goes because the window got wider", () => {
+      const { querySelector, querySelectorAll } = reportNode;
+      const realFrame = globalThis.requestAnimationFrame;
+      afterEach(() => {
+        Object.assign(reportNode, { querySelector, querySelectorAll });
+        globalThis.requestAnimationFrame = realFrame;
+      });
+      /** The drawer and all in it leave the page, and focus with them. */
+      const resize = async (
+        at: ReturnType<typeof open>,
+        wide: boolean,
+        had: unknown,
+      ) => {
+        beside = wide;
+        drawnRows = [];
+        nodes.close.isConnected = !wide;
+        const reads = Object.getOwnPropertyDescriptor(
+          nodes.close,
+          "isConnected",
+        );
+        // The page says so itself as it draws, for all that the jobs hold.
+        Object.defineProperty(nodes.close, "isConnected", {
+          configurable: true,
+          get: () => !wide,
+          set() {},
+        });
+        if (focus === had && !Object(had).isConnected) focus = BODY;
+        at.asFor({});
+        at.page();
+        Object.defineProperty(nodes.close, "isConnected", reads ?? {});
+      };
+      const opened = async (frames?: (() => void)[]) => {
+        const back = await returning(false, false);
+        if (frames)
+          globalThis.requestAnimationFrame = (call) =>
+            frames.push(() => call(performance.now()));
+        assert.ok(back.at.control.drawer);
+        return back;
+      };
+      for (const [what, had] of [
+        ["a job", () => rowNode("job012:0")],
+        ["Close", () => nodes.close],
+      ] as const) {
+        it(`goes to the figure that opened it, from ${what}`, async () => {
+          const { at } = await opened();
+          focusOn(had());
+          const from = scroll;
+          await resize(at, true, had());
+          assert.equal(focusName(), "figure");
+          assert.equal(scroll, from, "the page stays");
+          assert.equal(at.control.drawer, false);
+          // Narrower again, the drawer stays closed and focus where it is.
+          await resize(at, false, null);
+          assert.equal(focusName(), "figure");
+          assert.equal(at.control.drawer, false);
+        });
+        it(`goes to the title over the figures with that one gone, from ${what}`, async () => {
+          const { at } = await opened();
+          const title = named("the answer");
+          reportNode.querySelectorAll = () => [];
+          reportNode.querySelector = () => title;
+          focusOn(had());
+          await resize(at, true, had());
+          assert.equal(focus, title);
+          assert.ok(title.ring);
+          await resize(at, false, null);
+          assert.equal(focus, title);
+        });
+        it(`goes to the page's heading with no other, from ${what}`, async () => {
+          const { at } = await opened();
+          reportNode.querySelectorAll = () => [];
+          focusOn(had());
+          await resize(at, true, had());
+          assert.equal(focus, nodes.page);
+        });
+      }
+      it("leaves focus that was let go of", async () => {
+        const { at } = await opened();
+        focusOn(nodes.close);
+        pressNothing();
+        // The window gets wider some time after the press.
+        await at.settle();
+        await resize(at, true, null);
+        assert.equal(at.control.drawer, false);
+        assert.equal(focus, BODY);
+      });
+      it("leaves focus that is elsewhere", async () => {
+        const { at } = await opened();
+        const menu = named("the app's menu");
+        focusOn(menu);
+        await resize(at, true, null);
+        assert.equal(at.control.drawer, false);
+        assert.equal(focus, menu);
+      });
+      for (const [error, said] of lost)
+        for (const first of ["refusal", "window", "neither"] as const)
+          it(`settles with ${error} on the figures, ${first} first`, async () => {
+            const { at, asked } = await opened();
+            focusOn(rowNode("job012:0"));
+            if (first === "window") {
+              await resize(at, true, rowNode("job012:0"));
+              assert.equal(focusName(), "figure");
+              figuresRead(asked).say(said);
+              await at.settle();
+            } else {
+              figuresRead(asked).say(said);
+              if (first === "refusal") await at.settle();
+              // Otherwise the page hears of both before it draws again.
+              else for (let n = 0; n < 5; n++) await Promise.resolve();
+              await resize(at, true, rowNode("job012:0"));
+              await at.settle();
+            }
+            assert.equal(focus, nodes.page);
+          });
+      it("moves no page behind it in a frame that comes late", async () => {
+        const frames: (() => void)[] = [];
+        const { at } = await opened(frames);
+        let moved = 0;
+        at.control.restore.current = () => {
+          moved += 1;
+        };
+        focusOn(nodes.close);
+        await resize(at, true, nodes.close);
+        assert.equal(at.control.restore.current, null);
+        for (const frame of frames.splice(0)) frame();
+        assert.equal(moved, 0);
+        assert.equal(focusName(), "figure");
+      });
+    });
 
     /** What they did since they came back, what has focus, and if it goes. */
     const since: [string, () => void, () => unknown, boolean][] = [
