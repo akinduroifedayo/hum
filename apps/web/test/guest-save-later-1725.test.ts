@@ -8484,6 +8484,38 @@ describe("guest recovery across visits", () => {
     };
   }
 
+  it("leaves staff's edits to Hum's proposal alone when its draft changes", async () => {
+    const server = hum();
+    server.extra = independentProposal();
+    const guest = await open(server);
+    const { type, props } = one(guest.work(), "CloseOutEditor");
+    const { detail } = props;
+    // The staff screen passes none of what a guest's page adds.
+    const staff = {
+      ...props,
+      saveForLater: undefined,
+      guest: undefined,
+      memory: undefined,
+      recovery: undefined,
+      onPress: undefined,
+      onCheck: undefined,
+      canSubmit: undefined,
+    };
+    const editor = mount(type, staff);
+    const draft = () => one(editor.tree(), "CloseOutProposal").props;
+    const edits = { cause: null };
+    draft().onEdits(edits);
+    assert.deepEqual(draft().edits, edits);
+    editor.update({
+      ...staff,
+      detail: {
+        ...detail,
+        closeout_draft: { ...detail.closeout_draft, source_media_id: "rec2" },
+      },
+    });
+    assert.deepEqual(draft().edits, edits);
+  });
+
   const ordinaryDiscard =
     "What you entered in this close-out isn’t saved. Leaving discards it.";
   for (const action of ["typing", "complete", "confirm"]) {

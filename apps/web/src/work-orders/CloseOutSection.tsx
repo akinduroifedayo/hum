@@ -299,7 +299,7 @@ export function CloseOutEditor({
   const [identity, setIdentity] = useState(proposalKey);
   if (identity !== proposalKey) {
     setIdentity(proposalKey);
-    setEdits({});
+    if (guest) setEdits({});
   }
   const [form, setForm] = useState<CloseOutForm>(() => {
     if (resume) {
