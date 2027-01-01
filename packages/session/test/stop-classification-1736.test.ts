@@ -184,6 +184,7 @@ describe("affected assets, their impact and their failures", () => {
     failed: "unknown",
     failed_received: BigInt(n),
     failed_corrected: null,
+    failed_evidence: null,
     accounts: [],
     ...over,
   });
@@ -307,23 +308,136 @@ describe("affected assets, their impact and their failures", () => {
     ]);
   });
 
-  it("goes by the later of two corrections that disagree", () => {
-    const other = (received: bigint) => ({
-      ...overlapping("yes", received),
+  describe("two corrections in one interruption", () => {
+    const first = (failed: FailedAnswer, received: bigint) =>
+      corrected(1, failed, received);
+    const second = (failed: FailedAnswer, received: bigint) => ({
+      ...overlapping(failed, received),
       failed_corrected: received,
     });
-    assert.deepEqual(counts(corrected(1, "no", 40n), other(50n)), [
-      1,
-      0,
-      0,
-      { [id(101)]: id(102) },
-    ]);
-    assert.deepEqual(counts(corrected(1, "no", 60n), other(50n)), [
-      0,
-      0,
-      0,
-      { [id(102)]: id(101) },
-    ]);
+    /** Made with these answers in view, as Hum showed them. */
+    const having = (stop: ImpactStop, ...seen: [number, bigint][]) => ({
+      ...stop,
+      failed_evidence: seen.map(([n, received]) => ({
+        id: id(n),
+        revision: String(received),
+      })),
+    });
+    const [a, b] = [id(101), id(102)];
+
+    it("are disputed when they disagree, whichever came first", () => {
+      for (const [one, two] of [
+        ["no", "yes"],
+        ["yes", "no"],
+        ["unknown", "yes"],
+        ["unknown", "no"],
+      ] as const)
+        for (const [early, late] of [
+          [40n, 50n],
+          [50n, 40n],
+        ] as const)
+          assert.deepEqual(
+            counts(first(one, early), second(two, late)),
+            [0, 1, 0, {}],
+            `${one} ${two} ${early}`,
+          );
+    });
+
+    it("are settled when they agree, with what both came after", () => {
+      for (const [failed, seen] of [
+        ["yes", [1, 0, 0]],
+        ["no", [0, 0, 0]],
+        ["unknown", [0, 0, 1]],
+      ] as const)
+        assert.deepEqual(counts(first(failed, 50n), second(failed, 40n)), [
+          ...seen,
+          {},
+        ]);
+      const other = failedOther(45n);
+      const [, disputed, , settled] = counts(
+        first("no", 50n),
+        second("no", 40n),
+        other,
+      );
+      assert.deepEqual([disputed, settled], [0, { [other.id]: a }]);
+    });
+    const failedOther = (received: bigint) =>
+      stop(3, {
+        failed: "yes",
+        failed_received: received,
+        stopped_at: at(15),
+        restarted_at: at(25),
+      });
+
+    it("are settled by one made with the other in view, on either stop", () => {
+      assert.deepEqual(
+        counts(having(first("no", 60n), [102, 50n]), second("yes", 50n)),
+        [0, 0, 0, { [b]: a }],
+      );
+      assert.deepEqual(
+        counts(first("no", 40n), having(second("yes", 60n), [101, 40n])),
+        [1, 0, 0, { [a]: b }],
+      );
+    });
+
+    it("are disputed again once the other changes, or a third disagrees", () => {
+      assert.deepEqual(
+        counts(having(first("no", 60n), [102, 50n]), second("yes", 70n)),
+        [0, 1, 0, {}],
+      );
+      const third = { ...failedOther(70n), failed_corrected: 70n };
+      const both = [
+        having(first("no", 60n), [102, 50n]),
+        second("yes", 50n),
+      ] as const;
+      assert.deepEqual(counts(...both, third), [0, 1, 0, { [b]: a }]);
+      // One that agrees with the resolution leaves it settled.
+      assert.deepEqual(counts(...both, { ...third, failed: "no" }), [
+        0,
+        0,
+        0,
+        { [b]: a },
+      ]);
+    });
+
+    it("are settled only for the answers the resolver saw", () => {
+      const resolved = having(first("no", 60n), [102, 50n]);
+      // An answer Hum had by then, that wasn't in view: a split or a changed
+      // time brought it in.
+      assert.deepEqual(counts(resolved, second("yes", 50n), failedOther(30n)), [
+        0,
+        1,
+        0,
+        { [b]: a },
+      ]);
+      assert.deepEqual(
+        counts(
+          having(first("no", 60n), [102, 50n], [103, 30n]),
+          second("yes", 50n),
+          failedOther(30n),
+        ),
+        [0, 0, 0, { [b]: a, [id(103)]: a }],
+      );
+    });
+
+    it("each stand alone once the stops no longer overlap", () => {
+      const apart = { stopped_at: at(21), restarted_at: at(30) };
+      const resolved = having(first("no", 60n), [102, 50n]);
+      const other = { ...second("yes", 50n), ...apart };
+      assert.deepEqual(counts(resolved, other), [1, 0, 0, {}]);
+    });
+
+    it("read the same from any dates, and say what each interruption came to", () => {
+      const all = [first("no", 40n), second("yes", 50n)];
+      for (const to of [at(5), at(120)]) {
+        const seen = stopImpact(all, { from: at(-60), to, asOf: at(120) });
+        assert.equal(seen.disputed_failures, 1);
+        assert.deepEqual(seen.assets[0]?.verdicts, {
+          [a]: "disputed",
+          [b]: "disputed",
+        });
+      }
+    });
   });
 
   it("never lets a correction reach a stop apart from it", () => {

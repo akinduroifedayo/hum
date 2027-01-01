@@ -128,7 +128,13 @@ function commandShown(command: DowntimeCommand): Partial<AssetDowntime> {
       return answers;
     }
     case "downtime_correct": {
-      const { kind: _, reason: _r, from_version: _v, ...facts } = command;
+      const {
+        kind: _,
+        reason: _r,
+        from_version: _v,
+        evidence: _e,
+        ...facts
+      } = command;
       return facts;
     }
   }

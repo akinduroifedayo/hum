@@ -5,6 +5,7 @@ import type { Role } from "@hum/session";
 import type pg from "pg";
 import sharp from "sharp";
 import { actAs, rolesAt } from "../../src/access.ts";
+import { failuresReceived } from "../../src/stop-interruption.ts";
 import { pdfOf } from "../pdfs.ts";
 import {
   noCloseOutRequired,
@@ -632,6 +633,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       text: `EQ Jam ${on}`,
     };
     const unknown = { key: "unknown", text: "Unknown reason" };
+    const ruled: [string, number, number, string][] = [];
     for (const [stopped, restarted, planned, failed, stop_reason] of [
       [on + 0.01, null, "unknown", "yes", jam],
       [on + 0.01, null, "planned", "no", unknown],
@@ -639,11 +641,13 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       [on - 0.5, on - 0.4, "planned", "no", jam],
       [on - 0.3, on - 0.2, "unplanned", "yes", unknown],
       [on - 0.15, on - 0.1, "unplanned", "unknown", null],
+      [on - 0.48, on - 0.42, "unplanned", "yes", jam],
     ] as const) {
+      const record_id = randomUUID();
       const sent = await api.phone(operator.token, "/sync/push", {
         op: "create",
         table: "asset_downtime",
-        record_id: randomUUID(),
+        record_id,
         made_at: api.at(on + 0.02).toISOString(),
         made_offline: true,
         base: {},
@@ -659,7 +663,39 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
         },
       });
       assertOutcome(sent, "applied");
+      if (restarted && (stopped === on - 0.5 || stopped === on - 0.48))
+        ruled.push([record_id, stopped, restarted, failed]);
     }
+    await ruledApart(ruled);
+  }
+
+  /** Two corrections that disagree on one outage, and one made with both in view (#1736). */
+  async function ruledApart(
+    stops: [id: string, from: number, to: number, failed: string][],
+  ) {
+    let evidence: { id: string; revision: string }[] | undefined;
+    const correct = async (n: 0 | 1, from_version: number) => {
+      const [id, from, to, failed] = stops[n] as (typeof stops)[number];
+      await post(supervisor.token, `/asset-downtime/${id}/command`, {
+        kind: "downtime_correct",
+        from_version,
+        stopped_at: api.at(from).toISOString(),
+        restarted_at: api.at(to).toISOString(),
+        failed,
+        ...(evidence && { evidence }),
+        reason: `EQ Checked ${n}`,
+      });
+      const { rows } = await h.pool.query<{ revision: string }>(
+        `SELECT min(e.sync_seq)::text AS revision FROM audit_entry e
+           JOIN asset_downtime d ON d.id = e.record_id
+         WHERE d.id = $1 AND e.after_value #> '{answered,failed}' = d.answered -> 'failed'`,
+        [id],
+      );
+      return { id, revision: rows[0]?.revision ?? "" };
+    };
+    await correct(0, 1);
+    evidence = [await correct(1, 1)];
+    await correct(0, 2);
   }
 
   async function restart(id: string, on: number) {
@@ -736,6 +772,21 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   }
 }
 
+/** Each correction of whether a machine failed, as Hum reads it: its place, its reason and what it was made knowing (#1736). */
+export async function failureRulings(pool: pg.Pool) {
+  const { rows } = await pool.query<{ id: string; failed_evidence: unknown }>(
+    `SELECT id, failed_evidence FROM asset_downtime
+     WHERE answered #> '{failed,corrected}' = 'true' ORDER BY id`,
+  );
+  const client = await pool.connect();
+  try {
+    const ids = rows.map(({ id }) => id);
+    return [rows, [...(await failuresReceived(client, ids))].sort()];
+  } finally {
+    client.release();
+  }
+}
+
 /** The safety documents that PM work orders carry, each a copy the PM sweep issued from an approved original. */
 export async function carriedSafety(pool: pg.Pool) {
   const { rows } = await pool.query<{
@@ -799,6 +850,7 @@ const COVERED = {
   "asset_downtime.planned": "planned unknown unplanned",
   "asset_downtime.failed": "no unknown yes",
   "asset_downtime.(stop_reason IS NULL)": "false true",
+  "asset_downtime.(failed_evidence IS NULL)": "false true",
   "stop_answer.failed": "no unknown yes",
   "stop_answer.(stop_reason IS NULL)": "false true",
   "stop_observation.failed": "no unknown yes",

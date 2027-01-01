@@ -478,16 +478,18 @@ describe("a correction and a split that overlaps it", () => {
     assert.deepEqual(await s.counts(), [1, 0, 0]);
   });
 
-  it("gives way to a later one on the other stop", async () => {
+  it("is disputed by another on the other stop, until they agree", async () => {
     const s = await grouped({ overlap: true });
     s.report({ failed: "yes" });
     await s.b.sync();
     await split(s);
     await s.correct("no", "Checked the motor");
     await s.correct("yes", "Found the bearing seized", s.mine);
-    assert.deepEqual(await s.counts(), [1, 0, 0]);
-    assert.deepEqual(await s.settled(), { a: ["no", "b"], b: ["yes", null] });
+    assert.deepEqual(await s.counts(), [0, 1, 0]);
+    assert.deepEqual(await s.settled(), { a: ["no", null], b: ["yes", null] });
     await s.correct("no", "It was the upstream belt");
+    assert.deepEqual(await s.counts(), [0, 1, 0]);
+    await s.correct("no", "It was the upstream belt", s.mine);
     assert.deepEqual(await s.counts(), [0, 0, 0]);
   });
 

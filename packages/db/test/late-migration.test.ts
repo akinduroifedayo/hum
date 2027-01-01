@@ -177,6 +177,7 @@ const STOPS = "0258_stop_without_work_order.sql";
 const STOP_ANSWERS = [
   "0262_stop_classification.sql",
   "0268_stop_answer_reports.sql",
+  "0272_stop_rulings.sql",
 ];
 const withStopAnswers = (missing: readonly string[]) =>
   missing.includes(STOPS) || missing.includes(FAILED_COMPONENT)

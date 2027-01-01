@@ -15,9 +15,12 @@ import {
   answerStampsOf,
   assetDowntimeOf,
   type DowntimeCommand,
+  type DowntimeTimes,
   downtimeCommandAction,
   type FailedAnswer,
   type FailedComponent,
+  type FailedEvidence,
+  failedRevision,
   mayLinkDowntimeTo,
   mayRecordDowntimeOn,
   type NewAssetDowntime,
@@ -42,6 +45,7 @@ import {
   workOrderVisibleTo,
 } from "./access.ts";
 import { crewsOf } from "./schedule.ts";
+import { failuresReceived, interruptionOf } from "./stop-interruption.ts";
 import { checkedAnswers } from "./stop-reasons.ts";
 
 export type DowntimeError = {
@@ -788,6 +792,12 @@ export async function applyDowntimeCommand(
       ? await checkedAnswers(tx, { site: row.site_id, asset }, command)
       : { answers: {} };
   if ("error" in checked) return checked;
+  if (
+    command.kind === "downtime_correct" &&
+    command.evidence &&
+    !(await evidenceStands(tx, row, command, command.evidence))
+  )
+    return { error: "downtime_changed" };
   await act(needs);
   if (command.kind === "downtime_unlink")
     return row.open_order
@@ -817,9 +827,55 @@ export async function applyDowntimeCommand(
             : []),
         ],
       }),
+      // What it was made knowing goes with the answer, and never outlives it.
+      ...(command.failed && {
+        failed_evidence: command.evidence
+          ? JSON.stringify(command.evidence)
+          : null,
+      }),
       correction_reason: command.reason,
     }),
   };
+}
+
+/**
+ * Whether each answer a correction names is still as Hum showed it, on a stop or
+ * report in the interruption this stop is in with its new times. Every stop at
+ * a site reads to whoever may correct one there. A stop anywhere else is simply
+ * not in it, so the answer never says that one exists.
+ */
+async function evidenceStands(
+  tx: ActorTx,
+  row: DowntimeRow,
+  { stopped_at, restarted_at }: DowntimeTimes,
+  evidence: FailedEvidence[],
+): Promise<boolean> {
+  const { rows } = await tx.client.query<{ id: string }>(
+    `WITH stops AS (${interruptionOf(
+      "SELECT $1::uuid AS id, $2::uuid AS asset_id, $3::timestamptz AS stopped_at, $4::timestamptz AS restarted_at",
+      "$1",
+    )})
+     SELECT id FROM stops WHERE id = ANY ($5::uuid[])
+     UNION
+     SELECT o.id FROM stop_observation o JOIN stops s ON s.id = o.downtime_id
+     WHERE o.id = ANY ($5::uuid[])
+       AND NOT EXISTS (SELECT 1 FROM asset_downtime own WHERE own.id = o.id)`,
+    [
+      row.id,
+      row.asset_id,
+      stopped_at,
+      restarted_at,
+      evidence.map(({ id }) => id),
+    ],
+  );
+  const now = await failuresReceived(
+    tx.client,
+    rows.map(({ id }) => id),
+  );
+  return evidence.every(({ id, revision }) => {
+    const answer = now.get(id);
+    return answer !== undefined && failedRevision(answer) === revision;
+  });
 }
 
 /** The stop as its reader may see it: a work order they can't open is left out. */

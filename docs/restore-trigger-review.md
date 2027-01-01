@@ -46,6 +46,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0268 adds `stop_answer`, with the `hum_undone_link` guard of 0169, which keeps each answer under the report it was given under, and `hum_stop_first_answers` on `asset_downtime`, which copies a new stop's own answers there. Replaying that one would add each of them twice. Keep the answers, their stamps and the stop's own columns as stored. An older package without `stop_answer` goes through 0268 itself, which attributes what its history proves. It also changes the function behind `hum_b_stop_answers`. After handoff a stop can take back a stamp Hum kept for it, and nobody else's.
 
+0272 adds no trigger. Keep `failed_evidence` as stored: its revisions are `sync_seq` values, which a restore keeps. The CHECK on its shape stays on.
+
 0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.

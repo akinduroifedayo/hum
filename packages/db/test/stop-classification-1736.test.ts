@@ -78,6 +78,7 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
     "0262_stop_classification.sql",
     "0267_work_under_way_lock.sql",
     "0268_stop_answer_reports.sql",
+    "0272_stop_rulings.sql",
   ]);
   const unanswered = {
     stop_reason: null,
@@ -87,7 +88,11 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
   };
   assert.deepEqual(await held(), {
     // Planned stays planned, and says nothing of a failure or who said so.
-    stops: before.stops.map((row) => ({ ...row, ...unanswered })),
+    stops: before.stops.map((row) => ({
+      ...row,
+      ...unanswered,
+      failed_evidence: null,
+    })),
     told: before.told.map((row) => ({ ...row, ...unanswered })),
     history: before.history,
   });

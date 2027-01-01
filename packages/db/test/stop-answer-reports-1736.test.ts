@@ -186,7 +186,9 @@ test("0268 gives an answer back to the report its stamp proves, and guesses at n
   const before = [await all(), await reports()];
   const trail = await history();
   assert.equal((await row(gone.stop)).failed, "yes", "0262 left it there");
-  assert.deepEqual(await migrate(pool), ["0268_stop_answer_reports.sql"]);
+  const own = "0268_stop_answer_reports.sql";
+  fs.copyFileSync(path.join(migrationsDir, own), path.join(dir, own));
+  assert.deepEqual(await migrate(pool, dir), [own]);
 
   // Only the stop whose answer left is changed, and its history says so.
   assert.deepEqual([await all(), await reports()], before);

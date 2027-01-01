@@ -35,6 +35,29 @@ export interface StopAnswers {
   component?: FailedComponent | null;
 }
 
+/**
+ * An answer on whether a machine failed, as a person had it in view: the stop or
+ * report it is on, and the revision Hum showed for it (`failed_revision`). Opaque
+ * to a client. Hum gives the answer another one each time it changes.
+ */
+export type FailedEvidence = { id: string; revision: string };
+
+/** Null when it can't be read. */
+export function failedEvidenceOf(value: unknown): FailedEvidence[] | null {
+  if (!Array.isArray(value) || value.length > 500) return null;
+  const seen = value.flatMap((each): FailedEvidence[] =>
+    isObject(each) &&
+    Object.keys(each).sort().join() === "id,revision" &&
+    typeof each.id === "string" &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(each.id) &&
+    typeof each.revision === "string" &&
+    /^\d{1,19}$/.test(each.revision)
+      ? [{ id: each.id.toLowerCase(), revision: each.revision }]
+      : [],
+  );
+  return seen.length === value.length ? seen : null;
+}
+
 /** Who gave an answer, and when. */
 export interface AnswerStamp {
   by: string;

@@ -4,6 +4,8 @@ import { isAssignedTo, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
 import {
   type AnswerStamps,
   answerStampsOf,
+  type FailedEvidence,
+  failedEvidenceOf,
   type StopAnswers,
   stopAnswersOf,
 } from "./stop-answers.ts";
@@ -54,6 +56,12 @@ export type DowntimeCommand =
       kind: "downtime_correct";
       reason: string;
       from_version: number;
+      /**
+       * The other answers on a failure that were in view, in the same
+       * interruption: only with `failed`. Left out, the correction counts as
+       * made without knowing of another Supervisor's (#1736).
+       */
+      evidence?: FailedEvidence[];
     } & DowntimeTimes &
       Partial<StopFacts> &
       StopAnswers)
@@ -249,6 +257,10 @@ export function parseDowntimeCommand(value: unknown): DowntimeCommand | null {
   const times = downtimeTimesOf(value);
   const facts = stopFactsOf(value);
   const answers = stopAnswersOf(value);
+  const evidence =
+    value.evidence === undefined ? undefined : failedEvidenceOf(value.evidence);
+  if (evidence === null || (evidence && answers?.failed === undefined))
+    return null;
   // An older client corrects the times alone and leaves the rest as it was.
   return times && facts && answers
     ? {
@@ -259,6 +271,7 @@ export function parseDowntimeCommand(value: unknown): DowntimeCommand | null {
           start_uncertain: facts.start_uncertain,
         }),
         ...answers,
+        ...(evidence && { evidence }),
         reason,
         from_version,
       }

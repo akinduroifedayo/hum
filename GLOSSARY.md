@@ -311,7 +311,7 @@ _Avoid_: Failure code, downtime code
 A confirmed loss of the asset’s own intended function. An upstream stoppage alone does not establish failure. Only a person's answer to "Did this machine fail?" confirms one, never that the stop was unplanned, its reason, a fault, a spare or a repair.
 
 **Disputed failure**:
-A stop that one person recorded as a failure of the machine and another didn't. It isn't a confirmed failure until a Supervisor corrects the stop.
+An outage that one person recorded as a failure of the machine and another didn't. A Supervisor's correction settles it. Two corrections that disagree, each made without the other in view, leave it disputed until they agree or one is made knowing of the other. It is never a confirmed failure, nor a No.
 
 **Scheduled time lost**:
 The portion of recorded downtime that overlaps the asset’s scheduled operating time.

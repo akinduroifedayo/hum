@@ -2267,6 +2267,7 @@ for (const [made, before, missing] of [
   ],
   ["before the stop answers", "0262_", [STOP_REASONS, STOP_ANSWERS]],
   ["before each answer named its report", "0268_", [STOP_ANSWERS]],
+  ["before a correction said what it knew of", "0272_", []],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
@@ -2411,6 +2412,10 @@ for (const [made, before, missing] of [
         )
       ).rows;
     const kept = await said(h.app);
+    const { rowCount: informed } = await h.app.query(
+      "SELECT 1 FROM asset_downtime WHERE failed_evidence IS NOT NULL",
+    );
+    assert.equal(informed, 0, "nothing says it knew of another");
     if (answers) assert.deepEqual(kept, await said(source.app));
     // Which report each was given under comes with them, once. 0268 works it
     // out for a package from before it, as it does for an upgrade.

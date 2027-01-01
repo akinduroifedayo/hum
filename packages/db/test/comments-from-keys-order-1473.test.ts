@@ -57,6 +57,7 @@ const ORDERS = [
       "0261_pm_coverage_exceptions.sql",
       "0262_stop_classification.sql",
       "0268_stop_answer_reports.sql",
+      "0272_stop_rulings.sql",
     ],
     adds: [],
     widens: false,

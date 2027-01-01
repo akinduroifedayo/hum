@@ -115,6 +115,7 @@ const STOPS = "0258_stop_without_work_order.sql";
 const STOP_ANSWERS = [
   "0262_stop_classification.sql",
   "0268_stop_answer_reports.sql",
+  "0272_stop_rulings.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";

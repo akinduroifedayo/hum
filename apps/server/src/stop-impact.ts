@@ -4,6 +4,9 @@ import {
   answerStampsOf,
   type FailedAnswer,
   type FailedComponent,
+  type FailedEvidence,
+  type FailureVerdict,
+  failedRevision,
   type PickValue,
   type Planned,
   type PmComplianceRangeError,
@@ -15,15 +18,41 @@ import {
   stopImpact,
 } from "@hum/session";
 import { reliabilityPeriods } from "@hum/session/report-reliability";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import { openStopOrder } from "./access.ts";
 import { ACCOUNTS } from "./asset-downtime.ts";
 import { siteHistory } from "./site-history.ts";
-import { interruptionOf } from "./stop-interruption.ts";
+import { failuresReceived, interruptionOf } from "./stop-interruption.ts";
 import { readerAt } from "./stop-reasons.ts";
 
+/** How one answer on a failure counts beside the others in its interruption. */
+interface FailureShown {
+  /**
+   * The stop whose correction settled this answer for the counts: made on one
+   * that overlaps it, and after Hum had this answer or naming it. Null when it
+   * counts.
+   */
+  failed_settled_by: string | null;
+  /**
+   * What a correction sends as `evidence` to say this answer was in view. Null
+   * with no answer, and on a machine where nobody corrected one.
+   */
+  failed_revision: string | null;
+}
+
+/** A Supervisor's correction of `failed`, with the reason it gave then. */
+export interface FailedRuling {
+  failed: FailedAnswer;
+  reason: string | null;
+  by: string;
+  by_name: string | null;
+  at: string;
+  /** The other answers that were in view. Null when it didn't say. */
+  evidence: FailedEvidence[] | null;
+}
+
 /** One stop behind the counts, as it was recorded. */
-export interface StopEvidence {
+export interface StopEvidence extends FailureShown {
   id: string;
   stopped_at: string;
   restarted_at: string | null;
@@ -35,12 +64,14 @@ export interface StopEvidence {
   component: FailedComponent | null;
   answered: AnswerStamps;
   /**
-   * The stop whose correction settled this stop's `failed` for the counts: made
-   * on one that overlaps it, after Hum had this answer. Null when it counts.
+   * What its whole interruption comes to: every stop that overlaps it, with
+   * those outside the dates. `disputed` when answers that count disagree.
    */
-  failed_settled_by: string | null;
+  failed_verdict: FailureVerdict;
+  /** Null when no Supervisor corrected `failed` on this stop. */
+  failed_ruling: FailedRuling | null;
   /** What others who reported this same stop answered. */
-  also_reported: (StopAccount & { failed_settled_by: string | null })[];
+  also_reported: (StopAccount & FailureShown)[];
   recorded_by_id: string;
   recorded_by: string | null;
   reached_at: string;
@@ -68,7 +99,7 @@ export interface StopImpactAnswer extends Omit<StopImpact, "assets"> {
    */
   assets: (Omit<
     AssetImpact,
-    "asset_id" | "stop_ids" | "outside_ids" | "settled_by"
+    "asset_id" | "stop_ids" | "outside_ids" | "settled_by" | "verdicts"
   > & {
     asset: { id: string; code: string | null; name: string };
     stops: StopEvidence[];
@@ -81,8 +112,13 @@ export interface StopImpactAnswer extends Omit<StopImpact, "assets"> {
   })[];
 }
 
-interface Row
-  extends Omit<StopEvidence, "work_order" | "answered" | "failed_settled_by"> {
+/** A stop as the counts judge it. The read adds what they come to. */
+type Stop = Omit<
+  StopEvidence,
+  keyof FailureShown | "failed_verdict" | "failed_ruling" | "also_reported"
+> & { also_reported: StopAccount[]; failed_evidence: FailedEvidence[] | null };
+
+interface Row extends Omit<Stop, "work_order" | "answered"> {
   asset_id: string;
   asset_code: string | null;
   asset_name: string;
@@ -90,44 +126,6 @@ interface Row
   order_id: string | null;
   order_code: string | null;
   order_title: string | null;
-}
-
-/**
- * In what order Hum received each stop's and account's answer on a failure,
- * and each correction of one. A report's answer keeps its place when the
- * report becomes a stop. A correction's is in the history alone.
- */
-async function failuresReceived(client: PoolClient, ids: string[]) {
-  const { rows } = await client.query<{
-    id: string;
-    received: string | null;
-    corrected: string | null;
-  }>(
-    `SELECT x.id, greatest(c.seq, own.seq, shown.seq)::text AS received, c.seq::text AS corrected
-     FROM unnest($1::uuid[]) x(id)
-       LEFT JOIN asset_downtime d ON d.id = x.id
-       CROSS JOIN LATERAL (SELECT hum_stop_shown(x.id, false) AS v) alone
-       -- Its own answer, and a report's that the stop shows.
-       CROSS JOIN LATERAL (SELECT max(s.seq) AS seq FROM hum_stop_said(x.id, false) s
-         WHERE s.answer = 'failed'
-           AND s.value = coalesce(to_jsonb(d.failed), alone.v -> 'failed')) own
-       CROSS JOIN LATERAL (SELECT min(s.seq) AS seq FROM hum_stop_said(x.id) s
-         WHERE s.answer = 'failed' AND s.stamp = d.answered -> 'failed') shown
-       LEFT JOIN LATERAL (SELECT coalesce(min(e.sync_seq), d.sync_seq) AS seq FROM audit_entry e
-         WHERE e.table_name = 'asset_downtime' AND e.record_id = d.id
-           AND e.after_value -> 'answered' -> 'failed' = d.answered -> 'failed') c
-         ON d.answered -> 'failed' -> 'corrected' = 'true'`,
-    [ids],
-  );
-  return new Map(
-    rows.map(({ id, received, corrected }) => [
-      id,
-      {
-        failed_received: received === null ? null : BigInt(received),
-        failed_corrected: corrected === null ? null : BigInt(corrected),
-      },
-    ]),
-  );
 }
 
 export function createStopImpactService({
@@ -172,7 +170,7 @@ export function createStopImpactService({
           }
         >(
           `SELECT d.id, d.stopped_at, d.restarted_at, d.start_uncertain, d.planned,
-             d.stop_reason, d.failed, d.component, d.answered,
+             d.stop_reason, d.failed, d.component, d.answered, d.failed_evidence,
              ${ACCOUNTS} AS also_reported, d.created_by AS recorded_by_id,
              p.name AS recorded_by, d.created_at AS reached_at,
              a.id AS asset_id, a.code AS asset_code, a.name AS asset_name,
@@ -195,7 +193,7 @@ export function createStopImpactService({
           string,
           StopImpactAnswer["assets"][number]["asset"]
         >();
-        const evidence = new Map<string, StopEvidence[]>();
+        const evidence = new Map<string, Stop[]>();
         for (const row of rows) {
           names.set(row.asset_id, {
             id: row.asset_id,
@@ -214,11 +212,8 @@ export function createStopImpactService({
             failed: row.failed,
             component: row.component,
             answered: answerStampsOf(row.answered),
-            failed_settled_by: null,
-            also_reported: row.also_reported.map((account) => ({
-              ...account,
-              failed_settled_by: null,
-            })),
+            failed_evidence: row.failed_evidence,
+            also_reported: row.also_reported,
             recorded_by_id: row.recorded_by_id,
             recorded_by: row.recorded_by,
             reached_at: row.reached_at.toISOString(),
@@ -243,7 +238,11 @@ export function createStopImpactService({
             .map(({ id }) => id),
         );
         const inOrder = (id: string) =>
-          received.get(id) ?? { failed_received: null, failed_corrected: null };
+          received.get(id) ?? {
+            failed_received: null,
+            failed_corrected: null,
+            reason: null,
+          };
         const { assets, ...counts } = stopImpact(
           [...evidence].flatMap(([asset_id, stops]) =>
             stops.map((stop) => ({
@@ -252,7 +251,9 @@ export function createStopImpactService({
               stopped_at: stop.stopped_at,
               restarted_at: stop.restarted_at,
               failed: stop.failed,
-              ...inOrder(stop.id),
+              failed_received: inOrder(stop.id).failed_received,
+              failed_corrected: inOrder(stop.id).failed_corrected,
+              failed_evidence: stop.failed_evidence,
               accounts: stop.also_reported.map((account) => ({
                 id: account.id,
                 failed: account.failed ?? "unknown",
@@ -263,18 +264,40 @@ export function createStopImpactService({
           { from: period.starts_at, to: period.ends_at, asOf: as_of },
         );
         const shown = assets.map(
-          ({ asset_id, stop_ids, outside_ids, settled_by, ...impact }) => {
+          ({
+            asset_id,
+            stop_ids,
+            outside_ids,
+            settled_by,
+            verdicts,
+            ...impact
+          }) => {
             const settled = <T extends { id: string }>(each: T) => ({
               ...each,
               failed_settled_by: settled_by[each.id] ?? null,
+              failed_revision: failedRevision(inOrder(each.id)),
             });
             const shownAs = (ids: string[]) =>
               (evidence.get(asset_id) ?? [])
                 .filter(({ id }) => ids.includes(id))
-                .map((stop) => ({
-                  ...settled(stop),
-                  also_reported: stop.also_reported.map(settled),
-                }));
+                .map(({ failed_evidence, ...stop }) => {
+                  const { failed } = stop.answered;
+                  return {
+                    ...settled(stop),
+                    failed_verdict: verdicts[stop.id] ?? "unknown",
+                    failed_ruling: failed?.corrected
+                      ? {
+                          failed: stop.failed,
+                          reason: inOrder(stop.id).reason,
+                          by: failed.by,
+                          by_name: failed.by_name,
+                          at: failed.at,
+                          evidence: failed_evidence,
+                        }
+                      : null,
+                    also_reported: stop.also_reported.map(settled),
+                  };
+                });
             return {
               asset: names.get(asset_id) ?? {
                 id: asset_id,

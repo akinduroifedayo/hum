@@ -1997,6 +1997,7 @@ export const AUDIT_COLUMNS = perLanguage(
         planned: plannedStop(),
         start_uncertain: yesNo(t("server.stops.startUncertain")),
         ...stopAnswers(),
+        ...hidden("failed_evidence"),
       },
       stop_observation: {
         ...RECORD,

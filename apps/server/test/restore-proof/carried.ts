@@ -6,7 +6,7 @@ import { createApp } from "../../src/app.ts";
 import { checkRestore } from "../../src/restore-reader.ts";
 import { editArchive, limits, replace, server } from "../restore-fixture.ts";
 import { services } from "../sync-harness.ts";
-import { carriedSafety } from "./equipment.ts";
+import { carriedSafety, failureRulings } from "./equipment.ts";
 
 /** Each carried safety document as stored: its record, its issued copy and the approved original. */
 async function records(pool: pg.Pool) {
@@ -42,6 +42,9 @@ export async function assertCarriedSafety(
   const carried = await carriedSafety(source);
   assert.equal(carried.length, 2);
   assert.deepEqual(await carriedSafety(restored), carried);
+  const rulings = await failureRulings(source);
+  assert.ok(rulings[0]?.length, "the plant holds a corrected failure");
+  assert.deepEqual(await failureRulings(restored), rulings);
   const stored = await records(restored);
   assert.deepEqual(stored, await records(source));
   for (const { document, copy, original } of stored) {

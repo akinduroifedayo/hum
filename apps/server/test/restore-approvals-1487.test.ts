@@ -44,9 +44,9 @@ import {
 // restore was first built (#1481, #1483, #1475). A restore keeps them, and a
 // package from before approvals gets the upgrade's holds with it (#1487).
 
-/** The migrations that brought them. Include both sets of import migrations through their refresh receipts, and 0256, 0257, 0258, 0260, 0262 and 0268, which read what they add. */
+/** The migrations that brought them. Include both sets of import migrations through their refresh receipts, and 0256, 0257, 0258, 0260, 0262, 0268 and 0272, which read what they add. */
 const SINCE =
-  /^0(177|182|186|191|197|210|213|214|225|226|227|228|231|238|239|256|257|258|260|262|268)_/;
+  /^0(177|182|186|191|197|210|213|214|225|226|227|228|231|238|239|256|257|258|260|262|268|272)_/;
 const ORDER = {
   work_type: "corrective",
   urgency: "normal",

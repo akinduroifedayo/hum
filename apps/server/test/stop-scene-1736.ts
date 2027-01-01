@@ -20,6 +20,7 @@ const STAFF = {
   other: "Technician",
   planner: "Planner",
   supervisor: "Supervisor",
+  deputy: "Supervisor",
   manager: "Manager",
   requester: "Requester",
 } as const satisfies Record<string, Role>;
