@@ -17,6 +17,8 @@ export type Look = {
   platform?: NativePlatform;
   scheme?: Scheme;
   fontScale?: number;
+  /** The text size from the next draw on, for a part that stays mounted. */
+  live?: { fontScale: number };
   /** Stand-ins for what the part's file imports. */
   extra?: Record<string, unknown>;
   /** More source files whose functions are drawn as shipped. */
@@ -31,6 +33,7 @@ export function mountPart(
     platform = "ios",
     scheme = "light",
     fontScale = 1,
+    live = { fontScale },
     width = 390,
     height = 800,
     extra = {},
@@ -40,7 +43,9 @@ export function mountPart(
   const mounted = mount(
     {
       platform,
-      fontScale,
+      get fontScale() {
+        return live.fontScale;
+      },
       width,
       sync: { kind: "synced", ago: "just-now" },
     },
@@ -50,7 +55,7 @@ export function mountPart(
       useShell: () => ({
         platform,
         scheme,
-        fontScale,
+        fontScale: live.fontScale,
         motion: { pressScale: 0.97 },
         colors: humTheme[scheme],
         type: phoneType[platform],

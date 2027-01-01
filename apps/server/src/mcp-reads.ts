@@ -215,6 +215,13 @@ export const MCP_READS: readonly ReadTool[] = [
     description:
       "The site's in-service machines now, critical first, and whether an active PM or route stop covers each. excepted means nothing covers it and a person said why; gap means nobody has. Separate from PM compliance, which scores the cycles that fell due.",
   },
+  {
+    name: "list_repeat_breakdowns",
+    path: `${site}/repeat-breakdowns`,
+    query: ["days", "from", "to", "component"],
+    description:
+      "Breakdowns in the chosen dates, by default the last 30 days, that had an earlier one in the 30 days before on the same machine with the same recorded problem. Each comes with those earlier jobs and both failed components. outside_period and outside_component mark an earlier job that no total counts. The same problem doesn't mean the same cause.",
+  },
   { name: "get_pm_recovery", path: `${site}/pm-compliance/recovery` },
   { name: "list_reports", path: `${site}/reports` },
   { name: "get_report", path: `${site}/reports/:id`, id: "report_id" },

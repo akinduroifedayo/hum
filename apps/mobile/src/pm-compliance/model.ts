@@ -10,6 +10,7 @@ import {
   pmComplianceFiltersQuery,
 } from "@hum/session";
 import type { IconName } from "../shell/icons";
+import type { PmMore } from "./page-model.ts";
 
 export {
   type PmComplianceGroup,
@@ -152,6 +153,14 @@ export function rangeAnswered(
 
 export type CompliancePage =
   | { kind: "recovery" }
+  | { kind: "more"; more: PmMore }
+  /** One machine's cycles in words, from its row in the due work. */
+  | {
+      kind: "marks";
+      machine: string;
+      code: string | null;
+      cycles: readonly string[];
+    }
   | { kind: "list"; group: PmComplianceSubset }
   | { kind: "cycles"; scope: PmComplianceScope };
 

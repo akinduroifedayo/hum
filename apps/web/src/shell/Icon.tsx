@@ -219,6 +219,16 @@ const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
   ),
   "arrow-up": <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
   "arrow-down": <path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" />,
+  minus: <path d="M5 12h14" />,
+  // Filled, so a late cycle still open never looks like one done late.
+  "late-open": (
+    <path
+      fill="currentColor"
+      stroke="none"
+      fillRule="evenodd"
+      d="M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21Zm0 4.1c.75 0 1.35.6 1.35 1.35v6.1a1.35 1.35 0 0 1-2.7 0v-6.1c0-.75.6-1.35 1.35-1.35Zm0 9.9a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Z"
+    />
+  ),
   power: <path d="M12 3v8M6.5 6a8 8 0 1 0 11 0" />,
   pause: (
     <>

@@ -76,6 +76,7 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
   const before = await held();
   assert.deepEqual(await migrate(pool), [
     "0262_stop_classification.sql",
+    "0267_work_under_way_lock.sql",
     "0268_stop_answer_reports.sql",
   ]);
   const unanswered = {

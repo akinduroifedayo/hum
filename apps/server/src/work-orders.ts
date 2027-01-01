@@ -1388,15 +1388,18 @@ export async function applyWorkOrderUpdate(
   return { row: await readRow(tx.client, id) };
 }
 
-/** Every work order at the site, newest first. */
+/** The work orders at the site, newest first: all, or only these statuses or ids. */
 export async function workOrdersAt(
   db: Db,
   siteId: string,
+  only: { statuses?: readonly WorkOrder["status"][]; ids?: string[] } = {},
 ): Promise<WorkOrder[]> {
   const orders = await db.query(
     `SELECT ${COLUMNS} FROM work_order w WHERE w.site_id = $1 AND w.undone_at IS NULL
+       AND ($2::text[] IS NULL OR w.status = ANY ($2))
+       AND ($3::uuid[] IS NULL OR w.id = ANY ($3))
      ORDER BY w.created_at DESC, w.id`,
-    [siteId],
+    [siteId, only.statuses ?? null, only.ids ?? null],
   );
   return orders.rows.map((r) => toOrder(toRow(r)));
 }

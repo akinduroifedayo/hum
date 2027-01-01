@@ -34,7 +34,7 @@ import { mayDo } from "./access.ts";
 import { pmRecoveryAt } from "./pm-recovery.ts";
 import { pmShared } from "./pms.ts";
 import { crewsOf, shiftsOf } from "./schedule.ts";
-import { leadProblem, REFUSAL_WORDS, workersAmong } from "./week-draft.ts";
+import { leadRefusal, REFUSAL_WORDS, workersAmong } from "./week-draft.ts";
 import {
   applyWorkOrderCommand,
   applyWorkOrderUpdate,
@@ -179,7 +179,7 @@ function problemOf(
           facts.crews,
         );
   if (placed) return placed;
-  const lead = leadProblem(change.lead_id, order, facts.workers);
+  const lead = leadRefusal(change.lead_id, order, facts.workers);
   if (lead) return lead;
   const whole = { ...planOf(order), ...fieldsOf(change) };
   return planProblem(whole, order.status) === "needs_schedule"

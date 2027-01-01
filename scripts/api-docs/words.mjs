@@ -787,6 +787,17 @@ export const AREAS = {
     "GET /api/sites/:siteId/weeks/:weekStart/recovery-plan": {
       is: "Suggested days for the overdue PM work, highest priority first.",
     },
+    "GET /api/sites/:siteId/repeat-breakdowns": {
+      is: "The breakdowns in a period that had an earlier one in the 30 days before, on the same machine with the same recorded problem.",
+      more: "Each breakdown in `repeats` carries its `earlier` jobs, newest first. A problem recorded as Other, or not at all, never matches, and a different failed component doesn't stop a match. The same problem doesn't mean the same cause. `days` and `day` count on the site's calendar, by the day the work was raised: 30 days earlier matches and 31 doesn't. Imported work has a day and no time, so it never comes before or after other work of the same day. `totals` counts only breakdowns in the period and the component asked for. An earlier job outside either is marked `outside_period` or `outside_component` and is in no total. `component` is null when none was recorded, and `cause` has the key `unknown` when the crew recorded that they couldn't tell. Only records the key can read are looked at, which `history.basis` always says. `history.undated` is how many imported breakdowns may belong here but came with no day, so they are in no total. `history.complete` is false when there are any, or when the days looked at start before the site's records in Hum do.",
+      query: {
+        ...range,
+        component: may(
+          text,
+          "Only breakdowns with this failed component: `asset:` and a component asset's id, or `entry:` and the key of a name on the site's list.",
+        ),
+      },
+    },
     "GET /api/sites/:siteId/work-movement": {
       is: "How unfinished work changed over a period, and what is unfinished now.",
       more: "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess. The same goes for imported work whose dates can't all be true: completed or closed before it was created, closed before it was completed, or a date after the import. Hum doesn't pick a day. It answers `unknown_dates` for each period the work could affect, and counts it in `jobs.unplaced`. Periods that start after the import aren't affected.\n\nWith `series`, the same dates also come by day, week or month, all from one reading, so two sizes agree. Weeks start on Monday, and the first and last are cut to the dates. `closing` is the unfinished work at `counted_at`, and `opening` is where the dates start. `running` marks one that includes today. `records` is `none` where Hum has no records yet, and `part` where they start inside it. A null is unknown, never zero: `closing` is null while any work order's place is uncertain. A count named in `may_be_short` is the least it can be, because a move's day isn't known or Hum's records start later, and it is null when none was seen. A move known to be in a month but not on which day is counted for the month, and leaves its days marked. `quiet` holds days outside the dates, which are in no total and change no other figure. `version` and the answer's `as_of` open the moves in a bucket. The series always comes whole: `limit` doesn't cut it, and dates with more than 500 days, weeks and months together are refused with `too_many_buckets`.",
