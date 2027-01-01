@@ -441,6 +441,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 - Over 12 rows, show the first 12 and `Show all N`, which opens the rest in place.
 - `so far` is on the unfinished row. Nothing due and missing readings are in words, never `0`.
 - Bars that print their exact count need no second table.
+- The Cost report's table is its statement, so its rows are taller (*Cost report (#1730)*).
 
 **PM compliance history.** On time is `--signal-clear-text`. Not on time is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. Nothing else is hatched, apart from the `Not on time` slice of the doughnut in *PM compliance (#523)* and its key. These colours are the status the chart is about. They, a limit, and an over capacity part with its figure do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Not on time`, `Due` and `Rate`. `Not on time` is due minus on time, so it includes work done early or late. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
 
@@ -482,7 +483,7 @@ The author's first colour is `--data-series-1`; the builder keeps its name. All 
 
 ### Reports pages
 
-These are arrangements. What each page shows, who sees it and the actions on it stay as they are today: *Read a report*, *PM compliance (#523)* and *Field review · PM compliance history*. Page names stay `Reports`, `PM compliance` and the names people gave their own reports. No page leads with a written conclusion.
+These are arrangements. What each page shows, who sees it and the actions on it stay as they are today: *Read a report*, *PM compliance (#523)*, *Cost report (#1730)* and *Field review · PM compliance history*. Page names stay `Reports`, `PM compliance`, `Cost` and the names people gave their own reports. No page leads with a written conclusion.
 
 **Overview.** The title, site and date on the left, `Views`, `Export CSV` and `Edit report` on the right. Under it one row holds the period, the comparison and the active filters, and one line says the site days they cover and what they compare with. It opens on `Last 30 days`, today so far, beside the 30 days before up to the same time of day. `Today`, `This week`, `This month`, `Last 12 weeks`, `Choose dates` and no comparison are the other choices. A person's choice stays theirs at that site until they change it: on web it is saved with their layout, on a phone it is kept on that phone.
 
@@ -491,6 +492,8 @@ Then the figures, in panels with `1px` lines between them, each `24/32` 600 with
 Every figure in that report follows every active filter. `Priority 1` and the priority bars are the ways to choose a priority, so they follow the others. PM compliance can follow only an asset or a location, so with a priority or a person chosen it leaves the report and goes last, under a heading that names what it does not follow: `Not filtered by priority`. A subset shows no site target.
 
 **PM compliance.** Two facts that are never added into one score, side by side: due work done on time, for the dates, and machines with no active PM, now. Then the machines, then the due work, with everything else under `More on due work`. *PM compliance (#523)* has the whole page. Below its target the number has its amber word and icon. Cards have the panel's `1px` line and no shadow.
+
+**Cost.** One statement: the total, where it went or what changed, and the charges behind any row, all in one card. *Cost report (#1730)* has the whole page.
 
 **Backlog and a report people built.** The measure, its figure and how it is counted come first. Filters are one row of controls that wraps, not a stacked card, with `Clear filters` at its end. Then the bars, then the records with the columns the person chose. The primary action, if there is one, is the only filled button.
 
@@ -521,7 +524,7 @@ Every figure in that report follows every active filter. `Priority 1` and the pr
 | No connection | The last figures stay, with when they loaded. Controls that are hidden or disabled without a connection today stay that way |
 | Long names | Wrap in a table, cut on an axis with the full name in the figures |
 
-**Phones.** Reports and Backlog keep today's order and way in. PM compliance keeps its way in and has the order in its own section. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
+**Phones.** Reports and Backlog keep today's order and way in. PM compliance keeps its way in and has the order in its own section. Cost opens from one row after the report's sections. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
 
 ### Pages and panels
 
@@ -4010,6 +4013,41 @@ Running follows the work order rules (#144), so this table adds no permission. W
 **Dark.** The dark boards change colours through the tokens only; layout and words are the same.
 
 **Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the list with routes and its three filters; the route page for a Planner, a Technician and a Viewer; the builder with two reorders, an added asset, a paused asset and each validation message; a route run in order and out of order, with a failed step, a reading outside limits, a skipped checkpoint and one left out; a run finished offline and synced; a late entry waiting and rejected; every asset paused; and the empty, loading, error, offline and long text states. Neither phone app shows `New route` or `Edit route`. Put every string in the web and phone catalogs.
+
+### Cost report (#1730)
+
+What maintenance cost for a site over chosen dates, on web and phones. Ife approved the nine "Cost · Refined" boards on 2027-01-01 ([#1730](https://github.com/akinduroifedayo/hum/issues/1730)). `costPage` in `@hum/session/cost-page` holds every figure and sentence for web, phones and the file. No screen adds money up. Cost is its own page under `Reports`, opened from the report switch on web and from a `Cost` row at the end of `Reports` on phones.
+
+**The card.** `10px` radius on web, `18` on phones. The title, its dates and the currency, then the total (`44/46` on web, `40/46` on phones), the change, what is left out with a link to it, and a segmented control: `Where it went` or `What changed`. The switch changes the card in place. The title, total and foot don't move. Dates, comparison, asset, location, view and the open row are in the web address. It opens on `Last 30 days` beside the 30 before.
+
+**Where it went.**
+
+- Four columns, `38px` wide on a `208px` plot: `Services`, `Labour`, `Parts`, `Other`. Each column's right edge is its table column's right edge at every width. The asset that cost most is `--data-series-1` at the bottom, and `All other assets` is `--data-last-period` above it. With one asset there is no second part.
+- The table under it is the chart's exact figures: `All spend`, then `By asset` and `By work type`, each with its share and the earlier amount. Both lists add to the total. Only the first row has currency signs.
+- The work types are Hum's six. `Direct, no job`, `No asset` and a type that isn't known are rows of their own, never merged.
+- The quiet line under a name lists real job titles and charge names, clipped to one line. It is never a written summary. It is left out when labour is withheld or something has no rate or price.
+
+**What changed.** A waterfall from the earlier total, through each work type, to this total. More is solid `--data-series-1`. Less is the panel with a `1.5px` outline inside its edge. `1px` `--border-strong` lines carry the running total. The signed amounts sit under the columns, then `By asset` with each bar from one zero line on one scale.
+
+**Opening a row.** On web its charges open in place, grouped by asset and job, one row open at a time. `Show` and the earlier dates swaps to that period. Escape or the same control closes it, and focus stays on that control. On phones the charges are a page of their own, and Back restores the view, the place and the focus. A charge opens its record. Lists over 12 rows and charges over 50 show the first ones and a way to see all. Totals always cover everything.
+
+**Phones, and web under the table's width.** Each kind is a name, an amount and a `12` high bar on one scale. Lists are rows with the amount on the right. What changed is rows with a bar at its place in the running total. Rows are at least `44` (`48` on Android), and grow and wrap with the text size.
+
+**Comparing.**
+
+- Only the site's own currency is compared. When either period leaves money out, every sentence that gives a change names the currency (`$50 less in US dollars than 3 to 30 Nov`), and what was left out is named beside the total with its dates. Never say spending rose or fell overall. Home, pins, Ask Hum, and saved reports and their exports keep the stricter rule and compare nothing.
+- Nothing is compared, drawn or given a percentage when labour is withheld or anything in either period has no rate or price. This wins over the currency rule.
+- An earlier total of zero has no percentage. A share that can't mean anything after returns is left out. Money below zero is drawn below the line.
+
+| State | What shows |
+|---|---|
+| Can't see labour | `Excluding labour` in place of the change. `Labour` is quiet, says `Not shown` with the eye-off icon once, and every cell under it is blank. Shares use the total without labour. No earlier column. The server takes labour out before anything is added up, so a job with only labour leaves no trace in an order, count, link or file |
+| Hours with no rate, for a reader who may know | `What maintenance cost, known so far`, the amber icon and `8 h have no rate` with a link. `Known` and `Hours with no rate` replace the total, the share and the earlier dates. A part with no price is said in its own words |
+| Hours with no rate, for a reader who sees labour but may not know | No hours, no warning and no changed layout. The page never says every hour has a rate |
+| Nothing spent | The total is zero and one sentence says so |
+| Loading, failed, no connection, access lost | As *Reports pages* has them. New dates replace every figure in one go. Lost access takes every figure, date choice and filter off the page |
+
+`Export CSV` holds what the page shows, for the same reader: the same totals, words, left-out money and withheld comparisons.
 
 ### PM compliance (#523)
 

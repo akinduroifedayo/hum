@@ -24,7 +24,7 @@ Launch a scratch checkout, wait for `HUM_VERIFY_READY` and pass `doctor` as [SKI
 
 ## Web Reports
 
-Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM compliance** and **Backlog**. **Back to Home** shows only when Reports was opened from Home.
+Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM compliance**, **Cost** and **Backlog**. **Back to Home** shows only when Reports was opened from Home.
 
 1. **Overview.** Record **Open backlog**, **Priority 1**, **PM compliance** and **Labour to clear**. It opens on **Last 30 days** beside the 30 before, with **Now** and its time apart from **PM cycles due** and its dates. Choose **Last 12 weeks**, then an asset, and check that the charts and the **Open work** and **PM cycles due** records follow. Press **Choose dates**, turn the comparison off and reload: both stay. A Home pin or saved view still opens its own dates. Choose a priority: PM compliance moves to the end under **Not filtered by priority**, and the figures left show no site target. Open a row, then press **Reports** to go back. The same row, position and focus return.
 2. **Missing history.** On a fresh fixture, expect "Backlog records start on {date}. Earlier dates are left blank, not counted as zero." A blank must not read as zero or as no change.
@@ -44,6 +44,20 @@ Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM complianc
 6. **Offline.** Loaded figures stay with their time. With nothing loaded, expect "Connect to Hum to load Backlog." or "Connect to Hum to load PM compliance." PM compliance also takes coverage off the page at once: "Coverage is live, so it needs a connection." **Machines now** and its buttons go, while due work stays with the time it loaded. An exception form that was open stays with its words. Back online, nothing of coverage shows until Hum answers.
 
 Read back `GET /api/sites/:siteId/backlog`, `/backlog/change`, `/pm-compliance` or `/pm-compliance/cycles` with the same filters and dates, and `/pm-coverage`, which takes none. Retest PM compliance with `pm-page-1709.test.ts` in `apps/web/test` and in `packages/session/test`. Wiring: [ReportViews.tsx](../../../../apps/web/src/reports/ReportViews.tsx), [Shell.tsx](../../../../apps/web/src/shell/Shell.tsx).
+
+### Cost
+
+Cost needs charges on known dates. Post them through the real routes, then move their dates in the disposable database, as [cost-page-1730.test.ts](../../../../apps/server/test/cost-page-1730.test.ts) does. A good sample has two assets, a part return sent twice with one key, one charge in another currency and one charge straight to an asset.
+
+1. **The same total everywhere.** As Ada, open **Reports** > **Cost** and choose the dates. The headline, both lists, **What changed**, the opened charges, **Export CSV** and `GET /api/sites/:siteId/cost-report?from=…&to=…` all give one total, and the return counts once.
+2. **Lined up.** In **Where it went**, each column's right edge is its table column's right edge at 1440, 1280 and 1024. Under the table's width the page has the phone's lists. Nothing scrolls sideways at 768, 390 or 200% zoom.
+3. **Open and close.** Open an asset, then a work type in **What changed**: one is open at a time. Escape closes it and focus stays on its control. **Show** and the earlier dates swaps the charges. Open a charge's record and press the browser's Back: the same row, view and focus return. Reload: the address keeps them.
+4. **Another currency.** With $100 and €900 now against $150 before, expect "$50 less in US dollars", with the €900 named beside the total. Put the €900 in the earlier dates: the same words, with the €900 named for those dates. Nothing on the page or in the file may say that spending fell.
+5. **Without labour.** As Sam, a Supervisor, expect **Excluding labour**, one **Not shown**, and no comparison. Add a job that has only labour: nothing in Sam's page, file or API answer changes.
+6. **No rate.** As Ada, with hours that have no rate, expect **known so far**, the hours with a link, and no comparison. Mei, a Manager without the Admin's right to know, sees no hours and no warning, and isn't told that every hour has a rate.
+7. **Access.** With Cost open, take Mei's Manager role away: the next read leaves labour out. End her site access: "You can’t open Cost here", with no figure left.
+
+Retest: `cost-page-1730.test.ts` in `packages/session/test` and `apps/server/test`, and `cost-report-1730.test.ts` in `apps/web/test` and `apps/mobile/test`. Wiring: [cost/](../../../../apps/web/src/reports/cost), [cost-page.ts](../../../../packages/session/src/cost-page.ts), [CostScreen.tsx](../../../../apps/mobile/src/reports/CostScreen.tsx).
 
 ### Work for selected dates, API only
 
@@ -207,6 +221,14 @@ Open **Reports** from the tab bar or **More**. It opens on the overview.
 4. **Export CSV**: choose **Summary** or **Records**, try **Cancel export**, then finish one with **Share CSV**.
 5. Go offline after loading. The saved figures show their time. **Views** and **Export CSV** need a connection. With nothing saved, expect "Connect to Hum to load Backlog."
 6. Remove site access while an export runs. Figures and export go: "You can’t export reports at this site."
+
+### Cost on the phone
+
+1. Press **Cost** at the end of **Reports**. Compare the total, the lists and **What changed** with web for the same person and dates.
+2. Scroll to a work type and open it. Its charges are a page of their own. Press **Show** and the earlier dates, then Back: the view, the place and the focus return. On Android use the system Back too.
+3. Open a charge's record and go back to the charges. Only records this phone holds are links.
+4. Go offline: loaded figures stay with the **No connection** note, and dates, comparison and **Export CSV** go. With nothing loaded, expect "Cost didn’t load".
+5. At the largest text every row wraps and nothing is cut. Repeat the labour, no-rate and currency checks from [Cost](#cost) on web.
 
 ### PM compliance on the phone
 
