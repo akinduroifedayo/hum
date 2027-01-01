@@ -2195,7 +2195,7 @@ const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
 const TEMPORARY_FIXES = "temporary_fix_record";
 const STOPS = "stop_observation";
-for (const [made, before, missing] of [
+for (const [made, before, missing, also] of [
   [
     "before import proposals",
     "0230_",
@@ -2237,12 +2237,19 @@ for (const [made, before, missing] of [
   ],
   ["before the coverage exceptions", "0261_", [EXCEPTIONS, TEMPORARY_FIXES]],
   ["before the temporary fixes", "0265_", [TEMPORARY_FIXES]],
+  // As main made them, which had 0267 (#1705) first.
+  [
+    "with the work time lock, before the temporary fixes",
+    "0265_",
+    [TEMPORARY_FIXES],
+    "0267_work_under_way_lock.sql",
+  ],
   ["today", "9999_", []],
-] as const)
+] as [string, string, string[], string?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "hum-component-zip-"));
     for (const name of migrationFiles())
-      if (name < before)
+      if (name < before || name === also)
         await copyFile(join(migrationsDir, name), join(dir, name));
     const source = await restoreDatabase(dir);
     t.after(() => source.close());

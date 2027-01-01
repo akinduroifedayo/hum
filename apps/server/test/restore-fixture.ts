@@ -299,6 +299,7 @@ export const WEBHOOK_MIGRATIONS = [
   MACHINE_FEEDS,
   "0261_pm_coverage_exceptions.sql",
   "0265_temporary_fixes.sql",
+  "0267_work_under_way_lock.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {

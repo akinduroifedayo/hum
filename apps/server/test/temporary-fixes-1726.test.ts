@@ -8,6 +8,7 @@ import {
   type FixRef,
   type TemporaryFixCommand,
 } from "@hum/session";
+import { lockOpening } from "../src/ready-alternatives.ts";
 import {
   applyTemporaryFix,
   temporaryFixesAt,
@@ -580,6 +581,72 @@ describe("the same mark or link from a second device (#1726)", () => {
       }
     }
   });
+});
+
+describe("beside an opening being filled (#1705)", () => {
+  // `hum_planner_work_time` (0267) makes whoever starts a job wait, with the
+  // job held, for a confirmation that holds the person's time. A statement
+  // changes no work order, so it never waits for a person's time itself.
+  it("waits behind a start that waits for the confirmation, and all three finish", {
+    timeout: 60_000,
+  }, async () => {
+    for (let n = 0; n < 4; n++) {
+      const { fix, order } = await p.linked();
+      const repair = await p.job("Luis", "Replace valve");
+      await p.complete(repair, "Luis");
+      const opened = await p.job("Luis", "Grease bearing");
+      const elsewhere = await marked();
+      const confirm = await p.h.appPool.connect();
+      try {
+        await confirm.query("BEGIN");
+        await lockOpening(
+          { client: confirm, actor: p.person("Paul") },
+          p.site,
+          opened,
+          {
+            day: "2027-01-04",
+            shift_id: randomUUID(),
+            scheduled_start_time: "08:00",
+            crew_id: null,
+            lead_id: p.person("Luis"),
+          },
+        );
+        // Under way again, so it holds the repair and waits for Luis's time.
+        const back = p.back(repair);
+        await waits(1);
+        // Both orders by id: whichever it holds first, it asks for no more.
+        const linked = p.send("Paul", link(fix, repair));
+        await waits(2);
+        // Work nobody else names goes on meanwhile.
+        kept(await p.send("Priya", resolve(elsewhere)));
+        await confirm.query(
+          "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+          [opened],
+        );
+        await confirm.query("COMMIT");
+        await back;
+        kept(await linked);
+      } finally {
+        await confirm.query("ROLLBACK");
+        confirm.release();
+      }
+      assert.equal((await p.stored(order)).records.length, 3);
+    }
+  });
+
+  /** Until this many connections to this database wait for a lock. */
+  async function waits(count: number) {
+    const until = Date.now() + 10_000;
+    for (;;) {
+      const { rows } = await p.h.pool.query(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      if (rows[0].n >= count) return;
+      assert.ok(Date.now() < until, `${count} never waited`);
+      await new Promise((done) => setTimeout(done, 5));
+    }
+  }
 });
 
 describe("what a person can't open (#1726)", () => {

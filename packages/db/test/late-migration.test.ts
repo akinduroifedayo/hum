@@ -175,6 +175,8 @@ const FAILED_COMPONENT = "0245_failed_component.sql";
 const STOPS = "0258_stop_without_work_order.sql";
 // Uses functions 0227 makes (#1726).
 const TEMPORARY_FIXES = "0265_temporary_fixes.sql";
+// Calls only 0038's week key, and only as work is written (#1705). Main had it before 0265.
+const WORK_TIME = "0267_work_under_way_lock.sql";
 // In the order they run: 0258 comes between the other two.
 const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
@@ -499,6 +501,18 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       name: "the stops without a work order before the coverage exceptions",
       missing: [EXCEPTIONS],
+    },
+    {
+      name: "main with the work time lock, before the temporary fixes",
+      missing: [TEMPORARY_FIXES],
+    },
+    {
+      name: "the temporary fixes before the work time lock",
+      missing: [WORK_TIME],
+    },
+    {
+      name: "neither the temporary fixes nor the work time lock",
+      missing: [TEMPORARY_FIXES, WORK_TIME],
     },
     {
       name: "equipment and work order refresh before first week and proposals",
