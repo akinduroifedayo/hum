@@ -1160,11 +1160,18 @@ function queuedCloseOutCommands(store: DeviceStore, workOrderId: string) {
 }
 
 const DRAFT_TABLE = "closeout_draft";
+const DRAFT_DECISIONS: ReadonlySet<string> = new Set([
+  "confirm_draft",
+  "confirm_draft_for",
+  "dismiss_draft",
+]);
 
 /**
  * The draft as pulled. Once a pull said the site drafts no close-outs, an
  * undecided one is hidden, as on Hum (#1800): it offers nothing, holds nothing
- * and the close-out is typed by hand.
+ * and the close-out is typed by hand. So is one from the old copy while the
+ * site downloads again, because Hum may have taken it away; the whole new copy
+ * says. A decision already queued on it still shows, and Hum judges it.
  */
 function pulledDraft(
   store: DeviceStore,
@@ -1179,11 +1186,13 @@ function pulledDraft(
         version: r.version,
       })
     : null;
-  return draft &&
-    draftHoldsClose(draft.state) &&
-    store.closeOutDrafting(draft.site_id) === false
-    ? null
-    : draft;
+  if (!draft || !draftHoldsClose(draft.state)) return draft;
+  const old =
+    store.redownloading(draft.site_id) &&
+    !queuedCloseOutCommands(store, workOrderId).some(
+      ({ command }) => command && DRAFT_DECISIONS.has(command.kind),
+    );
+  return old || store.closeOutDrafting(draft.site_id) === false ? null : draft;
 }
 
 /**
