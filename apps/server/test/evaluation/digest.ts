@@ -39,6 +39,12 @@ const STAMPED = new Set([
   "link_hash",
 ]);
 
+/** Who answered about a stop counts, and when Hum kept the answer doesn't. */
+const answeredBy = (stamps: unknown) =>
+  Object.entries(stamps as Record<string, Record<string, unknown>>).map(
+    ([answer, { at: _, ...stamp }]) => [answer, stamp],
+  );
+
 const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g;
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -68,7 +74,9 @@ export async function logicalRows(pool: Pool): Promise<Map<string, string[]>> {
             .map(([column, value]) =>
               column === "deleted_at"
                 ? [column, value !== null]
-                : [column, value],
+                : column === "answered"
+                  ? [column, answeredBy(value)]
+                  : [column, value],
             )
             .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
         ),
