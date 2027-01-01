@@ -656,7 +656,8 @@ export function DraftWeekSheet({
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
-        dispatch({ type: "keepEditing" });
+        // A held key is still one step.
+        if (!e.repeat) dispatch({ type: "keepEditing" });
       }}
     >
       <p
@@ -726,6 +727,7 @@ export function DraftWeekSheet({
         </>
       }
       onClose={askToClose}
+      holdOpen
       footer={footer}
     >
       {sheet.flagged > 0 ? (
