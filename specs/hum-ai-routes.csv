@@ -201,10 +201,11 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 456,GET,/api/sites/:siteId/pm-compliance/explanation,read,OP-384,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 457,PUT,/api/sites/:siteId/pm-compliance/dismissal,read,OP-193,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 458,GET,/api/sites/:siteId/pm-compliance,read,OP-385,,read,get_pm_compliance,Read,untested,chart-insights-api.ts:18 | pm-compliance-api.ts:27,pm-compliance/api.ts:48,readSiteRecords,web unverified | ios unverified | android unverified
-459,GET,/api/sites/:siteId/pm-coverage,read,OP-386,,read,get_pm_coverage,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
-460,POST,/api/sites/:siteId/pm-coverage/exceptions,pmCoverageExceptions,OP-387,,not_yet,,Propose,untested,,,roles Supervisor,web unknown | ios unknown | android unknown
-461,PUT,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId,pmCoverageExceptions,OP-388,,not_yet,,Propose,untested,,,roles Supervisor,web unknown | ios unknown | android unknown
-463,POST,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId/withdraw,pmCoverageExceptions,OP-389,,not_yet,,Guide,untested,,,roles Supervisor,web unknown | ios unknown | android unknown
+459,GET,/api/sites/:siteId/pm-coverage,read,OP-386,,read,get_pm_coverage,Read,untested,pm-coverage-api.ts:16,pm-compliance/coverage-api.ts:33,readSiteRecords,web unverified | ios unverified | android unverified
+,GET,/api/sites/:siteId/repeat-breakdowns,read,OP-152,,read,list_repeat_breakdowns,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+460,POST,/api/sites/:siteId/pm-coverage/exceptions,pmCoverageExceptions,OP-387,,not_yet,,Propose,untested,pm-coverage-api.ts:24,pm-compliance/coverage-api.ts:39,roles Supervisor,web unverified | ios unverified | android unverified
+461,PUT,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId,pmCoverageExceptions,OP-388,,not_yet,,Propose,untested,pm-coverage-api.ts:24,pm-compliance/coverage-api.ts:39,roles Supervisor,web unverified | ios unverified | android unverified
+463,POST,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId/withdraw,pmCoverageExceptions,OP-389,,not_yet,,Guide,untested,pm-coverage-api.ts:24,pm-compliance/coverage-api.ts:39,roles Supervisor,web unverified | ios unverified | android unverified
 465,GET,/api/sites/:siteId/pm-compliance/cycles,read,OP-390,,read,list_pm_cycles,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 466,GET,/api/sites/:siteId/pm-compliance/recovery,read,OP-153,,read,get_pm_recovery,Read,untested,pm-recovery-plan-api.ts:25,pm-compliance/recovery-plan-api.ts:25,readSiteRecords,web unverified | ios unverified | android unverified
 467,POST,/api/sites/:siteId/pm-compliance/recovery/review,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-156,,not_yet,,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown

@@ -99,6 +99,20 @@ mobile,parts/transfer-queue.ts,transfer,OP-072,,transferQueue,,unknown,ios unver
 mobile,work-orders/part-kit-queue.ts,record pickup,OP-081,,queuePartKit,,unknown,ios unverified | android unverified
 mobile,requests/useSuggestions.ts,find duplicates,OP-011,,useSuggestions,,unknown,ios unverified | android unverified
 mobile,requests/useSuggestions.ts,compare urgency,OP-012,,useSuggestions,,unknown,ios unverified | android unverified
+mobile,pm-compliance/PmComplianceScreens.tsx,filter compliance,OP-670,,PmFilterSheet,PmFilterSheet:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmComplianceScreens.tsx,open more on due work,OP-385,,MoreRow,MoreRow:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmComplianceScreens.tsx,choose what shows first,OP-385,,CyclesInRange,CyclesInRange:onChange,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmExceptionSheet.tsx,write or withdraw coverage exception,OP-387 OP-388 OP-389,,PmExceptionSheet,PmExceptionSheet:onChangeText,roles Supervisor,ios unverified | android unverified
+mobile,pm-compliance/PmPageCards.tsx,show missed cycles,OP-390,,PmDueCard,PmDueCard:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmPageCards.tsx,show machines with no PM,OP-386,,PmCoverCard,PmCoverCard:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmPageLists.tsx,choose machines by coverage,OP-386,,PmListPicker PmShowAll PmMachinesCard PmGroupHead,PmListPicker:onPress PmShowAll:onPress PmMachinesCard:onPress PmGroupHead:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmPageLists.tsx,open a machine,OP-117,,PmMachineRow,PmMachineRow:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmPageLists.tsx,start a coverage exception change,OP-387 OP-388 OP-389,,PmMachineRow,PmMachineRow:onPress,roles Supervisor,ios unverified | android unverified
+mobile,pm-compliance/PmPageLists.tsx,choose due work and open its cycles,OP-390,,PmDueWorkCard PmWeeksGrid PmListPicker PmShowAll,PmDueWorkCard:onChange+onPress PmWeeksGrid:onPress PmListPicker:onPress PmShowAll:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmPageParts.tsx,open filters or dates,OP-385 OP-670,,PmPicker,PmPicker:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmPageParts.tsx,choose a list or show more of it,OP-386 OP-390,,PmPicker PmLink,PmPicker:onPress PmLink:onPress,readSiteRecords,ios unverified | android unverified
+mobile,pm-compliance/PmPageParts.tsx,start a coverage exception change,OP-387 OP-388 OP-389,,PmLink,PmLink:onPress,roles Supervisor,ios unverified | android unverified
+mobile,pm-compliance/PmPageParts.tsx,open a machine or cycle,OP-117 OP-390,,PmOpenRow,PmOpenRow:onPress,readSiteRecords,ios unverified | android unverified
 web,requests/useSuggestions.ts,find duplicates,OP-011,,useSuggestions,,unknown,web unverified
 web,requests/useSuggestions.ts,compare urgency,OP-012,,useSuggestions,,unknown,web unverified
 web,import/RecordGrid.tsx,navigate import grid,OP-665,,RecordGrid,RecordGrid:onKeyDown,unknown,web unverified
@@ -116,3 +130,18 @@ web,conflicts/useDecisionUndo.ts,undo,OP-215,,useDecisionUndo,,unknown,web unver
 web,pms/pm-drafts/PmDraftSource.tsx,verify interval,OP-056,,SourcePlate SourceSheet,SourcePlate:onClick SourceSheet:onClick,unknown,web unverified
 web,pms/pm-drafts/PmDraftReview.tsx,compare revisions,OP-024,,PmDraftReview,PmDraftReview:onClick+onSelect,unknown,web unverified
 web,reports/CyclePlot.tsx,drill down,OP-099,,CyclePlot,,unknown,web unverified
+web,reports/PmComplianceMore.tsx,open cycles behind a number,OP-099 OP-390,,NumberCell RateCell GroupBreakdown,NumberCell:onClick RateCell:onClick GroupBreakdown:onClick,readSiteRecords,web unverified
+web,reports/PmComplianceMore.tsx,open one group,OP-099,,GroupRow,GroupRow:onClick,readSiteRecords,web unverified
+web,reports/PmComplianceMore.tsx,choose what shows first,OP-385,,PmComplianceMore,PmComplianceMore:onSelectionChange,readSiteRecords,web unverified
+web,reports/PmComplianceMore.tsx,sort a breakdown,OP-385,,TableHead,TableHead:onClick,readSiteRecords,web unverified
+web,reports/PmComplianceMore.tsx,find or show all in a breakdown,OP-385 OP-670,,Breakdown,Breakdown:onChange+onClick,readSiteRecords,web unverified
+web,reports/PmComplianceReport.tsx,filter compliance,OP-670,,Filter,Filter:onChange,readSiteRecords,web unverified
+web,reports/PmDueWork.tsx,choose due work and open more on it,OP-385 OP-390,,PmDueWork,PmDueWork:onClick+onSelectionChange,readSiteRecords,web unverified
+web,reports/PmDueWork.tsx,open a cycle,OP-390,,DueRow DueItem WeekMark,DueRow:onClick DueItem:onClick WeekMark:onClick,readSiteRecords,web unverified
+web,reports/PmDueWork.tsx,open its work order,OP-140,,DueRow,DueRow:onClick,readSiteRecords,web unverified
+web,reports/PmExceptionDialog.tsx,write or withdraw coverage exception,OP-387 OP-388 OP-389,,PmExceptionDialog,PmExceptionDialog:onChange+onClick+onSubmit,roles Supervisor,web unverified
+web,reports/PmMachinesNow.tsx,choose machines by coverage,OP-386,,PmMachinesNow,PmMachinesNow:onClick+onSelectionChange,readSiteRecords,web unverified
+web,reports/PmMachinesNow.tsx,start a coverage exception change,OP-387 OP-388 OP-389,,Actions,Actions:onClick,roles Supervisor,web unverified
+web,reports/PmMachinesNow.tsx,open a machine,OP-117,,OpenMachine,OpenMachine:onClick,readSiteRecords,web unverified
+web,reports/PmPageCards.tsx,show missed cycles,OP-390,,DueCard ShowLink,DueCard:onClick ShowLink:onClick,readSiteRecords,web unverified
+web,reports/PmPageCards.tsx,show machines with no PM,OP-386,,CoverCard ShowLink,CoverCard:onClick ShowLink:onClick,readSiteRecords,web unverified

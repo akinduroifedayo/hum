@@ -103,15 +103,15 @@ test("the inventory matches the code, entry for entry", () => {
         "target only": 40,
       },
       behavior: { untested: 671 },
-      routes: 633,
+      routes: 634,
       routesExcluded: 23,
-      agents: { read: 166, person_only: 237, not_yet: 201, write_allowed: 29 },
+      agents: { read: 167, person_only: 237, not_yet: 201, write_allowed: 29 },
       sync: 75,
       syncTables: 26,
-      clientRows: 42,
-      tools: 163,
+      clientRows: 71,
+      tools: 164,
       moves: 10,
-      unreconciled: { web: 873, mobile: 619 },
+      unreconciled: { web: 865, mobile: 617 },
       controls: undefined,
       unknown: undefined,
     },
@@ -472,7 +472,7 @@ test("an unreconciled control that is mapped or removed needs no second edit", (
   removed.delete(file);
   const after = checkCoverage(maps, { ...sources, client: removed });
   assert.deepEqual(after.problems.map(say), []);
-  assert.equal(after.counts.unreconciled.web, 872);
+  assert.equal(after.counts.unreconciled.web, 864);
 
   const { gestures } = declarationsOf(
     file,
@@ -492,7 +492,7 @@ test("an unreconciled control that is mapped or removed needs no second edit", (
     sources,
   );
   assert.deepEqual(mapped.problems.map(say), []);
-  assert.equal(mapped.counts.unreconciled.web, 872);
+  assert.equal(mapped.counts.unreconciled.web, 864);
 });
 
 test("a mapped control that loses or changes its gesture fails", () => {
