@@ -1746,7 +1746,8 @@ export function createSyncService({
         change_id: change.change_id,
         outcome: "applied",
         ...(entry.table === "asset_downtime" &&
-          parsed.kind === "downtime_restart" &&
+          (parsed.kind === "downtime_restart" ||
+            parsed.kind === "downtime_classify") &&
           result.row.id &&
           result.row.id !== change.record_id && { downtime_id: result.row.id }),
         record_version: result.row.version,

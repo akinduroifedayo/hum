@@ -386,7 +386,10 @@ function entryRecord(
   // A stop is named by its machine: its work order may be one nobody may see.
   if (table === "asset_downtime") {
     const asset =
-      fields.asset_id ?? store.record("asset_downtime", id)?.data.asset_id;
+      fields.asset_id ??
+      // Its own row, or the work started on the spot that reported it.
+      (store.record("asset_downtime", id) ?? store.record("work_order", id))
+        ?.data.asset_id;
     return typeof asset === "string" ? recordRef(store, "asset", asset) : null;
   }
   const orderId = entryOrderId(table, id, fields);

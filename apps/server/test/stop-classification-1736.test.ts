@@ -3,7 +3,12 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
-import type { Json } from "@hum/sync";
+import type { Change, Json } from "@hum/sync";
+import {
+  changeAssetDowntime,
+  stopsByAsset,
+} from "../../mobile/src/assets/downtime.ts";
+import { inboxOf } from "../../mobile/src/inbox/model.ts";
 import {
   noCloseOutRequired,
   type SyncHarness,
@@ -200,8 +205,8 @@ async function plant() {
     phone: async (who: Who) => {
       const device = await h.device(people[who].id, `phone-${randomUUID()}`);
       await device.engine.syncUntilDrained();
-      return {
-        ...device,
+      // The device itself, so a restart opens its new store here too.
+      return Object.assign(device, {
         sync: () => device.engine.syncUntilDrained(),
         queue: (body: Record<string, Json>) => {
           const { id: _, ...fields } = body;
@@ -210,7 +215,7 @@ async function plant() {
         },
         send: (id: string, fields: Record<string, Json>) =>
           device.store.command("asset_downtime", id, fields, site.id),
-      };
+      });
     },
   };
 }
@@ -1018,4 +1023,300 @@ describe("with no signal, twice, and from an older phone", () => {
       ["Changeover"],
     );
   });
+});
+
+/**
+ * Two phones report the same running stop, so Hum files the second report under
+ * the first. What the second person then sends carries their own report's ID.
+ */
+describe("an answer sent under a report filed with another stop", () => {
+  async function twoPhones() {
+    const p = await plant();
+    await p.grant("other");
+    const a = await p.phone("operator");
+    const b = await p.phone("other");
+    const stop = a.queue(p.stop({ restarted_at: null }));
+    const report = (over: Record<string, Json> = {}) =>
+      b.queue(p.stop({ stopped_at: ago(30), restarted_at: null, ...over }));
+    const shown = () => stopsByAsset(b.store, p.site.id).get(p.motor.id) ?? [];
+    const waiting = () => b.store.commandsShown("asset_downtime");
+    /** The one stop both phones show, as Hum holds it, and nothing laid over it. */
+    const onlyTheStop = async (failed: string) => {
+      await b.sync();
+      for (const reopened of [false, true]) {
+        if (reopened) b.restart();
+        assert.deepEqual(
+          shown().map((s) => [s.id, s.failed, s.sync]),
+          [[stop, failed, "synced"]],
+          reopened ? "after the store reopened" : "after the pull",
+        );
+        assert.deepEqual(waiting(), []);
+      }
+    };
+    const correct = async (failed: string) => {
+      const row = await p.row(stop);
+      const res = await p.command("supervisor", stop, {
+        kind: "downtime_correct",
+        from_version: row.version,
+        reason: "The belt upstream was off",
+        stopped_at: row.stopped_at.toISOString(),
+        restarted_at: row.restarted_at?.toISOString() ?? null,
+        failed,
+      });
+      assert.equal(res.status, 200, res.text);
+    };
+    /** What each of B's commands went out as, oldest first. */
+    const commands = async () =>
+      (
+        await h.pool.query<{ record_id: string; response: Answer }>(
+          `SELECT record_id, response FROM sync_change
+           WHERE person_id = $1 AND payload ->> 'op' = 'command' ORDER BY sync_seq`,
+          [p.people.other.id],
+        )
+      ).rows;
+    return {
+      ...p,
+      a,
+      b,
+      stopId: stop,
+      report,
+      shown,
+      waiting,
+      onlyTheStop,
+      correct,
+      commands,
+    };
+  }
+  const answer = { kind: "downtime_classify", failed: "yes" } as const;
+
+  it("gives way to a Supervisor's correction, and still does once the store reopens", async () => {
+    const s = await twoPhones();
+    await s.a.sync();
+    const mine = s.report();
+    await s.b.sync();
+    changeAssetDowntime(s.b.store, s.stopId, answer);
+    assert.equal(s.waiting()[0]?.record_id, mine);
+    await s.b.sync();
+    assert.equal((await s.row(s.stopId)).failed, "yes");
+    await s.correct("no");
+    await s.onlyTheStop("no");
+  });
+
+  it("names the stop in its receipt, and again when the first reply was lost", async () => {
+    const s = await twoPhones();
+    await s.a.sync();
+    const mine = s.report();
+    await s.b.sync();
+    const change: Change = {
+      change_id: randomUUID(),
+      op: "command",
+      table: "asset_downtime",
+      record_id: mine,
+      site_id: s.site.id,
+      made_at: ago(5),
+      made_offline: true,
+      fields: { ...answer },
+      base: {},
+    };
+    const push = async () =>
+      (await s.b.transport.push({ changes: [change] })).receipts[0] as Answer;
+    const first = await push();
+    const { version } = await s.row(s.stopId);
+    assert.equal(first.outcome, "applied");
+    assert.equal(first.downtime_id, s.stopId);
+    assert.equal(first.record_version, version);
+    const { replayed, ...again } = await push();
+    assert.equal(replayed, true);
+    assert.deepEqual(again, first);
+    assert.equal((await s.row(s.stopId)).version, version, "applied once");
+  });
+
+  it("does when the phone lost the reply and sent it again", async () => {
+    const s = await twoPhones();
+    await s.a.sync();
+    s.report();
+    await s.b.sync();
+    changeAssetDowntime(s.b.store, s.stopId, answer);
+    const [change] = s.waiting();
+    assert.ok(change);
+    await s.b.transport.push({ changes: [change] });
+    const { version } = await s.row(s.stopId);
+    s.b.restart();
+    await s.b.sync();
+    assert.equal((await s.row(s.stopId)).version, version, "applied once");
+    await s.correct("no");
+    await s.onlyTheStop("no");
+  });
+
+  it("does when the report and the answer were both queued before the phone knew", async () => {
+    const s = await twoPhones();
+    const mine = s.report();
+    changeAssetDowntime(s.b.store, mine, answer);
+    await s.a.sync();
+    await s.b.sync();
+    assert.equal((await s.row(s.stopId)).failed, "yes");
+    await s.correct("no");
+    await s.onlyTheStop("no");
+  });
+
+  it("does when the answer was already there, and the command changed nothing", async () => {
+    const s = await twoPhones();
+    await s.a.sync();
+    s.report();
+    await s.b.sync();
+    changeAssetDowntime(s.b.store, s.stopId, answer);
+    await s.command("operator", s.stopId, answer);
+    const { version } = await s.row(s.stopId);
+    await s.b.sync();
+    assert.equal((await s.row(s.stopId)).version, version);
+    await s.correct("no");
+    await s.onlyTheStop("no");
+  });
+
+  for (const ended of [false, true])
+    it(`keeps a refused one in the Inbox under its machine${ended ? ", also once the stop has ended" : ""}`, async () => {
+      const s = await twoPhones();
+      await s.a.sync();
+      const mine = s.report();
+      await s.b.sync();
+      changeAssetDowntime(s.b.store, s.stopId, answer);
+      await s.command("operator", s.stopId, { ...answer, failed: "no" });
+      if (ended)
+        await s.command("operator", s.stopId, {
+          kind: "downtime_restart",
+          restarted_at: ago(1),
+        });
+      await s.b.sync();
+      for (const reopened of [false, true]) {
+        if (reopened) s.b.restart();
+        const { items } = inboxOf(s.b.store, s.site.id, ["Technician"]);
+        assert.deepEqual(
+          items.map((item) =>
+            item.kind === "not_applied"
+              ? [
+                  item.refusal.detail,
+                  item.refusal.change.record_id,
+                  item.record?.table,
+                  item.record?.id,
+                ]
+              : item.kind,
+          ),
+          [["downtime_already_answered", mine, "asset", s.motor.id]],
+        );
+        assert.deepEqual(
+          s.shown().map((x) => [x.id, x.failed]),
+          [[s.stopId, "no"]],
+        );
+      }
+      // The refusal is under the ID Hum refused, so a discard still answers it.
+      const [refusal] = s.b.store.notApplied();
+      assert.ok(refusal);
+      s.b.store.discard(refusal.change.change_id);
+      await s.b.sync();
+      await s.b.sync();
+      assert.deepEqual(s.b.store.notApplied(), []);
+      if (ended) assert.deepEqual(s.b.store.outbox(), []);
+    });
+
+  for (const together of [true, false])
+    it(`does when the person then restarts it in ${together ? "the same push" : "a later push"}`, async () => {
+      const s = await twoPhones();
+      await s.a.sync();
+      s.report();
+      await s.b.sync();
+      const restart = {
+        kind: "downtime_restart",
+        restarted_at: ago(2),
+      } as const;
+      changeAssetDowntime(s.b.store, s.stopId, answer);
+      if (!together) await s.b.sync();
+      changeAssetDowntime(s.b.store, s.stopId, restart);
+      if (together) {
+        const both = s.waiting();
+        assert.equal(both.length, 2);
+        const { receipts } = await s.b.transport.push({ changes: both });
+        assert.deepEqual(
+          receipts.map((r) => (r as Answer).downtime_id),
+          [s.stopId, s.stopId],
+        );
+        s.b.store.applyReceipts(receipts);
+      }
+      await s.b.sync();
+      const row = await s.row(s.stopId);
+      assert.equal(row.failed, "yes");
+      assert.equal(row.restarted_at.toISOString(), restart.restarted_at);
+      await s.correct("no");
+      await s.onlyTheStop("no");
+      assert.deepEqual(s.b.store.outbox(), []);
+    });
+
+  for (const pulled of [true, false])
+    it(`leaves a restart that made the report its own stop under its own ID, and a later answer with the stop it was given for${pulled ? "" : ", before the next pull too"}`, async () => {
+      const s = await twoPhones();
+      await s.a.sync();
+      // B saw it stop and run again before A's stop began.
+      const mine = s.report({ stopped_at: ago(60) });
+      if (!pulled) await s.b.sync();
+      changeAssetDowntime(s.b.store, mine, answer);
+      changeAssetDowntime(s.b.store, mine, {
+        kind: "downtime_restart",
+        restarted_at: ago(50),
+      });
+      if (pulled) await s.b.sync();
+      else while (s.b.store.pendingCount() > 0) await s.b.engine.push();
+      assert.deepEqual(s.b.store.notApplied(), []);
+      const [classified, restarted] = await s.commands();
+      assert.equal(classified?.response.downtime_id, s.stopId);
+      assert.equal(restarted?.response.downtime_id, undefined);
+      assert.equal(
+        (await s.row(mine)).restarted_at.toISOString().slice(0, 16),
+        ago(50).slice(0, 16),
+      );
+      assert.equal((await s.row(s.stopId)).restarted_at, null);
+      if (pulled) assert.deepEqual(s.waiting(), []);
+      // The other stop still runs. An answer for it must not go to B's own.
+      changeAssetDowntime(s.b.store, s.stopId, {
+        kind: "downtime_classify",
+        stop_reason: { key: "unknown", text: "Unknown reason" },
+      });
+      await s.b.sync();
+      assert.deepEqual(s.b.store.notApplied(), []);
+      assert.equal((await s.row(s.stopId)).stop_reason?.key, "unknown");
+      assert.equal((await s.row(mine)).stop_reason, null);
+    });
+
+  for (const refused of [false, true])
+    it(`${refused ? "keeps a refused one findable" : "gives way"} when the report was work started on the spot`, async () => {
+      const s = await twoPhones();
+      await s.a.sync();
+      const order = s.b.store.createAndStart(
+        s.site.id,
+        {
+          asset_id: s.motor.id,
+          location_id: s.line,
+          title: "Belt off",
+          work_type: "breakdown",
+          urgency: "high",
+        },
+        {
+          person_id: s.people.other.id,
+          machine_stopped: true,
+          timer_snapshot: [],
+        },
+      );
+      changeAssetDowntime(s.b.store, order, answer);
+      if (refused)
+        await s.command("operator", s.stopId, { ...answer, failed: "no" });
+      await s.b.sync();
+      const [told] = await s.commands();
+      assert.equal(told?.record_id, order);
+      if (!refused) {
+        assert.equal(told?.response.downtime_id, s.stopId);
+        await s.correct("no");
+        return s.onlyTheStop("no");
+      }
+      const [item] = inboxOf(s.b.store, s.site.id, ["Technician"]).items;
+      assert.ok(item?.kind === "not_applied");
+      assert.equal(item.record?.id, s.motor.id);
+    });
 });

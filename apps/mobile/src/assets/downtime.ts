@@ -168,10 +168,15 @@ export function changeAssetDowntime(
     );
   // Hum knows this person's own report of a shared stop by the ID it was sent
   // under, and lets them end the stop or answer for it on the strength of it.
-  const told =
+  const report =
     input.kind === "downtime_restart" || input.kind === "downtime_classify"
       ? [...store.sharedStops()].find(([, { stop }]) => stop === id)?.[0]
       : undefined;
+  // A report that became a stop of its own would take the other's answer.
+  const told =
+    report && input.kind === "downtime_classify" && store.isOwnStop(report)
+      ? undefined
+      : report;
   store.command(
     table,
     pending?.record_id ?? told ?? id,

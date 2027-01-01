@@ -735,6 +735,12 @@ export class DeviceStore {
     requeueInterruptedUploads(db);
     const store = new DeviceStore(db, isOffline);
     store.rememberEarlierRefusals();
+    for (const row of db.all<OutboxRow>(
+      `${OUTBOX} WHERE outbox.table_name = 'asset_downtime' AND state = 'sent' ORDER BY seq`,
+    )) {
+      const entry = toEntry(row);
+      if (entry.receipt) store.moveToSharedStop(entry, entry.receipt);
+    }
     for (const { key, value } of db.all<{ key: string; value: string }>(
       `SELECT key, value FROM sync_meta WHERE key LIKE '${REFUSED_RECORD}%'`,
     )) {
@@ -2436,6 +2442,23 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * Hum holds this report as a stop of its own. A restart can make it one
+   * after Hum filed it with another; one that ended that other stop moved to it.
+   */
+  isOwnStop(report: string, before = Number.MAX_SAFE_INTEGER): boolean {
+    return (
+      this.serverRecord("asset_downtime", report) !== undefined ||
+      this.db.get(
+        `SELECT 1 FROM outbox WHERE table_name = 'asset_downtime'
+           AND record_id = ? AND seq < ? AND state = 'sent'
+           AND json_extract(receipt, '$.outcome') = 'applied'
+           AND json_extract(change, '$.fields.kind') = 'downtime_restart'`,
+        [report, before],
+      ) !== undefined
+    );
+  }
+
   pendingCount(state?: Exclude<OutboxState, "sent">): number {
     return (
       this.db.get<{ n: number }>(
@@ -2601,17 +2624,7 @@ export class DeviceStore {
           "UPDATE outbox SET state = 'sent', receipt = ? WHERE seq = ?",
           [JSON.stringify(receipt), entry.seq],
         );
-        if (
-          receipt.outcome === "applied" &&
-          receipt.downtime_id &&
-          entry.change.table === "asset_downtime" &&
-          entry.change.fields.kind === "downtime_restart"
-        ) {
-          this.db.run(
-            "UPDATE outbox SET record_id = ?, change = json_set(change, '$.record_id', ?) WHERE seq = ?",
-            [receipt.downtime_id, receipt.downtime_id, entry.seq],
-          );
-        }
+        this.moveToSharedStop(entry, receipt);
         if (entry.change.table === "part_bin_count") {
           const params = [entry.change.site_id, entry.change.record_id];
           if (receipt.outcome === "applied" || receipt.outcome === "late") {
@@ -2998,6 +3011,43 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * A restart or an answer sent under a report Hum filed with another stop
+   * belongs to that stop from here on: its pulled copy is what shows it. A
+   * refused one stays under the ID Hum refused, which a resend or discard names.
+   */
+  private moveToSharedStop({ seq, change }: OutboxEntry, receipt: Receipt) {
+    const { kind } = change.fields;
+    if (
+      receipt.outcome !== "applied" ||
+      change.table !== "asset_downtime" ||
+      (kind !== "downtime_restart" && kind !== "downtime_classify")
+    )
+      return;
+    const stop =
+      receipt.downtime_id ??
+      (kind === "downtime_classify"
+        ? this.stopReported(change.record_id, seq)
+        : undefined);
+    if (stop)
+      this.db.run(
+        "UPDATE outbox SET record_id = ?, change = json_set(change, '$.record_id', ?) WHERE seq = ?",
+        [stop, stop, seq],
+      );
+  }
+
+  /** The stop Hum filed this report with, for an answer whose receipt doesn't name it. */
+  private stopReported(id: string, before: number): string | undefined {
+    if (this.isOwnStop(id, before)) return undefined;
+    return this.db.get<{ stop: string }>(
+      `SELECT json_extract(receipt, '$.downtime_id') AS stop FROM outbox
+       WHERE record_id = ? AND table_name IN ('asset_downtime', 'work_order')
+         AND state = 'sent' AND json_extract(change, '$.op') = 'create'
+         AND json_extract(receipt, '$.downtime_id') IS NOT NULL`,
+      [id],
+    )?.stop;
+  }
+
   private dropChangesThePulledCopyShows(
     completeSites: ReadonlySet<string>,
   ): void {
@@ -3065,7 +3115,12 @@ export class DeviceStore {
     if (
       shared &&
       change.op === "create" &&
-      this.serverRecord(change.table, shared)?.row.restarted_at == null
+      (this.serverRecord(change.table, shared)?.row.restarted_at == null ||
+        // What names the machine of an answer that waits or was refused.
+        this.entries(change.table, change.record_id).some(
+          (e) =>
+            shownAsEntered(e) && e.change.fields.kind === "downtime_classify",
+        ))
     )
       return false;
     return (
