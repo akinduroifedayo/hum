@@ -8,7 +8,7 @@ import {
   workReportLink,
 } from "../src/reports/work/work-place.ts";
 import {
-  isTraversal,
+  isReturning,
   readReturn,
   withReturn,
 } from "../src/reports/work/work-return.ts";
@@ -1560,6 +1560,160 @@ describe("A button that goes once it is pressed (#1786)", () => {
   });
 });
 
+describe("A return with nothing read before (#1786)", () => {
+  /** A reload, on the job or on the report, and the return to the row. */
+  const reloaded = async (
+    from: "the job" | "the report",
+    row: string,
+    then: () => void = () => {},
+  ) => {
+    const first = await opened(250, 200);
+    first.leave(row);
+    if (from === "the report") await first.back();
+    unmountAll();
+    [focus, scroll, seen, pages] = [BODY, 0, [], []];
+    then();
+    const at = open();
+    if (from === "the job") {
+      at.go(false);
+      at.land(-1);
+    } else at.control.arrive(openingWorkPlace);
+    return at;
+  };
+  const waits = (at: ReturnType<typeof open>) =>
+    at.page().some((each) => nameOf(each) === "Waiting");
+  const shows = (at: ReturnType<typeof open>) =>
+    at.page().some((each) => nameOf(each) === "WorkAnswer");
+  const until = () => {
+    let letGo = () => {};
+    held = new Promise((done) => {
+      letGo = done;
+    });
+    return () => {
+      held = null;
+      letGo();
+    };
+  };
+  for (const from of ["the job", "the report"] as const)
+    for (const row of ["job010:0", "job150:0"]) {
+      const what = `a reload of ${from}, back to ${row}`;
+      it(`shows the figures, the rows and the place at once: ${what}`, async () => {
+        let answer = () => {};
+        const at = await reloaded(from, row, () => {
+          answer = until();
+        });
+        await at.settle();
+        assert.ok(at.control.read, "the figures are in");
+        assert.ok(waits(at) && !shows(at));
+        assert.deepEqual(drawnRows, []);
+        answer();
+        await at.settle();
+        assert.ok(shows(at) && !waits(at));
+        assert.equal(focusName(), row);
+        assert.equal(topOf(row), 300);
+        // Never the rows somewhere else first.
+        assert.deepEqual(
+          seen.filter(({ first, focus }) => first && focus !== row),
+          [],
+        );
+        // It ends there, and the rows aren't old ones.
+        assert.equal(at.control.recordPlace.current, null);
+        assert.equal(seen.at(-1)?.old, false);
+      });
+    }
+  const act: [string, () => void][] = [
+    ["a wheel", () => window.dispatchEvent(new Event("wheel"))],
+    ["a scroll", () => window.dispatchEvent(new Event("scroll"))],
+    ["a key", () => window.dispatchEvent(new Event("keydown"))],
+  ];
+  for (const [what, does] of act)
+    it(`shows the page where they are after ${what}`, async () => {
+      let answer = () => {};
+      const at = await reloaded("the job", "job150:0", () => {
+        answer = until();
+      });
+      await at.settle();
+      assert.ok(waits(at));
+      does();
+      await at.settle();
+      assert.ok(shows(at) && !waits(at), "at once");
+      scroll = 40;
+      answer();
+      await at.settle();
+      assert.equal(scroll, 40);
+      assert.ok(!focusName().startsWith("job"));
+      assert.equal(drawnRows[0], "job001:0");
+    });
+  it("starts at the top when the job has gone", async () => {
+    const at = await reloaded("the job", "job150:0", () =>
+      change(work.filter(({ id }) => id !== "job150")),
+    );
+    await at.settle();
+    assert.ok(shows(at) && !waits(at));
+    assert.equal(scroll, 0);
+    assert.equal(focusName(), "page heading");
+    assert.equal(seen.at(-1)?.old, false);
+    assert.equal(drawnRows[0], "job001:0");
+  });
+  for (const page of [1, 2])
+    it(`shows what it has when page ${page} of the jobs fails`, async () => {
+      const at = await reloaded("the job", "job150:0", () => {
+        instead = () =>
+          pages.length === page ? refusal(500, "failed") : undefined;
+      });
+      await at.settle();
+      assert.ok(shows(at) && !waits(at));
+      assert.equal(at.control.moves.notice, "failed");
+      assert.equal(focusName(), "page heading");
+      instead = () => undefined;
+      at.tryAgain();
+      await at.settle();
+      assert.equal(focusName(), "jobs heading");
+      assert.equal(at.control.recordPlace.current, null);
+    });
+  it("says when the jobs or the report are refused or fail", async () => {
+    for (const error of ["not_found", "failed"]) {
+      const status = error === "failed" ? 500 : 404;
+      for (const read of ["jobs", "report"]) {
+        const at = await reloaded("the job", "job150:0", () => {
+          if (read === "jobs") instead = () => refusal(status, error);
+          else figuresSay = refusal(status, error);
+        });
+        await at.settle();
+        assert.equal(waits(at), false, `${error}, ${read}`);
+        assert.equal(focusName(), "page heading");
+        unmountAll();
+        instead = () => undefined;
+        figuresSay = null;
+      }
+    }
+  });
+  it("ends the return at the report's own Try again", async () => {
+    const at = await reloaded("the job", "job150:0", () => {
+      figuresSay = refusal(500, "failed");
+    });
+    await at.settle();
+    figuresSay = null;
+    at.control.tryAgain();
+    await at.settle();
+    assert.ok(shows(at));
+    assert.equal(drawnRows[0], "job001:0");
+    assert.equal(focusName(), "page heading");
+  });
+  it("doesn't wait where no jobs show", async () => {
+    let answer = () => {};
+    const at = await reloaded("the job", "job012:0", () => {
+      answer = until();
+      beside = false;
+    });
+    await at.settle();
+    assert.equal(waits(at), false, "no drawer was open");
+    assert.ok(shows(at));
+    assert.equal(at.control.drawer, false);
+    answer();
+  });
+});
+
 describe("Back, Forward and Back again (#1707, F1)", () => {
   /** Forward to the job, and Back to the report. */
   const round = async (at: ReturnType<typeof open>) => {
@@ -1640,7 +1794,7 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
     assert.equal(topOf("job100:0"), 300);
   });
 
-  it("starts a reload of the report itself at the top, and keeps its row", async () => {
+  it("starts a link to the report itself at the top, and keeps its row", async () => {
     const first = await opened(250);
     first.leave("job100:0");
     await first.back();
@@ -1757,18 +1911,20 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
     assert.doesNotMatch(JSON.stringify(entries), /Tighten/);
   });
 
-  it("is only for Back and Forward, not another load of the same address", () => {
+  it("is for Back, Forward and a reload, not a link to the same address", () => {
     const loaded = (how: string | null, entry = "navigate") =>
-      isTraversal(
+      isReturning(
         how ? { navigation: { activation: { navigationType: how } } } : {},
         [{ type: entry }] as unknown as PerformanceEntryList,
       );
-    assert.equal(loaded("traverse"), true);
-    for (const how of ["reload", "replace", "push"])
+    for (const how of ["traverse", "reload"])
+      assert.equal(loaded(how), true, how);
+    for (const how of ["replace", "push"])
       assert.equal(loaded(how), false, how);
     // A browser without the Navigation API says it another way.
     assert.equal(loaded(null, "back_forward"), true);
-    assert.equal(loaded(null, "reload"), false);
+    assert.equal(loaded(null, "reload"), true);
+    assert.equal(loaded(null, "navigate"), false);
   });
 
   it("reads nothing from a state that isn't one of these", () => {

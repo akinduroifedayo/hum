@@ -301,7 +301,7 @@ import {
   workReportLink,
 } from "../reports/work/work-place.ts";
 import {
-  isTraversal,
+  isReturning,
   openedJob,
   withJob,
   withReturn,
@@ -2262,8 +2262,8 @@ export function Shell({
     else workReport.refuse();
     showWorkReport();
   };
-  /** Back or Forward reached the link that is landing. */
-  const [loadedBack] = useState(() => isTraversal());
+  /** Back, Forward or a reload reached the link that is landing. */
+  const [loadedBack] = useState(() => isReturning());
   const returned = useRef(loadedBack);
   const landWorkRef = useRef(landWorkReport);
   landWorkRef.current = landWorkReport;

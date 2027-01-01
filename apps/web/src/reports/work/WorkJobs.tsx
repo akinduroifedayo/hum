@@ -169,7 +169,7 @@ export function WorkJobs({
   const keys = rows.map(moveKey);
   // Back from a job: the list as it was left, until it has been read again.
   const [left, setLeft] = useState(() => report.recordPlace.current);
-  const [endedLeft] = useState(moves.ended);
+  const [endedLeft] = useState(report.endedAtArrival);
   /** Its room under the rows then stays, as they can be at the page's end. */
   const [returned] = useState(left !== null);
   /** The refusals this page has settled focus for. */

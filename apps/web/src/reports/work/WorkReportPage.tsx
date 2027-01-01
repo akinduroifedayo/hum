@@ -25,6 +25,7 @@ import {
   useState,
 } from "react";
 import { Drawer } from "@/drawer.tsx";
+import { STOPS } from "../../activity-return-dom.ts";
 import { saveFile } from "../../audit/useAuditExport.ts";
 import { pmComplianceOfflineText } from "../../pm-compliance-copy.ts";
 import { Icon } from "../../shell/Icon.tsx";
@@ -73,7 +74,9 @@ export function WorkReportPage({
   onOpenOrder: ((id: string) => void) | undefined;
   onOpenNow: ((what: WorkNowKind | "plan") => void) | undefined;
 }) {
-  const { place, show, read, today, online, failed, busy, moving } = report;
+  const { place, show, today, online, failed, busy, moving, awaiting } = report;
+  // What has been read shows once the row they left does, and not before.
+  const read = awaiting ? null : report.read;
   const page = useRef<HTMLElement>(null);
   // While the drawer is open, nothing behind it can be pressed.
   const changes = useWholePresses(
@@ -104,8 +107,10 @@ export function WorkReportPage({
     report.setDrawer(true);
   };
   const { beside, drawer, setDrawer } = report;
+  const [waited] = useState(awaiting);
   // The jobs put a person back on the row they left. Without one it starts here.
   const start = useEffectEvent(() => {
+    if (awaiting) return heading.current?.focus({ preventScroll: true });
     if (drawer) {
       const { restore } = report;
       const back = () => {
@@ -117,11 +122,26 @@ export function WorkReportPage({
       requestAnimationFrame(() => {
         if (restore.current === back) back();
       });
-    } else if (!document.activeElement?.closest("[data-record]"))
+    } else if (!waited && !document.activeElement?.closest("[data-record]"))
       heading.current?.focus({ preventScroll: true });
     if (!beside && !drawer) report.recordPlace.current = null;
   });
-  useEffect(() => start(), []);
+  useEffect(() => {
+    // Again once there is a page to put back.
+    void awaiting;
+    start();
+  }, [awaiting]);
+  const { stopAwaiting } = report;
+  useEffect(() => {
+    if (!awaiting) return;
+    const all = { capture: true, passive: true };
+    const acts = [...STOPS, "scroll"];
+    for (const type of acts) window.addEventListener(type, stopAwaiting, all);
+    return () => {
+      for (const type of acts)
+        window.removeEventListener(type, stopAwaiting, all);
+    };
+  }, [awaiting, stopAwaiting]);
   const lost = !report.may || report.gone;
   const hadFocus = useHadFocus();
   /** What a refusal of the figures took focus from. */
@@ -209,7 +229,7 @@ export function WorkReportPage({
     return () => watch.disconnect();
   }, [left]);
 
-  const shown = report.report;
+  const shown = awaiting ? null : report.report;
   const at = read && workDaysAt(read);
   const size = shown && workRowSize(dayCount(shown));
   const exports = report.settled && !lost;

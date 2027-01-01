@@ -35,17 +35,19 @@ interface Page {
 }
 
 /**
- * Whether Back or Forward loaded this page, not a reload, a link or the same
+ * Whether Back, Forward or a reload loaded this page, not a link or the same
  * address entered again, which can keep the entry's state too.
  */
-export function isTraversal(
+export function isReturning(
   { navigation }: Page = window as Page,
   loads: PerformanceEntryList = performance.getEntriesByType("navigation"),
 ): boolean {
   const how = navigation?.activation?.navigationType;
-  if (how) return how === "traverse";
+  if (how) return how === "traverse" || how === "reload";
   return loads.some(
-    (entry) => "type" in entry && entry.type === "back_forward",
+    (entry) =>
+      "type" in entry &&
+      (entry.type === "back_forward" || entry.type === "reload"),
   );
 }
 

@@ -165,6 +165,11 @@ export function useWorkReport({
   const [attempt, setAttempt] = useState(0);
   /** `Try again` was pressed, so what it is under stays until that is read. */
   const [again, setAgain] = useState(false);
+  /**
+   * With nothing read before, as after a reload, the report waits for the row
+   * it goes back to, so that both show at their place at once.
+   */
+  const [awaits, setAwaits] = useState(false);
   const show = useCallback(
     (next: WorkPlace) => {
       moveTo(null);
@@ -172,6 +177,7 @@ export function useWorkReport({
       if (keepsRows.current) setAttempt((n) => n + 1);
       keepsRows.current = false;
       setAgain(false);
+      setAwaits(false);
       setChoices((n) => n + 1);
       setRefusedAt(null);
       setChosen({ siteId, place: next });
@@ -202,9 +208,19 @@ export function useWorkReport({
   const restore = useRef<(() => void) | null>(null);
   /** Each arrival at the report starts its page anew. */
   const [arrivals, setArrivals] = useState(0);
+  /** How many readings of the jobs had ended by then. */
+  const ended = useRef({ now: 0, atArrival: 0 });
+  const isBlank = useRef(true);
+  /** The person has done something, so the report shows where they are. */
+  const stopAwaiting = useCallback(() => {
+    recordPlace.current = null;
+    opener.current = null;
+    setDrawer(false);
+    setAwaits(false);
+  }, []);
   /**
    * Shows the report the tab's history entry names, at the row it was left
-   * from, unless the person only loaded the report itself again.
+   * from, unless a link opened it.
    */
   const arrive = useCallback(
     (next: WorkPlace, returning = true) => {
@@ -219,7 +235,11 @@ export function useWorkReport({
       if (returning && !back) dropReturn();
       recordPlace.current = back;
       opener.current = back?.opener ?? null;
-      setDrawer(Boolean(back?.opener) && !isBeside());
+      const inDrawer = Boolean(back?.opener) && !isBeside();
+      setDrawer(inDrawer);
+      // A window too narrow for the jobs shows none to go back to.
+      setAwaits(back !== null && isBlank.current && (inDrawer || isBeside()));
+      ended.current.atArrival = ended.current.now;
       setArrivals((n) => n + 1);
     },
     [show, siteId, whereOf],
@@ -248,6 +268,7 @@ export function useWorkReport({
     read: ReadState<WorkReportRead>;
   }>({ visit, read: nothingRead });
   const read = readOf.visit === visit ? readOf.read : nothingRead;
+  isBlank.current = read.value === null;
   const [busy, setBusy] = useState(false);
   // Hum's day once it has answered, whatever this computer's clock says.
   const today = siteToday(
@@ -353,7 +374,10 @@ export function useWorkReport({
     };
   }, [api, askAccess, attempt, forgetPlace, query, reading, siteId, visit]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const failedNow = useRef(false);
   const tryAgain = useCallback(() => {
+    // Its own answer says where focus goes, with no row to go to after that.
+    if (isBlank.current && failedNow.current) recordPlace.current = null;
     setAgain(true);
     reload();
   }, [reload]);
@@ -361,6 +385,7 @@ export function useWorkReport({
   const settled = read.key === query && !busy;
   const failed =
     read.failed?.key === query && (!busy || again) ? read.failed.error : null;
+  failedNow.current = failed !== null;
   /** A refusal took the figures away, and the jobs with them. */
   const gone = read.failed !== null && accessLost(read.failed.error);
   // No frame runs in a hidden tab, so one can wait long after what it was for.
@@ -405,9 +430,23 @@ export function useWorkReport({
     },
     onSignedOut,
   });
+  ended.current.now = moves.ended;
+  const awaiting =
+    awaits &&
+    online &&
+    failed === null &&
+    !gone &&
+    (read.value === null || report !== null) &&
+    moves.list === null &&
+    moves.notice === null;
+  // Once it shows, it doesn't wait again.
+  if (awaits && !awaiting && online) setAwaits(false);
 
   return {
     gone,
+    awaiting,
+    stopAwaiting,
+    endedAtArrival: ended.current.atArrival,
     may: may && refusedAt !== visit && !readRefused(read.failed?.error),
     refuse,
     online,
