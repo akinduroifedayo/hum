@@ -409,6 +409,71 @@ describe("saying which placements the AI got wrong (#1799)", () => {
     for (const o of [guard, fan])
       assert.equal((await read(o.id)).version, o.version);
   });
+
+  it("leaves a row at this site that can't be scheduled yet for the Planner to edit, and returns no other site's IDs", async () => {
+    const site = await freshSite();
+    const other = await freshSite();
+    const made = await call("planner", "POST", `/api/sites/${site.id}/crews`, {
+      name: "Crew C",
+      shift_id: site.day,
+      member_ids: [ids.tech],
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    for (const path of [
+      `crews/${made.body.id}`,
+      `crews/${site.crewB}`,
+      `shifts/${site.night}`,
+    ]) {
+      const archived = await call(
+        "planner",
+        "PATCH",
+        `/api/sites/${site.id}/${path}`,
+        { version: 1, archived: true },
+      );
+      assert.equal(archived.status, 200, JSON.stringify(archived.body));
+    }
+    const job = (title: string) => workOrder(site, title, 1);
+    const good = await job("Replace belt");
+    const offDay = await job("Rebuild pump seal");
+    const oldShift = await job("Fit new guard");
+    const oldCrew = await job("Balance fan");
+    const toPlan = await workOrder(site, "Paint rails", 1, "approved");
+    const theirCrew = await job("Grease bearings");
+    const opening = { start_time: "06:00", hours: 1, review_token: "x" };
+    const body = await ask(site, [
+      row(site, good.id, { opening }),
+      row(site, offDay.id, { day: "2026-12-19" }),
+      row(site, oldShift.id, { shift_id: site.night, crew_id: null }),
+      row(site, oldCrew.id, { crew_id: made.body.id }),
+      row(site, toPlan.id),
+      row(site, theirCrew.id, { crew_id: other.crewA }),
+    ]);
+    assert.deepEqual(
+      body.proposal.rows.map((r: Body) => [r.order.id, r.valid]),
+      [
+        [good.id, true],
+        [offDay.id, false],
+        [oldShift.id, false],
+        [oldCrew.id, false],
+        [toPlan.id, false],
+      ],
+    );
+    const why = body.proposal.rows.map((r: Body) => r.invalidReason);
+    assert.match(why[1], /^Day shift is off on Sat 19 Dec\./);
+    assert.deepEqual(why.slice(2), [
+      "Pick a shift that works on this day.",
+      "Pick a crew on this shift",
+      "Plan it first",
+    ]);
+    assert.deepEqual(body.rejected_placements, {
+      total: 1,
+      rows: [{ row: 6, work_order_id: theirCrew.id, reason: "unknown_shift" }],
+    });
+    const said = JSON.stringify(body);
+    assert.ok(!said.includes(other.crewA));
+    // Only a ready alternative carries the opening it was offered for (#1705).
+    assert.ok(!said.includes("opening"));
+  });
 });
 
 describe("confirming a draft week (#175)", () => {

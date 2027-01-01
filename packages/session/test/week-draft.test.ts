@@ -315,6 +315,52 @@ describe("reading the provider's draft (#175)", () => {
     );
   });
 
+  it("keeps a row at this site that can't be scheduled as it stands, with its reason, for the Planner to edit (#1799)", () => {
+    const approved = order({ id: "wo-new", status: "approved" });
+    const retired = { archived_at: "2026-12-01T00:00:00Z" };
+    const site = {
+      ...ctx([BELT, PUMP, FAN, approved]),
+      shifts: [...SHIFTS, shift({ id: "s-old", name: "Old", ...retired })],
+      crews: [
+        ...CREWS,
+        {
+          ...(CREWS[0] as SiteCrew),
+          id: "c-old",
+          name: "Old crew",
+          ...retired,
+        },
+      ],
+    };
+    for (const [row, why] of [
+      // Friday is off for the Day shift.
+      [at(BELT, "2026-12-11"), /^Day is off on Fri 11 Dec\./],
+      [at(PUMP, "2026-12-09", "c-b", "s-day"), /^Crew B isn’t on /],
+      [
+        at(BELT, "2026-12-09", null, "s-old"),
+        /^Pick a shift that works on this day\.$/,
+      ],
+      [
+        { ...at(FAN, "2026-12-09"), crew_id: "c-old" },
+        /^Pick a crew on this shift$/,
+      ],
+      [at(approved, "2026-12-09"), /^Plan it first$/],
+    ] as const) {
+      const result = readWeekDraft({
+        ...site,
+        body: { placements: [row] },
+        pms: [],
+      });
+      assert.deepEqual(result?.placements, [row]);
+      assert.deepEqual(result?.rejected, NONE_REJECTED);
+      const [kept] = proposeWeekDraft({
+        ...site,
+        placements: result?.placements ?? [],
+      }).rows;
+      assert.equal(kept?.valid, false);
+      assert.match(kept?.invalidReason ?? "", why);
+    }
+  });
+
   it("keeps the good row of a repeat, whichever comes first (#1799)", () => {
     const good = at(BELT, "2026-12-09");
     // Friday is off for the Day shift.
