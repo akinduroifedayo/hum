@@ -246,6 +246,13 @@
   line-height: 16px;
   white-space: nowrap;
 }
+.wkr-sample {
+  position: absolute;
+  top: 0;
+  font-size: 12px;
+  line-height: 16px;
+  visibility: hidden;
+}
 .wkr-scale {
   left: 76px;
   width: 32px;

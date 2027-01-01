@@ -69,6 +69,8 @@ const ARROWS = {
 const KEY_WAIT = 400;
 /** Between one date under the chart and the next. */
 const LABEL_GAP = 8;
+/** How far the newest can reach into the empty margin beside the chart. */
+const BESIDE = 14;
 
 function useRoom() {
   const [box, setBox] = useState<HTMLElement | null>(null);
@@ -199,11 +201,11 @@ export function WorkChartPanel({
   const least = chart.labels[0]?.size === "month" ? 34 : 52;
   // A day in another year has its year too, which takes twice the room. Days
   // of one year all take the widest one's, so they stay evenly apart.
-  const inside = chart.labels.map((label) => ({
-    ...label,
-    // Large text would take the newest past the chart's edge.
-    at: Math.min(label.at, plot.at(width - wide(...axisWords(label)) - 2)),
-  }));
+  // One with no room there is left out: anywhere else it would stand under
+  // another day.
+  const inside = chart.labels.filter(
+    (label) => x(label.at) + 2 + wide(...axisWords(label)) <= width + BESIDE,
+  );
   const labels = labelsThatFit(inside, slot, ({ day }) =>
     Math.max(
       least,

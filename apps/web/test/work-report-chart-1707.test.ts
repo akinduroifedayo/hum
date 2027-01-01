@@ -71,9 +71,9 @@ class El extends EventTarget {
   get clientWidth() {
     return room;
   }
-  // A letter or a digit is 8 wide here.
+  // A letter or a digit is 8 wide here, until the text is made larger.
   get offsetWidth() {
-    return this.textContent.length * 8;
+    return this.textContent.length * letter;
   }
   getBoundingClientRect() {
     return { left: 0, top: 0, width: this.offsetWidth, height: 16 };
@@ -123,6 +123,7 @@ Object.assign(page, {
   defaultView: window,
 });
 let room = 850;
+let letter = 8;
 const watching = new Set<() => void>();
 Object.assign(globalThis, {
   ResizeObserver: class {
@@ -258,6 +259,22 @@ async function chart() {
   };
 }
 
+/** Days are evenly apart, so a date is as far from the next as its day is. */
+function standsAtItsOwn(days: { text: string; from: number }[]) {
+  const time = (text: string) =>
+    Date.parse(`${/\d{4}/.test(text) ? text : `${text} 2027`} UTC`);
+  const [first, ...rest] = days;
+  const [second] = rest;
+  if (!first || !second || Number.isNaN(time(first.text))) return;
+  const day =
+    (second.from - first.from) / (time(second.text) - time(first.text));
+  for (const { text, from } of rest)
+    assert.ok(
+      Math.abs(from - first.from - day * (time(text) - time(first.text))) < 1,
+      `${text} stands at its own day`,
+    );
+}
+
 describe("One chart, changed while it stays on the page (#1707)", () => {
   it("has each label once, with today's value, after every change", async () => {
     room = 850;
@@ -310,7 +327,8 @@ describe("One chart, changed while it stays on the page (#1707)", () => {
         const days = at.days();
         assert.ok(days.length > 0, `${from} to ${to} at ${wide}`);
         for (const { text, from, wide: words } of days)
-          assert.ok(from + words <= wide, `${text} ends inside ${wide}`);
+          assert.ok(from + words <= wide + 14, `${text} ends by ${wide}`);
+        standsAtItsOwn(days);
         for (const [n, day] of days.slice(0, -1).entries()) {
           const next = days[n + 1];
           assert.ok(
@@ -319,6 +337,31 @@ describe("One chart, changed while it stays on the page (#1707)", () => {
           );
         }
       }
+    await at.end();
+  });
+
+  it("measures its words again when only the text gets larger", async () => {
+    const at = await chart();
+    await at.resize(850);
+    const dates = { from: "2026-12-03", to: "2027-01-01" };
+    await at.change({ ...answer(dates.from, dates.to, 2, dates.to), dates });
+    const before = at.days();
+    try {
+      letter = 16;
+      await at.resize(850);
+      const after = at.days();
+      assert.ok(after.length < before.length, "fewer have room");
+      for (const { text, from, wide } of after)
+        assert.ok(from + wide <= 850 + 14, `${text} ends by the edge`);
+      standsAtItsOwn(after);
+      const newest = ({ text }: { text: string }) => text.startsWith("31 Dec");
+      assert.ok(before.some(newest));
+      assert.ok(!after.some(newest), "not under an earlier day");
+    } finally {
+      letter = 8;
+    }
+    await at.resize(850);
+    assert.deepEqual(at.days(), before, "and they come back");
     await at.end();
   });
 
