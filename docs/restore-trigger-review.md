@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 996 user triggers on 184 public tables through migration 0263. It uses the names from PostgreSQL, grouped by table. The 11 exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `machine_heartbeat_sent`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 996 user triggers on 183 public tables through migration 0263. It uses the names from PostgreSQL, grouped by table. The 11 exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `machine_heartbeat_sent`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
