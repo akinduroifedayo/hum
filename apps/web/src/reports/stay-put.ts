@@ -90,7 +90,7 @@ export function inSight(section: HTMLElement | null, el: Element | null) {
   return shown(section, area, box) >= box.height / 2;
 }
 
-const nothingHasFocus = () =>
+export const nothingHasFocus = () =>
   document.activeElement === null || document.activeElement === document.body;
 
 /**

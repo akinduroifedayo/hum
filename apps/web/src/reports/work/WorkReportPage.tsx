@@ -33,6 +33,7 @@ import { overviewCsv } from "../overview/overview-file.ts";
 import { openerNow, openerPlace, returnToOpener } from "../record-place.ts";
 import {
   focusAfterRefusal,
+  nothingHasFocus,
   ringHeading,
   scrollbarPressed,
   tookFocus,
@@ -141,8 +142,25 @@ export function WorkReportPage({
   useLayoutEffect(() => {
     inDrawer.current = widened ? hadFocus.current : null;
   }, [widened, hadFocus]);
+  // It takes focus a moment after it opens. Until then nothing may have it,
+  // which is no one's choice unless they have pressed something since.
+  const yetToFocus = useRef(false);
+  useEffect(() => {
+    if (!drawer || beside) return;
+    yetToFocus.current = !document.activeElement?.closest(".wkr-drawer");
+    const settled = () => {
+      yetToFocus.current = false;
+    };
+    const all = { capture: true, passive: true };
+    const heard = ["focusin", "pointerdown"];
+    for (const type of heard) window.addEventListener(type, settled, all);
+    return () => {
+      for (const type of heard) window.removeEventListener(type, settled, all);
+    };
+  }, [drawer, beside]);
   const afterDrawer = useEffectEvent(() => {
-    if (!tookFocus(inDrawer.current)) return;
+    // What they let go of themselves is no longer known here.
+    if (!nothingHasFocus() || !(inDrawer.current || yetToFocus.current)) return;
     const opener = openerNow(page.current, report.opener.current);
     if (opener) return opener.focus({ preventScroll: true });
     // Over the figures, and there at any width, as the jobs' heading isn't.

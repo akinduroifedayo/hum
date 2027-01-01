@@ -3528,6 +3528,41 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         assert.equal(at.control.drawer, false);
         assert.equal(focus, BODY);
       });
+      for (const [what, before] of [
+        ["Enter on the figure", figure],
+        ["a press that gives no focus", BODY],
+      ] as const) {
+        /** Behind the drawer nothing keeps focus, and it has yet to take it. */
+        const opening = async () => {
+          beside = false;
+          work = run("job", 30);
+          const at = open();
+          await at.settle();
+          focusOn(before);
+          await at.openFigure();
+          assert.ok(at.control.drawer);
+          focus = BODY;
+          window.dispatchEvent(new Event("focusout"));
+          await at.settle();
+          return at;
+        };
+        it(`goes to the figure before the drawer has taken it, by ${what}`, async () => {
+          const at = await opening();
+          const from = scroll;
+          await resize(at, true, null);
+          assert.equal(at.control.drawer, false);
+          assert.equal(focusName(), "figure");
+          assert.equal(scroll, from, "the page stays");
+        });
+        it(`leaves it once they press something else, by ${what}`, async () => {
+          const at = await opening();
+          pressNothing();
+          await at.settle();
+          await resize(at, true, null);
+          assert.equal(at.control.drawer, false);
+          assert.equal(focus, BODY);
+        });
+      }
       it("leaves focus that is elsewhere", async () => {
         const { at } = await opened();
         const menu = named("the app's menu");
