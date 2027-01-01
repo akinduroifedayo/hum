@@ -5,6 +5,7 @@ import { t as sessionText } from "@hum/i18n/session";
 import * as movement from "@hum/session/work-movement";
 import * as report from "@hum/session/work-report";
 import * as reportWords from "@hum/session/work-report-words";
+import { contrastRatio, contrastThreshold } from "@hum/tokens";
 import * as model from "../src/reports/work-report-model.ts";
 import * as plot from "../src/reports/work-report-plot.ts";
 import * as storeOf from "../src/reports/work-report-store.ts";
@@ -622,6 +623,30 @@ describe("the dates sheet", () => {
     assert.equal(phone.store.choice().dates, "month");
     assert.equal(phone.reports.length > 1, true);
   });
+
+  for (const scheme of schemes)
+    it(`keeps the chosen day’s number readable, ${scheme}`, async () => {
+      const { drawn } = await page(
+        phoneWork(),
+        ["Dates, 30 Nov to 29 Dec"],
+        {},
+        { scheme },
+      );
+      const day = drawn.parts.find(
+        ({ props }) => props.label === "Mon 30 Nov, start" && props.style,
+      );
+      assert.ok(day, "the chosen day");
+      const number = drawn.parts.find(
+        ({ path, props }) =>
+          path.startsWith(day.path) && props.children === "30" && props.color,
+      );
+      const { backgroundColor } = Object.assign(
+        {},
+        ...[day.props.style].flat(),
+      );
+      const ratio = contrastRatio(String(number?.props.color), backgroundColor);
+      assert.ok(ratio >= contrastThreshold.AA, `${ratio}`);
+    });
 
   it("takes both ends from the calendar", async () => {
     const phone = phoneWork();

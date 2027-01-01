@@ -819,7 +819,7 @@ function Calendar({
   const cell = (day: CalendarDay) => {
     const end = day.mark !== null && day.mark !== "between";
     const ink = end
-      ? colors.textOnFill
+      ? colors.ctaPrimaryFg
       : day.off
         ? colors.textSecondary
         : colors.textPrimary;
@@ -836,7 +836,7 @@ function Calendar({
             minHeight: target,
             borderRadius: day.mark === "between" ? 0 : 10,
             backgroundColor: end
-              ? colors.link
+              ? colors.ctaPrimaryBg
               : day.mark === "between"
                 ? colors.focusBg
                 : "transparent",
