@@ -48,6 +48,7 @@ import {
   type Edge,
   type Focus,
   focusAfterRefusal,
+  focusBefore,
   focusIsLost,
   focusNow,
   focusRecord,
@@ -61,8 +62,10 @@ import {
   onPersonScroll,
   onRecord,
   putOutOfSight,
+  ringHeading,
   rowsKeepPlace,
   type Stay,
+  tookFocus,
   whatTheyAreOn,
   windowSize,
 } from "../stay-put.ts";
@@ -171,6 +174,9 @@ export function WorkJobs({
   const [returned] = useState(left !== null);
   /** The refusals this page has settled focus for. */
   const settled = useRef(moves.refusals);
+  /** What had focus as the last of them was about to clear the rows. */
+  const hadFocus = useRef<Element | null>(null);
+  if (settled.current !== moves.refusals) hadFocus.current = focusBefore();
   const readSince = moves.ended !== endedLeft;
   /** What stays still on screen, once their row has been put back. */
   const stay = useRef<Stay | null>(null);
@@ -333,9 +339,14 @@ export function WorkJobs({
       settled.current = moves.refusals;
       const over = close ? null : pageHeading.current;
       byHum.current = true;
-      if (!left || moved.current)
-        focusAfterRefusal(section.current, name.current, over);
-      else if (focusIsLost()) startAt(over ?? name.current);
+      if (tookFocus(hadFocus.current)) {
+        if (!left || moved.current)
+          focusAfterRefusal(section.current, name.current, over);
+        else {
+          toPageTop(over ?? name.current, 0);
+          ringHeading(over ?? name.current);
+        }
+      }
       byHum.current = false;
     }
     if (!left) return;

@@ -214,9 +214,15 @@ const named = (name: string, at: number | (() => number) = 0) => {
   const node = {
     name,
     isConnected: true,
+    /** Set for a heading that shows Hum's ring. */
+    ring: false,
     closest: () => null,
     getBoundingClientRect: () => ({ top: yOf(), bottom: yOf() + 30 }),
     focus: () => focusOn(node),
+    addEventListener() {},
+    toggleAttribute: (attribute: string) => {
+      node.ring ||= attribute === "data-ring";
+    },
   };
   return node;
 };
@@ -236,6 +242,12 @@ const nodes = {
   close: named("Close", 20),
   kinds: named("All", () => kindsAt),
 };
+/** What goes with the jobs when the report itself is refused. */
+const ofTheJobs = [nodes.jobs, nodes.more, nodes.close, nodes.kinds];
+/** Controls of the report beside the jobs, as a test names them. */
+const ofTheReport = ["Export CSV", "a filter menu", "a date dialog"].map(
+  (name) => named(name),
+);
 const focusName = () =>
   focus === BODY
     ? "nothing"
@@ -295,6 +307,8 @@ beforeEach(() => {
   [pages, queries, drawnRows, seen, held] = [[], [], [], [], null];
   [entries, on, replaced] = [[{ address: OPENING, state: null }], 0, 0];
   kindsAt = 80;
+  for (const node of [...Object.values(nodes), ...ofTheReport])
+    Object.assign(node, { isConnected: true, ring: false });
   under = VIEW;
   [view, foot] = [VIEW, 0];
   [written, beside, figuresHeld] = [[], true, null];
@@ -464,9 +478,13 @@ function open(reader = "a", siteId = SITE) {
         return element.type === "h1" ? nodes.page : null;
       // Jobs that went with the figures are off the page before its effects run.
       const names = elements(element).map(nameOf);
-      if (!names.includes("WorkJobs") && !names.includes("Drawer")) {
+      const there = names.includes("WorkJobs") || names.includes("Drawer");
+      for (const node of ofTheJobs) node.isConnected = there;
+      // Only the page's heading is left once the figures are refused.
+      for (const node of ofTheReport) node.isConnected = control?.may === true;
+      if (!there) {
         drawnRows = [];
-        if (focus instanceof Row) focus = BODY;
+        if (!Object(focus).isConnected) focus = BODY;
       }
       return reportNode;
     },
@@ -520,7 +538,7 @@ function open(reader = "a", siteId = SITE) {
     if (!at) {
       list = null;
       drawnRows = [];
-      if (focus !== nodes.page) focus = BODY;
+      if (!Object(focus).isConnected) focus = BODY;
       return [];
     }
     if (list) list.update(at.props);
@@ -556,6 +574,9 @@ function open(reader = "a", siteId = SITE) {
         }));
       const there = (name: string) =>
         all.some((each) => String(each.props.className).includes(name));
+      nodes.more.isConnected = there("wkr-more");
+      nodes.refresh.isConnected = there("wkr-changed");
+      nodes.retry.isConnected = there("wkr-list-failed");
       if (
         (focus instanceof Row && !drawnRows.includes(focus.key)) ||
         (focus === nodes.more && !there("wkr-more")) ||
@@ -697,6 +718,7 @@ function open(reader = "a", siteId = SITE) {
       land(-1);
       await settle();
     },
+    page: () => elements(whole.tree()),
     has: (name: string) =>
       jobs().some(({ props }) => props.className === name) || undefined,
   };
@@ -1371,8 +1393,17 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
   it("goes to the heading when the report itself is refused", async () => {
     const at = await opened(250);
     at.leave("job100:0");
-    refused = true;
-    await at.back();
+    figuresSay = refusal(403, "role_refused");
+    // The rows from before show first, with focus on theirs.
+    let answer = () => {};
+    figuresHeld = new Promise((done) => {
+      answer = done;
+    });
+    at.land(-1);
+    await at.settle();
+    assert.equal(focusName(), "job100:0");
+    answer();
+    await at.settle();
     assert.deepEqual(drawnRows, []);
     assert.equal(focusName(), "page heading");
     assert.doesNotMatch(JSON.stringify(entries), /job100/);
@@ -3221,6 +3252,210 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         gone(at, error);
       });
     }
+
+    /** Where both headings are once the jobs are cleared, and how tall. */
+    const rects = new Map(
+      [nodes.page, nodes.jobs].map((node) => [
+        node,
+        node.getBoundingClientRect,
+      ]),
+    );
+    afterEach(() => {
+      for (const [node, rect] of rects) node.getBoundingClientRect = rect;
+    });
+    const headingsAt = (page: number, jobs: number) => {
+      const from = scroll;
+      under = Math.max(under, from + view);
+      for (const [node, top, tall] of [
+        [nodes.page, page, 32],
+        [nodes.jobs, jobs, 26],
+      ] as const)
+        node.getBoundingClientRect = () => ({
+          top: top - (scroll - from),
+          bottom: top + tall - (scroll - from),
+        });
+      return from;
+    };
+    const navigation = named("the app's menu");
+    /** What had focus, and whether a refusal of the jobs takes it away. */
+    const had: [string, (wide: boolean) => unknown, boolean][] = [
+      ["nothing", () => BODY, false],
+      ...ofTheReport.map((node): [string, () => unknown, boolean] => [
+        node.name,
+        () => node,
+        false,
+      ]),
+      [navigation.name, () => navigation, false],
+      ["the kind control", () => nodes.kinds, false],
+      ["Close", (wide) => (wide ? null : nodes.close), false],
+      ["a row", () => rowNode("job012:0"), true],
+      ["Show more", () => nodes.more, true],
+    ];
+    for (const [error, said] of lost)
+      for (const wide of [true, false])
+        for (const holds of [false, true])
+          for (const read of ["jobs", "figures"] as const)
+            for (const [what, of, goes] of had) {
+              const on = of(wide);
+              if (on === null) continue;
+              const inJobs = ofTheJobs.some((node) => node === on);
+              // With the figures refused, the page's heading alone is left.
+              // Signed out, its controls are there until sign-in shows.
+              const taken =
+                goes ||
+                (read === "figures" &&
+                  on !== BODY &&
+                  on !== navigation &&
+                  (inJobs || error !== "signed_out"));
+              it(`${taken ? "recovers" : "leaves"} focus: ${what}, ${error} on the ${read}, ${wide ? "beside" : "drawer"}, rows ${holds ? "held" : "not held"}`, async () => {
+                const { at, asked } = await returning(wide, holds);
+                if (holds) {
+                  await figuresRead(asked).ok();
+                  await at.settle();
+                  while (asked.some(({ moves }) => moves)) {
+                    await jobsRead(asked).ok();
+                    await at.settle();
+                  }
+                  assert.ok(at.control.keepsRows.current, "the rows are held");
+                  at.control.reload();
+                  await at.settle();
+                  if (read === "jobs") {
+                    await figuresRead(asked).ok();
+                    await at.settle();
+                  }
+                }
+                if (on === BODY) pressNothing();
+                else focusOn(on);
+                const from = headingsAt(-299, -178);
+                (read === "jobs" ? jobsRead : figuresRead)(asked).say(said);
+                await at.settle();
+                assert.deepEqual(drawnRows, []);
+                if (!taken) {
+                  assert.equal(focus, on);
+                  assert.equal(scroll, from, "the page stays");
+                  return;
+                }
+                const to = read === "jobs" ? nodes.jobs : nodes.page;
+                assert.equal(focus, to);
+                assert.ok(to.ring, "it shows its ring");
+                const { top, bottom } = to.getBoundingClientRect();
+                if (read === "jobs") {
+                  // Where nothing was pressed or scrolled it's the page's top.
+                  assert.ok(top >= 5 && bottom <= view - 5, "all of it shows");
+                }
+              });
+            }
+
+    for (const [what, of] of [
+      ["nothing", () => BODY],
+      ["a row", () => rowNode("job012:0")],
+    ] as const)
+      for (const wide of [true, false])
+        it(`clears a list drawn unseen and not in yet, with focus on ${what}, ${wide ? "beside" : "drawer"}`, async () => {
+          const { at, asked } = await returning(wide, false);
+          noFrames();
+          await figuresRead(asked).ok();
+          await at.settle();
+          while (asked.some(({ moves }) => moves)) {
+            await jobsRead(asked).ok();
+            await at.settle();
+          }
+          assert.ok(at.control.moves.busy, "it waits for a frame");
+          if (of() === BODY) pressNothing();
+          else focusOn(of());
+          at.control.reload();
+          await at.settle();
+          const from = headingsAt(-299, -178);
+          figuresRead(asked).say(refusal(403, "role_refused"));
+          await at.settle();
+          gone(at, "role_refused");
+          assert.equal(focus, of() === BODY ? BODY : nodes.page);
+          if (of() === BODY) assert.equal(scroll, from);
+        });
+
+    // All of a heading and its ring has to show. Each is where its top is.
+    for (const [what, page, jobs, to, by] of [
+      ["both show whole", 20, 141, "jobs", 0],
+      ["the jobs' is cut off at the top", -126, -5, "jobs", -10],
+      ["the jobs' ring is cut off at the top", -118, 3, "jobs", -2],
+      ["the jobs' is cut off at the foot", 700, 830, "jobs", 861 - VIEW],
+      ["the jobs' is cut off at the foot, Work shows", 300, 830, "page", 0],
+      ["the jobs' ring is cut off at the foot", 300, VIEW - 29, "page", 0],
+      ["Work is cut off as well", -4, -20, "jobs", -25],
+    ] as const)
+      it(`goes to ${to === "page" ? "Work" : "the jobs' heading"} by ${by}px when ${what}`, async () => {
+        const { at, asked } = await returning(true, true);
+        rowNode("job012:0").focus();
+        const at700 = page === 700;
+        const from = headingsAt(at700 ? -900 : page, jobs);
+        under = Math.max(under, from + view + 100);
+        jobsRead(asked).say(refusal(403, "role_refused"));
+        await at.settle();
+        assert.equal(focus, nodes[to]);
+        assert.equal(scroll - from, by);
+      });
+
+    it("Export CSV keeps focus while the figures are read, and saves nothing", async () => {
+      const real = URL.createObjectURL;
+      const { createElement } = document;
+      let saved = 0;
+      URL.createObjectURL = () => {
+        saved += 1;
+        return "blob:x";
+      };
+      URL.revokeObjectURL ??= () => {};
+      Object.assign(document, {
+        createElement: () => ({ click() {}, remove() {} }),
+      });
+      Object.assign(BODY, { append() {} });
+      try {
+        const at = await shown();
+        const button = () => {
+          const found = at
+            .page()
+            .find(
+              ({ type, props }) =>
+                type === "button" &&
+                JSON.stringify(props.children ?? "").includes("Export CSV"),
+            );
+          assert.ok(found, "Export CSV is on the page");
+          assert.equal(found.props.disabled, undefined, "it keeps focus");
+          return found.props;
+        };
+        const waits = (why: string) => {
+          const { onClick, className, ...rest } = button();
+          assert.equal(rest["aria-disabled"], true, why);
+          assert.match(className, / is-locked$/, why);
+          const was = saved;
+          onClick();
+          assert.equal(saved, was, why);
+        };
+        assert.equal(button()["aria-disabled"], undefined);
+        assert.doesNotMatch(button().className, /is-locked/);
+        button().onClick();
+        assert.equal(saved, 1, "settled figures are saved");
+        const asked = byHand();
+        at.control.reload();
+        await at.settle();
+        waits("the figures are being read again");
+        await figuresRead(asked).ok();
+        await at.settle();
+        button().onClick();
+        assert.equal(saved, 2);
+        at.control.reload();
+        await at.settle();
+        figuresRead(asked).say(refusal(403, "role_refused"));
+        const { onClick } = button();
+        await at.settle();
+        // With access gone it has nothing to save, whoever holds its press.
+        onClick();
+        assert.equal(saved, 2);
+        if (at.control.may) waits("access has gone");
+      } finally {
+        URL.createObjectURL = real;
+        Object.assign(document, { createElement });
+      }
+    });
 
     for (const said of [
       refusal(409, "records_changed"),

@@ -31,7 +31,12 @@ import { Icon } from "../../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../../shell/States.tsx";
 import { overviewCsv } from "../overview/overview-file.ts";
 import { openerPlace, returnToOpener } from "../record-place.ts";
-import { focusAfterRefusal, scrollbarPressed } from "../stay-put.ts";
+import {
+  focusAfterRefusal,
+  focusBefore,
+  scrollbarPressed,
+  tookFocus,
+} from "../stay-put.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
@@ -104,9 +109,15 @@ export function WorkReportPage({
   });
   useEffect(() => start(), []);
   const lost = !report.may || (failed !== null && readSignedOut(failed));
+  const wasLost = useRef(lost);
+  /** What had focus as the refusal was about to clear the page. */
+  const hadFocus = useRef<Element | null>(null);
+  if (lost && !wasLost.current) hadFocus.current = focusBefore();
   // The jobs went with the figures, so their heading isn't here to go to.
   const afterRefusal = useEffectEvent(() => {
-    if (lost) focusAfterRefusal(page.current, null, heading.current);
+    wasLost.current = lost;
+    if (lost && tookFocus(hadFocus.current))
+      focusAfterRefusal(page.current, null, heading.current);
   });
   useLayoutEffect(() => afterRefusal(), [lost]);
   // A drawer that went keeps focus off the page until its own effects end.
@@ -132,6 +143,7 @@ export function WorkReportPage({
   const shown = report.report;
   const at = read && workDaysAt(read);
   const size = shown && workRowSize(dayCount(shown));
+  const exports = report.settled && !lost;
 
   const head = (actions?: ReactNode) => (
     <header className="wkr-head">
@@ -191,10 +203,11 @@ export function WorkReportPage({
       {head(
         <button
           type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={!shown || !report.settled}
+          // It waits without losing focus.
+          className={`hum-btn hum-btn--secondary${shown && exports ? "" : " is-locked"}`}
+          aria-disabled={!shown || !exports || undefined}
           onClick={() => {
-            if (!shown || !size || !at) return;
+            if (!exports || !shown || !size || !at) return;
             saveFile({
               blob: new Blob([overviewCsv(workFileRows(shown, size, at))], {
                 type: "text/csv;charset=utf-8",

@@ -93,11 +93,36 @@ export function inSight(section: HTMLElement | null, el: Element | null) {
 export const focusIsLost = () =>
   document.activeElement === null || document.activeElement === document.body;
 
+/** The element with focus. Asked just before a refusal clears the page. */
+export const focusBefore = (): Element | null =>
+  focusIsLost() ? null : document.activeElement;
+
 /**
- * Focus once access was refused and what had it has gone: the list's heading,
- * or the page's if only that shows. With neither in view the page moves by the
- * least that shows all of the list's heading and its ring. Focus that is on
- * anything else, such as a sign-in form, is never taken.
+ * Whether a refusal took focus: what had it has gone from the page with what
+ * was cleared. With nothing in focus before, or where that is still there,
+ * focus was lost to something else, such as the person's own press.
+ */
+export const tookFocus = (had: Element | null) =>
+  had !== null && !had.isConnected && focusIsLost();
+
+/** How far Hum's ring on a heading lies around it. */
+const RING = 5;
+
+const unring = ({ currentTarget }: Event) =>
+  (currentTarget as HTMLElement).toggleAttribute("data-ring", false);
+
+/** Focus on a heading, which then shows Hum's ring where a key was used. */
+export function ringHeading(heading: HTMLElement | null) {
+  if (!heading) return;
+  heading.toggleAttribute("data-ring", true);
+  heading.addEventListener("blur", unring, { once: true });
+  heading.focus({ preventScroll: true });
+}
+
+/**
+ * Focus once access was refused and that took it: the list's heading, or the
+ * page's if only that shows whole, ring and all. With neither whole the page
+ * moves by the least that shows all of the list's.
  */
 export function focusAfterRefusal(
   section: HTMLElement | null,
@@ -106,22 +131,20 @@ export function focusAfterRefusal(
   /** The page's, unless the list lies over it. */
   page: HTMLElement | null,
 ) {
-  if (!focusIsLost()) return;
-  const still = list && inSight(section, list);
-  const to = list && (still || !inSight(section, page)) ? list : page;
-  to?.focus({ preventScroll: true });
   const area = areaOf(section);
-  if (!area || !to || to !== list || still) return;
-  const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(to);
-  const ring =
-    outlineStyle === "none"
-      ? 0
-      : Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset);
-  const { top, height, across } = boxOf(to);
-  const { from, to: end } = sight(section, area, across);
-  const [over, under] = [top - ring - from, top + height + ring - end];
-  const by = over < 0 ? over : Math.max(0, Math.min(over, under));
-  area.scrollBy({ top: by, behavior: "instant" });
+  /** How far the page has to move to show all of it. */
+  const away = (heading: HTMLElement) => {
+    if (!area) return 0;
+    const { top, height, across } = boxOf(heading);
+    const { from, to } = sight(section, area, across);
+    const [over, under] = [top - RING - from, top + height + RING - to];
+    return over < 0 ? over : Math.max(0, Math.min(over, under));
+  };
+  const by = list ? away(list) : 0;
+  if (!list || (by !== 0 && page?.isConnected && away(page) === 0))
+    return ringHeading(page);
+  ringHeading(list);
+  if (by !== 0) area?.scrollBy({ top: by, behavior: "instant" });
 }
 
 /** What has focus on the page now, or null for nothing on it. */
@@ -334,7 +357,7 @@ export function rowsKeepPlace(
     sum(will, next.slice(0, next.indexOf(row))) -
     sum(was, names.slice(0, names.indexOf(row)));
   const taller = grows.over + sum(will, next) - sum(was, names) + grows.under;
-  const { top, bottom } = section.getBoundingClientRect();
+  const { bottom } = section.getBoundingClientRect();
   const room =
     bottom -
     (section.lastElementChild ?? section).getBoundingClientRect().bottom;

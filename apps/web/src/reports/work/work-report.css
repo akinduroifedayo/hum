@@ -28,7 +28,7 @@
 .wkr-head h1 {
   flex: 1;
 }
-.wkr-head h1:focus {
+.wkr-head h1:focus:not([data-ring]) {
   outline: none;
 }
 .wkr .wkr-back {
