@@ -68,6 +68,7 @@ export async function siteStockPartRows(
 ): Promise<
   {
     line: StockPartCostLine;
+    currency: string;
     no_cost: boolean;
     work_order_id: string | null;
     /** Null on a work order's own parts: those go where the order is. */
@@ -77,13 +78,14 @@ export async function siteStockPartRows(
 > {
   const { rows } = await db.query<
     RawLine & {
+      currency: string;
       no_cost: boolean;
       work_order_id: string | null;
       asset_id: string | null;
       cost_centre: string | null;
     }
   >(
-    `SELECT ${LINE_COLUMNS}, m.no_cost,
+    `SELECT ${LINE_COLUMNS}, m.currency, m.no_cost,
        CASE WHEN ${NOT_RECHARGED} THEN m.work_order_id END AS work_order_id,
        CASE WHEN ${DIRECT_TO_ASSET} THEN ${EFFECTIVE_ASSET}
             WHEN ${NOT_RECHARGED} AND m.checkpoint_id IS NOT NULL THEN m.asset_id
@@ -101,6 +103,7 @@ export async function siteStockPartRows(
   );
   return rows.map((row) => ({
     line: toStockLine(row),
+    currency: row.currency,
     no_cost: row.no_cost,
     work_order_id: row.work_order_id,
     asset_id: row.asset_id,

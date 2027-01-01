@@ -5,6 +5,7 @@ import type { ReportResult } from "./report-builder.ts";
 import {
   type MaintenanceCost,
   maintenanceCostPostingId,
+  withoutMissingRates,
 } from "./report-cost.ts";
 import {
   exactly,
@@ -199,7 +200,11 @@ function costInBoth(
     const shared = { ...posting, no_cost };
     return inBoth([{ ...seen, no_cost }], [shared]);
   });
-  const { monthly_target: _, ...cost } = mine.excludes_labour ? mine : theirs;
+  const { monthly_target: _, ...cost } = mine.excludes_labour
+    ? mine
+    : mine.states_missing_rates
+      ? theirs
+      : withoutMissingRates(theirs);
   return { ...cost, postings };
 }
 

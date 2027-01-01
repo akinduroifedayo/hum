@@ -1,0 +1,947 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { type TestContext, test } from "node:test";
+import { createRecord, withActor } from "@hum/db";
+import { dayIn, type Role, tenThousandths } from "@hum/session";
+import {
+  compareMaintenanceCost,
+  type MaintenanceCost,
+  type MaintenanceCostProjection,
+  type MaintenanceCostView,
+  maintenanceCostEvidence,
+  maintenanceCostPostingId,
+  parseMaintenanceCost,
+  projectMaintenanceCost,
+} from "@hum/session/report-cost";
+import type { PushResponse } from "@hum/sync";
+import { purchasingFixture } from "../src/purchasing-fixture.ts";
+import { createMaintenanceCostReader } from "../src/report-cost.ts";
+import {
+  noCloseOutRequired,
+  noonZone,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+const HOUR = 3_600_000;
+const GROUPINGS = ["asset", "work_type"] as const;
+
+const viewOf = (
+  group: MaintenanceCostView["group"],
+  over: Partial<MaintenanceCostView> = {},
+): MaintenanceCostView => ({
+  measure: "cost_total",
+  group,
+  filters: { asset: null, location: null },
+  sort: { field: "date", direction: "desc" },
+  ...over,
+});
+const figures = ({ groups }: MaintenanceCostProjection) =>
+  Object.fromEntries(groups.map(({ key, value }) => [String(key), value]));
+
+/**
+ * The total, once both groupings add up to it and each group opens exactly
+ * the charges behind its figure.
+ */
+function reconciled(
+  cost: MaintenanceCost,
+  filters: Partial<MaintenanceCostView["filters"]> = {},
+) {
+  const over = { filters: { asset: null, location: null, ...filters } };
+  const [asset, type] = GROUPINGS.map((group) => {
+    const view = viewOf(group, over);
+    const shown = projectMaintenanceCost(cost, view, null);
+    const opened = shown.groups.map((figure) => {
+      const rows = maintenanceCostEvidence(cost, view, figure);
+      assert.equal(rows.length, figure.records);
+      const sum = rows
+        .filter(({ currency }) => currency === undefined)
+        .reduce((all, { amount }) => all + tenThousandths(amount), 0n);
+      assert.equal(Number(sum) / 10_000, figure.value ?? 0);
+      return rows.map(maintenanceCostPostingId);
+    });
+    assert.deepEqual(
+      opened.flat().sort(),
+      maintenanceCostEvidence(cost, view).map(maintenanceCostPostingId).sort(),
+    );
+    const sum = shown.groups.reduce((all, { value }) => all + (value ?? 0), 0);
+    assert.equal(
+      Math.round((sum + shown.rounding) * 100),
+      Math.round((shown.total.value ?? 0) * 100),
+    );
+    return shown;
+  });
+  assert.ok(asset && type);
+  assert.deepEqual(asset.total, type.total);
+  return {
+    total: type.total.value,
+    asset: figures(asset),
+    work_type: figures(type),
+  };
+}
+
+/**
+ * A site with a storeroom. People and their roles are written straight to the
+ * database; everything that costs money, and what it is charged to, goes
+ * through the app as a signed-in person.
+ */
+async function plant(
+  t: TestContext,
+  { zone = noonZone(), currency }: { zone?: string; currency?: string } = {},
+) {
+  let skew = 0;
+  const { configure, policy } = purchasingFixture();
+  const h = await startSyncHarness({
+    now: () => Date.now() + skew,
+    purchasing: {
+      policy: {
+        ...policy,
+        demand: () => ({ minimum: 5, maximum: 15, shortages: 0 }),
+      },
+      fixtureDispatch: true,
+    },
+  });
+  t.after(() => h.close());
+  const people = {
+    admin: h.admin,
+    manager: await h.person("Example Spend Manager"),
+    supervisor: await h.person("Example Spend Supervisor"),
+    worker: await h.person("Example Spend Worker"),
+    keeper: await h.person("Example Spend Keeper"),
+  };
+  const site = await h.createSite(
+    "Example Spend Site",
+    [people.admin],
+    ["Admin"],
+    zone,
+  );
+  const roles: [string, Role[]][] = [
+    [people.manager, ["Manager", "Planner"]],
+    [people.supervisor, ["Supervisor"]],
+    [people.worker, ["Technician"]],
+    [people.keeper, ["Storekeeper"]],
+  ];
+  await withActor(h.pool, h.admin, async (tx) => {
+    for (const [person_id, held] of roles)
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id,
+        roles: held,
+      });
+  });
+  await noCloseOutRequired(h.pool, site.id);
+  await configure(h.pool, people.admin, site.id, { primary: people.manager });
+
+  const tokens = new Map<string, string>();
+  async function api<T = { id: string }>(
+    person: keyof typeof people,
+    method: string,
+    path: string,
+    body: object,
+  ): Promise<T> {
+    const id = people[person];
+    const token = tokens.get(id) ?? (await h.signIn(id)).token;
+    tokens.set(id, token);
+    const reply = await h.app.request(path, {
+      method,
+      headers: {
+        ...h.bearer(token),
+        "content-type": "application/json",
+        origin: "https://hum.example.test",
+      },
+      body: JSON.stringify(body),
+    });
+    const answer = await reply.json();
+    assert.ok(reply.ok, `${method} ${path} ${JSON.stringify(answer)}`);
+    return answer as T;
+  }
+  const at = `/api/sites/${site.id}`;
+  const useCurrency = (to: string) =>
+    api("admin", "PATCH", at, { currency: to });
+  if (currency) await useCurrency(currency);
+
+  const { location: hall } = await api<{ location: { id: string } }>(
+    "admin",
+    "POST",
+    `${at}/locations`,
+    { name: "Example Hall" },
+  );
+  const { storeroom } = await api<{ storeroom: { id: string } }>(
+    "keeper",
+    "POST",
+    `${at}/storerooms`,
+    { name: "Example Stores" },
+  );
+  const { bin: shelf } = await api<{ bin: { id: string } }>(
+    "keeper",
+    "POST",
+    `${at}/storerooms/${storeroom.id}/bins`,
+    { name: "A1" },
+  );
+
+  const world = {
+    h,
+    site,
+    at,
+    hall,
+    people,
+    api,
+    useCurrency,
+    async asset(name: string, parent_id: string | null = null) {
+      const made = await api<{ asset: { id: string } }>(
+        "admin",
+        "POST",
+        `${at}/assets`,
+        { name, location_id: hall.id, parent_id },
+      );
+      return made.asset.id;
+    },
+    async job(asset_id: string, work_type: string) {
+      const { work_order } = await api<{ work_order: { id: string } }>(
+        "manager",
+        "POST",
+        `${at}/work-orders`,
+        {
+          asset_id,
+          location_id: null,
+          title: `Example ${work_type} job`,
+          work_type,
+          urgency: "normal",
+        },
+      );
+      await world.assign(work_order.id);
+      return work_order.id;
+    },
+    assign: (order: string) =>
+      api("manager", "PATCH", `/api/work-orders/${order}`, {
+        lead_id: people.worker,
+      }),
+    /** A part with 50 in its bin, each at `cost`; with none, never priced. */
+    async part(name: string, cost: number | null) {
+      const { part } = await api<{ part: { id: string } }>(
+        "keeper",
+        "POST",
+        `${at}/parts`,
+        { name, stock_unit: "each" },
+      );
+      if (cost === null)
+        await api("keeper", "POST", `${at}/parts/${part.id}/bins`, {
+          bin_id: shelf.id,
+        });
+      else
+        await api("keeper", "POST", `${at}/parts/opening-balances`, {
+          source: "person",
+          rows: [
+            {
+              part_id: part.id,
+              bin_id: shelf.id,
+              quantity: 50,
+              unit_cost: cost,
+              source_ref: `opening-${name}`,
+            },
+          ],
+        });
+      const found = await h.pool.query<{ id: string }>(
+        "SELECT id FROM part_bin WHERE part_id = $1",
+        [part.id],
+      );
+      assert.ok(found.rows[0]);
+      return { id: part.id, bin: found.rows[0].id };
+    },
+    async issue(bin: string, quantity: number, to: object) {
+      const id = randomUUID();
+      await api("worker", "POST", `${at}/part-issues`, {
+        id,
+        part_bin_id: bin,
+        quantity,
+        ...to,
+      });
+      return id;
+    },
+    async giveBack(issue: string, quantity: number, id = randomUUID()) {
+      await api("worker", "POST", `${at}/part-issues/${issue}/returns`, {
+        id,
+        quantity,
+      });
+      return id;
+    },
+    rate: (rate: string) =>
+      api("admin", "POST", `${at}/labour-rates`, {
+        target: { kind: "site_default" },
+        rate,
+        from: dayIn(zone, new Date()),
+      }),
+    time: (order: string, started_at: string, ended_at: string) =>
+      api("worker", "POST", `/api/work-orders/${order}/time`, {
+        kind: "manual",
+        started_at,
+        ended_at,
+      }),
+    async spend(order: string, amount: string) {
+      const id = randomUUID();
+      await api("worker", "POST", `/api/work-orders/${order}/other-costs`, {
+        id,
+        description: "Example lift hire",
+        amount,
+        category_key: "equipment_hire",
+        receipt_media_id: null,
+      });
+      return id;
+    },
+    /** What a phone recorded with no signal, sent later with its own time. */
+    async offline(table: string, made_at: string, fields: object) {
+      const record_id = randomUUID();
+      const { receipts } = await api<PushResponse>(
+        "worker",
+        "POST",
+        "/api/sync/push",
+        {
+          changes: [
+            {
+              change_id: randomUUID(),
+              table,
+              op: "create",
+              record_id,
+              site_id: site.id,
+              base: {},
+              fields,
+              made_at,
+              made_offline: true,
+            },
+          ],
+        },
+      );
+      const [receipt] = receipts;
+      assert.ok(receipt);
+      assert.match(
+        receipt.outcome,
+        /^(applied|late)$/,
+        JSON.stringify(receipt),
+      );
+      return { id: record_id, receipt };
+    },
+    /** Buys one of a line for a job, as far as its dispatch. */
+    async order(
+      order: string,
+      line_kind: "item" | "service",
+      offer: { part: string; vendor_link: string },
+    ) {
+      const root = `${at}/purchase-requests`;
+      const { request } = await api<{
+        request: { id: string; version: number };
+      }>("keeper", "POST", root, {
+        part_bin_id: null,
+        destination: { work_order_id: order, line_kind, part_id: offer.part },
+        part_vendor_id: offer.vendor_link,
+        units: 1,
+        jobs: [],
+      });
+      const approved = await api<{ request: { version: number } }>(
+        "manager",
+        "POST",
+        `${root}/${request.id}/decision`,
+        { version: request.version, decision: "approve", reason: null },
+      );
+      type Ordered = {
+        request: { order: { id: string; version: number; status: string } };
+      };
+      const made = (
+        await api<Ordered>("keeper", "POST", `${root}/${request.id}/order`, {
+          version: approved.request.version,
+        })
+      ).request;
+      let { version } = made.order;
+      if (made.order.status === "pending")
+        ({ version } = (
+          await api<Ordered>(
+            "manager",
+            "POST",
+            `${root}/${request.id}/order/decision`,
+            { version, decision: "approve", reason: null },
+          )
+        ).request.order);
+      await api(
+        "keeper",
+        "POST",
+        `${root}/${request.id}/order/dispatch-fixture`,
+        {
+          version,
+          confirmed: true,
+        },
+      );
+      return () =>
+        api(
+          "keeper",
+          "POST",
+          `${at}/purchase-orders/${made.order.id}/receipts`,
+          {
+            operation_id: randomUUID(),
+            due_before: 1,
+            packs: 1,
+            loose_units: 0,
+            damaged_units: 0,
+          },
+        );
+    },
+    async offer(part: string, last_price: string) {
+      const { vendor } = await api<{ vendor: { id: string } }>(
+        "keeper",
+        "POST",
+        `${at}/vendors`,
+        { name: `Example Vendor ${last_price}` },
+      );
+      const { part_vendor } = await api<{ part_vendor: { id: string } }>(
+        "keeper",
+        "POST",
+        `${at}/parts/${part}/vendors`,
+        { vendor_id: vendor.id, pack_size: 1, last_price },
+      );
+      return { part, vendor_link: part_vendor.id };
+    },
+    async pastUndo() {
+      skew += 10 * 60_000;
+      await h.sync.finalizeDue();
+    },
+    reader: createMaintenanceCostReader({ pool: h.appPool }),
+    async read(
+      person: keyof typeof people,
+      from = dayIn(zone, new Date()),
+      to = from,
+    ) {
+      const cost = await world.reader.read(people[person], site.id, {
+        kind: "fixed",
+        from,
+        to,
+      });
+      assert.ok("postings" in cost, JSON.stringify(cost));
+      assert.deepEqual(
+        parseMaintenanceCost(JSON.parse(JSON.stringify(cost))),
+        cost,
+      );
+      return cost;
+    },
+  };
+  return world;
+}
+
+/** Hours of today at a `noonZone` site, all of them already past. */
+function todayAt() {
+  const midnight = Math.floor(Date.now() / HOUR) * HOUR - 12 * HOUR;
+  return (hour: number) => new Date(midnight + hour * HOUR).toISOString();
+}
+
+test("check 22: repairs, preventive and direct spend reconcile, and a return counts once", async (t) => {
+  const p = await plant(t, { currency: "USD" });
+  const at = todayAt();
+  const pump = await p.asset("Example Pump");
+  const repair = await p.job(pump, "corrective");
+  const service = await p.job(pump, "preventive");
+  const seal = await p.part("Example Seal", 100);
+
+  await p.rate("500.00");
+  await p.time(repair, at(2), at(4)); // $1,000
+  await p.time(service, at(5), at(6)); // $500
+  const issued = await p.issue(seal.bin, 10, { work_order_id: repair }); // $1,000
+  await p.spend(repair, "500.00");
+  await p.spend(service, "500.00");
+  const receive = await p.order(
+    repair,
+    "service",
+    await p.offer(seal.id, "1500.00"),
+  );
+  await receive();
+  await p.issue(seal.bin, 5, { asset_id: pump, reason: "Bench swap" }); // $500
+
+  const earlier = await p.read("admin");
+  await t.test("$4,000, $1,000 and $500 make $5,500", () => {
+    assert.equal(earlier.currency, "USD");
+    assert.deepEqual(reconciled(earlier), {
+      total: 5500,
+      asset: { [pump]: 5500 },
+      work_type: { corrective: 4000, preventive: 1000, direct: 500 },
+    });
+    const kinds = projectMaintenanceCost(earlier, viewOf("kind"), null);
+    assert.deepEqual(figures(kinds), {
+      labour: 1500,
+      parts: 1500,
+      services: 1500,
+      other: 1000,
+    });
+    assert.equal(kinds.completeness, "complete");
+  });
+
+  const back = randomUUID();
+  await p.giveBack(issued, 1, back);
+  await p.giveBack(issued, 1, back);
+  const full = await p.read("admin");
+  await t.test("$100 back, sent twice, makes $5,400 in both groupings", () => {
+    assert.deepEqual(reconciled(full), {
+      total: 5400,
+      asset: { [pump]: 5400 },
+      work_type: { corrective: 3900, preventive: 1000, direct: 500 },
+    });
+    assert.deepEqual(
+      full.postings
+        .filter(({ amount }) => amount.startsWith("-"))
+        .map(({ id, amount }) => [id, amount]),
+      [[back, "-100.0000"]],
+    );
+    const { change, groups } = compareMaintenanceCost(
+      full,
+      earlier,
+      viewOf("work_type"),
+    );
+    assert.equal(change, -100);
+    assert.deepEqual(
+      groups.map((group) => [group.key, group.change]),
+      [
+        ["corrective", -100],
+        ["direct", 0],
+        ["preventive", 0],
+      ],
+    );
+  });
+
+  await t.test(
+    "without labour access no figure holds or hints at it",
+    async () => {
+      const inspection = await p.job(
+        await p.asset("Example Labour Only Motor"),
+        "inspection",
+      );
+      await p.time(inspection, at(7), at(8));
+      const all = await p.read("admin");
+      assert.equal(reconciled(all).work_type.inspection, 500);
+      const seen = await p.read("supervisor");
+      const expected = {
+        total: 3900,
+        asset: { [pump]: 3900 },
+        work_type: { corrective: 2900, preventive: 500, direct: 500 },
+      };
+      assert.deepEqual(reconciled(seen), expected);
+      assert.equal(seen.excludes_labour, true);
+      for (const cost of [
+        seen,
+        await p.reader.recheck(p.people.supervisor, p.site.id, all),
+      ]) {
+        assert.ok("postings" in cost);
+        assert.deepEqual(reconciled(cost), expected);
+        assert.doesNotMatch(
+          JSON.stringify(cost),
+          /"labour"|"time"|inspection|Example Spend Worker|Labour Only|states_missing_rates|monthly_target/,
+        );
+        for (const group of GROUPINGS) {
+          const shown = projectMaintenanceCost(cost, viewOf(group), "1000");
+          assert.equal(shown.completeness, "not_stated");
+          assert.equal(shown.target, null);
+          assert.deepEqual(shown.gaps, []);
+          const labour = viewOf(group, { measure: "cost_labour" });
+          assert.deepEqual(
+            projectMaintenanceCost(cost, labour, null).groups,
+            [],
+          );
+          assert.deepEqual(maintenanceCostEvidence(cost, labour), []);
+        }
+        // Neither a full earlier answer nor a full later one gives it away.
+        for (const [now, before] of [
+          [all, cost],
+          [cost, all],
+        ] as const) {
+          const compared = compareMaintenanceCost(
+            now,
+            before,
+            viewOf("work_type"),
+          );
+          assert.equal(compared.change, 0);
+          assert.equal(compared.current.total.value, 3900);
+          assert.equal(compared.previous.total.value, 3900);
+          assert.ok(!compared.groups.some(({ key }) => key === "inspection"));
+        }
+      }
+    },
+  );
+
+  await t.test(
+    "a role change, then no access, reaches kept answers",
+    async () => {
+      const kept = await p.read("manager");
+      assert.equal(reconciled(kept).total, 5900);
+      const become = (roles: Role[], from: Role[]) =>
+        p.api("admin", "PATCH", `/api/people/${p.people.manager}/roles`, {
+          scope: "site",
+          site_id: p.site.id,
+          roles,
+          from,
+        });
+      await become(["Viewer"], ["Manager", "Planner"]);
+      const now = await p.reader.recheck(p.people.manager, p.site.id, kept);
+      assert.ok("postings" in now);
+      assert.equal(reconciled(now).total, 3900);
+      assert.equal(reconciled(await p.read("manager")).total, 3900);
+
+      await p.api(
+        "admin",
+        "POST",
+        `/api/people/${p.people.manager}/end-access`,
+        {},
+      );
+      assert.deepEqual(
+        await p.reader.recheck(p.people.manager, p.site.id, kept),
+        { error: "not_found" },
+      );
+      assert.deepEqual(
+        await p.reader.read(p.people.manager, p.site.id, {
+          kind: "days",
+          days: 7,
+        }),
+        { error: "not_found" },
+      );
+    },
+  );
+});
+
+test("time with no rate and parts with no price make a subtotal, told only to those who may know", async (t) => {
+  const p = await plant(t, { currency: "USD" });
+  const at = todayAt();
+  const pump = await p.asset("Example Pump");
+  const repair = await p.job(pump, "corrective");
+  const service = await p.job(pump, "preventive");
+  await p.time(service, at(2), at(3)); // no rate yet
+  await p.rate("100.00");
+  await p.time(repair, at(4), at(5)); // $100
+  await p.spend(repair, "40.00");
+
+  const coverage = async (person: "admin" | "manager" | "supervisor") => {
+    const cost = await p.read(person);
+    const shown = projectMaintenanceCost(cost, viewOf("work_type"), null);
+    return {
+      total: shown.total.value,
+      completeness: shown.completeness,
+      unpriced: shown.unpriced,
+      groups: shown.groups.map((group) => [
+        group.key,
+        group.value,
+        group.completeness,
+        group.unpriced,
+      ]),
+    };
+  };
+  await t.test("missing rates alone", async () => {
+    assert.deepEqual(await coverage("admin"), {
+      total: 140,
+      completeness: "subtotal",
+      unpriced: 1,
+      groups: [
+        ["corrective", 140, "complete", 0],
+        ["preventive", 0, "subtotal", 1],
+      ],
+    });
+    assert.deepEqual(await coverage("manager"), {
+      total: 140,
+      completeness: "not_stated",
+      unpriced: 0,
+      groups: [
+        ["corrective", 140, "not_stated", 0],
+        ["preventive", 0, "not_stated", 0],
+      ],
+    });
+    assert.deepEqual(await coverage("supervisor"), {
+      total: 40,
+      completeness: "not_stated",
+      unpriced: 0,
+      groups: [["corrective", 40, "not_stated", 0]],
+    });
+  });
+
+  await t.test("an Admin's kept answer tells a Manager no more", async () => {
+    const kept = await p.read("admin");
+    const now = await p.reader.recheck(p.people.manager, p.site.id, kept);
+    assert.deepEqual(now, { ...(await p.read("manager")), as_of: kept.as_of });
+    assert.ok(!("states_missing_rates" in now));
+  });
+
+  await t.test("a missing part price is no secret", async () => {
+    const gasket = await p.part("Example Gasket", null);
+    await p.issue(gasket.bin, 1, { work_order_id: repair });
+    const counts = [];
+    for (const person of ["admin", "manager", "supervisor"] as const) {
+      const { completeness, unpriced, total } = await coverage(person);
+      counts.push([completeness, unpriced, total]);
+      reconciled(await p.read(person));
+    }
+    assert.deepEqual(counts, [
+      ["subtotal", 2, 140],
+      ["subtotal", 1, 140],
+      ["subtotal", 1, 40],
+    ]);
+  });
+});
+
+test("roll-ups, routes, several lines and a recharged part each count once", async (t) => {
+  const p = await plant(t);
+  const at = todayAt();
+  const frame = await p.asset("Example Frame");
+  const drive = await p.asset("Example Drive", frame);
+  const fan = await p.asset("Example Fan");
+  const seal = await p.part("Example Seal", 10);
+  await p.rate("60.00");
+
+  const repair = await p.job(drive, "breakdown");
+  await p.issue(seal.bin, 1, { work_order_id: repair }); // 10
+  await p.issue(seal.bin, 2, { work_order_id: repair }); // 20
+  await p.spend(repair, "5.00");
+  await p.spend(repair, "6.00");
+  await p.time(repair, at(1), at(2)); // 60
+  await p.time(repair, at(3), at(4)); // 60
+
+  const today = dayIn("UTC", new Date());
+  const { open_work_order: route } = await p.api<{
+    open_work_order: { id: string };
+  }>("manager", "POST", `${p.at}/routes`, {
+    location_id: p.hall.id,
+    title: "Example Inspection Round",
+    interval_days: 10,
+    start_on: dayIn("UTC", new Date(Date.parse(today) - 5 * 24 * HOUR)),
+    lead_days: 7,
+    checkpoints: [{ asset_id: drive }, { asset_id: fan }],
+  });
+  await p.assign(route.id);
+  const stops = await p.h.pool.query<{
+    id: string;
+    asset_id: string;
+    work_type: string;
+  }>(
+    `SELECT c.id, c.asset_id, w.work_type FROM work_order_checkpoint c
+     JOIN work_order w ON w.id = c.work_order_id WHERE w.id = $1`,
+    [route.id],
+  );
+  for (const [asset, units] of [
+    [drive, 3],
+    [fan, 4],
+  ] as const)
+    await p.issue(seal.bin, units, {
+      work_order_id: route.id,
+      checkpoint_id: stops.rows.find(({ asset_id }) => asset_id === asset)?.id,
+    }); // 30 and 40
+  await p.time(route.id, at(5), at(6)); // 60, on the route's location
+
+  // A part issued offline to a job that was cancelled first: it waits for
+  // review, then a Supervisor's Admin charges it to an asset instead.
+  const dropped = await p.job(frame, "improvement");
+  await p.api("manager", "POST", `/api/work-orders/${dropped}/cancel`, {
+    from: "approved",
+    reason: "Example change of plan",
+  });
+  const late = await p.offline("part_movement", new Date().toISOString(), {
+    part_bin_id: seal.bin,
+    quantity: 7,
+    work_order_id: dropped,
+  }); // 70
+  assert.equal(late.receipt.outcome, "late");
+  const pending = reconciled(await p.read("admin"));
+  assert.equal(pending.work_type.improvement, 70);
+
+  assert.ok(late.receipt.outcome === "late");
+  const decided = await p.api<PushResponse>("admin", "POST", "/api/sync/push", {
+    changes: [
+      {
+        change_id: randomUUID(),
+        table: "sync_conflict",
+        op: "command",
+        record_id: late.receipt.review_id,
+        site_id: p.site.id,
+        base: {},
+        fields: {
+          kind: "reject",
+          reason: "Used on the fan",
+          recharge: { asset_id: fan },
+        },
+        made_at: new Date().toISOString(),
+        made_offline: false,
+      },
+    ],
+  });
+  assert.equal(decided.receipts[0]?.outcome, "applied");
+  await p.pastUndo();
+
+  const cost = await p.read("admin");
+  const all = reconciled(cost);
+  const routeType = stops.rows[0]?.work_type ?? "";
+  assert.equal(pending.total, all.total);
+  assert.deepEqual(all, {
+    total: 361,
+    asset: { [drive]: 191, [fan]: 110, null: 60 },
+    work_type: { breakdown: 161, [routeType]: 130, direct: 70 },
+  });
+  // The parent's figure is its child's, and siblings don't overlap.
+  assert.deepEqual(reconciled(cost, { asset: frame }), {
+    total: 191,
+    asset: { [drive]: 191 },
+    work_type: { breakdown: 161, [routeType]: 30 },
+  });
+  assert.equal(reconciled(cost, { asset: fan }).total, 110);
+  assert.equal(reconciled(cost, { location: p.hall.id }).total, 361);
+});
+
+test("work type follows the job when it is corrected", async (t) => {
+  const p = await plant(t);
+  const job = await p.job(await p.asset("Example Pump"), "corrective");
+  await p.spend(job, "12.00");
+  assert.deepEqual(reconciled(await p.read("manager")).work_type, {
+    corrective: 12,
+  });
+  await p.api("manager", "PATCH", `/api/work-orders/${job}`, {
+    work_type: "safety",
+  });
+  assert.deepEqual(reconciled(await p.read("manager")).work_type, {
+    safety: 12,
+  });
+});
+
+test("charges land on the site's own day, across midnight and a clock change", async (t) => {
+  // Chicago's clocks went back an hour at 07:00Z on 1 November 2026.
+  const p = await plant(t, { zone: "America/Chicago", currency: "USD" });
+  const pump = await p.asset("Example Pump");
+  const job = await p.job(pump, "corrective");
+  const seal = await p.part("Example Seal", 1);
+  const spent = (recorded_at: string, amount: string) =>
+    p.offline("work_order_other_cost", recorded_at, {
+      work_order_id: job,
+      description: "Example hire",
+      amount,
+      category_key: "equipment_hire",
+      recorded_at,
+    });
+  await spent("2026-11-01T04:59:59.000Z", "1.00"); // 31 Oct 23:59:59, UTC-5
+  await spent("2026-11-01T05:00:00.000Z", "2.00"); // 1 Nov 00:00:00, UTC-5
+  await spent("2026-11-02T05:59:59.000Z", "4.00"); // 1 Nov 23:59:59, UTC-6
+  await spent("2026-11-02T06:00:00.000Z", "8.00"); // 2 Nov 00:00:00, UTC-6
+  const day = async (from: string, to = from) =>
+    reconciled(await p.read("manager", from, to)).total;
+  assert.equal(await day("2026-10-31"), 1);
+  assert.equal(await day("2026-11-01"), 6);
+  assert.equal(await day("2026-11-02"), 8);
+  assert.equal(await day("2026-10-31", "2026-11-02"), 15);
+
+  await t.test("time counts on the day it started", async () => {
+    await p.time(job, "2026-11-02T05:30:00.000Z", "2026-11-02T07:30:00.000Z");
+    const labour = async (on: string) =>
+      (await p.read("admin", on)).postings.filter(
+        ({ kind }) => kind === "labour",
+      ).length;
+    assert.equal(await labour("2026-11-01"), 1);
+    assert.equal(await labour("2026-11-02"), 0);
+  });
+
+  await t.test(
+    "an issue and its later return keep their own periods",
+    async () => {
+      const issue = await p.offline(
+        "part_movement",
+        "2026-10-01T04:59:59.000Z",
+        {
+          part_bin_id: seal.bin,
+          quantity: 9,
+          work_order_id: job,
+        },
+      ); // 30 Sep 23:59:59
+      await p.offline("part_movement", "2026-10-01T05:00:00.000Z", {
+        issue_id: issue.id,
+        quantity: 2,
+        seen_returned: 0,
+      }); // 1 Oct 00:00:00
+      assert.equal(await day("2026-09-01", "2026-09-30"), 9);
+      assert.equal(await day("2026-10-01", "2026-10-30"), -2);
+      assert.equal(await day("2026-09-01", "2026-10-30"), 7);
+    },
+  );
+});
+
+test("charges from before the site changed its currency stay in their own", async (t) => {
+  const p = await plant(t); // EUR
+  const at = todayAt();
+  const pump = await p.asset("Example Pump");
+  const job = await p.job(pump, "corrective");
+  const seal = await p.part("Example Seal", 10);
+  const offer = await p.offer(seal.id, "70.00");
+  await p.rate("30.00");
+  await p.time(job, at(1), at(2)); // EUR 30
+  await p.issue(seal.bin, 2, { work_order_id: job }); // EUR 20
+  const hire = await p.spend(job, "5.00"); // EUR 5
+  const fixed = await p.spend(job, "6.00"); // EUR 6, corrected below
+  const receive = await p.order(job, "service", offer); // ordered at EUR 70
+  assert.equal(reconciled(await p.read("admin")).total, 61);
+
+  await p.useCurrency("USD");
+  await receive();
+  // That seal can't move again: its cost book stays in EUR, and Hum refuses it.
+  const gasket = await p.part("Example Gasket", 9);
+  await p.issue(gasket.bin, 1, { work_order_id: job }); // USD 9
+  await p.spend(job, "100.00"); // USD 100
+  const correct = (id: string, description: string, amount: string) =>
+    p.api("supervisor", "POST", `/api/other-costs/${id}/correct`, {
+      replaces: id,
+      description,
+      amount,
+      category_key: "equipment_hire",
+      receipt_media_id: null,
+      reason: "Example correction",
+    });
+  await correct(hire, "Example crane hire", "5.00"); // words only: still EUR 5
+  await correct(fixed, "Example lift hire", "7.00"); // typed as USD 7
+
+  const cost = await p.read("admin");
+  const shown = projectMaintenanceCost(cost, viewOf("work_type"), "50");
+  assert.equal(reconciled(cost).total, 116);
+  assert.deepEqual(shown.other_currencies, [
+    { currency: "EUR", value: 30 + 20 + 5 + 70, records: 4 },
+  ]);
+  assert.deepEqual(shown.total, { value: 116, records: 7, counted: 3 });
+  assert.equal(shown.completeness, "subtotal");
+  assert.equal(shown.target, null);
+
+  const seen = await p.read("supervisor");
+  assert.deepEqual(
+    projectMaintenanceCost(seen, viewOf("work_type"), null).other_currencies,
+    [{ currency: "EUR", value: 95, records: 3 }],
+  );
+
+  await p.useCurrency("EUR");
+  const back = await p.read("admin");
+  assert.equal(reconciled(back).total, 125);
+  assert.deepEqual(
+    projectMaintenanceCost(back, viewOf(null), null).other_currencies,
+    [{ currency: "USD", value: 116, records: 3 }],
+  );
+});
+
+test("an answer kept before work types still reads for its reader", async (t) => {
+  const p = await plant(t);
+  const pump = await p.asset("Example Pump");
+  const job = await p.job(pump, "corrective");
+  const seal = await p.part("Example Seal", 10);
+  await p.spend(job, "25.00");
+  await p.issue(seal.bin, 1, { asset_id: pump, reason: "Bench swap" });
+  const fresh = await p.read("admin");
+  const { states_missing_rates: _, ...rest } = fresh;
+  const old = parseMaintenanceCost(
+    JSON.parse(
+      JSON.stringify({
+        ...rest,
+        postings: fresh.postings.map(({ work_order, ...posting }) => ({
+          ...posting,
+          work_order: work_order && {
+            id: work_order.id,
+            code: work_order.code,
+          },
+        })),
+      }),
+    ),
+  );
+  const seen = await p.reader.recheck(p.people.admin, p.site.id, old);
+  assert.ok("postings" in seen);
+  assert.deepEqual(reconciled(seen), {
+    total: 35,
+    asset: { [pump]: 35 },
+    work_type: { direct: 10, unknown: 25 },
+  });
+});

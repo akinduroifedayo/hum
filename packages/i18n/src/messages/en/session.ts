@@ -19,6 +19,8 @@ export const session = {
   "session.report-cost.kind.parts": "Parts",
   "session.report-cost.kind.services": "Services",
   "session.report-cost.kind.other": "Other",
+  "session.report-cost.workType.direct": "Direct charges",
+  "session.report-cost.workType.unknown": "Work type not recorded",
   "session.report-parts.definition":
     "Issued is the quantity taken out of a storeroom, returned is the quantity brought back, and net used is issued less returned. Each counts on the day it was made. A transfer counts as neither. Quantities in different stock units are never added together.",
   "session.report-schedule.daily": "Every day at {time}",

@@ -8,12 +8,14 @@ import {
   type LabourAccess,
   type LabourSetting,
   labourAccess,
+  type OtherCostLine,
   otherCostLines,
   type ReportCostResult,
   type ReportDates,
   type ReportResult,
   siteToday,
   timeSheet,
+  type WorkType,
   workOrderLabour,
   workOrderStatusLabels,
 } from "@hum/session";
@@ -57,6 +59,11 @@ type Charge = Pick<
   MaintenanceCostPosting,
   "work_order" | "assets" | "locations" | "cost_centre"
 >;
+
+/** Names a charge's currency only when it isn't the site's own. */
+type InCurrency = (
+  currency: string,
+) => Pick<MaintenanceCostPosting, "currency">;
 
 interface PlaceRow extends BacklogPlace {
   parent_id: string | null;
@@ -113,6 +120,63 @@ async function placesAt({ db, siteId }: Reading) {
   });
 }
 
+/**
+ * The site's currency at an instant. An Admin may change it, and time and
+ * other cost name no currency of their own: each stays in the one the site
+ * had when Hum recorded it, as `part_movement` keeps its own.
+ */
+async function currencyHistory({ db, siteId, site }: Reading) {
+  const { rows } = await db.query<{
+    at: Date;
+    before: string | null;
+    after: string;
+  }>(
+    `SELECT created_at AS at, before_value ->> 'currency' AS before,
+            after_value ->> 'currency' AS after
+     FROM audit_entry
+     WHERE table_name = 'site' AND record_id = $1 AND action <> 'create'
+       AND before_value ->> 'currency' <> after_value ->> 'currency'
+     ORDER BY id`,
+    [siteId],
+  );
+  return (at: string): string => {
+    const last = rows.findLast((row) => row.at.getTime() <= Date.parse(at));
+    return last?.after ?? rows[0]?.before ?? site.currency;
+  };
+}
+
+/** When an other cost's amount reached Hum: a correction that keeps it isn't. */
+function amountMadeAt(
+  { amount, corrections }: OtherCostLine,
+  added: string,
+): string {
+  const typed = corrections.findLast(
+    ({ was }, index) =>
+      was.amount !== (corrections[index + 1]?.was.amount ?? amount),
+  );
+  return typed?.at ?? added;
+}
+
+/** The currency each receipt's purchase was priced in. */
+async function receiptCurrencies(
+  db: PoolClient,
+  receipts: readonly string[],
+): Promise<Map<string, string>> {
+  if (receipts.length === 0) return new Map();
+  const { rows } = await db.query<{ id: string; currency: string }>(
+    `SELECT r.id, t.currency
+     FROM purchase_receipt r
+     LEFT JOIN purchase_order o ON o.site_id = r.site_id AND o.id = r.order_id
+     LEFT JOIN purchase_order_allocation a
+       ON a.site_id = r.site_id AND a.id = r.allocation_id
+     JOIN purchase_terms t
+       ON t.site_id = r.site_id AND t.id = coalesce(o.terms_id, a.terms_id)
+     WHERE r.id = ANY($1::uuid[])`,
+    [receipts],
+  );
+  return new Map(rows.map(({ id, currency }) => [id, currency]));
+}
+
 /** Live work orders with a charge in the range, or named by its stock movements. */
 async function ordersWithin(
   { db, siteId, site, access }: Reading,
@@ -122,13 +186,14 @@ async function ordersWithin(
   const { rows } = await db.query<{
     id: string;
     code: string;
+    work_type: WorkType;
     asset_id: string | null;
     location_id: string | null;
   }>(
     `WITH bounds AS (
        SELECT $2::date::timestamp AT TIME ZONE $4::text AS lo,
               ($3::date + 1)::timestamp AT TIME ZONE $4::text AS hi)
-     SELECT w.id, w.code, w.asset_id, w.location_id
+     SELECT w.id, w.code, w.work_type, w.asset_id, w.location_id
      FROM work_order w, bounds
      WHERE w.site_id = $1 AND w.deleted_at IS NULL
        AND (w.id = ANY($5::uuid[])
@@ -154,6 +219,8 @@ async function ordersWithin(
 async function labourPostings(
   { db, site, setting, access }: Reading,
   charges: ReadonlyMap<string, Charge>,
+  currencyAt: (at: string) => string,
+  inCurrency: InCurrency,
   now: string,
 ): Promise<MaintenanceCostPosting[]> {
   if (!access.cost) return [];
@@ -167,31 +234,50 @@ async function labourPostings(
     [[...new Set(timeRows.map((row) => row.person_id))]],
   );
   const names = new Map(people.rows.map(({ id, name }) => [id, name]));
-  return [...charges].flatMap(([id, charge]) =>
-    workOrderLabour({
-      sheet: timeSheet(times.get(id) ?? [], holds.get(id) ?? [], now),
-      costs: costs.get(id) ?? [],
+  return [...charges].flatMap(([id, charge]) => {
+    const sheet = timeSheet(times.get(id) ?? [], holds.get(id) ?? [], now);
+    const own = costs.get(id) ?? [];
+    // A stretch is priced by its start, so that is when its money was fixed.
+    const fixed = new Map(
+      own
+        .filter(({ kind }) => kind === "recorded")
+        .map((row) => [row.time_id, row.created_at]),
+    );
+    const startOf = new Map(
+      sheet.people.flatMap(({ person_id, intervals }) =>
+        intervals.map(({ started_at, start_id }) => [
+          `${person_id}:${started_at}`,
+          start_id,
+        ]),
+      ),
+    );
+    return workOrderLabour({
+      sheet,
+      costs: own,
       names,
       categories: setting.categories,
       currency: site.currency,
       access,
-    }).lines.flatMap((line): MaintenanceCostPosting[] =>
-      line.ended_at === null
-        ? []
-        : [
-            {
-              ...charge,
-              id: line.time_id ?? `${id}:${line.person_id}:${line.started_at}`,
-              source: "time",
-              kind: "labour",
-              at: line.started_at,
-              amount: line.cost ?? "0.00",
-              no_cost: line.cost == null || line.no_rate === true,
-              name: line.person_name,
-            },
-          ],
-    ),
-  );
+    }).lines.flatMap((line): MaintenanceCostPosting[] => {
+      if (line.ended_at === null) return [];
+      const start = startOf.get(`${line.person_id}:${line.started_at}`);
+      return [
+        {
+          ...charge,
+          id: line.time_id ?? `${id}:${line.person_id}:${line.started_at}`,
+          source: "time",
+          kind: "labour",
+          at: line.started_at,
+          amount: line.cost ?? "0.00",
+          ...inCurrency(
+            currencyAt((start && fixed.get(start)) ?? line.started_at),
+          ),
+          no_cost: line.cost == null || line.no_rate === true,
+          name: line.person_name,
+        },
+      ];
+    });
+  });
 }
 
 async function postingsWithin(
@@ -208,10 +294,10 @@ async function postingsWithin(
     stock.flatMap(({ work_order_id: id }) => (id === null ? [] : [id])),
   );
   const charges = new Map<string, Charge>(
-    orders.map(({ id, code, asset_id, location_id }) => [
+    orders.map(({ id, code, work_type, asset_id, location_id }) => [
       id,
       {
-        work_order: { id, code },
+        work_order: { id, code, work_type },
         ...placed(asset_id, location_id),
         cost_centre: null,
       },
@@ -224,13 +310,21 @@ async function postingsWithin(
   };
   const ids = [...charges.keys()];
   const purchases = await directPurchaseCostRows(db, ids);
-  const other = otherCostLines(await otherCostRows(db, ids));
+  const otherRows = await otherCostRows(db, ids);
+  const added = new Map(otherRows.map((row) => [row.id, row.created_at]));
+  const currencyAt = await currencyHistory(reading);
+  const inCurrency: InCurrency = (currency) =>
+    currency === site.currency ? {} : { currency };
+  const priced = await receiptCurrencies(
+    db,
+    purchases.map(({ id }) => id),
+  );
   const within = ({ at }: MaintenanceCostPosting) => {
     const day = dayIn(site.time_zone, new Date(at));
     return day >= range.from && day <= range.to;
   };
   return [
-    ...(await labourPostings(reading, charges, now)),
+    ...(await labourPostings(reading, charges, currencyAt, inCurrency, now)),
     ...purchases.map(
       (line): MaintenanceCostPosting => ({
         ...chargeOf(line.work_order_id),
@@ -239,11 +333,12 @@ async function postingsWithin(
         kind: line.kind,
         at: line.recorded_at,
         amount: line.amount,
+        ...inCurrency(priced.get(line.id) ?? site.currency),
         no_cost: false,
         name: line.name,
       }),
     ),
-    ...other.map(
+    ...otherCostLines(otherRows).map(
       (line): MaintenanceCostPosting => ({
         ...chargeOf(line.work_order_id),
         id: line.id,
@@ -251,6 +346,11 @@ async function postingsWithin(
         kind: "other",
         at: line.recorded_at,
         amount: line.amount,
+        ...inCurrency(
+          currencyAt(
+            amountMadeAt(line, added.get(line.id) ?? line.recorded_at),
+          ),
+        ),
         no_cost: false,
         name: line.description,
       }),
@@ -258,6 +358,7 @@ async function postingsWithin(
     ...stock.map(
       ({
         line,
+        currency,
         no_cost,
         work_order_id,
         asset_id,
@@ -273,6 +374,7 @@ async function postingsWithin(
           kind: "parts",
           at: line.recorded_at,
           amount: line.amount,
+          ...inCurrency(currency),
           no_cost,
           name: line.name,
         };
@@ -458,7 +560,7 @@ export function createMaintenanceCostReader({
             problem: "after_today" as const,
           };
         const as_of = at.toISOString();
-        return {
+        return seenWith(access, {
           site_id: siteId,
           as_of,
           definition: definition(access.cost),
@@ -467,8 +569,9 @@ export function createMaintenanceCostReader({
           range: { ...range, today },
           excludes_labour: !access.cost,
           ...(access.cost && { monthly_target: site.cost_target }),
+          ...(access.cost && access.no_rate && { states_missing_rates: true }),
           postings: await postingsWithin(found, range, as_of),
-        };
+        });
       }),
 
     /** A kept answer as this person may see it now; nothing withheld comes back. */

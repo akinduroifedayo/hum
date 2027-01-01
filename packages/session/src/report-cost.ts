@@ -7,6 +7,8 @@ import { dayIn, tenThousandths } from "./labour-cost.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import type { ReportFigure, ReportGroupFigure } from "./report-builder.ts";
 import { addDays, daysBetween, isDay } from "./schedule.ts";
+import { workTypeLabels } from "./work-orders.ts";
+import { isWorkType, type WorkType, workTypes } from "./work-types.ts";
 
 const capability = {
   source: "maintenance_cost",
@@ -39,6 +41,11 @@ export const MAINTENANCE_COST_MEASURES = {
 
 export type MaintenanceCostMeasure = keyof typeof MAINTENANCE_COST_MEASURES;
 export type MaintenanceCostGroup = (typeof capability)["groups"][number];
+/**
+ * Every way a cost can be grouped. Work type stays out of `capability` until
+ * the report builder offers it: that list is what the builder shows.
+ */
+export type MaintenanceCostGrouping = MaintenanceCostGroup | "work_type";
 
 /** What each kind of source record may cost. */
 const SOURCE_KINDS = {
@@ -58,12 +65,22 @@ export interface MaintenanceCostPosting {
   at: string;
   /** Signed decimal text, four places at most; a return is negative. */
   amount: string;
+  /**
+   * Only on a charge made in another currency than the answer's, from before
+   * the site changed its own. Amounts in different currencies never add up.
+   */
+  currency?: string;
   /** Costed at zero because Hum had no price or rate for it. */
   no_cost: boolean;
   /** The part, the service, what was bought, or who worked. */
   name: string;
   /** Null for a charge made or moved straight to an asset or cost centre. */
-  work_order: { id: string; code: string } | null;
+  work_order: {
+    id: string;
+    code: string;
+    /** The job's type when this was read; left out of answers kept before #1730. */
+    work_type?: WorkType;
+  } | null;
   /** The topmost asset it rolls up to first, the one charged last. */
   assets: BacklogPlace[];
   /** The top location first, down to where it counts. */
@@ -93,6 +110,12 @@ export interface MaintenanceCost {
    * Left out for a reader who may not see labour cost (target rule 12).
    */
   monthly_target?: string | null;
+  /**
+   * This reader may know which time had no rate, so the answer flags all of
+   * it. Left out for anyone else, and in answers kept before #1730: no figure
+   * with labour in it is then called complete.
+   */
+  states_missing_rates?: true;
   postings: MaintenanceCostPosting[];
 }
 
@@ -110,9 +133,16 @@ export interface MaintenanceCostChart {
   };
 }
 
+/** A chart's settings, or the same with a grouping the builder doesn't offer. */
+export interface MaintenanceCostView
+  extends Omit<MaintenanceCostChart, "group"> {
+  readonly group: MaintenanceCostGrouping | null;
+}
+
 /** The same cost for someone who may not see labour. */
 export const withoutLabourCost = ({
   monthly_target: _,
+  states_missing_rates: __,
   ...cost
 }: MaintenanceCost): MaintenanceCost => ({
   ...cost,
@@ -121,9 +151,10 @@ export const withoutLabourCost = ({
 });
 
 /** The same cost for someone who sees labour but not which time had no rate. */
-export const withoutMissingRates = (
-  cost: MaintenanceCost,
-): MaintenanceCost => ({
+export const withoutMissingRates = ({
+  states_missing_rates: _,
+  ...cost
+}: MaintenanceCost): MaintenanceCost => ({
   ...cost,
   postings: cost.postings.map((posting) =>
     posting.kind === "labour" ? { ...posting, no_cost: false } : posting,
@@ -135,7 +166,7 @@ const under = (path: readonly BacklogPlace[], id: string | null) =>
 
 function selected(
   cost: MaintenanceCost,
-  { measure, filters }: Pick<MaintenanceCostChart, "measure" | "filters">,
+  { measure, filters }: Pick<MaintenanceCostView, "measure" | "filters">,
 ): MaintenanceCostPosting[] {
   const { kind } = MAINTENANCE_COST_MEASURES[measure];
   const { postings } = cost.excludes_labour ? withoutLabourCost(cost) : cost;
@@ -180,8 +211,26 @@ export function maintenanceCostKindLabel(key: string | null): string | null {
   return kind === undefined ? null : kindLabels[kind];
 }
 
+/** Groups beside the job types, in the order they follow them. */
+const noJobType = { direct: "direct", unknown: "unknown" } as const;
+const workTypeGroups = [...workTypes, ...Object.values(noJobType)];
+const workTypeGroupLabels: Record<(typeof workTypeGroups)[number], string> =
+  perLanguage(() => ({
+    ...workTypeLabels,
+    direct: t("session.report-cost.workType.direct"),
+    unknown: t("session.report-cost.workType.unknown"),
+  }));
+
+/** A work type group in the reader's language; null for anything else. */
+export function maintenanceCostWorkTypeLabel(
+  key: string | null,
+): string | null {
+  const group = workTypeGroups.find((known) => known === key);
+  return group === undefined ? null : workTypeGroupLabels[group];
+}
+
 const places: Record<
-  MaintenanceCostGroup,
+  MaintenanceCostGrouping,
   (posting: MaintenanceCostPosting, timeZone: string) => Place
 > = {
   kind: ({ kind }) => ({
@@ -210,6 +259,17 @@ const places: Record<
     const month = dayIn(timeZone, new Date(at)).slice(0, 7);
     return { key: month, label: month, rank: month };
   },
+  work_type: ({ work_order }) => {
+    const key =
+      work_order === null
+        ? noJobType.direct
+        : (work_order.work_type ?? noJobType.unknown);
+    return {
+      key,
+      label: workTypeGroupLabels[key],
+      rank: workTypeGroups.indexOf(key),
+    };
+  },
 };
 
 const sortKeys: Record<
@@ -226,7 +286,7 @@ const sortKeys: Record<
 /** The postings behind the whole chart, or behind one of its groups. */
 export function maintenanceCostEvidence(
   cost: MaintenanceCost,
-  chart: MaintenanceCostChart,
+  chart: MaintenanceCostView,
   of?: { key: string | null },
 ): MaintenanceCostPosting[] {
   const { group, sort } = chart;
@@ -277,6 +337,9 @@ const sumOf = (postings: readonly MaintenanceCostPosting[], unit: bigint) =>
   );
 
 const asNumber = (units: bigint) => Number(units) / 10_000;
+/** A figure back to ten-thousandths, so adding figures stays exact. */
+const asUnits = (value: number | null) =>
+  BigInt(Math.round((value ?? 0) * 10_000));
 
 /** Divisible by the length of every month, so days add up exactly. */
 const MONTH_PARTS = 28n * 29n * 30n * 31n;
@@ -306,7 +369,29 @@ export type MaintenanceCostTarget =
   | { state: "whole_site_only" }
   | { state: "on_target" | "off_target"; monthly: number; scaled: number };
 
-export interface MaintenanceCostProjection {
+/**
+ * `subtotal`: some charges here have no rate or price, or are in another
+ * currency. `not_stated`: labour counts, or is left out, and this reader may
+ * not know whether any is missing. It never depends on whether some is.
+ */
+export type MaintenanceCostCompleteness =
+  | "complete"
+  | "subtotal"
+  | "not_stated";
+
+/** What a figure leaves out, and how complete it may be called. */
+export interface MaintenanceCostCoverage {
+  completeness: MaintenanceCostCompleteness;
+  /** Charges with no rate or price, as far as this reader may know. */
+  unpriced: number;
+  /** Charges in other currencies, each totalled by itself. */
+  other_currencies: { currency: string; value: number; records: number }[];
+}
+export interface MaintenanceCostGroupFigure
+  extends ReportGroupFigure,
+    MaintenanceCostCoverage {}
+
+export interface MaintenanceCostProjection extends MaintenanceCostCoverage {
   unit: "money";
   currency: string;
   calculation: string;
@@ -315,9 +400,14 @@ export interface MaintenanceCostProjection {
   so_far: boolean;
   /** Label the figures "excluding labour"; labour's own measure is withheld. */
   excludes_labour: boolean;
-  /** Null values are withheld, never zero. */
+  /**
+   * In `currency` alone. Null values are withheld, or have charges only in
+   * other currencies; never zero.
+   */
   total: ReportFigure;
-  groups: ReportGroupFigure[];
+  groups: MaintenanceCostGroupFigure[];
+  /** Add this to the groups' rounded values to get the rounded total. */
+  rounding: number;
   gaps: { kind: "no_cost"; count: number }[];
   /** Null wherever this reader or this measure has no target to know about. */
   target: MaintenanceCostTarget | null;
@@ -329,7 +419,7 @@ export interface MaintenanceCostProjection {
  */
 export function projectMaintenanceCost(
   cost: MaintenanceCost,
-  chart: MaintenanceCostChart,
+  chart: MaintenanceCostView,
   monthlyTarget: string | null,
 ): MaintenanceCostProjection {
   const { group, measure, filters } = chart;
@@ -353,20 +443,57 @@ export function projectMaintenanceCost(
       ...head,
       total: { value: null, records: null, counted: null },
       groups: [],
+      rounding: 0,
+      completeness: "not_stated",
+      unpriced: 0,
+      other_currencies: [],
       gaps: [],
       target: null,
     };
 
-  const unpriced = (of: readonly MaintenanceCostPosting[]) =>
-    of.filter(({ no_cost }) => no_cost).length;
-  const figure = (of: readonly MaintenanceCostPosting[]): ReportFigure => ({
-    value: asNumber(sumOf(of, unit)),
-    records: of.length,
-    counted: of.length - unpriced(of),
-  });
+  const may_miss_labour =
+    (kind === null || kind === "labour") && !cost.states_missing_rates;
+  const figure = (
+    of: readonly MaintenanceCostPosting[],
+  ): ReportFigure & MaintenanceCostCoverage => {
+    const priced = of.filter(({ no_cost }) => !no_cost);
+    const own = priced.filter(({ currency }) => currency === undefined);
+    const foreign = new Map<string, MaintenanceCostPosting[]>();
+    for (const row of priced) {
+      if (row.currency === undefined) continue;
+      const known = foreign.get(row.currency);
+      if (known) known.push(row);
+      else foreign.set(row.currency, [row]);
+    }
+    const unpriced = of.length - priced.length;
+    return {
+      value:
+        own.length === 0 && foreign.size > 0
+          ? null
+          : asNumber(sumOf(own, unit)),
+      records: of.length,
+      counted: own.length,
+      completeness:
+        unpriced > 0 || foreign.size > 0
+          ? "subtotal"
+          : may_miss_labour
+            ? "not_stated"
+            : "complete",
+      unpriced,
+      other_currencies: [...foreign]
+        .sort(([a], [b]) => compareRanks(a, b))
+        .map(([currency, rows]) => ({
+          currency,
+          value: asNumber(sumOf(rows, minorUnit(currency))),
+          records: rows.length,
+        })),
+    };
+  };
+  const { value, records, counted, ...coverage } = figure(rows);
   const judged = (): MaintenanceCostTarget | null => {
     if (kind !== null || cost.excludes_labour) return null;
     if (scope === "subset") return { state: "whole_site_only" };
+    if (coverage.other_currencies.length > 0) return null;
     if (monthlyTarget === null) return { state: "no_target_set" };
     const scaled = scaledTarget(monthlyTarget, cost.range, unit);
     return {
@@ -387,23 +514,104 @@ export function projectMaintenanceCost(
       if (known) known.rows.push(row);
       else found.set(place.key, { place, rows: [row] });
     }
-  const no_cost = unpriced(rows);
+  const groups = [...found.values()]
+    .sort(
+      (a, b) =>
+        compareRanks(a.place.rank, b.place.rank) ||
+        compareRanks(a.place.key, b.place.key),
+    )
+    .map(({ place: { key, label }, rows: own }) => ({
+      key,
+      label,
+      ...figure(own),
+    }));
+  const { unpriced } = coverage;
   return {
     ...head,
-    total: figure(rows),
+    total: { value, records, counted },
+    groups,
+    rounding:
+      group === null
+        ? 0
+        : asNumber(
+            groups.reduce(
+              (left, own) => left - asUnits(own.value),
+              asUnits(value),
+            ),
+          ),
+    ...coverage,
+    gaps: unpriced > 0 ? [{ kind: "no_cost", count: unpriced }] : [],
+    target: judged(),
+  };
+}
+
+export interface MaintenanceCostChange {
+  key: string | null;
+  label: string | null;
+  /** Zero when the period has no charge here; null as in the projection. */
+  current: number | null;
+  previous: number | null;
+  change: number | null;
+}
+
+/** Two periods as one reader may compare them, and what moved between them. */
+export interface MaintenanceCostComparison {
+  current: MaintenanceCostProjection;
+  previous: MaintenanceCostProjection;
+  /** Null when either figure is, or the two are in different currencies. */
+  change: number | null;
+  /** The largest change first, up or down. */
+  groups: MaintenanceCostChange[];
+}
+
+/**
+ * What changed in a view from an earlier period. Anything one answer
+ * withholds leaves both, so a difference never reveals it.
+ */
+export function compareMaintenanceCost(
+  current: MaintenanceCost,
+  previous: MaintenanceCost,
+  view: MaintenanceCostView,
+): MaintenanceCostComparison {
+  const seen = (cost: MaintenanceCost) => {
+    if (current.excludes_labour || previous.excludes_labour)
+      return withoutLabourCost(cost);
+    return current.states_missing_rates && previous.states_missing_rates
+      ? cost
+      : withoutMissingRates(cost);
+  };
+  const now = projectMaintenanceCost(seen(current), view, null);
+  const before = projectMaintenanceCost(seen(previous), view, null);
+  const changed = (to: number | null, from: number | null) =>
+    to === null || from === null || now.currency !== before.currency
+      ? null
+      : asNumber(asUnits(to) - asUnits(from));
+  const found = new Map<string | null, Omit<MaintenanceCostChange, "change">>();
+  for (const { key, label, value } of now.groups)
+    found.set(key, { key, label, current: value, previous: 0 });
+  for (const { key, label, value } of before.groups)
+    found.set(key, {
+      key,
+      label,
+      current: 0,
+      ...found.get(key),
+      previous: value,
+    });
+  const size = ({ change }: MaintenanceCostChange) =>
+    change === null ? null : Math.abs(change);
+  return {
+    current: now,
+    previous: before,
+    change: changed(now.total.value, before.total.value),
     groups: [...found.values()]
+      .map((group) => ({
+        ...group,
+        change: changed(group.current, group.previous),
+      }))
       .sort(
         (a, b) =>
-          compareRanks(a.place.rank, b.place.rank) ||
-          compareRanks(a.place.key, b.place.key),
-      )
-      .map(({ place: { key, label }, rows: own }) => ({
-        key,
-        label,
-        ...figure(own),
-      })),
-    gaps: no_cost > 0 ? [{ kind: "no_cost", count: no_cost }] : [],
-    target: judged(),
+          compareRanks(size(a), size(b), -1) || compareRanks(a.key, b.key),
+      ),
   };
 }
 
@@ -443,7 +651,17 @@ function workOrder(value: unknown): MaintenanceCostPosting["work_order"] {
   return {
     id: str(value.id, "work_order.id"),
     code: str(value.code, "work_order.code"),
+    ...(value.work_type !== undefined && {
+      work_type: isWorkType(value.work_type)
+        ? value.work_type
+        : bad("work_order.work_type"),
+    }),
   };
+}
+
+function currencyCode(value: unknown, path: string): string {
+  const currency = str(value, path);
+  return /^[A-Z]{3}$/.test(currency) ? currency : bad(path);
 }
 
 const sources = Object.keys(SOURCE_KINDS) as MaintenanceCostSource[];
@@ -463,6 +681,9 @@ export function parseMaintenanceCostPosting(
     kind: kinds.find((known) => known === value.kind) ?? bad("posting.kind"),
     at: time(value.at, "posting.at"),
     amount,
+    ...(value.currency !== undefined && {
+      currency: currencyCode(value.currency, "posting.currency"),
+    }),
     no_cost: bool(value.no_cost, "posting.no_cost"),
     name: str(value.name, "posting.name"),
     work_order: workOrder(value.work_order),
@@ -513,8 +734,7 @@ export function parseMaintenanceCostTarget(
 /** Throws on any other shape, a repeated charge, or labour in an answer that excludes it. */
 export function parseMaintenanceCost(body: unknown): MaintenanceCost {
   if (!isObject(body) || !isObject(body.range)) return bad("answer");
-  const currency = str(body.currency, "currency");
-  if (!/^[A-Z]{3}$/.test(currency)) return bad("currency");
+  const currency = currencyCode(body.currency, "currency");
   const range = {
     from: day(body.range.from, "range.from"),
     to: day(body.range.to, "range.to"),
@@ -525,6 +745,12 @@ export function parseMaintenanceCost(body: unknown): MaintenanceCost {
   const postings = list(body.postings, parseMaintenanceCostPosting, "postings");
   if (excludes_labour && postings.some(({ kind }) => kind === "labour"))
     return bad("excludes_labour");
+  const { states_missing_rates } = body;
+  if (
+    states_missing_rates !== undefined &&
+    (states_missing_rates !== true || excludes_labour)
+  )
+    return bad("states_missing_rates");
   if (new Set(postings.map(maintenanceCostPostingId)).size !== postings.length)
     return bad("postings.repeated");
   return {
@@ -536,6 +762,7 @@ export function parseMaintenanceCost(body: unknown): MaintenanceCost {
     range,
     excludes_labour,
     ...monthlyTarget(body.monthly_target, excludes_labour),
+    ...(states_missing_rates && { states_missing_rates }),
     postings,
   };
 }
