@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenText } from "@hum/session";
+import { allRejectedText, spokenText } from "@hum/session";
 import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import {
@@ -22,7 +22,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { SheetHeader } from "../sites/ui";
 import { StatusLine } from "./blocks";
-import { draftCopy, preparingLine } from "./draft-week.ts";
+import { type DraftState, draftCopy, preparingLine } from "./draft-week.ts";
 import { StepNote } from "./step-blocks";
 import { type WeekBand, weekCopy } from "./week-lock.ts";
 
@@ -398,9 +398,7 @@ export function WeekChoices({
   );
 }
 
-export type ProposalRowState = "preparing" | "nothing" | "failed";
-
-/** The Proposal row under the week header, between its two lines (D1, nothing to draft, D5). */
+/** The Proposal row under the week header, between its two lines (D1, nothing to draft, D5, and a draft that couldn't be used). */
 export function ProposalRow({
   state,
   weekStart,
@@ -408,7 +406,7 @@ export function ProposalRow({
   onRetry,
   onDismiss,
 }: {
-  state: ProposalRowState;
+  state: Exclude<DraftState, { kind: "idle" | "open" }>;
   weekStart: string;
   onStop: () => void;
   onRetry: () => void;
@@ -420,7 +418,7 @@ export function ProposalRow({
       accessibilityLiveRegion="polite"
       style={[styles.proposalRow, { borderColor: colors.hairline }]}
     >
-      {state === "preparing" ? (
+      {state.kind === "preparing" ? (
         <>
           <StepNote icon="sync" color={colors.textPrimary} polite={false}>
             {preparingLine(weekStart)}
@@ -432,7 +430,7 @@ export function ProposalRow({
             <TextButton label={draftCopy.stop} onPress={onStop} align="start" />
           </View>
         </>
-      ) : state === "nothing" ? (
+      ) : state.kind === "nothing" ? (
         <>
           <HumText type="body" text={type.status} color={colors.textPrimary}>
             {draftCopy.nothing}
@@ -446,12 +444,18 @@ export function ProposalRow({
         <>
           <StatusLine
             icon="alert"
-            label={draftCopy.failedPill}
+            label={
+              state.kind === "failed"
+                ? draftCopy.failedPill
+                : draftCopy.rejectedPill
+            }
             color={colors.redlineText}
             size="row"
           />
           <HumText type="body" text={type.status} color={colors.textPrimary}>
-            {draftCopy.failedBody}
+            {state.kind === "failed"
+              ? draftCopy.failedBody
+              : allRejectedText(state.rejected)}
           </HumText>
           <View style={styles.actions}>
             <TextButton

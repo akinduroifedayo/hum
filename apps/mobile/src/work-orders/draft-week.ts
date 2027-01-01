@@ -5,10 +5,13 @@ import {
   editDraftPlacement,
   type HeldPm,
   isoWeekNumber,
+  NONE_REJECTED,
   type PlacementPreview,
   type Proposal,
   previewPlacement,
+  type RejectedPlacements,
   readinessCheckLabels,
+  rejectedLeftReason,
   type SitePerson,
   unmetChecks,
   type WeekDraftContext,
@@ -38,6 +41,8 @@ export type DraftState =
   | { kind: "preparing" }
   | { kind: "nothing" }
   | { kind: "failed" }
+  /** Hum answered, but no placement in it could be used (#1799). */
+  | { kind: "rejected"; rejected: RejectedPlacements }
   | {
       kind: "open";
       proposal: Proposal;
@@ -45,6 +50,8 @@ export type DraftState =
       left: readonly string[];
       /** PMs Hum left in the backlog, and why (#533). */
       held: readonly HeldPm[];
+      /** Rows of the draft Hum couldn't use, and why (#1799). */
+      rejected: RejectedPlacements;
       /** Why each row can't be scheduled now, from the last confirm. */
       flags: Readonly<Record<string, string>>;
       edited: boolean;
@@ -70,7 +77,13 @@ export type DraftAction =
   | { type: "start" }
   | { type: "stop" }
   | { type: "dismiss" }
-  | { type: "received"; proposal: Proposal; held?: readonly HeldPm[] }
+  | {
+      type: "received";
+      proposal: Proposal;
+      held?: readonly HeldPm[];
+      rejected?: RejectedPlacements;
+    }
+  | { type: "allRejected"; rejected: RejectedPlacements }
   | { type: "nothing" }
   | { type: "failed" }
   | { type: "edit"; id: string | null }
@@ -108,6 +121,7 @@ export function draftReducer(
         proposal: action.proposal,
         left: [],
         held: action.held ?? [],
+        rejected: action.rejected ?? NONE_REJECTED,
         flags: {},
         edited: false,
         editing: null,
@@ -117,6 +131,10 @@ export function draftReducer(
         reason: "",
         reasonProblem: null,
       };
+    case "allRejected":
+      return state.kind === "preparing"
+        ? { kind: "rejected", rejected: action.rejected }
+        : state;
     case "nothing":
       return state.kind === "preparing" ? { kind: "nothing" } : state;
     case "failed":
@@ -282,6 +300,7 @@ export const draftCopy = {
   dismiss: t("mobile.work-orders.draft-week.draftCopy.dismiss"),
   failedPill: t("mobile.work-orders.draft-week.draftCopy.failedPill"),
   failedBody: t("mobile.work-orders.draft-week.draftCopy.failedBody"),
+  rejectedPill: t("mobile.work-orders.draft-week.draftCopy.rejectedPill"),
   tryAgain: t("mobile.work-orders.draft-week.draftCopy.tryAgain"),
   confirmFailed: t("mobile.work-orders.draft-week.draftCopy.confirmFailed"),
   discardTitle: t("mobile.work-orders.draft-week.draftCopy.discardTitle"),
@@ -412,6 +431,8 @@ export function draftViewOf(
             held.reason.kind === "no_forecast" ? "no-forecast" : "pm-schedule",
           reason: weekPmHoldText(held.reason),
         };
+      const rejected = rejectedLeftReason(state.rejected, order.id);
+      if (rejected) return { order, icon: "warning", reason: rejected };
       if (unmet.length > 0)
         return {
           order,
