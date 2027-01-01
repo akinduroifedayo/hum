@@ -7,6 +7,7 @@ import {
   auditDisplayFields,
   type ChecklistFinding,
   dayIn,
+  microseconds,
 } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import {
@@ -199,8 +200,8 @@ const step = (title: string, more: Answer = {}) => ({
   ...more,
 });
 
-/** A Complete route walk with a failed guard and an abnormal pressure. */
-async function walked() {
+/** A Complete route walk with a failed guard and an abnormal pressure, which `high` adds to. */
+async function walked(high: { made_at?: string; recorded_at?: string } = {}) {
   const name = `Line ${++lines}`;
   const { line, pump } = await withActor(h.appPool, h.admin, async (tx) => {
     const line = await createRecord(tx, "location", { site_id: site, name });
@@ -280,7 +281,13 @@ async function walked() {
       table,
       record_id,
       op: "create",
-      fields: { work_order_id: order, ...fields },
+      fields: {
+        work_order_id: order,
+        ...fields,
+        ...(record_id === w.high &&
+          high.recorded_at && { recorded_at: high.recorded_at }),
+      },
+      ...(record_id === w.high && high.made_at && { made_at: high.made_at }),
     });
     assert.equal(receipt.outcome, "applied", JSON.stringify(receipt));
   }
@@ -1358,6 +1365,10 @@ describe("an abnormal reading no repair was ever linked to (#1703)", () => {
             ? {}
             : { follow_up_of: w.order, follow_up_step_id: w.pressure },
         );
+        // This phone had the repair before it went.
+        const held = await lookingPhone();
+        const what = `${kind}, ${gone}`;
+        assert.deepEqual((await onPhone(w, held)).work_order_id, job, what);
         if (gone === "cancelled")
           await api("Planner", "POST", `/api/work-orders/${job}/cancel`, {
             from: "in_progress",
@@ -1366,19 +1377,39 @@ describe("an abnormal reading no repair was ever linked to (#1703)", () => {
         else
           await forced(
             `UPDATE work_order SET ${gone} = now(), version = version + 1,
-               sync_seq = nextval('hum_sync_seq') WHERE id = $1`,
+               sync_seq = nextval('hum_sync_seq'), sync_txid = pg_current_xact_id()
+             WHERE id = $1`,
             [job],
           );
         await recorded("Technician", w, reading(4));
-        const what = `${kind}, ${gone}`;
         const one = await high(w);
         assert.deepEqual(
           [one.status, one.open, one.settled_by, one.work_order_id],
           ["needs_action", true, null, null],
           what,
         );
-        const phone = await onPhone(w);
-        assert.deepEqual([phone.open, phone.settled_by], [true, null], what);
+        // One that first pulls now is told of it too, so neither waits for it.
+        const later = await lookingPhone();
+        const phones = [
+          ["had it", held],
+          ["pulled since", later],
+        ] as const;
+        for (const [which, device] of phones) {
+          const phone = await onPhone(w, device);
+          assert.deepEqual(
+            [phone.status, phone.open, phone.settled_by, phone.work_order_id],
+            ["needs_action", true, null, null],
+            `${what}: ${which}`,
+          );
+          const row = device.store
+            .records("work_order")
+            .find((r) => r.id === job)?.data;
+          assert.deepEqual(
+            [row?.status, row?.deleted_at != null],
+            gone === "cancelled" ? ["cancelled", false] : ["in_progress", true],
+            `${what}: ${which}, holds`,
+          );
+        }
         const again = await repaired(w);
         assert.deepEqual(await state(w), ["work_done", true], what);
         await recorded("Technician", w, reading(4));
@@ -1387,6 +1418,14 @@ describe("an abnormal reading no repair was ever linked to (#1703)", () => {
           [done.status, done.work_order_id],
           ["verified", again],
         );
+        for (const [which, device] of phones) {
+          const phone = await onPhone(w, device);
+          assert.deepEqual(
+            [phone.status, phone.open, phone.settled_by, phone.work_order_id],
+            ["verified", false, done.settled_by, again],
+            `${what}: ${which}`,
+          );
+        }
       }
     const w = await walked();
     const job = await repairing(w);
@@ -2287,5 +2326,201 @@ describe("times within one millisecond (#1703)", () => {
     for (let i = 0; i < 2; i++)
       assert.equal((await recheck("Technician", w, ahead)).status, 201);
     assert.equal((await high(w)).rechecks.length, 2);
+  });
+});
+
+describe("times within one millisecond, as devices send them (#1703)", () => {
+  /** A millisecond gone by, to name each of its microseconds. */
+  async function instant() {
+    const ms = (await stamp()).slice(0, -1);
+    return (micros: number) => `${ms}${String(micros).padStart(3, "0")}Z`;
+  }
+  /** The same moment on a clock this far from UTC. */
+  function zoned(at: string, offset: "+05:30" | "-06:00") {
+    const minutes = offset === "+05:30" ? 330 : -360;
+    const local = new Date(Date.parse(at) + minutes * 60_000).toISOString();
+    return `${local.slice(0, 19)}${at.slice(19, -1)}${offset}`;
+  }
+  const whole = (column: string) =>
+    `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+  const storedAt = async (sql: string, id: string) =>
+    (await h.pool.query<{ at: string }>(sql, [id])).rows.map((r) => r.at);
+  const finishedAt = (job: string) =>
+    storedAt(
+      `SELECT ${whole("made_at")} AS at FROM work_order_event
+       WHERE work_order_id = $1 AND to_status = 'complete'`,
+      job,
+    );
+  /** One recheck's time, as the database, the API and a phone that pulled it have it. */
+  async function readAs(w: Walk, id: string, at: string) {
+    assert.deepEqual(
+      await storedAt(
+        `SELECT ${whole("recorded_at")} AS at FROM checklist_finding_recheck WHERE id = $1`,
+        id,
+      ),
+      [at],
+    );
+    const timeIn = (f: ChecklistFinding) =>
+      f.rechecks.find((r) => r.id === id)?.recorded_at ?? "";
+    assert.equal(microseconds(timeIn(await high(w))), microseconds(at));
+    assert.equal(microseconds(timeIn(await onPhone(w))), microseconds(at));
+  }
+
+  it("order a reading against the repair's Complete, whichever arrives first and in any time zone", async () => {
+    for (const [done, read, status] of [
+      [900, 500, "work_done"],
+      [500, 500, "work_done"],
+      [500, 900, "verified"],
+    ] as const)
+      for (const order of orders(["reading", "complete"] as const))
+        for (const zones of [false, true]) {
+          const w = await walked();
+          const job = await repairing(w);
+          const at = await instant();
+          const id = randomUUID();
+          const send = {
+            reading: () =>
+              pushRecheck(
+                "Technician",
+                w,
+                reading(4, zones ? zoned(at(read), "-06:00") : at(read)),
+                { record_id: id },
+              ),
+            complete: () =>
+              pushComplete(job, zones ? zoned(at(done), "+05:30") : at(done)),
+          };
+          for (const one of order) took(await send[one]());
+          const what = `finished .${done}, read .${read}: ${order.join(", ")}${zones ? ", zoned" : ""}`;
+          assert.deepEqual(await finishedAt(job), [at(done)], what);
+          await readAs(w, id, at(read));
+          assert.deepEqual(
+            await agreed(w),
+            status === "verified"
+              ? ["verified", false, id]
+              : ["work_done", true, null],
+            what,
+          );
+        }
+  });
+
+  it("order a reading against the abnormal one, whether its own time or the change's says when", async () => {
+    for (const named of ["recorded_at", "made_at"] as const)
+      for (const [found, read, status] of [
+        [900, 500, "needs_action"],
+        [500, 500, "needs_action"],
+        [500, 900, "verified"],
+      ] as const) {
+        const at = await instant();
+        const w = await walked({ [named]: at(found) });
+        const id = randomUUID();
+        took(
+          await pushRecheck(
+            "Technician",
+            w,
+            named === "recorded_at" ? reading(4, at(read)) : reading(4),
+            {
+              record_id: id,
+              ...(named === "made_at" && { made_at: at(read) }),
+            },
+          ),
+        );
+        const what = `${named}: found .${found}, read .${read}`;
+        assert.deepEqual(
+          await storedAt(
+            `SELECT ${whole("recorded_at")} AS at FROM checklist_result WHERE id = $1`,
+            w.high,
+          ),
+          [at(found)],
+          what,
+        );
+        await readAs(w, id, at(read));
+        assert.deepEqual(
+          await agreed(w),
+          status === "verified"
+            ? ["verified", false, id]
+            : ["needs_action", true, null],
+          what,
+        );
+      }
+  });
+
+  it("admit a job chosen no later than the reading that verified the finding, and one chosen after it only with no signal", async () => {
+    for (const kind of ["link", "follow-up"] as const)
+      for (const offline of [false, true])
+        for (const [chosen, read] of [
+          [500, 900],
+          [500, 500],
+          [900, 500],
+        ] as const) {
+          const w = await walked();
+          const job =
+            kind === "link" ? await repairing(w, {}, false) : randomUUID();
+          const at = await instant();
+          const id = randomUUID();
+          took(
+            await pushRecheck("Technician", w, reading(4, at(read)), {
+              record_id: id,
+            }),
+          );
+          assert.deepEqual(await agreed(w), ["verified", false, id]);
+          const sent = { made_offline: offline };
+          const receipt =
+            kind === "link"
+              ? await pushLink(w, job, at(chosen), sent)
+              : await pushFollowUp(w, job, at(chosen), sent);
+          const what = `${kind} .${chosen}, read .${read}, ${offline ? "no " : ""}signal`;
+          const admitted = offline || chosen <= read;
+          assert.equal(
+            detail(receipt),
+            admitted ? "applied" : "checklist_finding_decided",
+            what,
+          );
+          assert.deepEqual(
+            await agreed(w),
+            admitted ? ["linked", true, null] : ["verified", false, id],
+            what,
+          );
+          const made = await storedAt(
+            kind === "link"
+              ? `SELECT ${whole("decided_at")} AS at FROM checklist_finding_response
+                 WHERE linked_work_order_id = $1`
+              : `SELECT ${whole("made_at")} AS at FROM work_order_event
+                 WHERE work_order_id = $1 AND to_status IS NOT NULL`,
+            job,
+          );
+          assert.deepEqual(
+            kind === "link" && !admitted ? [] : made,
+            admitted ? [at(chosen)] : [],
+            what,
+          );
+        }
+  });
+
+  it("keep the moment of a time written any way a device's clock reads, as the change's own", async () => {
+    for (const [write, kept] of [
+      [(t: string) => `${t.slice(0, 19)}.1234567Z`, ".123457"],
+      [(t: string) => new Date(t).toUTCString(), ".000000"],
+      [
+        (t: string) =>
+          `${new Date(t).toUTCString().slice(5, 25)}.1239 GMT+0000 (UTC)`,
+        ".123900",
+      ],
+    ] as const) {
+      const w = await walked();
+      const job = await repairing(w);
+      const t = new Date(Date.now() - 2_000).toISOString();
+      const sent = write(t);
+      const expected = [`${t.slice(0, 19)}${kept}Z`];
+      const id = randomUUID();
+      took(await pushComplete(job, sent));
+      assert.deepEqual(await finishedAt(job), expected, sent);
+      took(
+        await pushRecheck("Technician", w, reading(4, sent), {
+          record_id: id,
+        }),
+      );
+      await readAs(w, id, expected[0] as string);
+      assert.equal((await agreed(w))[0], "work_done", "read as it finished");
+    }
   });
 });
