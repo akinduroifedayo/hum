@@ -5632,6 +5632,28 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         assert.equal(refreshes(at).length, 0);
       });
 
+    for (const may of [true, false])
+      it(`${may ? "still brings in" : "holds"} the jobs they chose when Hum's second figures ${may ? "move nothing" : "would move"}`, async () => {
+        work = run("job", 20);
+        const at = open();
+        await at.settle();
+        const oldWhere = at.control.moves.list?.where;
+        const requested = pages.length;
+        instead = (n) =>
+          n === requested + 1 ? refusal(409, "figures_changed") : undefined;
+        const asked = judged(at, may);
+        work = run("other", 20, 50);
+        at.control.chooseDates(DATES);
+        await at.settle();
+        assert.equal(asked.times, 1);
+        assert.equal(at.control.held, !may);
+        assert.equal(at.control.ownJobs.current, false, "answered, or held");
+        const { list: shown, current } = at.control.moves;
+        assert.equal(current, may);
+        assert.equal(shown?.where === oldWhere, !may);
+        assert.equal(refreshes(at).length, may ? 0 : 1);
+      });
+
     it("lets jobs into an empty place by themselves", async () => {
       work = run("job", 20);
       instead = unavailable;

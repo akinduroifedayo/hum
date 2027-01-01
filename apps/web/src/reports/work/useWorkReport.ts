@@ -761,6 +761,7 @@ function useMoves({
       if (stale && !readAgain.current) {
         readAgain.current = true;
         // Newer figures are here already, and only `Refresh list` lets them in.
+        // The jobs they asked for are still to come, so those stay theirs.
         if (gone || !latest.current.held) return latest.current.onStale();
       }
       own.current = false;
