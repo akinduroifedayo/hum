@@ -638,16 +638,24 @@ export async function applyDowntimeCommand(
   site?: string,
   madeAt: Date | null = null,
 ): Promise<{ row: DowntimeRow } | DowntimeError> {
-  const named = await stopNamed(tx, person, id);
-  const place = await tx.client.query<{ site_id: string; asset_id: string }>(
-    `SELECT d.site_id, d.asset_id FROM asset_downtime d
-     JOIN site s ON s.id = d.site_id WHERE d.id = $2 AND ${siteVisibleTo("$1")}`,
-    [person, named.stopId],
-  );
-  const where = place.rows[0];
-  if (!where) return { error: "not_found" };
+  const find = async () => {
+    const named = await stopNamed(tx, person, id);
+    const place = await tx.client.query<{ site_id: string; asset_id: string }>(
+      `SELECT d.site_id, d.asset_id FROM asset_downtime d
+       JOIN site s ON s.id = d.site_id WHERE d.id = $2 AND ${siteVisibleTo("$1")}`,
+      [person, named.stopId],
+    );
+    return { named, where: place.rows[0] };
+  };
+  const first = (await find()).where;
+  if (!first) return { error: "not_found" };
+  await lockStopsOn(tx, first.asset_id);
+  // While this waited, their report may have become a stop of its own. Only the
+  // lock's holder does that, and it stays on the same machine: no stop and no
+  // report ever changes its asset. So what it names now is what it names.
+  const { named, where } = await find();
+  if (where?.asset_id !== first.asset_id) return { error: "not_found" };
   if (site && site !== where.site_id) return { error: "wrong_site" };
-  await lockStopsOn(tx, where.asset_id);
   const locked = await tx.client.query<
     DowntimeRow & { open_order: string | null }
   >(
