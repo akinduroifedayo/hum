@@ -6754,6 +6754,52 @@ describe("guest recovery across visits", () => {
     assert.deepEqual(groupNames(), before);
   });
   describe("repeating Check again", () => {
+    for (const moved of [false, true]) {
+      it(`restores lost focus after a failed check, moved focus=${moved}`, async () => {
+        const { server, outcomes, supplied } = guardedHum();
+        const guest = await open(server);
+        guest.note(NOTE);
+        server.write({ note: "Staff" });
+        guest.ask();
+        await guest.settled();
+        guest.choice("note").onChange();
+        outcomes.push("commit-and-lose");
+        await guest.press(words.saveForLater);
+        const summary = guest
+          .rows()
+          .find((e) => e.props.className === "co-choice-summary");
+        assert.ok(summary);
+        const body = {},
+          elsewhere = { id: "note" };
+        Object.assign(document, {
+          body,
+          activeElement: guest.control("Check again"),
+          getElementById: (id: string) => ({
+            focus: () => Object.assign(document, { activeElement: { id } }),
+          }),
+        });
+        server.hold = true;
+        guest.tap("Check again");
+        await guest.settled();
+        assert.equal(guest.control("Check again").disabled, true);
+        assert.equal(server.waiting.length, 1);
+        // Disabling the button blurs it. The guest may then focus another field.
+        Object.assign(document, { activeElement: moved ? elsewhere : body });
+        server.hold = false;
+        server.waiting.shift()?.(DOWN);
+        await guest.settled();
+        assert.equal(guest.control("Check again").disabled, false);
+        assert.equal(guest.control(words.complete).disabled, true);
+        assert.equal(guest.control(words.saveForLater).disabled, true);
+        assert.equal(supplied.length, 1);
+        if (moved) assert.equal(document.activeElement, elsewhere);
+        else {
+          assert.equal(document.activeElement?.id, summary.props.id);
+          assert.equal(summary.props.tabIndex, -1);
+          assert.equal(summary.type, "div");
+        }
+      });
+    }
     // A read finishing must not turn a repeated activation into a write.
     // The browser checks separately cover hit testing and scroll clamping.
     for (const path of ["proposal", "preliminary save", "final move"]) {

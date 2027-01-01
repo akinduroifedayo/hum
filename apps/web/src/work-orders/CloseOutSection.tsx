@@ -534,7 +534,13 @@ export function CloseOutEditor({
       },
       async () => {
         const latest = await checkAgain();
-        if (!latest) return;
+        if (!latest) {
+          // Disabling Check again can blur it. The same warning stays
+          // mounted on failure, so its usual focus effect won't run.
+          if (document.activeElement === document.body)
+            document.getElementById?.(`${base}-review`)?.focus();
+          return;
+        }
         setProblem(null);
         // The detail render has the current row edits. This callback
         // still has the edits from when Check again was pressed.
