@@ -328,6 +328,10 @@ import {
   type PushService,
   pushLogStatuses,
 } from "./push.ts";
+import {
+  type ReadyAlternativesService,
+  readOpening,
+} from "./ready-alternatives.ts";
 import { mountRepeatBreakdownRoutes } from "./repeat-breakdown-routes.ts";
 import type { RepeatBreakdownsService } from "./repeat-breakdowns.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
@@ -1245,6 +1249,7 @@ export function createApp({
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
     weekConflicts?: WeekConflictsService;
+    readyAlternatives?: ReadyAlternativesService;
     backlog?: BacklogService;
     workMovement?: WorkMovementService;
     backlogViews?: BacklogViewsService;
@@ -1364,6 +1369,7 @@ export function createApp({
     weekDrafts,
     weekPms,
     weekConflicts,
+    readyAlternatives,
     backlog,
     workMovement,
     backlogViews,
@@ -4421,6 +4427,32 @@ export function createApp({
       );
       return "error" in result ? c.json(result, 404) : c.json(result);
     });
+  }
+
+  if (readyAlternatives) {
+    app.get(
+      "/api/sites/:siteId/weeks/:weekStart/ready-alternatives",
+      async (c) => {
+        const req = await weekPathRequest(c);
+        if ("answer" in req) return req.answer;
+        const opening = readOpening(c.req.query(), req.weekStart);
+        if (!opening) return c.json({ error: "bad_request" }, 400);
+        const result = await readyAlternatives.alternatives(
+          req.personId,
+          req.siteId,
+          opening,
+        );
+        if (!("error" in result)) return c.json(result);
+        return c.json(
+          result,
+          result.error === "opening_invalid"
+            ? 409
+            : result.error === "role_refused"
+              ? 403
+              : 404,
+        );
+      },
+    );
   }
 
   const reportRoute =
