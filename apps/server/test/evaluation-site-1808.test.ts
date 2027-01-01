@@ -134,6 +134,19 @@ describe("known answers", () => {
     );
   });
 
+  it("still come while another command has the site open", async () => {
+    const other = await openEvaluationSite(target);
+    try {
+      // More at once than the pool holds, so each side signs in to PostgreSQL.
+      for (const { pool } of [site, other])
+        await Promise.all(
+          Array.from({ length: 10 }, () => pool.query("SELECT pg_sleep(0.05)")),
+        );
+    } finally {
+      await other.close();
+    }
+  });
+
   it("leave a question that needs AI pending, never passed", async () => {
     const waiting = developmentCases.filter((each) => "pending" in each);
     assert.ok(waiting.length > 0);

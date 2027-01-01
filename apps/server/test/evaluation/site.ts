@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { migrate } from "@hum/db";
 import pg from "pg";
 import { ensureAppLogin } from "../../../../scripts/postgres.mjs";
@@ -28,6 +28,8 @@ import {
  */
 const KIND = "hum-evaluation-site";
 const NAME = /^hum_eval_[a-z0-9_]{1,40}$/;
+/** The same for every command, so one never locks out another that is open. */
+const APP_PASSWORD = "hum-eval-app";
 const LOCAL = new Set(["localhost", "127.0.0.1", "::1"]);
 
 interface Mark {
@@ -186,11 +188,10 @@ export async function openEvaluationSite(target: Target) {
 async function open(target: Target) {
   const url = urlOf(target);
   const role = appRole(target.name);
-  const password = randomBytes(12).toString("hex");
-  await ensureAppLogin(url, role, password);
+  await ensureAppLogin(url, role, APP_PASSWORD);
   const appUrl = new URL(url);
   appUrl.username = role;
-  appUrl.password = password;
+  appUrl.password = APP_PASSWORD;
   const owner = new pg.Pool({ connectionString: url });
   // The app runs as Hum's ordinary login, which can't go past the triggers.
   const pool = new pg.Pool({ connectionString: appUrl.toString() });
