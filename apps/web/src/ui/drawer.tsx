@@ -20,7 +20,7 @@ import {
   ModalTrigger,
   modalStyles,
 } from "./modal.tsx";
-import { SheetDrag } from "./sheet-drag.tsx";
+import { SheetDrag } from "./sheet-drag-slot.tsx";
 
 /**
  * Drawer: Hum's 440px side sheet with a scrim (Schedule changes, Proposal;

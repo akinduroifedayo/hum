@@ -12,7 +12,7 @@ const read = (name: string) =>
   readFileSync(new URL(`../src/ui/${name}`, import.meta.url), "utf8");
 const modal = read("modal.tsx");
 const drawer = read("drawer.tsx");
-const sheet = read("sheet-drag.tsx");
+const sheet = read("sheet-drag.tsx") + read("sheet-drag-slot.tsx");
 const toast = read("toast.tsx");
 
 describe("the release rule (#881 Motion uses 1 and 2)", () => {

@@ -160,6 +160,7 @@ export interface ReportsOverviewProps {
     filters: PmComplianceFilters | undefined,
   ) => void;
   onOpenOrder?: (id: string) => void;
+  onOpenWork?: () => void;
 }
 
 export function ReportsOverview({
@@ -175,6 +176,7 @@ export function ReportsOverview({
   onEdit,
   onOpenBacklog,
   onOpenPmCompliance,
+  onOpenWork,
   onOpenOrder,
 }: ReportsOverviewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -337,6 +339,7 @@ export function ReportsOverview({
               settings={settings}
               onOpenBacklog={onOpenBacklog}
               onOpenPmCompliance={onOpenPmCompliance}
+              onOpenWork={onOpenWork}
               onOpenRecord={onOpenOrder ? openFrom : undefined}
             />
           ) : source || (online && !report.failed) ? (
@@ -536,6 +539,7 @@ function Overview({
   settings,
   onOpenBacklog,
   onOpenPmCompliance,
+  onOpenWork,
   onOpenRecord,
 }: {
   source: OverviewSource;
@@ -543,6 +547,7 @@ function Overview({
   settings: ReportOverviewSettings;
   onOpenBacklog: ReportsOverviewProps["onOpenBacklog"];
   onOpenPmCompliance: ReportsOverviewProps["onOpenPmCompliance"];
+  onOpenWork: ReportsOverviewProps["onOpenWork"];
   onOpenRecord: OpenRecord;
 }) {
   const ledger = useRef<HTMLElement>(null);
@@ -582,6 +587,7 @@ function Overview({
           report={report}
           settings={settings}
           points={points}
+          onOpenWork={onOpenWork}
         />
         <BreakdownCard source={source} settings={settings} show={show} />
       </div>
@@ -938,11 +944,13 @@ function TrendCard({
   report,
   settings,
   points,
+  onOpenWork,
 }: {
   source: OverviewSource;
   report: ReportsOverviewRead;
   settings: ReportOverviewSettings;
   points: OverviewPoint[];
+  onOpenWork: ReportsOverviewProps["onOpenWork"];
 }) {
   const title = useId();
   const { view, backlog } = source;
@@ -1021,6 +1029,9 @@ function TrendCard({
       </div>
       {table}
       <HistoryNote source={source} report={report} compare={settings.compare} />
+      {onOpenWork ? (
+        <ReportLink label={t("web.workReport.open")} onClick={onOpenWork} />
+      ) : null}
     </section>
   );
 }
