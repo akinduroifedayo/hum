@@ -1350,7 +1350,7 @@ function Frame({
   typesCount,
   onSignOut,
   onRetrySync,
-  locations,
+  locations: locationData,
   onAssetsVisible,
   assetCost,
   assetMeters,
@@ -1620,7 +1620,6 @@ function Frame({
     }
     onRetrySync();
   };
-  const assets = useAssets(locations, site);
   // A draft reviewed from Ask Hum closes with the access it was made under.
   const reviewed =
     workOrderOpenIn?.open.kind === "new"
@@ -1630,37 +1629,72 @@ function Frame({
   useEffect(() => {
     if (reviewLost) setWorkOrderOpenIn(null);
   }, [reviewLost]);
-  // On an iPhone a job from a sheet is drawn in the app itself. One that leaves
-  // this phone closes, and so do the records under it: they would come up by
-  // themselves while their last window may still be going.
+  // A full download can drop an open job without leaving a deleted row.
+  // Only a job this phone has already shown can disappear that way.
   const jobId =
-    workOrderOpenIn?.open.kind === "page" &&
-    workOrderOpenIn.siteId === site.id &&
-    onJobLayer(workOrderOpenIn.open, platform === "ios")
+    workOrderOpenIn?.open.kind === "page" && workOrderOpenIn.siteId === site.id
       ? workOrderOpenIn.open.id
       : null;
-  const jobLeft = useJobLeft(
-    jobId,
-    workOrders?.orders.some((order) => order.id === jobId) ?? false,
-  );
-  // Nor does the page of an order an undone import took out: it would draw
-  // nothing and still cover the shell.
+  const jobHere =
+    jobId !== null && workOrders?.orders.some((order) => order.id === jobId);
+  // A restore clears server rows before the first page. Keep the selection
+  // without covering the shell while a later page could still bring it back.
+  const awaitingJob = jobId !== null && !jobHere && workOrders?.restorePending;
+  // The exposed shell is interactive. A new destination supersedes this
+  // selection even if the person comes back before the download finishes.
+  const leavePendingJob = () => {
+    if (awaitingJob)
+      setWorkOrderOpenIn((was) => (was === workOrderOpenIn ? null : was));
+  };
+  // Bind navigation at the point where SignedIn hands us the label actions.
+  // The header, tabs, requests and Assets can all open them independently.
+  const navigate =
+    <Args extends unknown[]>(open: (...args: Args) => void) =>
+    (...args: Args) => {
+      leavePendingJob();
+      open(...args);
+    };
+  const labels = locationData.labels;
+  const locations: AssetsData =
+    awaitingJob && labels
+      ? {
+          ...locationData,
+          labels: {
+            ...labels,
+            scan: navigate(labels.scan),
+            editCode: labels.editCode && navigate(labels.editCode),
+            print: labels.print && navigate(labels.print),
+          },
+        }
+      : locationData;
+  const assets = useAssets(locations, site);
+  const jobLeft = useJobLeft(jobId, awaitingJob ? undefined : jobHere);
   const orderRemoved =
-    jobLeft ||
-    (workOrderOpenIn?.open.kind === "page" &&
-      (workOrders?.removed(workOrderOpenIn.open.id) ?? false));
+    jobLeft || (jobId !== null && (workOrders?.removed(jobId) ?? false));
+  // Only a job drawn under iPhone sheets must close the records beneath it:
+  // they could appear on their own while their last window is still leaving.
+  const layeredJob = onJobLayer(
+    workOrderOpenIn?.open ?? null,
+    platform === "ios",
+  );
   useEffect(() => {
     if (!orderRemoved) return;
-    if (jobId !== null) reader?.closeRecords();
+    if (layeredJob) reader?.closeRecords();
     setWorkOrderOpenIn(null);
     setLater({ text: t("mobile.inbox.copy.notAppliedReason.gone") });
-  }, [orderRemoved]);
+  }, [orderRemoved, layeredJob]);
   /** Until then the report stays covered, or its records would come up first. */
-  const jobClosing = jobId !== null && orderRemoved;
+  const jobClosing = layeredJob && orderRemoved;
+  // Keep the deferred selection out of the tree for its arrival render.
+  // Otherwise its own window would count as a new foreground destination.
+  const [waitingInFront, setWaitingInFront] =
+    useState<typeof workOrderOpenIn>(null);
   const workOrderOpen =
     workOrderOpenIn !== null &&
     workOrderOpenIn.siteId === site.id &&
     !reviewLost &&
+    !awaitingJob &&
+    workOrderOpenIn !== waitingInFront &&
     !orderRemoved
       ? workOrderOpenIn.open
       : null;
@@ -1968,6 +2002,7 @@ function Frame({
       return;
     }
     if (id !== "more" && !reaches(layout, id)) return;
+    leavePendingJob();
     setPurchaseOpen(null);
     // Another tab, or the Inbox tab again, returns the Inbox to its first
     // screen; Requests likewise returns to its list.
@@ -2968,6 +3003,7 @@ function Frame({
   };
   const badges = tabBadges(layout, tabBadge);
   const openScreen = (id: ScreenId, back?: string) => {
+    leavePendingJob();
     if (id === "locations") {
       setSheetOpen(false);
       assets.open(null);
@@ -3317,6 +3353,19 @@ function Frame({
     insightJobs !== null ||
     firstWeekOpen ||
     overReports;
+  // A new foreground screen can also come from outside the shell (for
+  // example a label link). Only leaving the exposed tab ends the wait.
+  // A report or sheet already beneath the job is still its way back.
+  const tabInFront =
+    !rootCovered && !screen && !accessibilityHidden && ask?.place !== "sheet";
+  useLayoutEffect(() => {
+    // Navigation and arrival can commit together. Retire only the selection
+    // that was waiting, even if the person explicitly opened the same ID.
+    if (waitingInFront && !tabInFront)
+      setWorkOrderOpenIn((was) => (was === waitingInFront ? null : was));
+    const next = awaitingJob && tabInFront ? workOrderOpenIn : null;
+    if (next !== waitingInFront) setWaitingInFront(next);
+  }, [awaitingJob, tabInFront, workOrderOpenIn, waitingInFront]);
   // No window goes to move VoiceOver back, so the page under the job does.
   useEffect(() => {
     if (rootCovered) return;

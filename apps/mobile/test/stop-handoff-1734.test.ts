@@ -835,7 +835,7 @@ describe("which jobs are drawn in the app", () => {
     );
     assert.match(
       source,
-      /if \(!orderRemoved\) return;\s*if \(jobId !== null\) reader\?\.closeRecords\(\);\s*setWorkOrderOpenIn\(null\)/,
+      /if \(!orderRemoved\) return;\s*if \(layeredJob\) reader\?\.closeRecords\(\);\s*setWorkOrderOpenIn\(null\)/,
     );
   });
 });

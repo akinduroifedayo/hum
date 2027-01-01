@@ -105,7 +105,6 @@ export const shellNames = (job: string) => {
     PurchaseHarness: { current: null },
     onJobLayer,
     sameLayer,
-    useJobLeft: () => false,
     PurchaseOrderLinkContext: { Provider: within },
     RecordCovered: { current: false, Provider: within },
     PushIn: within,

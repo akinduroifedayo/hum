@@ -1213,7 +1213,11 @@ export function SignedIn({
     void approvals?.connect(online);
     if (online) approvals?.load();
   }, [approvals, profile.syncedAt, connection, networkDown, ready]);
+  // Refresh the list with the restore marker even if the lane's next status
+  // has yet to advance the revision.
+  const restorePending = ready && (store.current?.restorePending() ?? false);
   const workOrderData = useMemo(() => {
+    void restorePending;
     void revision;
     return ready && mayReadRecords && siteId && store.current
       ? workOrdersOf(
@@ -1229,6 +1233,7 @@ export function SignedIn({
     mayReadRecords,
     siteId,
     revision,
+    restorePending,
     flagActor,
     assetNodes,
     approvals,
@@ -2442,6 +2447,7 @@ export function SignedIn({
               }
             : null,
           orders: workOrderData.orders,
+          restorePending,
           similar: {
             reader: similar,
             sync: similarSync,
