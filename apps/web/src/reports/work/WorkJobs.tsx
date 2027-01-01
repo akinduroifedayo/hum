@@ -66,6 +66,7 @@ import {
   whatTheyAreOn,
   windowSize,
 } from "../stay-put.ts";
+import { Changing, type PageChanges } from "../whole-press.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { jobsThatFit } from "./work-place.ts";
 import type { MovesList } from "./work-read.ts";
@@ -127,6 +128,7 @@ export function WorkJobs({
   close,
   pageHeading,
   hadFocus,
+  changes,
   onOpenOrder,
 }: {
   report: WorkReportControl;
@@ -140,6 +142,7 @@ export function WorkJobs({
   close?: ReactNode;
   pageHeading: RefObject<HTMLElement | null>;
   hadFocus: RefObject<Element | null>;
+  changes: PageChanges;
   onOpenOrder: ((place: WorkReturn, id: string) => void) | undefined;
 }) {
   const heading = useId();
@@ -677,206 +680,208 @@ export function WorkJobs({
     </>
   );
   return (
-    <section
-      className="wkr-jobs"
-      ref={section}
-      aria-labelledby={heading}
-      aria-busy={moves.busy || (old && !keeps)}
-      data-keeps={keeps ? edge : undefined}
-      // What its controls are for, once an answer brings other dates.
-      data-of={title}
-      data-spare={returned || keeps || undefined}
-    >
-      <header className="wkr-jobs-head">
-        <div className="wkr-jobs-top">
-          <div>
-            <h2
-              id={heading}
-              ref={name}
-              tabIndex={-1}
-              onKeyDown={close ? backFromHeading : undefined}
-            >
-              {title}
-            </h2>
-            <p role="status" ref={counts}>
-              {list ? (
-                // Old counts aren't shown, but keep their lines, so the rows
-                // are at their place before the new ones are in.
-                countsOf(list).map((line, n) => (
-                  // By its place: a new element has the whole page styled again.
-                  <span key={n} data-old={old || undefined}>
-                    {line}
-                  </span>
-                ))
-              ) : (
-                <span />
-              )}
-              {/* Said once, from a place that was here before it. */}
-              {keeps ? <span className="sr-only">{words}</span> : null}
-            </p>
-            {swap ? (
-              <p data-unseen aria-hidden ref={countsToCome}>
-                {countsOf(swap).map((line, n) => (
-                  <span key={n}>{line}</span>
-                ))}
+    <Changing of={changes}>
+      <section
+        className="wkr-jobs"
+        ref={section}
+        aria-labelledby={heading}
+        aria-busy={moves.busy || (old && !keeps)}
+        data-keeps={keeps ? edge : undefined}
+        // What its controls are for, once an answer brings other dates.
+        data-of={title}
+        data-spare={returned || keeps || undefined}
+      >
+        <header className="wkr-jobs-head">
+          <div className="wkr-jobs-top">
+            <div>
+              <h2
+                id={heading}
+                ref={name}
+                tabIndex={-1}
+                onKeyDown={close ? backFromHeading : undefined}
+              >
+                {title}
+              </h2>
+              <p role="status" ref={counts}>
+                {list ? (
+                  // Old counts aren't shown, but keep their lines, so the rows
+                  // are at their place before the new ones are in.
+                  countsOf(list).map((line, n) => (
+                    // By its place: a new element has the whole page styled again.
+                    <span key={n} data-old={old || undefined}>
+                      {line}
+                    </span>
+                  ))
+                ) : (
+                  <span />
+                )}
+                {/* Said once, from a place that was here before it. */}
+                {keeps ? <span className="sr-only">{words}</span> : null}
               </p>
-            ) : null}
-          </div>
-          {place.row && !close ? (
-            <button
-              type="button"
-              className="wkr-plain"
-              onClick={() => show({ ...place, row: null })}
-            >
-              {t("session.work-report.allDates")}
-            </button>
-          ) : null}
-          {close}
-        </div>
-        <SegmentedControl
-          className="wkr-kinds"
-          aria-label={t("session.work-report.kindOfMove")}
-          selectedKeys={[kind ?? "all"]}
-          onSelectionChange={onChoice((to: WorkMovementKind | "all") =>
-            show({ ...place, kind: to === "all" ? null : to }),
-          )}
-        >
-          {(["all", ...workMovementKinds] as const).map((each) => (
-            <SegmentedControlItem key={each} id={each} fitLabel>
-              {workKindText(each === "all" ? null : each)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-        {notice === "changed" && !changedAtFoot && !keeps ? changed : null}
-      </header>
-      {!list && notice === null ? (
-        <div className="wkr-jobs-wait">
-          <SkeletonLines
-            rows={8}
-            label={t("session.work-report.loadingJobs")}
-          />
-        </div>
-      ) : null}
-      {list && !old && list.total === 0 ? (
-        <p className="wkr-none">{workJobsEmpty(list.totals, kind)}</p>
-      ) : null}
-      {/* The rows let in look new once they are there: that takes longer. */}
-      <ul className="wkr-list" data-old={old || swap !== null || undefined}>
-        {bar(null)}
-        {inOrder.flatMap((row) => {
-          const key = moveKey(row);
-          const unseen = !seen.has(key);
-          return [
-            <li
-              key={key}
-              className="wkr-row"
-              data-record={unseen ? undefined : key}
-              data-unseen={unseen || undefined}
-              data-coming={unseen ? key : undefined}
-              aria-hidden={unseen || undefined}
-            >
+              {swap ? (
+                <p data-unseen aria-hidden ref={countsToCome}>
+                  {countsOf(swap).map((line, n) => (
+                    <span key={n}>{line}</span>
+                  ))}
+                </p>
+              ) : null}
+            </div>
+            {place.row && !close ? (
               <button
                 type="button"
-                tabIndex={unseen ? -1 : undefined}
-                disabled={!onOpenOrder}
-                onKeyDown={toRefresh}
-                onClick={() =>
-                  onOpenOrder?.(
-                    {
-                      ...recordPlace(section.current, key),
-                      all: drawn > jobsThatFit(room),
-                      where: report.where,
-                      move: { id: row.id, at: row.at, index: row.index },
-                      below: rows.length - 1 - rows.indexOf(row),
-                      opener: close ? report.opener.current : null,
-                    },
-                    row.id,
-                  )
-                }
+                className="wkr-plain"
+                onClick={() => show({ ...place, row: null })}
               >
+                {t("session.work-report.allDates")}
+              </button>
+            ) : null}
+            {close}
+          </div>
+          <SegmentedControl
+            className="wkr-kinds"
+            aria-label={t("session.work-report.kindOfMove")}
+            selectedKeys={[kind ?? "all"]}
+            onSelectionChange={onChoice((to: WorkMovementKind | "all") =>
+              show({ ...place, kind: to === "all" ? null : to }),
+            )}
+          >
+            {(["all", ...workMovementKinds] as const).map((each) => (
+              <SegmentedControlItem key={each} id={each} fitLabel>
+                {workKindText(each === "all" ? null : each)}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          {notice === "changed" && !changedAtFoot && !keeps ? changed : null}
+        </header>
+        {!list && notice === null ? (
+          <div className="wkr-jobs-wait">
+            <SkeletonLines
+              rows={8}
+              label={t("session.work-report.loadingJobs")}
+            />
+          </div>
+        ) : null}
+        {list && !old && list.total === 0 ? (
+          <p className="wkr-none">{workJobsEmpty(list.totals, kind)}</p>
+        ) : null}
+        {/* The rows let in look new once they are there: that takes longer. */}
+        <ul className="wkr-list" data-old={old || swap !== null || undefined}>
+          {bar(null)}
+          {inOrder.flatMap((row) => {
+            const key = moveKey(row);
+            const unseen = !seen.has(key);
+            return [
+              <li
+                key={key}
+                className="wkr-row"
+                data-record={unseen ? undefined : key}
+                data-unseen={unseen || undefined}
+                data-coming={unseen ? key : undefined}
+                aria-hidden={unseen || undefined}
+              >
+                <button
+                  type="button"
+                  tabIndex={unseen ? -1 : undefined}
+                  disabled={!onOpenOrder}
+                  onKeyDown={toRefresh}
+                  onClick={() =>
+                    onOpenOrder?.(
+                      {
+                        ...recordPlace(section.current, key),
+                        all: drawn > jobsThatFit(room),
+                        where: report.where,
+                        move: { id: row.id, at: row.at, index: row.index },
+                        below: rows.length - 1 - rows.indexOf(row),
+                        opener: close ? report.opener.current : null,
+                      },
+                      row.id,
+                    )
+                  }
+                >
+                  {job(row)}
+                </button>
+              </li>,
+              unseen ? null : bar(key),
+            ];
+          })}
+          {both.current.changes.map((row) => (
+            <li
+              key={`${moveKey(row)} to come`}
+              className="wkr-row"
+              data-unseen
+              data-coming={moveKey(row)}
+              aria-hidden
+            >
+              <button type="button" tabIndex={-1}>
                 {job(row)}
               </button>
-            </li>,
-            unseen ? null : bar(key),
-          ];
-        })}
-        {both.current.changes.map((row) => (
-          <li
-            key={`${moveKey(row)} to come`}
-            className="wkr-row"
-            data-unseen
-            data-coming={moveKey(row)}
-            aria-hidden
-          >
-            <button type="button" tabIndex={-1}>
-              {job(row)}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {notice === "failed" ? (
-        <div className="wkr-list-failed" role="alert" ref={failure}>
-          <p>{t("session.work-report.listFailed")}</p>
-          <TryAgain
-            onClick={() => {
-              if (moves.foundByMore && current) {
-                failure.current
-                  ?.querySelector("button")
-                  ?.focus({ preventScroll: true });
-                return moves.more();
-              }
-              look.current();
-              // This button goes, and the row is still being looked for.
-              if (left && placed.current && stay.current) {
-                const row = rowOf(section.current, left.record);
-                // Someone who hasn't moved is still on the row they left.
-                if (!moved.current) focusTheRow(left.record);
-                else {
-                  if (inSight(section.current, row)) focusTheRow(left.record);
-                  else
-                    focusHeading(
-                      inSight(section.current, name.current) || close
-                        ? name.current
-                        : pageHeading.current,
-                    );
-                  moved.current = "scrolled";
-                  stay.current = whatTheyAreOn(section.current);
+            </li>
+          ))}
+        </ul>
+        {notice === "failed" ? (
+          <div className="wkr-list-failed" role="alert" ref={failure}>
+            <p>{t("session.work-report.listFailed")}</p>
+            <TryAgain
+              onClick={() => {
+                if (moves.foundByMore && current) {
+                  failure.current
+                    ?.querySelector("button")
+                    ?.focus({ preventScroll: true });
+                  return moves.more();
                 }
-              }
-              moves.retry();
-            }}
-            busy={moves.busy}
-            disabled={!online}
-          />
-        </div>
-      ) : changedAtFoot && !keeps ? (
-        <div className="wkr-foot">{changed}</div>
-      ) : more > 0 && (keeps || notice !== "changed") ? (
-        <button
-          type="button"
-          className="wkr-more is-jobs"
-          ref={showMore}
-          aria-disabled={
-            !(keeps && held) &&
-            (moves.busy || !current || (held === 0 && (!online || old)))
-          }
-          onClick={() => {
-            if (!current && !keeps) return;
-            if (held) {
-              // They push this button down themselves.
-              focused.current = null;
-              setOpen({ of: listed, to: Infinity });
-            } else if (!old) {
-              // Not every browser gives a button focus when it's pressed.
-              showMore.current?.focus({ preventScroll: true });
-              moves.more();
+                look.current();
+                // This button goes, and the row is still being looked for.
+                if (left && placed.current && stay.current) {
+                  const row = rowOf(section.current, left.record);
+                  // Someone who hasn't moved is still on the row they left.
+                  if (!moved.current) focusTheRow(left.record);
+                  else {
+                    if (inSight(section.current, row)) focusTheRow(left.record);
+                    else
+                      focusHeading(
+                        inSight(section.current, name.current) || close
+                          ? name.current
+                          : pageHeading.current,
+                      );
+                    moved.current = "scrolled";
+                    stay.current = whatTheyAreOn(section.current);
+                  }
+                }
+                moves.retry();
+              }}
+              busy={moves.busy}
+              disabled={!online}
+            />
+          </div>
+        ) : changedAtFoot && !keeps ? (
+          <div className="wkr-foot">{changed}</div>
+        ) : more > 0 && (keeps || notice !== "changed") ? (
+          <button
+            type="button"
+            className="wkr-more is-jobs"
+            ref={showMore}
+            aria-disabled={
+              !(keeps && held) &&
+              (moves.busy || !current || (held === 0 && (!online || old)))
             }
-          }}
-        >
-          {workMoreText(more)}
-          <Icon id="chevron-down" size={14} />
-        </button>
-      ) : null}
-    </section>
+            onClick={() => {
+              if (!current && !keeps) return;
+              if (held) {
+                // They push this button down themselves.
+                focused.current = null;
+                setOpen({ of: listed, to: Infinity });
+              } else if (!old) {
+                // Not every browser gives a button focus when it's pressed.
+                showMore.current?.focus({ preventScroll: true });
+                moves.more();
+              }
+            }}
+          >
+            {workMoreText(more)}
+            <Icon id="chevron-down" size={14} />
+          </button>
+        ) : null}
+      </section>
+    </Changing>
   );
 }

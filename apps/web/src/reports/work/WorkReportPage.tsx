@@ -39,7 +39,7 @@ import {
   useHadFocus,
   useOneUpdate,
 } from "../stay-put.ts";
-import { useWholePresses } from "../whole-press.ts";
+import { Changing, useWholePresses } from "../whole-press.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
@@ -72,8 +72,11 @@ export function WorkReportPage({
   onOpenNow: ((what: WorkNowKind | "plan") => void) | undefined;
 }) {
   const { place, show, read, today, online, failed, busy, moving } = report;
-  useWholePresses();
   const page = useRef<HTMLElement>(null);
+  // While the drawer is open, nothing behind it can be pressed.
+  const changes = useWholePresses(
+    () => document.querySelector(".wkr-drawer") ?? page.current,
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   const fields = useRef<HTMLDivElement>(null);
   // Where an end is while it moves. Every figure waits until it is let go.
@@ -192,14 +195,16 @@ export function WorkReportPage({
 
   if (!report.may)
     return (
-      <main className="shell-sheet pmc-sheet is-washed wkr" ref={page}>
-        {head()}
-        <EmptyView
-          className="pm-empty"
-          title={t("session.work-report.refused")}
-          body={backlogCopy.accessBody}
-        />
-      </main>
+      <Changing of={changes} isPage>
+        <main className="shell-sheet pmc-sheet is-washed wkr" ref={page}>
+          {head()}
+          <EmptyView
+            className="pm-empty"
+            title={t("session.work-report.refused")}
+            body={backlogCopy.accessBody}
+          />
+        </main>
+      </Changing>
     );
 
   const openOrder =
@@ -219,159 +224,162 @@ export function WorkReportPage({
         close={close}
         pageHeading={heading}
         hadFocus={hadFocus}
+        changes={changes}
         onOpenOrder={openOrder}
       />
     ) : null;
 
   return (
-    <main
-      className="shell-sheet pmc-sheet is-washed wkr"
-      aria-busy={busy}
-      ref={page}
-    >
-      {head(
-        <button
-          type="button"
-          // It waits without losing focus.
-          className={`hum-btn hum-btn--secondary${shown && exports ? "" : " is-locked"}`}
-          aria-disabled={!shown || !exports || undefined}
-          onClick={() => {
-            if (!exports || !shown || !size || !at) return;
-            saveFile({
-              blob: new Blob([overviewCsv(workFileRows(shown, size, at))], {
-                type: "text/csv;charset=utf-8",
-              }),
-              name: workFileName(shown),
-            });
-          }}
-        >
-          <Icon id="download" size={16} />
-          {web("web.reports-overview.export")}
-        </button>,
-      )}
-      <WorkControls
-        dates={moving ?? place.dates}
-        choice={report.choice}
-        moving={moving !== null}
-        days={days}
-        today={today}
-        filters={place.filters}
-        choices={choices}
-        fields={fields}
-        onDates={report.chooseDates}
-        onTyping={() => report.moveTo(null)}
-        onFilters={(filters) => show({ ...place, filters })}
-        onFilterOpen={onFilterOpen}
-      />
-      {read && !online ? (
-        <p className="pmc-offline" role="status">
-          <Icon id="wifi-off" size={16} />
-          {pmComplianceOfflineText(read.as_of, timeZone)}
-        </p>
-      ) : null}
-      {read && failed ? (
-        <div className="wkr-failed" role="alert">
-          <p>{t("session.work-report.failed")}</p>
-          <TryAgain onClick={report.reload} busy={busy} />
-        </div>
-      ) : null}
-      {!read && (failed || !online) ? (
-        <LoadFailed
-          className="wash-card pmc-failed"
-          title={
-            online
-              ? t("session.work-report.failed")
-              : t("session.work-report.connect")
-          }
-          body=""
-          offline={!online}
-          onRetry={report.reload}
-          busy={busy}
+    <Changing of={changes} isPage>
+      <main
+        className="shell-sheet pmc-sheet is-washed wkr"
+        aria-busy={busy}
+        ref={page}
+      >
+        {head(
+          <button
+            type="button"
+            // It waits without losing focus.
+            className={`hum-btn hum-btn--secondary${shown && exports ? "" : " is-locked"}`}
+            aria-disabled={!shown || !exports || undefined}
+            onClick={() => {
+              if (!exports || !shown || !size || !at) return;
+              saveFile({
+                blob: new Blob([overviewCsv(workFileRows(shown, size, at))], {
+                  type: "text/csv;charset=utf-8",
+                }),
+                name: workFileName(shown),
+              });
+            }}
+          >
+            <Icon id="download" size={16} />
+            {web("web.reports-overview.export")}
+          </button>,
+        )}
+        <WorkControls
+          dates={moving ?? place.dates}
+          choice={report.choice}
+          moving={moving !== null}
+          days={days}
+          today={today}
+          filters={place.filters}
+          choices={choices}
+          fields={fields}
+          onDates={report.chooseDates}
+          onTyping={() => report.moveTo(null)}
+          onFilters={(filters) => show({ ...place, filters })}
+          onFilterOpen={onFilterOpen}
         />
-      ) : null}
-      {!read && !failed && online ? <Waiting /> : null}
-      {read && !shown ? (
-        <div className="wkr-panel">
-          <p className="wkr-later">{t("session.work-report.notStarted")}</p>
-        </div>
-      ) : null}
-      {read && shown && at ? (
-        <div className="wkr-panel">
-          <div className="wkr-report" ref={setLeft}>
-            <WorkAnswer
-              report={shown}
-              at={at}
-              place={place}
-              onOpen={openJobs}
-            />
-            <WorkChartPanel
-              read={read}
-              report={shown}
-              row={report.row}
-              at={at}
-              dates={days}
-              moving={moving !== null}
-              onMove={report.moveTo}
-              onSettle={report.settle}
-              onDates={report.chooseDates}
-              onChoose={chooseDay}
-            />
-            <WorkTable
-              key={`${shown.from}:${shown.to}`}
-              report={shown}
-              at={at}
-              place={place}
-              onOpen={openJobs}
-            />
+        {read && !online ? (
+          <p className="pmc-offline" role="status">
+            <Icon id="wifi-off" size={16} />
+            {pmComplianceOfflineText(read.as_of, timeZone)}
+          </p>
+        ) : null}
+        {read && failed ? (
+          <div className="wkr-failed" role="alert">
+            <p>{t("session.work-report.failed")}</p>
+            <TryAgain onClick={report.reload} busy={busy} />
           </div>
-          {beside ? jobs() : null}
-        </div>
-      ) : null}
-      {read ? (
-        <WorkRightNow
-          now={read.now}
-          timeZone={timeZone}
-          filtered={workFilterCount(place.filters) > 0}
-          onOpen={onOpenNow}
-        />
-      ) : null}
-      {!beside && shown && at && size ? (
-        <Drawer
-          isOpen={drawer}
-          onOpenChange={(open) => {
-            setDrawer(open);
-            if (open) return;
-            report.recordPlace.current = null;
-            requestAnimationFrame(() =>
-              (
-                returnToOpener(page.current, report.opener.current) ??
-                heading.current
-              )?.focus({ preventScroll: true }),
-            );
-          }}
-          isDismissable
-          aria-label={workJobsTitle(shown, report.row, size, at)}
-          className="wkr-drawer"
-          overlayClassName="wkr-drawer-over"
-        >
-          {({ close }) => (
-            // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps focus where it is
-            <div className="wkr-drawer-body" onMouseDown={scrollbarPressed}>
-              {jobs(
-                <button
-                  type="button"
-                  className="wkr-close"
-                  aria-label={part("web-ui.close-button.close")}
-                  onClick={close}
-                >
-                  <Icon id="close" size={20} />
-                </button>,
-              )}
+        ) : null}
+        {!read && (failed || !online) ? (
+          <LoadFailed
+            className="wash-card pmc-failed"
+            title={
+              online
+                ? t("session.work-report.failed")
+                : t("session.work-report.connect")
+            }
+            body=""
+            offline={!online}
+            onRetry={report.reload}
+            busy={busy}
+          />
+        ) : null}
+        {!read && !failed && online ? <Waiting /> : null}
+        {read && !shown ? (
+          <div className="wkr-panel">
+            <p className="wkr-later">{t("session.work-report.notStarted")}</p>
+          </div>
+        ) : null}
+        {read && shown && at ? (
+          <div className="wkr-panel">
+            <div className="wkr-report" ref={setLeft}>
+              <WorkAnswer
+                report={shown}
+                at={at}
+                place={place}
+                onOpen={openJobs}
+              />
+              <WorkChartPanel
+                read={read}
+                report={shown}
+                row={report.row}
+                at={at}
+                dates={days}
+                moving={moving !== null}
+                onMove={report.moveTo}
+                onSettle={report.settle}
+                onDates={report.chooseDates}
+                onChoose={chooseDay}
+              />
+              <WorkTable
+                key={`${shown.from}:${shown.to}`}
+                report={shown}
+                at={at}
+                place={place}
+                onOpen={openJobs}
+              />
             </div>
-          )}
-        </Drawer>
-      ) : null}
-    </main>
+            {beside ? jobs() : null}
+          </div>
+        ) : null}
+        {read ? (
+          <WorkRightNow
+            now={read.now}
+            timeZone={timeZone}
+            filtered={workFilterCount(place.filters) > 0}
+            onOpen={onOpenNow}
+          />
+        ) : null}
+        {!beside && shown && at && size ? (
+          <Drawer
+            isOpen={drawer}
+            onOpenChange={(open) => {
+              setDrawer(open);
+              if (open) return;
+              report.recordPlace.current = null;
+              requestAnimationFrame(() =>
+                (
+                  returnToOpener(page.current, report.opener.current) ??
+                  heading.current
+                )?.focus({ preventScroll: true }),
+              );
+            }}
+            isDismissable
+            aria-label={workJobsTitle(shown, report.row, size, at)}
+            className="wkr-drawer"
+            overlayClassName="wkr-drawer-over"
+          >
+            {({ close }) => (
+              // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps focus where it is
+              <div className="wkr-drawer-body" onMouseDown={scrollbarPressed}>
+                {jobs(
+                  <button
+                    type="button"
+                    className="wkr-close"
+                    aria-label={part("web-ui.close-button.close")}
+                    onClick={close}
+                  >
+                    <Icon id="close" size={20} />
+                  </button>,
+                )}
+              </div>
+            )}
+          </Drawer>
+        ) : null}
+      </main>
+    </Changing>
   );
 }
 

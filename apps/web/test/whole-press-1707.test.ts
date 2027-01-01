@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { watchPresses } from "../src/reports/whole-press.ts";
+import { PageChanges, watchPresses } from "../src/reports/whole-press.ts";
 
 // A press that an answer lands in the middle of (#1707, #1786).
 
@@ -187,5 +187,191 @@ describe("A press an answer lands in the middle of (#1707)", () => {
     stop();
     down(finished);
     assert.ok(click(returned));
+  });
+});
+
+describe("A press from before a change, heard after it (#1786)", () => {
+  /** A control with a place on the screen. */
+  class Placed extends Control {
+    isConnected = true;
+    top: number;
+    constructor(name: string, top: number, dates?: string | null) {
+      super(name, dates);
+      this.top = top;
+    }
+    getBoundingClientRect() {
+      const { top } = this;
+      return { left: 0, top, width: 100, height: 30 };
+    }
+  }
+  let on: Placed[] = [];
+  let frames: (() => void)[] = [];
+  let changes: PageChanges;
+  let late = () => {};
+  const week = () => new Placed("21 to 27 Dec", 100);
+  beforeEach(() => {
+    stop();
+    [on, frames] = [[], []];
+    const sheet = {
+      querySelectorAll: () => on,
+      contains: (control: Placed) => on.includes(control),
+    };
+    changes = new PageChanges(
+      () => sheet as never,
+      (then) => frames.push(then),
+    );
+    late = watchPresses(page, changes);
+  });
+  afterEach(() => late());
+
+  const paint = () => {
+    for (const frame of frames.splice(0)) frame();
+  };
+  const update = (to: () => void) => {
+    changes.before();
+    to();
+    changes.after();
+  };
+  /** Pressed at `at`, and where: its middle unless it says so. */
+  const press = (control: Placed, at: number, y = control.top + 15) => {
+    const more = { clientX: 50, clientY: y };
+    const event = { ...more, pointerId: 1, isPrimary: true };
+    const heard = hearsAt("pointerdown", control, at, event);
+    assert.equal(click(control), heard, "the click goes as its press did");
+    return heard;
+  };
+  /** When the next events say they began. An event can't be told. */
+  let nextTime: number | null = null;
+  const hearsAt = (type: string, to: unknown, at: number, more: object) => {
+    nextTime = at;
+    return hears(type, to, more);
+  };
+  const real = Object.getOwnPropertyDescriptor(Event.prototype, "timeStamp");
+  beforeEach(() => {
+    nextTime = null;
+    Object.defineProperty(Event.prototype, "timeStamp", {
+      configurable: true,
+      get() {
+        return nextTime ?? performance.now();
+      },
+    });
+  });
+  afterEach(() => {
+    if (real) Object.defineProperty(Event.prototype, "timeStamp", real);
+  });
+
+  it("does nothing on a row that came where another was", () => {
+    const [old, day] = [week(), new Placed("30 Dec", 100)];
+    on = [old];
+    const began = performance.now();
+    update(() => {
+      on = [day];
+    });
+    assert.equal(press(day, began), false);
+    paint();
+    assert.equal(press(day, began), false, "nor told of later still");
+    assert.ok(press(day, performance.now()), "one that saw it counts");
+  });
+  it("does nothing between the change and its paint", () => {
+    const day = new Placed("30 Dec", 100);
+    update(() => {
+      on = [day];
+    });
+    assert.equal(press(day, performance.now()), false);
+  });
+  it("does nothing on a row that moved there", () => {
+    const [above, below] = [week(), new Placed("14 to 20 Dec", 130)];
+    on = [above, below];
+    const began = performance.now();
+    update(() => {
+      above.top += 30;
+      below.top += 30;
+    });
+    assert.equal(press(above, began), false);
+    assert.ok(press(above, began, 130), "the edge was on it both times");
+  });
+  it("does nothing once the same control is for other dates", () => {
+    const sum = week();
+    on = [sum];
+    const began = performance.now();
+    update(() => {
+      sum.dates = "28 Dec to 1 Jan";
+    });
+    assert.equal(press(sum, began), false);
+    assert.equal(hearsAt("keydown", sum, began, { code: "Enter" }), false);
+    paint();
+    const now = performance.now();
+    assert.ok(hearsAt("keydown", sum, now, { code: "Enter" }));
+  });
+  it("counts on what stayed, whatever its figure says by then", () => {
+    const [sum, other] = [week(), new Placed("Filter", 10, null)];
+    on = [sum, other];
+    const began = performance.now();
+    update(() => {
+      sum.name = "12";
+    });
+    update(() => {
+      sum.name = "13";
+    });
+    assert.ok(press(sum, began));
+    assert.ok(press(other, began));
+    assert.ok(hearsAt("keydown", sum, began, { code: "Enter" }));
+  });
+  it("counts where the person has scrolled since", () => {
+    const sum = week();
+    on = [sum];
+    const began = performance.now();
+    update(() => {});
+    sum.top -= 60;
+    assert.ok(press(sum, began));
+  });
+  it("adds up changes that come one after the other", () => {
+    const row = week();
+    on = [row];
+    const before = performance.now();
+    update(() => {
+      row.top += 30;
+    });
+    paint();
+    const between = performance.now();
+    update(() => {
+      row.top += 43;
+    });
+    assert.equal(press(row, between), false);
+    update(() => {
+      row.top -= 43;
+    });
+    assert.ok(press(row, between), "it is back where they saw it");
+    assert.equal(press(row, before), false);
+  });
+  it("takes one change for one, in two parts of the page", () => {
+    const row = week();
+    on = [row];
+    const began = performance.now();
+    changes.before();
+    changes.before();
+    changes.after();
+    row.top += 30;
+    changes.after();
+    assert.equal(press(row, began), false);
+    assert.equal(frames.length, 1);
+  });
+  it("does nothing on a page that came under it", () => {
+    const row = week();
+    on = [row];
+    const began = performance.now();
+    changes.after();
+    assert.equal(press(row, began), false);
+  });
+  it("leaves the rest of Hum alone, and a press with no beginning", () => {
+    const menu = new Placed("Reports", 100, null);
+    const row = week();
+    const began = performance.now();
+    update(() => {
+      on = [row];
+    });
+    assert.ok(press(menu, began));
+    nextTime = began;
+    assert.ok(click(row, -1, 0));
   });
 });

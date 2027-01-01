@@ -3435,6 +3435,15 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
             assert.equal(scroll, from, "the page stays");
           });
 
+    it("tells a press of every change to the page and to its jobs", async () => {
+      const { at } = await returning(true, false);
+      const around = at.page().filter((each) => nameOf(each) === "Changing");
+      assert.equal(around.length, 1);
+      assert.equal(around[0]?.props.isPage, true);
+      const [list] = at.jobs();
+      assert.equal(list && nameOf(list), "Changing");
+      assert.equal(list?.props.of, around[0]?.props.of);
+    });
     describe("The drawer goes because the window got wider", () => {
       const { querySelector, querySelectorAll } = reportNode;
       const realFrame = globalThis.requestAnimationFrame;
