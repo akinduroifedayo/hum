@@ -4,6 +4,7 @@ import {
   pmComplianceRange,
   pmDay,
   pmIsoDay,
+  siteDayBoundary,
   siteToday,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -11,6 +12,8 @@ import { workOrderVisibleTo } from "./access.ts";
 import { pmShared } from "./pms.ts";
 import {
   type BreakdownJob,
+  couldBeMissing,
+  type DatedBreakdown,
   type FoundRepeats,
   findRepeats,
   REPEAT_LOOKBACK_DAYS,
@@ -37,8 +40,8 @@ export interface RepeatBreakdowns extends FoundRepeats {
   component: string | null;
   lookback_days: number;
   /**
-   * What the answer rests on. It comes from the site and the dates alone, so
-   * it is the same whether or not there is work this reader can't open.
+   * What the answer rests on. It comes from the site, the question and work
+   * this reader may open, so work they can't open never changes it.
    */
   history: {
     /** Always: only records the reader may open were looked at. */
@@ -47,7 +50,12 @@ export interface RepeatBreakdowns extends FoundRepeats {
     from: string;
     /** When the site's records in Hum start; null with none. */
     recorded_from: string | null;
-    /** Whether Hum was recording from the first day looked at. */
+    /**
+     * Imported breakdowns the old system gave no day for, which may belong in
+     * this answer and are in none of it.
+     */
+    undated: number;
+    /** Whether Hum was recording from the first day looked at, with none undated. */
     complete: boolean;
   };
 }
@@ -62,21 +70,41 @@ export type RepeatBreakdownsRefusal =
 const COMPONENT_ID =
   /^(asset:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|entry:[a-z0-9][a-z0-9_-]{0,39})$/;
 
+/** Days are read as instants from here on: no work order was raised before. */
+const FIRST_DAY = "1900-01-01";
+
 /**
  * The breakdowns the person may open that were raised from `from` to `to`,
- * oldest first. A job's day is the one reports raise it on: by the device's
- * clock when earlier, and for imported work the old system's day. Imported
- * work with no such day is left out: nothing says when it was.
+ * oldest first, and how many more may have been. A job's day is the one
+ * reports raise it on: by the device's clock when earlier, and for imported
+ * work the old system's day, which has no time. Imported work with no such day
+ * is only counted in `undated`, unless it was under way or already in Hum
+ * before `from`.
+ *
+ * A site's days become instants, and instants its days, only here in Node.
+ * PostgreSQL takes a repeated midnight as the second one, and its time zone
+ * data can be another version.
  */
 async function breakdownsOf(
   db: PoolClient,
   person: string,
   site: string,
-  from: string,
-  to: string,
-): Promise<BreakdownJob[]> {
-  const { rows } = await db.query<BreakdownJob>(
-    `SELECT w.id, w.code, (raised.at AT TIME ZONE s.time_zone)::date::text AS day,
+  {
+    from,
+    to,
+    time_zone,
+    component,
+  }: { from: string; to: string; time_zone: string; component: string | null },
+): Promise<{ jobs: DatedBreakdown[]; undated: number }> {
+  const startOf = (day: string) =>
+    siteDayBoundary(day < FIRST_DAY ? FIRST_DAY : day, time_zone);
+  const { rows } = await db.query<
+    Omit<BreakdownJob, "day"> & {
+      raised_at: Date | null;
+      old_day: string | null;
+    }
+  >(
+    `SELECT w.id, w.code, raised.at AS raised_at, i.created_on::text AS old_day,
        CASE WHEN a.id IS NOT NULL
          THEN json_build_object('id', a.id, 'code', a.code, 'name', a.name) END AS asset,
        c.problem, c.component, c.cause
@@ -87,16 +115,28 @@ async function breakdownsOf(
      LEFT JOIN work_order_import i ON i.work_order_id = w.id
      CROSS JOIN LATERAL (SELECT CASE WHEN i.id IS NULL
        THEN least(w.created_at, (SELECT min(e.made_at) FROM work_order_event e
-         WHERE e.work_order_id = w.id AND e.kind = 'created'))
-       ELSE i.created_on::timestamp AT TIME ZONE s.time_zone END AS at) raised
+         WHERE e.work_order_id = w.id AND e.kind = 'created')) END AS at) raised
      WHERE w.site_id = $2 AND ${workOrderVisibleTo("$1")}
        AND w.work_type = 'breakdown' AND w.status <> 'cancelled' AND w.deleted_at IS NULL
-       AND raised.at >= ($3::date::timestamp AT TIME ZONE s.time_zone)
-       AND raised.at < (($4::date + 1)::timestamp AT TIME ZONE s.time_zone)
+       AND CASE
+         WHEN i.id IS NULL THEN raised.at >= $5 AND raised.at < $6
+         WHEN i.created_on IS NOT NULL THEN i.created_on BETWEEN $3::date AND $4::date
+         ELSE i.created_at >= $5
+           AND coalesce(least(i.started_on, i.completed_on, i.closed_on) >= $3::date, true)
+       END
      ORDER BY raised.at, w.id`,
-    [person, site, from, to],
+    [person, site, from, to, startOf(from), startOf(addDays(to, 1))],
   );
-  return rows;
+  const jobs: DatedBreakdown[] = [];
+  let undated = 0;
+  for (const { raised_at, old_day, ...job } of rows) {
+    const day = raised_at ? siteToday(raised_at, time_zone) : old_day;
+    if (day !== null) jobs.push({ ...job, day, timed: raised_at !== null });
+    else if (couldBeMissing(job, component)) undated++;
+  }
+  // Within a day the query's order stands.
+  jobs.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return { jobs, undated };
 }
 
 export type RepeatBreakdownsService = ReturnType<
@@ -141,7 +181,12 @@ export function createRepeatBreakdownsService({
 
     const period = { from: pmIsoDay(range.from), to: pmIsoDay(range.to) };
     const from = addDays(period.from, -REPEAT_LOOKBACK_DAYS);
-    const jobs = await breakdownsOf(client, person, site, from, period.to);
+    const { jobs, undated } = await breakdownsOf(client, person, site, {
+      from,
+      to: period.to,
+      time_zone: at.time_zone,
+      component,
+    });
     return {
       site_id: site,
       as_of: clock.toISOString(),
@@ -153,7 +198,9 @@ export function createRepeatBreakdownsService({
         basis: "readable_records",
         from,
         recorded_from: at.recorded_from,
+        undated,
         complete:
+          undated === 0 &&
           at.recorded_from !== null &&
           from >= siteToday(new Date(at.recorded_from), at.time_zone),
       },

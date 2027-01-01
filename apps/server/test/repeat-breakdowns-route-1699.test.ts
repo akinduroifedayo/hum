@@ -223,6 +223,7 @@ describe("GET /api/sites/:siteId/repeat-breakdowns (#1699)", () => {
         basis: "readable_records",
         from: "2026-07-11",
         recorded_from: body.history.recorded_from,
+        undated: 0,
         complete: false,
       },
       totals: { breakdowns: 1, repeats: 1 },
@@ -268,6 +269,10 @@ describe("GET /api/sites/:siteId/repeat-breakdowns (#1699)", () => {
         1,
         from,
       );
+    assert.equal(
+      (await found("from=0001-01-01&to=0001-01-02")).totals.breakdowns,
+      0,
+    );
   });
 
   it("refuses dates it can't use", async () => {

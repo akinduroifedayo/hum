@@ -29269,7 +29269,7 @@
      "Planning and performance"
     ],
     "summary": "The breakdowns in a period that had an earlier one in the 30 days before, on the same machine with the same recorded problem.",
-    "description": "Each breakdown in `repeats` carries its `earlier` jobs, newest first. A problem recorded as Other, or not at all, never matches, and a different failed component doesn't stop a match. The same problem doesn't mean the same cause. `days` and `day` count on the site's calendar, by the day the work was raised: 30 days earlier matches and 31 doesn't. `totals` counts only breakdowns in the period and the component asked for. An earlier job outside either is marked `outside_period` or `outside_component` and is in no total. `component` is null when none was recorded, and `cause` has the key `unknown` when the crew recorded that they couldn't tell. Only records the key can read are looked at, which `history.basis` always says. `history.complete` is false when the days looked at start before the site's records in Hum do.",
+    "description": "Each breakdown in `repeats` carries its `earlier` jobs, newest first. A problem recorded as Other, or not at all, never matches, and a different failed component doesn't stop a match. The same problem doesn't mean the same cause. `days` and `day` count on the site's calendar, by the day the work was raised: 30 days earlier matches and 31 doesn't. Imported work has a day and no time, so it never comes before or after other work of the same day. `totals` counts only breakdowns in the period and the component asked for. An earlier job outside either is marked `outside_period` or `outside_component` and is in no total. `component` is null when none was recorded, and `cause` has the key `unknown` when the crew recorded that they couldn't tell. Only records the key can read are looked at, which `history.basis` always says. `history.undated` is how many imported breakdowns may belong here but came with no day, so they are in no total. `history.complete` is false when there are any, or when the days looked at start before the site's records in Hum do.",
     "parameters": [
      {
       "name": "siteId",
@@ -68032,7 +68032,7 @@
       "type": "number"
      },
      "history": {
-      "description": "What the answer rests on. It comes from the site and the dates alone, so it is the same whether or not there is work this reader can't open.",
+      "description": "What the answer rests on. It comes from the site, the question and work this reader may open, so work they can't open never changes it.",
       "type": "object",
       "properties": {
        "basis": {
@@ -68053,8 +68053,12 @@
          "string"
         ]
        },
+       "undated": {
+        "description": "Imported breakdowns the old system gave no day for, which may belong in this answer and are in none of it.",
+        "type": "number"
+       },
        "complete": {
-        "description": "Whether Hum was recording from the first day looked at.",
+        "description": "Whether Hum was recording from the first day looked at, with none undated.",
         "type": "boolean"
        }
       },
@@ -68062,6 +68066,7 @@
        "basis",
        "from",
        "recorded_from",
+       "undated",
        "complete"
       ]
      },

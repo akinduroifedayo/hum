@@ -99,6 +99,22 @@ const event = (id: string, kind: string, from: string | null, to: string) =>
     [site, id, kind, from, to, kind === "reopened" ? "Leaking again" : null],
   );
 
+/** Makes a job one that an import brought in, with the old system's days. */
+const imported = (
+  id: string,
+  {
+    created = null,
+    closed = null,
+    at = "2026-12-01T09:00:00Z",
+  }: { created?: string | null; closed?: string | null; at?: string } = {},
+) =>
+  direct(
+    `INSERT INTO work_order_import (site_id, work_order_id, batch_id, status, created_on, closed_on, created_at, origins, people, history)
+     SELECT site_id, id, $2, 'closed', $3, $4, $5, '[{"source":"a","row":1}]', '[]', '[]'
+     FROM work_order WHERE id = $1`,
+    [id, randomUUID(), created, closed, at],
+  );
+
 const now = () => Date.parse("2026-12-01T12:00:00Z");
 const ask = (
   query: RepeatBreakdownsQuery = ON_MONDAY,
@@ -419,16 +435,10 @@ describe("repeat breakdowns (#1699)", () => {
     assert.deepEqual(brief(found).found, [[monday, [synced]]]);
     assert.equal(found.repeats[0]?.earlier[0]?.day, "2026-08-07");
 
-    const imported = (id: string, day: string | null) =>
-      direct(
-        `INSERT INTO work_order_import (site_id, work_order_id, batch_id, status, created_on, origins, people, history)
-         VALUES ($1, $2, $3, 'planned', $4, '[{"source":"a","row":1}]', '[]', '[]')`,
-        [site, id, randomUUID(), day],
-      );
     const old = await job({ at: "2026-11-01T09:00:00Z" });
     const undated = await job();
-    await imported(old, "2026-08-05");
-    await imported(undated, null);
+    await imported(old, { created: "2026-08-05" });
+    await imported(undated);
     assert.deepEqual(brief(await answer()), {
       breakdowns: 1,
       repeats: 1,
@@ -445,6 +455,139 @@ describe("repeat breakdowns (#1699)", () => {
     assert.ok(found.history.recorded_from);
     // The sample site's own records start today, after this period.
     assert.equal(found.history.complete, false);
+  });
+
+  // Havana puts its clocks back from 01:00, so its day starts twice: 00:30 is
+  // 04:30 UTC and again 05:30. Some time zone data has no such change in 2026.
+  for (const year of [2025, 2026]) {
+    const change = year === 2025 ? "2025-11-02" : "2026-11-01";
+    const thirtyOn = year === 2025 ? "2025-12-02" : "2026-12-01";
+    const before = year === 2025 ? "2025-11-01" : "2026-10-31";
+    it(`starts and ends a day at its first midnight, in ${year}`, async () => {
+      await direct("UPDATE site SET time_zone = 'America/Havana'");
+      try {
+        const early = await job({ at: `${change}T04:30:00Z` });
+        const late = await job({ at: `${thirtyOn}T15:00:00Z` });
+        assert.deepEqual(
+          brief(await answer({ from: thirtyOn, to: thirtyOn })),
+          { breakdowns: 1, repeats: 1, found: [[late, [early]]] },
+        );
+        assert.equal(
+          (await answer({ from: before, to: before })).totals.breakdowns,
+          0,
+        );
+        const first = await answer({ from: change, to: change });
+        assert.equal(first.totals.breakdowns, 1);
+      } finally {
+        await direct("UPDATE site SET time_zone = 'Europe/Berlin'");
+      }
+    });
+  }
+
+  it("counts imported work on its old day where a day starts late or twice", async () => {
+    // Havana has no midnight on 9 March 2025: that day starts at 01:00.
+    await direct("UPDATE site SET time_zone = 'America/Havana'");
+    try {
+      for (const day of ["2025-03-09", "2025-11-02"]) {
+        await imported(await job(), { created: day });
+        const { totals } = await answer({ from: day, to: day });
+        assert.equal(totals.breakdowns, 1, day);
+      }
+    } finally {
+      await direct("UPDATE site SET time_zone = 'Europe/Berlin'");
+    }
+  });
+
+  describe("imported work with no day of its own", () => {
+    /** The sample site's own records start long before the days looked at. */
+    const long = <T>(run: () => Promise<T>) =>
+      (async () => {
+        const { rows } = await h.pool.query<{ id: string; created_at: Date }>(
+          "SELECT id, created_at FROM audit_entry WHERE site_id = $1 ORDER BY id LIMIT 1",
+          [site],
+        );
+        const [first] = rows;
+        const set = (at: unknown) =>
+          direct("UPDATE audit_entry SET created_at = $2 WHERE id = $1", [
+            first?.id,
+            at,
+          ]);
+        await set("2020-01-01T00:00:00Z");
+        try {
+          return await run();
+        } finally {
+          await set(first?.created_at);
+        }
+      })();
+
+    it("makes the history incomplete and says how many there are", () =>
+      long(async () => {
+        await job();
+        const without = await answer();
+        assert.equal(without.history.complete, true);
+        assert.equal(without.history.undated, 0);
+        // It counts with no problem too: it can be missing from the totals.
+        await imported(await job());
+        await imported(await job({ problem: null, asset: null }));
+        assert.deepEqual(await answer(), {
+          ...without,
+          history: { ...without.history, complete: false, undated: 2 },
+        });
+      }));
+
+    it("takes no notice of work that can't be missing or can't be opened", () =>
+      long(async () => {
+        await job();
+        const without = await answer();
+        const undated = async (given: Job = {}, days = {}) => {
+          const id = await job(given);
+          await imported(id, days);
+          return id;
+        };
+        await undated({ site: elsewhere });
+        await undated({ type: "corrective" });
+        await undated({ status: "cancelled" });
+        for (const column of ["undone_at", "deleted_at"]) {
+          const id = await undated();
+          assert.equal((await answer()).history.complete, false);
+          await direct(
+            `UPDATE work_order SET ${column} = now() WHERE id = $1`,
+            [id],
+          );
+        }
+        // Dated, and outside the days looked at.
+        await undated({}, { created: "2026-01-05" });
+        // Over, or already in Hum, before the first of those days.
+        await undated({}, { closed: "2026-07-10" });
+        await undated({}, { at: "2026-07-10T09:00:00Z" });
+        assert.deepEqual(await answer(), without);
+        await undated({ component: casing }, { closed: "2026-07-11" });
+        assert.equal((await answer()).history.undated, 1);
+        // Asked for the seal, a casing job counts only where it could match.
+        const seal = { ...ON_MONDAY, component: "entry:seal" };
+        assert.equal((await answer(seal)).history.undated, 1);
+        await direct("UPDATE work_order_closeout SET problem = NULL");
+        assert.equal((await answer(seal)).history.undated, 0);
+      }));
+  });
+
+  it("says neither came first on one day when one has no time", async () => {
+    const day = "2026-08-10";
+    await imported(await job(), { created: day });
+    await imported(await job(), { created: day });
+    assert.deepEqual((await answer()).totals, { breakdowns: 2, repeats: 0 });
+    const timed = await job({ at: "2026-08-10T15:00:00Z" });
+    assert.deepEqual((await answer()).totals, { breakdowns: 3, repeats: 0 });
+    // Two with a time still have an order, and so do two days.
+    const later = await job({ at: "2026-08-10T16:00:00Z" });
+    const before = await job();
+    await imported(before, { created: "2026-08-09" });
+    const { totals, repeats } = await answer();
+    assert.deepEqual(totals, { breakdowns: 4, repeats: 4 });
+    assert.deepEqual(
+      repeats.find(({ id }) => id === later)?.earlier.map(({ id }) => id),
+      [timed, before],
+    );
   });
 
   it("refuses dates and components it can't use", async () => {

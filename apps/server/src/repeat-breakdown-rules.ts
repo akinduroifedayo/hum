@@ -29,6 +29,12 @@ export interface BreakdownJob {
   cause: CloseOutValues["cause"];
 }
 
+/** A breakdown with what its order among others rests on. */
+export interface DatedBreakdown extends BreakdownJob {
+  /** False for imported work: the old system gave a day and no time. */
+  timed: boolean;
+}
+
 /** An earlier job with the same problem. Outside either, it is in no total. */
 export interface EarlierBreakdown extends BreakdownJob {
   outside_period: boolean;
@@ -50,45 +56,68 @@ export interface FoundRepeats {
   repeats: RepeatBreakdown[];
 }
 
+const outsideOf = (
+  { component }: Pick<BreakdownJob, "component">,
+  wanted: string | null,
+) =>
+  wanted !== null && (component === null || componentId(component) !== wanted);
+
+/** What it must share with another job to match; null when it never can. */
+const sharedKey = (job: Pick<BreakdownJob, "asset" | "problem">) => {
+  const problem = recordedProblem(job);
+  return job.asset && problem !== null ? `${job.asset.id} ${problem}` : null;
+};
+
+/**
+ * Whether a breakdown with no day could change the answer if it had one: as
+ * one of those counted, which needs no problem or machine, or as a match.
+ */
+export const couldBeMissing = (
+  job: Pick<BreakdownJob, "asset" | "problem" | "component">,
+  component: string | null,
+): boolean => !outsideOf(job, component) || sharedKey(job) !== null;
+
 /**
  * The breakdowns in `period` that repeat an earlier one: another job on the
  * same machine with the same specific recorded problem (`recordedProblem`).
  * `jobs` are those the reader may open, oldest first and each once, from
- * `REPEAT_LOOKBACK_DAYS` before the period to its end.
+ * `REPEAT_LOOKBACK_DAYS` before the period to its end. Two on one day have an
+ * order only when both have a time, so otherwise neither repeats the other.
  */
 export function findRepeats(
-  jobs: readonly BreakdownJob[],
+  jobs: readonly DatedBreakdown[],
   period: { from: string; to: string },
   /** The `componentId` of the only failed component to count; null for all. */
   component: string | null,
 ): FoundRepeats {
   const outsidePeriod = ({ day }: BreakdownJob) =>
     day < period.from || day > period.to;
-  const outsideComponent = (job: BreakdownJob) =>
-    component !== null &&
-    (job.component === null || componentId(job.component) !== component);
 
-  const alike = new Map<string, BreakdownJob[]>();
+  const alike = new Map<string, DatedBreakdown[]>();
   const repeats: RepeatBreakdown[] = [];
   let breakdowns = 0;
   for (const job of jobs) {
-    const counted = !outsidePeriod(job) && !outsideComponent(job);
+    const counted = !outsidePeriod(job) && !outsideOf(job, component);
     if (counted) breakdowns++;
-    const problem = recordedProblem(job);
-    if (!job.asset || problem === null) continue;
-    const key = `${job.asset.id} ${problem}`;
+    const key = sharedKey(job);
+    if (key === null) continue;
     const before = alike.get(key) ?? [];
     alike.set(key, before);
     if (counted) {
       const earlier = before
-        .filter(({ day }) => daysBetween(day, job.day) <= REPEAT_LOOKBACK_DAYS)
-        .map((match) => ({
+        .filter(
+          ({ day, timed }) =>
+            daysBetween(day, job.day) <= REPEAT_LOOKBACK_DAYS &&
+            (day < job.day || (timed && job.timed)),
+        )
+        .map(({ timed: _, ...match }) => ({
           ...match,
           outside_period: outsidePeriod(match),
-          outside_component: outsideComponent(match),
+          outside_component: outsideOf(match, component),
         }))
         .reverse();
-      if (earlier.length > 0) repeats.push({ ...job, earlier });
+      const { timed: _, ...shown } = job;
+      if (earlier.length > 0) repeats.push({ ...shown, earlier });
     }
     before.push(job);
   }

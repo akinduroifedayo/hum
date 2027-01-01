@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays, componentId, type FailedComponent } from "@hum/session";
 import {
-  type BreakdownJob,
+  type DatedBreakdown,
   findRepeats,
   REPEAT_LOOKBACK_DAYS,
 } from "../src/repeat-breakdown-rules.ts";
@@ -22,8 +22,8 @@ const MONDAY = "2026-08-10";
 const job = (
   id: string,
   day: string,
-  given: Partial<BreakdownJob> = {},
-): BreakdownJob => ({
+  given: Partial<DatedBreakdown> = {},
+): DatedBreakdown => ({
   id,
   code: `WO-${id}`,
   day,
@@ -31,6 +31,7 @@ const job = (
   problem: LEAK,
   component: null,
   cause: null,
+  timed: true,
   ...given,
 });
 
@@ -50,14 +51,21 @@ describe("repeat breakdown rules (#1699)", () => {
   const friday = job("fri", FRIDAY, { component: SEAL });
   const casing = job("mon", MONDAY, { component: CASING });
 
+  /** A job as it is answered. */
+  const shown = ({ timed: _, ...job }: DatedBreakdown) => job;
+
   it("warns once for Monday alone, with both components and Friday out of the totals", () => {
     assert.deepEqual(findRepeats([friday, casing], monday, null), {
       totals: { breakdowns: 1, repeats: 1 },
       repeats: [
         {
-          ...casing,
+          ...shown(casing),
           earlier: [
-            { ...friday, outside_period: true, outside_component: false },
+            {
+              ...shown(friday),
+              outside_period: true,
+              outside_component: false,
+            },
           ],
         },
       ],
@@ -130,6 +138,31 @@ describe("repeat breakdown rules (#1699)", () => {
       );
   });
 
+  it("matches two on one day only when both have a time", () => {
+    for (const [first, second, repeats] of [
+      [true, true, 1],
+      [false, true, 0],
+      [true, false, 0],
+      [false, false, 0],
+    ] as const)
+      assert.equal(
+        brief(
+          [
+            job("a", MONDAY, { timed: first }),
+            job("b", MONDAY, { timed: second }),
+          ],
+          monday,
+          null,
+        ).repeats,
+        repeats,
+      );
+    const friday = job("a", FRIDAY, { timed: false });
+    assert.equal(
+      brief([friday, job("b", MONDAY, { timed: false })], monday, null).repeats,
+      1,
+    );
+  });
+
   it("never matches Other, a missing problem, another problem or machine, or no machine", () => {
     const other = { key: "other", text: "Seal leak" };
     const elsewhere = { id: "twin", code: "P-205", name: "Pump P-205" };
@@ -140,7 +173,7 @@ describe("repeat breakdown rules (#1699)", () => {
       [{ problem: { key: "noise", text: "Leaking" } }, {}],
       [{ asset: elsewhere }, {}],
       [{ asset: null }, { asset: null }],
-    ] satisfies [Partial<BreakdownJob>, Partial<BreakdownJob>][])
+    ] satisfies [Partial<DatedBreakdown>, Partial<DatedBreakdown>][])
       assert.deepEqual(
         brief([job("a", FRIDAY, was), job("b", MONDAY, now)], wide, null),
         { breakdowns: 2, repeats: 0, found: [] },
