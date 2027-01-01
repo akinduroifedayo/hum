@@ -515,6 +515,95 @@ describe("who answers, and who corrects", () => {
     assert.equal((await p.command("tech", stop.id, yes)).status, 200);
   });
 
+  it("stamps every answer a new stop is saved with, without looking for earlier ones", async () => {
+    const scene = await stopScene(h);
+    const { Jam: key } = await scene.saveReasons(() => [
+      { key: null, name: "Jam", retired: false },
+    ]);
+    // Counts each time the database looks for what was said about a stop.
+    await h.pool.query(`
+      CREATE SEQUENCE looked;
+      GRANT USAGE ON SEQUENCE looked TO public;
+      ALTER FUNCTION hum_stop_said(uuid, boolean) RENAME TO hum_stop_said_before;
+      CREATE FUNCTION hum_stop_said(stop uuid, reports boolean DEFAULT true)
+      RETURNS TABLE (answer text, value jsonb, stamp jsonb, seq bigint)
+      LANGUAGE sql AS $$
+        SELECT nextval('looked');
+        SELECT * FROM hum_stop_said_before(stop, reports)
+      $$;`);
+    try {
+      const looks = async () =>
+        Number(
+          (
+            await h.pool.query(
+              "SELECT last_value - (NOT is_called)::int AS n FROM looked",
+            )
+          ).rows[0].n,
+        );
+      const save = async (over: Record<string, Json>) => {
+        const before = Date.now();
+        const body = scene.stop(over);
+        const was = await looks();
+        await scene.ok(
+          "operator",
+          "POST",
+          `/api/sites/${scene.site.id}/asset-downtime`,
+          body,
+        );
+        const looked = (await looks()) - was;
+        const { rows } = await h.pool.query(
+          "SELECT answered FROM asset_downtime WHERE id = $1",
+          [body.id],
+        );
+        const { answered } = rows[0];
+        for (const stamp of Object.values(answered) as Answer[]) {
+          assert.equal(stamp.by, scene.people.operator.id);
+          assert.equal(stamp.source, "person");
+          assert.equal(stamp.corrected, false);
+          const at = Date.parse(stamp.at);
+          assert.ok(at >= before - 1 && at <= Date.now() + 1, stamp.at);
+        }
+        return { fields: Object.keys(answered).sort(), looked };
+      };
+      assert.deepEqual(await save({}), { fields: ["planned"], looked: 0 });
+      assert.deepEqual(
+        await save({
+          stop_reason: { key: key as string, text: "Jam" },
+          failed: "yes",
+          component: {
+            kind: "asset",
+            asset_id: scene.bearing.id,
+            text: "Drive-end bearing",
+          },
+        }),
+        {
+          fields: ["component", "failed", "planned", "stop_reason"],
+          looked: 0,
+        },
+      );
+      // An Unknown someone chose, or a "none", is an answer. One nobody gave isn't.
+      assert.deepEqual(
+        (
+          await save({
+            planned: "unknown",
+            failed: "unknown",
+            stop_reason: null,
+          })
+        ).fields,
+        ["failed", "stop_reason"],
+      );
+      assert.deepEqual(await save({ planned: "unknown" }), {
+        fields: [],
+        looked: 0,
+      });
+    } finally {
+      await h.pool.query(`
+        DROP FUNCTION hum_stop_said(uuid, boolean);
+        ALTER FUNCTION hum_stop_said_before(uuid, boolean) RENAME TO hum_stop_said;
+        DROP SEQUENCE looked;`);
+    }
+  });
+
   it("can't be given another person's name or a source of the sender's choosing", async () => {
     const p = await plant();
     const stop = {

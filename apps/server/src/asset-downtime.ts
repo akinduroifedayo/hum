@@ -302,17 +302,33 @@ function answerValues(
   const given = fields.filter(
     (field) => field === "planned" || answers[field] !== undefined,
   );
-  return given.length === 0
-    ? {}
-    : {
-        ...answers,
-        answered: Object.fromEntries(given.map((field) => [field, stamp])),
-      };
+  return {
+    ...answers,
+    ...(given.length > 0 && {
+      answered: Object.fromEntries(given.map((field) => [field, stamp])),
+    }),
+  };
 }
 
 /** What a report answers: a default Unknown for planned is no answer. */
 const answersGiven = (planned: Planned): readonly (keyof AnswerStamps)[] =>
   planned === "unknown" ? answerFields : ["planned", ...answerFields];
+
+/**
+ * What a new stop's answers need a stamp for. The database stamps one that says
+ * something by itself, as given now. Sent a stamp, it first looks for where the
+ * answer came from, which a stop saved online for the first time never has.
+ */
+const stampsToSend = (
+  planned: Planned,
+  answers: StopAnswers,
+  madeAt: Date | null,
+) =>
+  answersGiven(planned).filter(
+    (field) =>
+      madeAt !== null ||
+      (field !== "planned" && (answers[field] ?? "unknown") === "unknown"),
+  );
 
 /** What these answers put on a stop that holds `row`: the ones that say something new. */
 const newAnswers = (row: AnswerFields, answers: StopAnswers) =>
@@ -508,7 +524,7 @@ export async function insertAssetDowntime(
       site_id: site,
       ...facts,
       ...answerValues(answers, madeAt, {
-        fields: answersGiven(facts.planned),
+        fields: stampsToSend(facts.planned, answers, madeAt),
       }),
     }),
   };
