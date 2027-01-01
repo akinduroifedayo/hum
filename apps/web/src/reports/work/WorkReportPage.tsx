@@ -36,6 +36,7 @@ import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
 import { WorkAnswer, WorkRightNow, WorkTable } from "./WorkFigures.tsx";
 import { focusIsLost, WorkJobs } from "./WorkJobs.tsx";
 import type { WorkPlace } from "./work-place.ts";
+import { readSignedOut } from "./work-read.ts";
 import type { WorkReturn } from "./work-return.ts";
 import "../../pm-compliance.css";
 import "./work-report.css";
@@ -100,15 +101,15 @@ export function WorkReportPage({
     if (!beside && !drawer) report.recordPlace.current = null;
   });
   useEffect(() => start(), []);
-  const { may } = report;
+  const lost = !report.may || (failed !== null && readSignedOut(failed));
   useEffect(() => {
     // The row or drawer a person was in went with their access.
-    if (may) return;
+    if (!lost) return;
     const frame = requestAnimationFrame(() => {
       if (focusIsLost()) heading.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [may]);
+  }, [lost]);
   useEffect(() => {
     if (beside) setDrawer(false);
   }, [beside, setDrawer]);

@@ -366,12 +366,12 @@ beforeEach(() => {
             status: 200,
             body: report(url.searchParams, asOf, true, `v${version}`),
           };
+      if (moves && held) await held;
+      if (!moves && figuresHeld) await figuresHeld;
       if (!moves && figuresSay)
         return new Response(JSON.stringify(figuresSay.body), {
           status: figuresSay.status,
         });
-      if (moves && held) await held;
-      if (!moves && figuresHeld) await figuresHeld;
       return new Response(JSON.stringify(said.body), { status: said.status });
     },
   });
@@ -2612,6 +2612,75 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         await finish();
         stays(at, was);
       });
+  });
+
+  describe("Focus once a known loss of access has cleared the jobs", () => {
+    const lost: [string, Answer][] = [
+      ["refused", refusal(403, "role_refused")],
+      ["not found", refusal(404, "not_found")],
+      ["signed out", refusal(401, "signed_out")],
+    ];
+    const moves: [string, (from: number) => void][] = [
+      ["Tab", (from) => showsStop(from + 200, rowNode("job024:0"))],
+      [
+        "a scroll",
+        (from) => {
+          wheelUp();
+          scroll = from - 12;
+          heard();
+        },
+      ],
+    ];
+    /** Once the jobs are cleared the page is short, and ends this far down. */
+    const headings = async (page: number, jobs: number, act: () => unknown) => {
+      const was = [nodes.page, nodes.jobs].map(
+        (node) => node.getBoundingClientRect,
+      );
+      const at = (top: number) => () => ({ top, bottom: top + 30 });
+      nodes.page.getBoundingClientRect = at(page);
+      nodes.jobs.getBoundingClientRect = at(jobs);
+      try {
+        await act();
+      } finally {
+        const [page, jobs] = was;
+        if (page) nodes.page.getBoundingClientRect = page;
+        if (jobs) nodes.jobs.getBoundingClientRect = jobs;
+      }
+    };
+    for (const [what, said] of lost)
+      for (const [how, move] of moves) {
+        it(`goes to the jobs' heading when only that shows, ${what}, after ${how}`, () =>
+          headings(-108, 13, async () => {
+            const { from, letIn } = await loading(3);
+            move(from);
+            const y = scroll;
+            instead = () => said;
+            await letIn();
+            assert.deepEqual(drawnRows, []);
+            assert.equal(focusName(), "jobs heading");
+            assert.equal(scroll, y, "the page stays where it is");
+          }));
+        it(`goes to the page's heading when the figures are ${what}, after ${how}`, async () => {
+          const { from, letIn } = await loading(3);
+          move(from);
+          figuresSay = said;
+          await letIn();
+          assert.deepEqual(drawnRows, []);
+          assert.equal(focusName(), "page heading");
+        });
+      }
+    it("still starts at the page's heading for someone who hasn't moved", async () => {
+      for (const [, said] of lost) {
+        const { letIn } = await loading(3);
+        instead = () => said;
+        await letIn();
+        assert.equal(focusName(), "page heading");
+        assert.equal(scroll, 0);
+        unmountAll();
+        pages = [];
+        instead = () => undefined;
+      }
+    });
   });
 
   describe("A known loss of access waits for no frame", () => {

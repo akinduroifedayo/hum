@@ -306,7 +306,8 @@ export function WorkJobs({
     // A refusal took the place away, and the rows with it.
     if (!report.recordPlace.current && !readSince) {
       const to = (close ? name : pageHeading).current;
-      if (focusIsLost()) moved.current ? focusHeading(to) : startAt(to);
+      const jobs = inSight(section.current, name.current) && name.current;
+      if (focusIsLost()) moved.current ? focusHeading(jobs || to) : startAt(to);
       return forget();
     }
     look.current();
