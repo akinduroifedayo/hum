@@ -56,15 +56,23 @@ const timed = (job: string, from: string, hours: number, rate: string | null) =>
        VALUES ($1, $2, $3, $4, 'manual', $5, $6, $4::uuid::text)`,
       [id, site, job, worker, from, to],
     );
-    if (rate)
-      await query(
-        `INSERT INTO work_order_time_cost (site_id, work_order_id, time_id,
+    // Hum stores work with no rate as a rate of nothing, from no source.
+    await query(
+      `INSERT INTO work_order_time_cost (site_id, work_order_id, time_id,
            person_id, kind, worked_at, rate, rate_source, category_key,
            multiplier, created_by)
-         VALUES ($1, $2, $3, $4, 'recorded', $5, $6, 'site_default',
+         VALUES ($1, $2, $3, $4, 'recorded', $5, $6, $7,
            'normal', 1, $4::uuid::text)`,
-        [site, job, id, worker, from, rate],
-      );
+      [
+        site,
+        job,
+        id,
+        worker,
+        from,
+        rate ?? "0",
+        rate ? "site_default" : "none",
+      ],
+    );
   });
 const spent = (job: string, at: string, amount: string, description: string) =>
   past((query) =>

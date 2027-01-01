@@ -47,7 +47,7 @@ function Gridlines({ scale }: { scale: CostScale }) {
       {scale.lines.map(({ value, text }) => (
         <span
           key={value}
-          className="cost-gridline"
+          className="crp-gridline"
           style={{ bottom: costAt(value, scale) * TALL }}
         >
           <span>{text}</span>
@@ -55,7 +55,7 @@ function Gridlines({ scale }: { scale: CostScale }) {
       ))}
       {scale.bottom < 0 ? (
         <span
-          className="cost-gridline is-zero"
+          className="crp-gridline is-zero"
           style={{ bottom: costAt(0, scale) * TALL }}
         />
       ) : null}
@@ -78,23 +78,23 @@ export function SpendChart({
   const wide = amounts.slice(0, 4);
   return (
     <div
-      className="cost-chart"
+      className="crp-chart"
       role="img"
       aria-label={t("session.cost-page.chart", {
         lead: lead?.name ?? t("session.cost-page.allSpend"),
       })}
     >
       <div
-        className="cost-plot"
+        className="crp-plot"
         style={{ width: wide.reduce((all, each) => all + each, 0) }}
       >
         <Gridlines scale={scale} />
         <div
-          className="cost-plot-columns"
+          className="crp-plot-columns"
           style={{ gridTemplateColumns: px(wide) }}
         >
           {chart.columns.map(({ kind, parts }) => (
-            <span key={kind} className="cost-plot-column">
+            <span key={kind} className="crp-plot-column">
               {parts
                 ? costStack(parts, scale).map(({ who, from, to, on }) => {
                     const { bottom, height } = at(from, to) as {
@@ -106,7 +106,7 @@ export function SpendChart({
                     return (
                       <span
                         key={who}
-                        className={`cost-block is-${who}`}
+                        className={`crp-block is-${who}`}
                         style={{
                           bottom: up ? bottom + gap : bottom,
                           height: height - gap,
@@ -119,20 +119,20 @@ export function SpendChart({
           ))}
         </div>
       </div>
-      <ul className="cost-key">
+      <ul className="crp-key">
         {lead ? (
           <li
             data-open={
               isCostOpen(open, { by: "asset", key: lead.key }) || undefined
             }
           >
-            <i className="cost-swatch is-lead" />
+            <i className="crp-swatch is-lead" />
             {lead.name}
           </li>
         ) : null}
         {rest ? (
           <li>
-            <i className="cost-swatch is-rest" />
+            <i className="crp-swatch is-rest" />
             {rest}
           </li>
         ) : null}
@@ -187,7 +187,7 @@ export function SpendTable({
     (view.columns.share ? 1 : 0) +
     (view.columns.earlier ? 1 : 0);
   return (
-    <table className="cost-table">
+    <table className="crp-table">
       <caption>{view.titleIn}</caption>
       <Columns of={columns} />
       <thead>
@@ -197,12 +197,12 @@ export function SpendTable({
             <th
               key={kind}
               scope="col"
-              className={parts ? "cost-kind" : undefined}
+              className={parts ? "crp-kind" : undefined}
             >
               {name}
             </th>
           ))}
-          <th scope="col" className="cost-kind">
+          <th scope="col" className="crp-kind">
             {view.columns.total}
           </th>
           {view.columns.gap ? <th scope="col">{view.columns.gap}</th> : null}
@@ -214,12 +214,12 @@ export function SpendTable({
           ) : null}
           <td />
         </tr>
-        <tr className="cost-all">
+        <tr className="crp-all">
           <th scope="row">{all.name}</th>
           {COST_COLUMNS.map((kind) => (
             <td key={kind}>
               {view.excludesLabour && kind === "labour" ? (
-                <span className="cost-withheld">
+                <span className="crp-withheld">
                   <Icon id="eye-off" size={14} />
                   {all.cells[kind].text}
                 </span>
@@ -255,16 +255,16 @@ export function SpendTable({
 function Aside({ view, row }: { view: CostPageView; row: CostRow }) {
   return (
     <>
-      {view.columns.gap ? <td className="cost-quiet">{row.gap}</td> : null}
+      {view.columns.gap ? <td className="crp-quiet">{row.gap}</td> : null}
       {view.columns.share ? (
-        <td className="cost-quiet">
+        <td className="crp-quiet">
           {row.share ?? (
             <span aria-hidden="true" title={t("session.cost-page.noShare")} />
           )}
         </td>
       ) : null}
       {view.columns.earlier ? (
-        <td className="cost-quiet">{row.earlier}</td>
+        <td className="crp-quiet">{row.earlier}</td>
       ) : null}
     </>
   );
@@ -289,7 +289,7 @@ function SpendRows({
   const { rows, more } = useRows(every, openKeyOf(open, by));
   return (
     <tbody>
-      <tr className="cost-section">
+      <tr className="crp-section">
         <th scope="rowgroup" colSpan={6 + after}>
           {title}
         </th>
@@ -299,7 +299,7 @@ function SpendRows({
         return (
           <Fragment key={row.key}>
             <tr
-              className="cost-row"
+              className="crp-row"
               data-open={opened || undefined}
               data-record={row.open ? costOpenKey(row.open) : undefined}
             >
@@ -308,7 +308,7 @@ function SpendRows({
                   {row.name}
                 </RowButton>
                 {row.detail ? (
-                  <span className="cost-detail" title={row.detail}>
+                  <span className="crp-detail" title={row.detail}>
                     {row.detail}
                   </span>
                 ) : null}
@@ -318,20 +318,20 @@ function SpendRows({
                 return (
                   <td
                     key={kind}
-                    className={value === 0 ? "cost-none" : undefined}
+                    className={value === 0 ? "crp-none" : undefined}
                   >
                     {text ||
                       (view.excludesLabour && kind === "labour" ? (
-                        <span className="cost-sr">
+                        <span className="crp-sr">
                           {t("session.cost-page.notShown")}
                         </span>
                       ) : null)}
                   </td>
                 );
               })}
-              <td className="cost-strong">{row.total.text}</td>
+              <td className="crp-strong">{row.total.text}</td>
               <Aside view={view} row={row} />
-              <td className="cost-go">
+              <td className="crp-go">
                 <Icon id="chevron-down" size={16} />
               </td>
             </tr>
@@ -346,7 +346,7 @@ function SpendRows({
         );
       })}
       {more ? (
-        <tr className="cost-more">
+        <tr className="crp-more">
           <td colSpan={6 + after}>
             <ShowAll count={more.count} onClick={more.show} />
           </td>
@@ -373,7 +373,7 @@ export function RowButton({
   return open ? (
     <button
       type="button"
-      className="cost-row-button"
+      className="crp-row-button"
       aria-expanded={opened}
       aria-label={spoken}
       data-opens={costOpenKey(open)}
@@ -403,24 +403,23 @@ export function Waterfall({
 }) {
   const { steps, scale } = moves;
   const [name = 0, ...bars] = columns;
-  const each = bars[0] ?? 0;
   const wide = bars.reduce((all, one) => all + one, 0);
   const style = { gridTemplateColumns: px(bars), width: wide };
   return (
     <>
       {head(
-        <div className="cost-plot" style={{ width: wide }} aria-hidden="true">
+        <div className="crp-plot" style={{ width: wide }} aria-hidden="true">
           <Gridlines scale={scale} />
-          <div className="cost-plot-columns" style={style}>
+          <div className="crp-plot-columns" style={style}>
             {steps.map((step, n) => (
-              <span key={step.key} className="cost-plot-column">
+              <span key={step.key} className="crp-plot-column">
                 <StepBar step={step} scale={scale} />
                 {n < steps.length - 1 ? (
                   <span
-                    className="cost-connector"
+                    className="crp-connector"
                     style={{
                       bottom: costAt(step.to, scale) * TALL,
-                      width: each - 38,
+                      width: (bars[n + 1] ?? 0) - 38,
                     }}
                   />
                 ) : null}
@@ -430,10 +429,10 @@ export function Waterfall({
         </div>,
       )}
       <div
-        className="cost-steps"
+        className="crp-steps"
         style={{ gridTemplateColumns: `${name}px auto` }}
       >
-        <div className="cost-steps-name">
+        <div className="crp-steps-name">
           <span>{t("session.cost-page.byWorkType")}</span>
           <b>{t("session.cost-page.allSpend")}</b>
         </div>
@@ -443,7 +442,7 @@ export function Waterfall({
               {step.open ? (
                 <button
                   type="button"
-                  className="cost-step-name"
+                  className="crp-step-name"
                   aria-expanded={isCostOpen(open, step.open)}
                   aria-label={step.spoken}
                   data-opens={costOpenKey(step.open)}
@@ -454,7 +453,7 @@ export function Waterfall({
                   {step.name}
                 </button>
               ) : (
-                <span className="cost-step-name">{step.name}</span>
+                <span className="crp-step-name">{step.name}</span>
               )}
               <b>{step.amount}</b>
               {step.between ? <span>{step.between}</span> : null}
@@ -471,7 +470,7 @@ const StepBar = ({ step, scale }: { step: CostStep; scale: CostScale }) => {
     step.from < step.to ? [step.from, step.to] : [step.to, step.from];
   return (
     <span
-      className={`cost-block is-${step.kind === "total" && step.key === "before" ? "rest" : step.kind === "less" ? "less" : "lead"}`}
+      className={`crp-block is-${step.kind === "total" && step.key === "before" ? "rest" : step.kind === "less" ? "less" : "lead"}`}
       style={at(costAt(low, scale), costAt(high, scale))}
     />
   );
@@ -505,11 +504,11 @@ export function ChangeTable({
     { zero, width },
   );
   return (
-    <table className="cost-table is-change">
+    <table className="crp-table is-change">
       <caption>{t("session.cost-page.byAsset")}</caption>
       <Columns of={columns} />
       <thead>
-        <tr className="cost-section">
+        <tr className="crp-section">
           <th scope="col">{t("session.cost-page.byAsset")}</th>
           <th scope="col">{compared}</th>
           <td />
@@ -525,7 +524,7 @@ export function ChangeTable({
           return (
             <Fragment key={row.key}>
               <tr
-                className="cost-row"
+                className="crp-row"
                 data-open={opened || undefined}
                 data-record={costOpenKey(row.open)}
               >
@@ -539,24 +538,24 @@ export function ChangeTable({
                     {row.name}
                   </RowButton>
                 </th>
-                <td className="cost-quiet">{row.earlier}</td>
-                <td className="cost-change-cell" aria-hidden="true">
-                  <span className="cost-zero" style={{ left: zero }} />
+                <td className="crp-quiet">{row.earlier}</td>
+                <td className="crp-change-cell" aria-hidden="true">
+                  <span className="crp-zero" style={{ left: zero }} />
                   {bar && bar.width > 0 ? (
                     <span
-                      className={`cost-change-bar${row.value < 0 ? " is-less" : ""}`}
+                      className={`crp-change-bar${row.value < 0 ? " is-less" : ""}`}
                       style={bar}
                     />
                   ) : null}
                 </td>
-                <td className="cost-strong">{row.change}</td>
+                <td className="crp-strong">{row.change}</td>
                 <td>{row.now}</td>
-                <td className="cost-go">
+                <td className="crp-go">
                   <Icon id="chevron-down" size={16} />
                 </td>
               </tr>
               {opened && panel ? (
-                <tr className="cost-panel-row">
+                <tr className="crp-panel-row">
                   <td colSpan={6}>{panel}</td>
                 </tr>
               ) : null}
@@ -564,7 +563,7 @@ export function ChangeTable({
           );
         })}
         {more ? (
-          <tr className="cost-more">
+          <tr className="crp-more">
             <td colSpan={6}>
               <ShowAll count={more.count} onClick={more.show} />
             </td>
@@ -580,13 +579,13 @@ export const ChangeKey = ({
   more,
   less,
 }: Pick<NonNullable<CostPageView["moves"]>, "more" | "less">) => (
-  <ul className="cost-key is-row">
+  <ul className="crp-key is-row">
     <li>
-      <i className="cost-swatch is-lead" />
+      <i className="crp-swatch is-lead" />
       {more}
     </li>
     <li>
-      <i className="cost-swatch is-less" />
+      <i className="crp-swatch is-less" />
       {less}
     </li>
   </ul>

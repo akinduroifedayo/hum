@@ -82,7 +82,10 @@ export function stepColumns(
   const [name = 0, ...rest] = columns;
   const room = rest.reduce((all, each) => all + each, 0) - CHEVRON;
   const each = Math.floor(room / Math.max(5, steps));
-  return each < LEAST_STEP ? null : [name, ...Array(steps).fill(each)];
+  if (each < LEAST_STEP) return null;
+  // The last bar ends where the amounts under it do.
+  const last = steps < 5 ? each : room - each * (steps - 1);
+  return [name, ...Array(steps - 1).fill(each), last];
 }
 
 /** Where a change's bar lies, from one line for all of them. */
@@ -94,7 +97,7 @@ export function changeBars(
   const less = Math.max(0, ...values.map((value) => -value));
   const scale = Math.min(
     more > 0 ? (width - zero - 8) / more : Number.POSITIVE_INFINITY,
-    less > 0 ? zero / less : Number.POSITIVE_INFINITY,
+    less > 0 ? (zero - 8) / less : Number.POSITIVE_INFINITY,
   );
   return values.map((value) => {
     if (value === 0) return { left: zero, width: 0 };

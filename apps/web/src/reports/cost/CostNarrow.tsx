@@ -28,16 +28,16 @@ export function SpendLists({ view, open, panel, onToggle }: Lists) {
   const { chart } = view;
   return (
     <>
-      <ul className="cost-bars">
+      <ul className="crp-bars">
         {chart.columns.map(({ kind, name, parts }) => (
           <li key={kind}>
-            <span className="cost-bar-words">
+            <span className="crp-bar-words">
               <span>{name}</span>
               <b>
                 {parts ? (
                   view.all.cells[kind].text
                 ) : (
-                  <span className="cost-withheld">
+                  <span className="crp-withheld">
                     <Icon id="eye-off" size={14} />
                     {view.all.cells[kind].text}
                   </span>
@@ -45,11 +45,11 @@ export function SpendLists({ view, open, panel, onToggle }: Lists) {
               </b>
             </span>
             {parts ? (
-              <span className="cost-bar" aria-hidden="true">
+              <span className="crp-bar" aria-hidden="true">
                 {costStack(parts, chart.scale).map(({ who, from, to, on }) => (
                   <span
                     key={who}
-                    className={`cost-block is-${who}${on ? " is-after" : ""}`}
+                    className={`crp-block is-${who}${on ? " is-after" : ""}`}
                     style={{ left: share(from), width: share(to - from) }}
                   />
                 ))}
@@ -58,16 +58,16 @@ export function SpendLists({ view, open, panel, onToggle }: Lists) {
           </li>
         ))}
       </ul>
-      <ul className="cost-key is-row">
+      <ul className="crp-key is-row">
         {chart.lead ? (
           <li>
-            <i className="cost-swatch is-lead" />
+            <i className="crp-swatch is-lead" />
             {chart.lead.name}
           </li>
         ) : null}
         {chart.rest ? (
           <li>
-            <i className="cost-swatch is-rest" />
+            <i className="crp-swatch is-rest" />
             {chart.rest}
           </li>
         ) : null}
@@ -102,7 +102,7 @@ function SpendList({
 }) {
   const { rows, more } = useRows(every, openKeyOf(open, by));
   return (
-    <section className="cost-list">
+    <section className="crp-list">
       <h3>{title}</h3>
       <ul>
         {rows.map((row) => {
@@ -113,11 +113,11 @@ function SpendList({
           return (
             <Fragment key={row.key}>
               <li
-                className="cost-list-row"
+                className="crp-list-row"
                 data-open={opened || undefined}
                 data-record={row.open ? costOpenKey(row.open) : undefined}
               >
-                <span className="cost-list-name">
+                <span className="crp-list-name">
                   <RowButton
                     open={row.open}
                     opened={opened}
@@ -127,7 +127,7 @@ function SpendList({
                   </RowButton>
                   {left ? <span>{left}</span> : null}
                 </span>
-                <span className="cost-list-figures">
+                <span className="crp-list-figures">
                   <b>{row.total.text}</b>
                   {row.earlier ? (
                     <span>
@@ -140,7 +140,7 @@ function SpendList({
                 <Icon id="chevron-down" size={18} />
               </li>
               {opened && panel ? (
-                <li className="cost-list-panel">{panel}</li>
+                <li className="crp-list-panel">{panel}</li>
               ) : null}
             </Fragment>
           );
@@ -160,7 +160,7 @@ export function ChangeLists({
   const { rows, more } = useRows(moves.assets, openKeyOf(open, "asset"));
   return (
     <>
-      <ol className="cost-step-list">
+      <ol className="crp-step-list">
         {moves.steps.map((step) => {
           const opened = isCostOpen(open, step.open);
           const [low, high] =
@@ -169,11 +169,11 @@ export function ChangeLists({
           return (
             <Fragment key={step.key}>
               <li
-                className="cost-step-row"
+                className="crp-step-row"
                 data-open={opened || undefined}
                 data-record={step.open ? costOpenKey(step.open) : undefined}
               >
-                <span className="cost-bar-words">
+                <span className="crp-bar-words">
                   <span>
                     <RowButton
                       open={step.open}
@@ -188,9 +188,9 @@ export function ChangeLists({
                   <b>{step.amount}</b>
                   {step.open ? <Icon id="chevron-down" size={18} /> : null}
                 </span>
-                <span className="cost-bar" aria-hidden="true">
+                <span className="crp-bar" aria-hidden="true">
                   <span
-                    className={`cost-block is-${step.key === "before" ? "rest" : step.kind === "less" ? "less" : "lead"}`}
+                    className={`crp-block is-${step.key === "before" ? "rest" : step.kind === "less" ? "less" : "lead"}`}
                     style={{
                       left: share(from),
                       width: share(costAt(high, moves.scale) - from),
@@ -199,14 +199,14 @@ export function ChangeLists({
                 </span>
               </li>
               {opened && panel ? (
-                <li className="cost-list-panel">{panel}</li>
+                <li className="crp-list-panel">{panel}</li>
               ) : null}
             </Fragment>
           );
         })}
       </ol>
       <ChangeKey more={moves.more} less={moves.less} />
-      <section className="cost-list">
+      <section className="crp-list">
         <h3>{t("session.cost-page.byAsset")}</h3>
         <ul>
           {rows.map((row) => {
@@ -214,11 +214,11 @@ export function ChangeLists({
             return (
               <Fragment key={row.key}>
                 <li
-                  className="cost-list-row"
+                  className="crp-list-row"
                   data-open={opened || undefined}
                   data-record={costOpenKey(row.open)}
                 >
-                  <span className="cost-list-name">
+                  <span className="crp-list-name">
                     <RowButton
                       open={row.open}
                       opened={opened}
@@ -228,14 +228,14 @@ export function ChangeLists({
                       {row.name}
                     </RowButton>
                   </span>
-                  <span className="cost-list-figures">
+                  <span className="crp-list-figures">
                     <b>{row.change}</b>
                     <span>{row.between}</span>
                   </span>
                   <Icon id="chevron-down" size={18} />
                 </li>
                 {opened && panel ? (
-                  <li className="cost-list-panel">{panel}</li>
+                  <li className="crp-list-panel">{panel}</li>
                 ) : null}
               </Fragment>
             );

@@ -1,12 +1,12 @@
 /* The Cost page (#1730, DESIGN.md "Cost"). Column widths come from
    cost-layout.ts; nothing here sets one. */
-.cost {
+.crp {
   font-variant-numeric: tabular-nums;
 }
-.cost-body {
+.crp-body {
   gap: 16px;
 }
-.cost-card {
+.crp-card {
   min-width: 0;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
@@ -14,89 +14,89 @@
   /* clip, not hidden: a hidden box would scroll to a focused row's overlay. */
   overflow: clip;
 }
-.cost-card p,
-.cost-card h2,
-.cost-card h3,
-.cost-card ul,
-.cost-card ol {
+.crp-card p,
+.crp-card h2,
+.crp-card h3,
+.crp-card ul,
+.crp-card ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.cost-head {
+.crp-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px 24px;
   padding: 22px 24px 0;
 }
-.cost-head > :first-child {
+.crp-head > :first-child {
   flex: 1 1 auto;
 }
-.cost-head h2 {
+.crp-head h2 {
   font-size: 15px;
   font-weight: 600;
   line-height: 20px;
 }
-.cost-head p {
+.crp-head p {
   color: var(--text-secondary);
   font-size: 12.5px;
   line-height: 18px;
 }
-.cost-opening {
+.crp-opening {
   display: grid;
   align-items: end;
   min-height: 208px;
   padding: 4px 24px 0;
 }
-.cost-headline {
+.crp-headline {
   box-sizing: border-box;
   align-self: start;
   padding: 16px 16px 16px 0;
 }
-.cost-total {
+.crp-total {
   font-size: 44px;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 46px;
   overflow-wrap: anywhere;
 }
-.cost-total[data-words] {
+.crp-total[data-words] {
   font-size: 24px;
   letter-spacing: -0.01em;
   line-height: 30px;
 }
-.cost-card .cost-change {
+.crp-card .crp-change {
   margin-top: 6px;
   font-size: 14px;
   line-height: 20px;
 }
-.cost-note,
-.cost-missing {
+.crp-note,
+.crp-missing {
   font-size: 13px;
   line-height: 18px;
 }
-.cost-note {
+.crp-note {
   color: var(--text-secondary);
 }
-.cost-card .cost-note,
-.cost-card .cost-missing {
+.crp-card .crp-note,
+.crp-card .crp-missing {
   margin-top: 18px;
 }
-.cost-card .cost-note + .cost-note {
+.crp-card .crp-note + .crp-note {
   margin-top: 6px;
 }
-.cost-missing {
+.crp-missing {
   display: flex;
   gap: 6px;
 }
-.cost-missing > svg {
+.crp-missing > svg {
   flex: none;
   margin-top: 1px;
   color: var(--signal-amber-text);
 }
-.cost-link,
-.cost-code {
+.crp-link,
+.crp-code {
   padding: 0;
   border: 0;
   background: none;
@@ -106,55 +106,55 @@
   text-align: start;
   cursor: pointer;
 }
-.cost-link.is-strong {
+.crp-link.is-strong {
   font-weight: 600;
 }
-.cost-code {
+.crp-code {
   font-family: var(--font-mono);
   font-size: 12px;
 }
-span.cost-code {
+span.crp-code {
   color: inherit;
   cursor: auto;
 }
-.cost-link:hover,
-button.cost-code:hover {
+.crp-link:hover,
+button.crp-code:hover {
   text-decoration: underline;
 }
-.cost-card button:focus-visible {
+.crp-card button:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
 
 /* The charts. Square ends, no value labels, nothing moves. */
-.cost-chart {
+.crp-chart {
   display: flex;
 }
-.cost-plot {
+.crp-plot {
   position: relative;
   flex: none;
   height: 200px;
 }
-.cost-plot-columns {
+.crp-plot-columns {
   position: absolute;
   inset: 0;
   display: grid;
 }
-.cost-plot-column {
+.crp-plot-column {
   position: relative;
 }
-.cost-gridline {
+.crp-gridline {
   position: absolute;
   inset-inline: 0;
   height: 1px;
   background: var(--border-hairline);
 }
-.cost-gridline.is-zero {
+.crp-gridline.is-zero {
   z-index: 1;
   background: var(--border-strong);
 }
-.cost-gridline > span {
+.crp-gridline > span {
   position: absolute;
   top: 3px;
   left: 0;
@@ -162,11 +162,11 @@ button.cost-code:hover {
   font-size: 12px;
   line-height: 16px;
 }
-.cost-block {
+.crp-block {
   position: absolute;
   box-sizing: border-box;
 }
-.cost-plot .cost-block {
+.crp-plot .crp-block {
   right: 0;
   width: 38px;
 }
@@ -180,13 +180,13 @@ button.cost-code:hover {
   border: 1.5px solid var(--data-series-1);
   background: var(--bg-sheet);
 }
-.cost-connector {
+.crp-connector {
   position: absolute;
   left: 100%;
   height: 1px;
   background: var(--border-strong);
 }
-.cost-key {
+.crp-key {
   display: grid;
   align-content: start;
   gap: 6px;
@@ -194,42 +194,42 @@ button.cost-code:hover {
   font-size: 12.5px;
   line-height: 18px;
 }
-.cost-card .cost-chart > .cost-key {
+.crp-card .crp-chart > .crp-key {
   padding: 20px 0 0 24px;
 }
-.cost-key li {
+.crp-key li {
   display: flex;
   gap: 8px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.cost-key li[data-open] {
+.crp-key li[data-open] {
   font-weight: 600;
 }
-.cost-swatch {
+.crp-swatch {
   box-sizing: border-box;
   flex: none;
   width: 10px;
   height: 10px;
   margin-top: 4px;
 }
-.cost-key.is-row {
+.crp-key.is-row {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
-.cost-head > .cost-key {
+.crp-head > .crp-key {
   align-self: center;
 }
 
 /* The table, edge to edge, so an opened row is filled across the card. */
-.cost-table {
+.crp-table {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
 }
-.cost-table caption,
-.cost-sr {
+.crp-table caption,
+.crp-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -237,106 +237,104 @@ button.cost-code:hover {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.cost-table :is(th, td) {
+.crp-table :is(thead, tbody) :is(th, td) {
   padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
   font-size: 14px;
   font-weight: 400;
   line-height: 20px;
   text-align: end;
   vertical-align: middle;
 }
-.cost-table tr > :first-child {
+.crp-table :is(thead, tbody) tr > :first-child {
   padding-inline-start: 24px;
   text-align: start;
 }
-.cost-table tr > :last-child {
+.crp-table :is(thead, tbody) tr > :last-child {
   padding-inline-end: 24px;
 }
-.cost-table tr {
+.crp-table tr {
   position: relative;
 }
-/* Lines stop at the card's padding, which a cell's border can't. */
-.cost-table :is(.cost-row, .cost-charge) + :is(.cost-row, .cost-charge)::before,
-.cost-table .cost-group + .cost-charge::before,
-.cost-table .cost-charge + .cost-row::before,
-.cost-table thead > tr::before,
-.cost-table .cost-section::after,
-.cost-table .cost-all::after {
-  content: "";
-  position: absolute;
-  inset: 0 24px auto;
-  height: 1px;
-  background: var(--border-hairline);
-  pointer-events: none;
+/* Each row's line stops at the card's padding, which a cell's border can't. */
+.crp-table tr {
+  --line: transparent;
+  background-image: linear-gradient(var(--line), var(--line));
+  background-repeat: no-repeat;
+  background-position: 24px 0;
+  background-size: calc(100% - 48px) 1px;
 }
-.cost-table thead > tr:first-child::before {
-  background: var(--border-control);
+.crp-table :is(.crp-row, .crp-charge) + :is(.crp-row, .crp-charge),
+.crp-table .crp-group + .crp-charge {
+  --line: var(--border-hairline);
 }
-.cost-table .cost-section::after,
-.cost-table .cost-all::after {
-  inset: auto 24px 0;
-  background: var(--header-rule);
+.crp-table thead > tr:first-child {
+  --line: var(--border-control);
 }
-.cost-table thead > .cost-all::before,
-.cost-table.is-change thead > tr::before {
-  content: none;
+.crp-table :is(.crp-section, .crp-all),
+.crp-table.is-change thead > tr:first-child {
+  --line: var(--header-rule);
+  background-position: 24px 100%;
 }
-.cost-table thead > tr:first-child > * {
+.crp-table thead > tr:first-child > * {
   height: 34px;
   color: var(--text-secondary);
   font-size: 12.5px;
   line-height: 16px;
 }
-.cost-table thead > tr:first-child > .cost-kind {
+.crp-table thead > tr:first-child > .crp-kind {
   color: var(--text-primary);
   font-weight: 600;
 }
-.cost-table .cost-all > * {
+.crp-table .crp-all > * {
   height: 44px;
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
 }
-.cost-table .cost-section > * {
+.crp-table .crp-section > * {
   height: 30px;
   padding-top: 20px;
   font-weight: 600;
 }
-.cost-table.is-change thead > .cost-section > * {
+.crp-table.is-change thead > .crp-section > * {
   height: 30px;
   padding-top: 20px;
   font-size: 12.5px;
 }
-.cost-table.is-change thead > .cost-section > :first-child {
+.crp-table.is-change thead > .crp-section > :first-child {
   color: var(--text-primary);
   font-size: 14px;
   font-weight: 600;
 }
-.cost-table .cost-row > * {
+.crp-table .crp-row > * {
   height: 54px;
 }
-.cost-table .cost-row > th {
+.crp-table .crp-row > th {
   padding-inline-end: 12px;
   font-weight: 500;
 }
-.cost-table .cost-row > th .cost-row-button {
+.crp-table .crp-row > th .crp-row-button {
   display: block;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.cost-table .cost-quiet {
+.crp-table .crp-quiet {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 400;
 }
-.cost-table .cost-none {
+.crp-table .crp-none {
   color: var(--text-secondary);
 }
-.cost-table .cost-strong,
-.cost-strong {
+.crp-table .crp-strong,
+.crp-strong {
+  flex: none;
   font-weight: 600;
 }
-.cost-detail {
+.crp-detail {
   display: block;
   overflow: hidden;
   color: var(--text-secondary);
@@ -346,7 +344,7 @@ button.cost-code:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cost-withheld {
+.crp-withheld {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -355,7 +353,7 @@ button.cost-code:hover {
   font-weight: 400;
   white-space: nowrap;
 }
-.cost-row-button {
+.crp-row-button {
   padding: 0;
   border: 0;
   background: none;
@@ -365,53 +363,54 @@ button.cost-code:hover {
   cursor: pointer;
 }
 /* The whole row opens it. */
-.cost-row-button::after {
+.crp-row-button::after {
   content: "";
   position: absolute;
   inset: 0;
 }
-.cost-card .cost-row-button:focus-visible {
+.crp-card .crp-row-button:focus-visible {
   outline: none;
 }
-.cost-row-button:focus-visible::after {
+.crp-row-button:focus-visible::after {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: -2px;
 }
-.cost-go {
+.crp-go,
+.crp-table .crp-go {
   color: var(--text-secondary);
 }
-.cost-go > svg {
+.crp-go > svg {
   display: inline-block;
   vertical-align: middle;
 }
-[data-open] > .cost-go,
+[data-open] > .crp-go,
 [data-open] > svg,
-[data-open] .cost-bar-words > svg {
+[data-open] .crp-bar-words > svg {
   color: var(--link-fg);
 }
-[data-open] > .cost-go > svg,
+[data-open] > .crp-go > svg,
 [data-open] > svg,
-[data-open] .cost-bar-words > svg,
-.cost-step-name[aria-expanded="true"] > svg {
+[data-open] .crp-bar-words > svg,
+.crp-step-name[aria-expanded="true"] > svg {
   transform: scaleY(-1);
 }
-.cost-card [data-open]:is(tr, .cost-list-row, .cost-step-row) {
+.crp-card [data-open]:is(tr, .crp-list-row, .crp-step-row) {
   background: var(--signal-focus-bg);
 }
 @media (hover: hover) and (pointer: fine) {
-  .cost-row:not([data-open]):hover,
-  .cost-charge:has(.cost-row-button):hover,
-  .cost-panel li:has(.cost-row-button):hover {
+  .crp-row:not([data-open]):hover,
+  .crp-charge:has(.crp-row-button):hover,
+  .crp-panel li:has(.crp-row-button):hover {
     background: var(--bg-elevated);
   }
 }
 
 /* Opened charges, in the table's own columns. */
-.cost-table .cost-group > * {
+.crp-table .crp-group > * {
   height: 32px;
   padding-top: 12px;
 }
-.cost-group-name {
+.crp-group-name {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -421,35 +420,35 @@ button.cost-code:hover {
   font-weight: 400;
   line-height: 20px;
 }
-.cost-group-name b {
+.crp-group-name b {
   font-weight: 600;
 }
-.cost-table .cost-charge > * {
+.crp-table .crp-charge > * {
   height: 34px;
 }
-.cost-charge-name {
+.crp-charge-name {
   display: flex;
   padding-inline-end: 12px;
 }
-.cost-charge-date {
+.crp-charge-date {
   flex: none;
   width: 60px;
   color: var(--text-secondary);
 }
-.cost-charge-text {
+.crp-charge-text {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.cost-card [data-excluded],
-.cost-card [data-excluded] * {
+.crp-card [data-excluded],
+.crp-card [data-excluded] * {
   color: var(--text-secondary);
 }
-.cost-table .cost-more > * {
+.crp-table .crp-more > * {
   height: 44px;
   text-align: start;
 }
 
-.cost-foot {
+.crp-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -464,24 +463,24 @@ button.cost-code:hover {
   font-size: 13px;
   line-height: 18px;
 }
-.cost-foot > p {
+.crp-foot > p {
   color: var(--text-secondary);
 }
-.cost-withheld-change {
+.crp-withheld-change {
   padding: 32px 24px;
   color: var(--text-secondary);
   font-size: 14px;
   line-height: 20px;
 }
-.cost-card .cost-withheld-change {
+.crp-card .crp-withheld-change {
   padding: 16px 24px 32px;
 }
-.cost-head ~ .cost-headline {
+.crp-head ~ .crp-headline {
   padding: 16px 24px;
 }
 
 /* What changed. */
-.cost-steps {
+.crp-steps {
   position: relative;
   display: grid;
   min-height: 96px;
@@ -491,23 +490,23 @@ button.cost-code:hover {
   border-top: 1px solid var(--border-control);
   border-bottom: 1px solid var(--header-rule);
 }
-.cost-steps-name {
+.crp-steps-name {
   display: grid;
   align-content: start;
   color: var(--text-secondary);
   font-size: 12.5px;
   line-height: 18px;
 }
-.cost-steps-name b {
+.crp-steps-name b {
   color: var(--text-primary);
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
 }
-.cost-steps ol {
+.crp-steps ol {
   display: grid;
 }
-.cost-steps li {
+.crp-steps li {
   display: grid;
   align-content: start;
   justify-items: end;
@@ -517,15 +516,15 @@ button.cost-code:hover {
   line-height: 18px;
   text-align: end;
 }
-.cost-steps li > b {
+.crp-steps li > b {
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
 }
-.cost-steps li > span:last-child:not(.cost-step-name) {
+.crp-steps li > span:last-child:not(.crp-step-name) {
   color: var(--text-secondary);
 }
-.cost-step-name {
+.crp-step-name {
   padding: 0;
   border: 0;
   background: none;
@@ -535,38 +534,38 @@ button.cost-code:hover {
   text-align: end;
   overflow-wrap: anywhere;
 }
-button.cost-step-name {
+button.crp-step-name {
   position: relative;
   cursor: pointer;
 }
 /* A target worth aiming at: the name, its amount and its range. */
-button.cost-step-name::after {
+button.crp-step-name::after {
   content: "";
   position: absolute;
   inset: -4px -4px -48px;
 }
-.cost-step-name > svg {
+.crp-step-name > svg {
   display: inline-block;
   margin-inline-end: 4px;
   color: var(--text-secondary);
   vertical-align: -2px;
 }
-.cost-step-name[aria-expanded="true"] {
+.crp-step-name[aria-expanded="true"] {
   box-shadow: 0 2px 0 var(--link-fg);
 }
-.cost-step-name[aria-expanded="true"] > svg {
+.crp-step-name[aria-expanded="true"] > svg {
   color: var(--link-fg);
 }
-.cost-table .cost-change-cell {
+.crp-table .crp-change-cell {
   position: relative;
 }
-.cost-zero {
+.crp-zero {
   position: absolute;
   inset-block: 0;
   width: 1px;
   background: var(--border-strong);
 }
-.cost-change-bar {
+.crp-change-bar {
   position: absolute;
   top: 50%;
   box-sizing: border-box;
@@ -574,23 +573,23 @@ button.cost-step-name::after {
   margin-top: -6px;
   background: var(--data-series-1);
 }
-.cost-change-bar.is-less {
+.crp-change-bar.is-less {
   border: 1.5px solid var(--data-series-1);
   background: var(--bg-sheet);
 }
-.cost-table .cost-panel-row > td {
+.crp-table :is(thead, tbody) .crp-panel-row > td {
   padding: 0;
   text-align: start;
 }
 
 /* Charges under a band that names them. */
-.cost-panel {
+.crp-panel {
   border-bottom: 1px solid var(--header-rule);
 }
-.cost-foot + .cost-panel {
+.crp-foot + .crp-panel {
   border-bottom: 0;
 }
-.cost-band {
+.crp-band {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -602,17 +601,19 @@ button.cost-step-name::after {
   font-size: 13px;
   line-height: 18px;
 }
-.cost-band h3 {
+.crp-band h3 {
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
 }
-.cost-band-total {
+.crp-band-total {
   margin-inline-start: auto;
   font-size: 14px;
   font-weight: 600;
 }
-.cost-close {
+.crp-close {
+  /* The amount beside it ends where the rows' amounts do. */
+  margin-inline-start: -16px;
   display: grid;
   place-items: center;
   width: 24px;
@@ -623,10 +624,10 @@ button.cost-step-name::after {
   color: var(--text-secondary);
   cursor: pointer;
 }
-.cost-panel-group {
+.crp-panel-group {
   padding-top: 12px;
 }
-.cost-panel-head {
+.crp-panel-head {
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -635,7 +636,7 @@ button.cost-step-name::after {
   padding-inline: 24px 48px;
   font-size: 14px;
 }
-.cost-panel li {
+.crp-panel li {
   position: relative;
   display: grid;
   grid-template-columns:
@@ -647,78 +648,78 @@ button.cost-step-name::after {
   font-size: 14px;
   line-height: 20px;
 }
-.cost-panel li::before {
+.crp-panel li::before {
   content: "";
   position: absolute;
   inset: 0 24px auto;
   height: 1px;
   background: var(--border-hairline);
 }
-.cost-charge-kind,
-.cost-charge-note,
-.cost-charge-meta {
+.crp-charge-kind,
+.crp-charge-note,
+.crp-charge-meta {
   color: var(--text-secondary);
   font-size: 13px;
 }
-.cost-charge-meta {
+.crp-charge-meta {
   display: none;
 }
-.cost-charge-note,
-.cost-charge-amount,
-.cost-panel .cost-go {
+.crp-charge-note,
+.crp-charge-amount,
+.crp-panel .crp-go {
   text-align: end;
 }
-.cost-card .cost-panel-more {
+.crp-card .crp-panel-more {
   padding: 12px 24px;
   font-size: 13px;
 }
 
 /* The phone's lists, wherever the table doesn't fit. */
-.cost-card[data-narrow] {
+.crp-card[data-narrow] {
   border-radius: 18px;
 }
-.cost-card[data-narrow] .cost-head {
+.crp-card[data-narrow] .crp-head {
   padding: 16px 16px 0;
 }
-.cost-card[data-narrow] .cost-head h2 {
+.crp-card[data-narrow] .crp-head h2 {
   color: var(--text-secondary);
   font-size: 14px;
   font-weight: 400;
 }
-.cost-card[data-narrow] .cost-headline {
+.crp-card[data-narrow] .crp-headline {
   padding: 8px 16px 20px;
 }
-.cost-card[data-narrow] .cost-total:not([data-words]) {
+.crp-card[data-narrow] .crp-total:not([data-words]) {
   font-size: 40px;
 }
-.cost-card[data-narrow] .cost-change {
+.crp-card[data-narrow] .crp-change {
   font-size: 16px;
   line-height: 22px;
 }
-.cost-card[data-narrow] :is(.cost-note, .cost-missing) {
+.crp-card[data-narrow] :is(.crp-note, .crp-missing) {
   margin-top: 12px;
   font-size: 14px;
   line-height: 20px;
 }
-.cost-bars {
+.crp-bars {
   display: grid;
   gap: 16px;
 }
-.cost-card .cost-bars,
-.cost-card[data-narrow] > .cost-key,
-.cost-card .cost-step-list,
-.cost-list > h3 {
+.crp-card .crp-bars,
+.crp-card[data-narrow] > .crp-key,
+.crp-card .crp-step-list,
+.crp-list > h3 {
   padding-inline: 16px;
 }
-.cost-card[data-narrow] > .cost-key {
+.crp-card[data-narrow] > .crp-key {
   padding-top: 12px;
   font-size: 13px;
 }
-.cost-bars li {
+.crp-bars li {
   display: grid;
   gap: 6px;
 }
-.cost-bar-words {
+.crp-bar-words {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -726,47 +727,47 @@ button.cost-step-name::after {
   font-size: 16px;
   line-height: 22px;
 }
-.cost-bar-words > :first-child {
+.crp-bar-words > :first-child {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.cost-bar-words b {
+.crp-bar-words b {
   font-weight: 600;
 }
-.cost-bar-words small {
+.crp-bar-words small {
   margin-inline-start: 8px;
   color: var(--text-secondary);
   font-size: 14px;
 }
-.cost-bar-words > svg {
+.crp-bar-words > svg {
   align-self: center;
   flex: none;
   color: var(--text-secondary);
 }
-.cost-bar {
+.crp-bar {
   position: relative;
   display: block;
   height: 12px;
 }
-.cost-bar > .cost-block {
+.crp-bar > .crp-block {
   inset-block: 0;
   min-width: 2px;
 }
-.cost-bar > .is-after {
+.crp-bar > .is-after {
   border-inline-start: 2px solid var(--bg-sheet);
 }
-.cost-list > h3 {
+.crp-list > h3 {
   box-sizing: border-box;
   min-height: 34px;
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
 }
-.cost-card .cost-list {
+.crp-card .crp-list {
   padding-top: 28px;
 }
-.cost-list-row {
+.crp-list-row {
   position: relative;
   display: flex;
   align-items: center;
@@ -778,41 +779,41 @@ button.cost-step-name::after {
   font-size: 14px;
   line-height: 18px;
 }
-.cost-list-row > svg {
+.crp-list-row > svg {
   flex: none;
   color: var(--text-secondary);
 }
-.cost-list-name {
+.crp-list-name {
   display: grid;
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.cost-list-name > .cost-row-button {
+.crp-list-name > .crp-row-button {
   font-size: 16px;
   font-weight: 500;
   line-height: 22px;
 }
-.cost-list-name > span,
-.cost-list-figures > span {
+.crp-list-name > span,
+.crp-list-figures > span {
   color: var(--text-secondary);
 }
-.cost-list-figures {
+.crp-list-figures {
   display: grid;
   flex: none;
   max-width: 55%;
   text-align: end;
 }
-.cost-list-figures b {
+.crp-list-figures b {
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
 }
-.cost-list > .cost-link {
+.crp-list > .crp-link {
   min-height: 44px;
   padding-inline: 16px;
 }
-.cost-step-row {
+.crp-step-row {
   position: relative;
   display: grid;
   gap: 6px;
@@ -821,69 +822,72 @@ button.cost-step-name::after {
   margin-inline: -16px;
   padding: 8px 16px;
 }
-.cost-step-list > .cost-list-panel {
+.crp-step-list > .crp-list-panel {
   margin-inline: -16px;
 }
-.cost-card[data-narrow] .cost-foot {
+.crp-card[data-narrow] .crp-foot {
   padding-inline: 16px;
 }
-.cost-card[data-narrow] .cost-foot .cost-link {
+.crp-card[data-narrow] .crp-foot .crp-link {
   min-height: 44px;
   font-size: 15px;
 }
-.cost-card[data-narrow] .cost-withheld-change {
+.crp-card[data-narrow] .crp-withheld-change {
   padding-inline: 16px;
 }
-.cost-card[data-narrow] .cost-band {
+.crp-card[data-narrow] .crp-band {
   padding-inline: 16px;
 }
-.cost-card[data-narrow] .cost-panel-head {
+.crp-card[data-narrow] .crp-panel-head {
   padding-inline: 16px 40px;
 }
-.cost-card[data-narrow] .cost-panel li {
+.crp-card[data-narrow] .crp-panel li {
   grid-template-columns: minmax(0, 1fr) auto 24px;
   min-height: 58px;
   padding: 8px 16px;
 }
-.cost-card[data-narrow] .cost-panel li::before {
+.crp-card[data-narrow] .crp-panel li::before {
   inset-inline: 16px;
 }
-.cost-card[data-narrow] .cost-panel .cost-charge-text {
+.crp-card[data-narrow] .crp-panel .crp-charge-text {
   grid-area: 1 / 1;
   font-size: 15px;
 }
-.cost-card[data-narrow] .cost-panel .cost-charge-meta {
+.crp-card[data-narrow] .crp-panel .crp-charge-meta {
   display: block;
   grid-area: 2 / 1;
 }
-.cost-card[data-narrow] .cost-panel .cost-charge-amount {
+.crp-card[data-narrow] .crp-panel .crp-charge-amount {
   grid-area: 1 / 2 / 3;
   font-size: 15px;
 }
-.cost-card[data-narrow] .cost-panel .cost-go {
+.crp-card[data-narrow] .crp-panel .crp-go {
   grid-area: 1 / 3 / 3;
 }
-.cost-card[data-narrow]
-  .cost-panel
-  :is(.cost-charge-date, .cost-charge-kind, .cost-charge-note) {
+.crp-card[data-narrow]
+  .crp-panel
+  :is(.crp-charge-date, .crp-charge-kind, .crp-charge-note) {
   display: none;
 }
 @media (pointer: coarse) {
-  .cost-close {
+  .crp-missing {
+    align-items: center;
+  }
+  .crp-close {
     width: 44px;
     height: 44px;
   }
-  .cost-band .cost-link,
-  .cost-foot .cost-link,
-  .cost-more .cost-link {
+  .crp-band .crp-link,
+  .crp-foot .crp-link,
+  .crp-more .crp-link {
     min-height: 44px;
   }
 }
 
-.cost-card.is-loading {
+.crp-card.is-loading {
   min-height: 560px;
 }
-.cost-skeleton-opening {
+.crp-skeleton-opening {
   display: grid;
   align-content: start;
   gap: 10px;
@@ -891,11 +895,22 @@ button.cost-step-name::after {
   box-sizing: border-box;
   padding: 20px 24px 0;
 }
-.cost-skeleton-row {
+.crp-skeleton-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: 54px;
   margin-inline: 24px;
   border-top: 1px solid var(--border-hairline);
+}
+.crp-switch {
+  padding: 0 16px 16px;
+}
+.crp-switch > * {
+  display: flex;
+  width: 100%;
+}
+.crp-switch [role="radio"] {
+  flex: 1 1 0;
+  justify-content: center;
 }

@@ -29,6 +29,7 @@ import {
   hours,
   november,
   PUMP,
+  period,
   place,
   posting,
   SEAL,
@@ -810,4 +811,18 @@ describe("the answer and the address", () => {
     assert.equal(costCurrencyName("USD"), "US dollars");
     assert.equal(costCurrencyName("EUR"), "euros");
   });
+});
+
+it("names a year once, and again only for dates in another", () => {
+  const answer = answerOf();
+  answer.current.range.today = "2027-01-01";
+  const view = costPage(answer, place());
+  assert.equal(view.posted, "Posted 1 to 28 Dec 2026, US dollars");
+  assert.equal(view.asked.compared, "3 to 30 Nov 2026");
+  assert.equal(view.columns.earlier, "3 to 30 Nov");
+  const { groups } = costCharges(answer, place(), { by: "all" });
+  assert.equal(groups[0]?.charges[0]?.date, "8 Dec");
+  // January against December: the earlier dates need their year.
+  answer.dates.current = period("2027-01-01", "2027-01-28");
+  assert.equal(costPage(answer, place()).columns.earlier, "3 to 30 Nov 2026");
 });

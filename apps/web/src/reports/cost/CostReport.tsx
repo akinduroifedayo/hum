@@ -115,7 +115,7 @@ export function CostReport({
   const figures = report.waiting && report.failed ? null : shown;
   return (
     <main
-      className="shell-sheet pmc-sheet is-washed cost"
+      className="shell-sheet pmc-sheet is-washed crp"
       aria-busy={report.loading}
       ref={page}
     >
@@ -144,7 +144,7 @@ export function CostReport({
           </button>
         </div>
       </header>
-      <div className="pmc-body rov-main cost-body">
+      <div className="pmc-body rov-main crp-body">
         <div className="rov-filters">
           <OverviewPeriodMenu
             period={place.period}
@@ -273,7 +273,7 @@ function ComparedDates({
   place: CostPlace;
 }) {
   if (!answer) return null;
-  const { dates, compared } = costPage(answer, place);
+  const { dates, compared } = costPage(answer, place).asked;
   return (
     <p className="rov-dates">
       {compared
@@ -377,7 +377,7 @@ function Statement({
         id={panelId}
         charges={charges}
         heading={panelHead}
-        withAsset={open?.by !== "asset"}
+        by={open?.by ?? "all"}
         onOpen={onOpen}
         onClose={close}
         onDates={(to) => choose({ earlier: to })}
@@ -391,7 +391,7 @@ function Statement({
   );
   const beside = (chart: ReactNode) => (
     <div
-      className="cost-opening"
+      className="crp-opening"
       style={{ gridTemplateColumns: `${columns?.[0] ?? 0}px auto` }}
     >
       {headline}
@@ -399,15 +399,34 @@ function Statement({
     </div>
   );
   const changed = place.view === "change";
+  const nothing = view.empty !== null && view.show === null;
+  /** A chart stands beside the headline; otherwise it comes first, alone. */
+  const drawn = fits && (changed ? view.moves !== null : !nothing);
+  const control = (
+    <SegmentedControl
+      aria-label={t("session.cost-page.view")}
+      selectedKeys={[place.view]}
+      onSelectionChange={onChoice((next: CostPlace["view"]) =>
+        choose({ view: next }),
+      )}
+    >
+      <SegmentedControlItem id="spend" fitLabel>
+        {t("session.cost-page.spend")}
+      </SegmentedControlItem>
+      <SegmentedControlItem id="change" fitLabel>
+        {t("session.cost-page.change")}
+      </SegmentedControlItem>
+    </SegmentedControl>
+  );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes what is open inside it
     <div
-      className="cost-card"
+      className="crp-card"
       ref={card}
       data-narrow={!fits || undefined}
       onKeyDown={onKeyDown}
     >
-      <div className="cost-head">
+      <div className="crp-head">
         <div>
           <h2>{view.title}</h2>
           <p>{view.posted}</p>
@@ -415,21 +434,10 @@ function Statement({
         {fits && changed && view.moves ? (
           <ChangeKey more={view.moves.more} less={view.moves.less} />
         ) : null}
-        <SegmentedControl
-          aria-label={t("session.cost-page.view")}
-          selectedKeys={[place.view]}
-          onSelectionChange={onChoice((next: CostPlace["view"]) =>
-            choose({ view: next }),
-          )}
-        >
-          <SegmentedControlItem id="spend" fitLabel>
-            {t("session.cost-page.spend")}
-          </SegmentedControlItem>
-          <SegmentedControlItem id="change" fitLabel>
-            {t("session.cost-page.change")}
-          </SegmentedControlItem>
-        </SegmentedControl>
+        {fits ? control : null}
       </div>
+      {drawn ? null : headline}
+      {fits ? null : <div className="crp-switch">{control}</div>}
       {changed ? (
         view.moves && view.compared ? (
           fits && columns && steps ? (
@@ -451,23 +459,16 @@ function Statement({
               />
             </>
           ) : (
-            <>
-              {headline}
-              <ChangeLists moves={view.moves} panel={inList} {...toggles} />
-            </>
+            <ChangeLists moves={view.moves} panel={inList} {...toggles} />
           )
         ) : (
           <>
-            {headline}
-            <p className="cost-withheld-change">{view.withheld}</p>
+            <p className="crp-withheld-change">{view.withheld}</p>
             {inList}
           </>
         )
-      ) : view.empty && !view.show ? (
-        <>
-          {headline}
-          <p className="cost-withheld-change">{view.empty}</p>
-        </>
+      ) : nothing ? (
+        <p className="crp-withheld-change">{view.empty}</p>
       ) : fits && columns ? (
         <>
           {beside(<SpendChart view={view} open={open} columns={columns} />)}
@@ -481,17 +482,14 @@ function Statement({
           />
         </>
       ) : (
-        <>
-          {headline}
-          <SpendLists view={view} panel={inList} {...toggles} />
-        </>
+        <SpendLists view={view} panel={inList} {...toggles} />
       )}
-      <div className="cost-foot">
+      <div className="crp-foot">
         <p>{changed && view.moves ? view.moves.foot : view.foot}</p>
         {view.show ? (
           <button
             type="button"
-            className="cost-link is-strong"
+            className="crp-link is-strong"
             aria-expanded={open?.by === "all"}
             data-opens="all"
             onClick={() => toggle({ by: "all" })}
@@ -515,14 +513,14 @@ function Headline({
   onFollow: ((link: CostLink) => void) | undefined;
 }) {
   const note = ({ text, link }: CostNote, missing: boolean) => (
-    <p key={text} className={missing ? "cost-missing" : "cost-note"}>
+    <p key={text} className={missing ? "crp-missing" : "crp-note"}>
       {missing ? <Icon id="warning" size={16} /> : null}
       <span>
         {text}{" "}
         {link && onFollow ? (
           <button
             type="button"
-            className="cost-link"
+            className="crp-link"
             {...("open" in link.to && {
               "data-opens": costOpenKey(link.to.open),
               "aria-expanded": isCostOpen(open, link.to.open),
@@ -536,14 +534,14 @@ function Headline({
     </p>
   );
   return (
-    <div className="cost-headline">
+    <div className="crp-headline">
       <p
-        className="cost-total"
+        className="crp-total"
         data-words={/\d/.test(view.total) ? undefined : true}
       >
         {view.total}
       </p>
-      {view.change ? <p className="cost-change">{view.change}</p> : null}
+      {view.change ? <p className="crp-change">{view.change}</p> : null}
       {view.missing.map((each) => note(each, true))}
       {view.leftOut.map((each) => note(each, false))}
     </div>
@@ -554,19 +552,19 @@ function Headline({
 function CostLoading() {
   return (
     <div
-      className="cost-card is-loading"
+      className="crp-card is-loading"
       role="status"
       aria-label={t("session.cost-page.loading")}
     >
-      <div className="cost-head">
+      <div className="crp-head">
         <span className="hum-skeleton" style={{ width: 180, height: 18 }} />
       </div>
-      <div className="cost-skeleton-opening">
+      <div className="crp-skeleton-opening">
         <span className="hum-skeleton" style={{ width: 160, height: 44 }} />
         <span className="hum-skeleton" style={{ width: 220, height: 16 }} />
       </div>
       {["a", "b", "c", "d", "e", "f"].map((key) => (
-        <div key={key} className="cost-skeleton-row">
+        <div key={key} className="crp-skeleton-row">
           <span className="hum-skeleton" style={{ width: "30%", height: 14 }} />
           <span className="hum-skeleton" style={{ width: 72, height: 14 }} />
         </div>

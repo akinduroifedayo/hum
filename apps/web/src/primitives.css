@@ -141,7 +141,10 @@ body {
 }
 /* The rule under a header is a shadow, because a border of a collapsed table
    does not move with a sticky header. */
-table:not(.pw-grid, .home-week, .rb-heatmap) thead > tr > :is(th, td) {
+table:not(.pw-grid, .home-week, .rb-heatmap, .crp-table)
+  thead
+  > tr
+  > :is(th, td) {
   box-sizing: border-box;
   height: 32px;
   padding-block: 6px;
@@ -155,7 +158,7 @@ table:not(.pw-grid, .home-week, .rb-heatmap) thead > tr > :is(th, td) {
   letter-spacing: 0;
   text-transform: none;
 }
-table:not(.pw-grid, .home-week, .rb-heatmap)
+table:not(.pw-grid, .home-week, .rb-heatmap, .crp-table)
   thead
   > tr
   > :is(th, td):has(button, input) {

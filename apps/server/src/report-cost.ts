@@ -312,9 +312,13 @@ async function labourPostings(
       names,
       categories: setting.categories,
       currency: site.currency,
-      access,
+      // The Cost page must know which work had no rate to keep it from
+      // someone who may not: as a charge of nothing, it would tell them.
+      access: hours ? { ...access, no_rate: true } : access,
     }).lines.flatMap((line): MaintenanceCostPosting[] => {
       if (line.ended_at === null) return [];
+      const no_cost = line.cost == null || line.no_rate === true;
+      if (hours && no_cost && !access.no_rate) return [];
       const start = startOf.get(`${line.person_id}:${line.started_at}`);
       return [
         {
@@ -327,7 +331,7 @@ async function labourPostings(
           ...inCurrency(
             currency.at((start && priced.get(start)) ?? line.started_at),
           ),
-          no_cost: line.cost == null || line.no_rate === true,
+          no_cost,
           ...(hours && access.no_rate && { worked_ms: line.ms }),
           name: line.person_name,
         },
@@ -470,15 +474,6 @@ function seenWith(
     return { ...withoutLabourCost(kept), definition: definition(false) };
   return no_rate ? kept : withoutMissingRates(kept);
 }
-
-/**
- * Work that had no rate costs nothing. Someone who may not know which work
- * that was would find it as a charge of nothing, so the Cost page leaves it out.
- */
-const hidesNoRate = (
-  access: LabourAccess,
-  { kind, no_cost }: MaintenanceCostPosting,
-) => kind === "labour" && no_cost && !access.no_rate;
 
 /** The jobs behind these charges, each title in the words its reader gets. */
 async function jobsBehind(
@@ -724,9 +719,7 @@ export function createMaintenanceCostReader({
               ...(access.cost &&
                 access.no_rate && { states_missing_rates: true }),
               postings: postings.filter(
-                (row) =>
-                  !hidesNoRate(access, row) &&
-                  (whole || Date.parse(row.at) < Date.parse(end)),
+                (row) => whole || Date.parse(row.at) < Date.parse(end),
               ),
             });
           };

@@ -219,6 +219,15 @@ export function costDatesText({ from, to }: ReportDays, today: string): string {
   });
 }
 
+/**
+ * Both periods, with a year only where it isn't `day`'s. The page names its
+ * year once, in full dates, and everything under that leaves it out.
+ */
+const datesAgainst = ({ dates }: CostPageAnswer, day: string) => ({
+  dates: costDatesText(dates.current, day),
+  compared: dates.previous && costDatesText(dates.previous, day),
+});
+
 /** `US dollars`, or the code where this engine has no name for it. */
 export function costCurrencyName(currency: string): string {
   try {
@@ -385,6 +394,8 @@ export interface CostPageView {
   /** The same with the currency, where nothing under it names one. */
   titleIn: string;
   posted: string;
+  /** The dates chosen, with their year unless it is this one. */
+  asked: { dates: string; compared: string | null };
   dates: string;
   compared: string | null;
   currency: string;
@@ -599,10 +610,7 @@ function pagesOf(answer: CostPageAnswer, place: CostPlace): Pages {
   const { current, previous } = answer;
   const now = readingOf(current, place);
   const before = readingOf(previous, place);
-  const { today } = current.range;
-  const dates = costDatesText(answer.dates.current, today);
-  const compared =
-    answer.dates.previous && costDatesText(answer.dates.previous, today);
+  const { dates, compared } = datesAgainst(answer, answer.dates.current.to);
   const whole = [...now.own, ...before.own].every(
     (row) => amountOf(row) % 10_000n === 0n,
   );
@@ -818,6 +826,7 @@ export function costPage(
 ): CostPageView {
   const pages = pagesOf(answer, place);
   const { now, before, money, currency, dates, compared, comparable } = pages;
+  const asked = datesAgainst(answer, answer.current.range.today);
   const { excludes_labour: excludesLabour, states_missing_rates } =
     answer.current;
   const inCurrency = costCurrencyName(currency);
@@ -943,7 +952,11 @@ export function costPage(
       ),
       currency: inCurrency,
     }),
-    posted: t("session.cost-page.posted", { dates, currency: inCurrency }),
+    posted: t("session.cost-page.posted", {
+      dates: asked.dates,
+      currency: inCurrency,
+    }),
+    asked,
     dates,
     compared,
     currency,
@@ -1292,7 +1305,7 @@ function chargeOf(
   const day = dayIn(answer.current.time_zone, new Date(row.at));
   const date = dayText(
     day,
-    day.slice(0, 4) !== answer.current.range.today.slice(0, 4),
+    day.slice(0, 4) !== answer.dates.current.to.slice(0, 4),
   );
   const kindName = maintenanceCostKindLabel(row.kind) ?? row.kind;
   const excluded = isOtherCurrency(row);
@@ -1516,7 +1529,7 @@ export function costPageFile(
   const lines: string[][] = [
     [t("session.cost-page.fileFigure"), t("session.cost-page.fileValue")],
     [view.titleIn, view.total],
-    [t("session.cost-page.fileDates"), view.dates],
+    [t("session.cost-page.fileDates"), view.asked.dates],
     ...(filters.length > 0
       ? [[t("session.cost-page.fileFilters"), filters.join(", ")]]
       : []),
@@ -1618,7 +1631,7 @@ export function costPageFile(
           (row) => maintenanceCostPostingId(row) === charge.id,
         );
         lines.push([
-          opened.dates,
+          (earlier ? view.asked.compared : null) ?? view.asked.dates,
           charge.date,
           charge.text,
           charge.kindName,

@@ -240,6 +240,11 @@ describe("the Cost page's columns (#1730)", () => {
     assert.deepEqual(bars[0], { left: 120, width: 204 });
     assert.deepEqual(bars[1], { left: 47, width: 73 });
     assert.deepEqual(bars[2], { left: 120, width: 0 });
+    // A fall across the whole side still stops short of the figure beside it.
+    assert.deepEqual(changeBars([-50], { zero: 120, width: 332 })[0], {
+      left: 8,
+      width: 112,
+    });
     assert.equal(
       changeBars([1, -1_000_000], { zero: 120, width: 332 })[0]?.width,
       2,
@@ -337,8 +342,8 @@ describe("what changed (#1730)", () => {
       for (const words of ["+$1,300", "−$500", "+$100", "2,600 to 3,900"])
         assert.ok(text(html).includes(words), words);
     // Solid and outlined, not colour alone.
-    assert.match(wide, /cost-block is-less/);
-    assert.match(narrow, /cost-block is-less/);
+    assert.match(wide, /crp-block is-less/);
+    assert.match(narrow, /crp-block is-less/);
   });
 
   it("never says spending fell when only the site's own money did", () => {
