@@ -127,6 +127,14 @@ export function usePmCoverage({
     },
     [visit],
   );
+  /**
+   * The right ends at once, before the page is drawn again: a save pressed in
+   * between is not sent, and none sent before gives it back.
+   */
+  const deny = useCallback(() => {
+    if (current.current) current.current = { ...current.current, grant: {} };
+    setTakenAway((n) => n + 1);
+  }, []);
   /** The last visit whose read failed: a form then works as after any other. */
   const [failedIn, setFailedIn] = useState(0);
   /** Loads and saves in the order they were sent. */
@@ -151,6 +159,7 @@ export function usePmCoverage({
     };
   }, [siteId, life, access, grant, visit, active, settle]);
 
+  const again = useRef<() => void>(() => {});
   const load = useCallback(async () => {
     const asked = current.current?.life;
     sent.current += 1;
@@ -170,6 +179,7 @@ export function usePmCoverage({
         if (lost) refusedAt.current = sent.current;
         // A newer read speaks for one that failed, but not for lost access.
         if (wanted() || (lost && asked && current.current?.life === asked)) {
+          if (pmComplianceRefused(error)) deny();
           lose(lost ? error : undefined);
           setFailedIn(visit);
           settle(null);
@@ -177,25 +187,28 @@ export function usePmCoverage({
         return answer;
       }
       const coverage = answer.value;
-      const saved = landed.current;
-      // A save landed while this was out, and it may have been read before it.
-      if (
-        wanted() &&
-        current.current?.active &&
-        saved &&
-        saved !== before &&
-        !pmCoverageHolds(coverage, saved)
-      )
-        continue;
       const value: Read = { coverage, life: asked ?? {}, turn };
-      if (wanted()) {
-        shown.current = value;
-        if (!coverage.may_except) setTakenAway((n) => n + 1);
+      if (!wanted()) return { ok: true as const, value };
+      // First the right: it ends here whatever becomes of the rows.
+      if (!coverage.may_except) deny();
+      // Then the rows. A save landed while this was out, and it may have been
+      // read before it; for a page that is away they are dropped.
+      const active = current.current?.active;
+      const saved = landed.current;
+      const old =
+        saved && saved !== before && !pmCoverageHolds(coverage, saved);
+      if (!coverage.may_except && (old || !active)) {
+        // What is on show still offers what was just denied.
+        lose();
+        if (active) again.current();
+      } else {
+        if (old && active) continue;
+        if (active) shown.current = value;
         settle(coverage);
       }
       return { ok: true as const, value };
     }
-  }, [api, siteId, visit, lose, settle]);
+  }, [api, siteId, visit, lose, deny, settle]);
   const read = usePmRead(
     `${siteId}/${visit}`,
     active && may,
@@ -204,6 +217,7 @@ export function usePmCoverage({
     onSignedOut,
   );
   const { saved, put, reload } = read;
+  again.current = reload;
   const view =
     online && saved?.value.life === life ? saved.value.coverage : null;
 
@@ -214,6 +228,9 @@ export function usePmCoverage({
       onRefused?: () => void,
     ): Promise<PmExceptionResult> => {
       const asked = current.current;
+      // The form is about to close with the right it was opened with.
+      if (asked && asked.grant !== grant)
+        return { ok: false, error: { error: "role_refused" }, now: null };
       sent.current += 1;
       const turn = sent.current;
       const result = await api.write(siteId, request);
@@ -234,7 +251,10 @@ export function usePmCoverage({
         landed.current = coverage;
         const last =
           shown.current?.life === open.life ? shown.current : undefined;
-        if (valid && (last?.turn ?? 0) < turn) {
+        // Once the right has ended, a reply to what was sent before is none to
+        // whether it is back.
+        if (valid && !done.lost && (last?.turn ?? 0) < turn) {
+          if (!coverage.may_except) deny();
           const value: Read = { coverage, life: open.life, turn };
           shown.current = value;
           put(value);
@@ -267,7 +287,7 @@ export function usePmCoverage({
       reload();
       return { ...refused, now: await now };
     },
-    [api, siteId, put, reload, lose, onSignedOut],
+    [api, siteId, grant, put, reload, lose, deny, onSignedOut],
   );
 
   return {

@@ -146,7 +146,7 @@ function hook(
     for (let turn = 0; turn < 8; turn++) {
       drawn.tree();
       redraw();
-      await new Promise((go) => setTimeout(go));
+      await new Promise((go) => setImmediate(go));
     }
     drawn.tree();
     redraw();
@@ -467,6 +467,21 @@ async function draft(
     },
     open,
     submit,
+    /** The list's own action as drawn now. */
+    opener: (next: { kind: string; machine: typeof of }) => {
+      const except = part("PmMachinesNow")?.onExcept;
+      return () => except(next);
+    },
+    /** The form's Save as drawn now, to press before or after any redraw. */
+    sender: () => {
+      const send = modal()?.onSubmit;
+      return () =>
+        send({
+          preventDefault: nothing,
+          currentTarget: { elements: [] },
+          target: null,
+        });
+    },
     forms: () => forms,
     /** Cancel and open again, before the page is drawn in between. */
     reopen: async () => {
@@ -1655,5 +1670,285 @@ describe("web coverage that says the right is gone, on any read (#1709)", () => 
     await page.returns();
     await page.read(mayNot);
     closed(page);
+  });
+});
+
+/**
+ * A coverage answer says two things: whether this person may document
+ * exceptions, and which rows there are. Rows too old to show are still the
+ * latest word on the right.
+ */
+describe("web permission and rows, each decided by itself (#1709)", () => {
+  const rows = (fresh: boolean, mayExcept: boolean): Reply => {
+    const first = fresh ? excepted(1) : machine(1);
+    return () =>
+      Response.json(coverageOf([first, machine(2), excepted(3)], mayExcept));
+  };
+  const FORMS = [
+    ["write", machine(2)],
+    ["write", excepted(3)],
+    ["withdraw", excepted(3)],
+  ] as const;
+  type Page = Awaited<ReturnType<typeof draft>>;
+  const start = () => draft(undefined, SUPERVISOR, { send: false });
+  const saves = () => held.filter(({ method }) => method !== "GET").length;
+  /** Time for an answer to arrive, and no redraw. */
+  const arrives = async (said: Reply) => {
+    reply("GET", said);
+    for (let turn = 0; turn < 8; turn++)
+      await new Promise((go) => setImmediate(go));
+  };
+  const regain = async (page: Page) => {
+    await page.change({ accessKey: PLANNER });
+    await page.read(rows(false, false));
+    await page.change({ accessKey: SUPERVISOR });
+    await page.read(rows(false, true));
+  };
+  const reopen = async (page: Page) => {
+    await page.change({ active: false });
+    await page.change({ active: true });
+  };
+  /** Each leaves a draft open, a save landed and a read out from before it. */
+  const WAYS: [
+    string,
+    (page: Page, form: () => Promise<void>) => Promise<void>,
+  ][] = [
+    [
+      "an older save after the role came back",
+      async (page, form) => {
+        await page.submit();
+        await regain(page);
+        await form();
+        await page.returns();
+        await page.save(rows(true, true));
+      },
+    ],
+    [
+      "a save just before, no change of roles and a view on show",
+      async (page, form) => {
+        await reopen(page);
+        await page.submit();
+        await page.save(rows(true, true));
+        assert.equal(page.form(), false);
+        await form();
+        assert.equal(page.may(), true, "the view is on show");
+      },
+    ],
+  ];
+  const RETRIES: [string, Reply | null][] = [
+    ["true", rows(true, true)],
+    ["false", rows(true, false)],
+    ["old rows and true", rows(false, true)],
+    ["old rows and false", rows(false, false)],
+    ["failed", down],
+    ["refused", denied],
+    ["pending", null],
+  ];
+  const clear = () => {
+    unmountAll();
+    held = [];
+  };
+
+  for (const [way, prepare] of WAYS)
+    for (const may of [true, false])
+      for (const isFresh of [true, false])
+        for (const [name, retry] of isFresh
+          ? ([["none", null]] as [string, Reply | null][])
+          : RETRIES)
+          it(`${way}: ${may}, ${isFresh ? "fresh" : "old"} rows, retry ${name}`, async () => {
+            for (const [kind, of] of FORMS) {
+              const page = await start();
+              await prepare(page, () => page.open({ kind, machine: of }));
+              assert.equal(reads(), 1);
+              const said = page.said.length;
+              const send = page.sender();
+              const unsendable = (when: string) => {
+                send();
+                assert.equal(saves(), 0, `${kind}: nothing is sent ${when}`);
+              };
+              await arrives(rows(isFresh, may));
+              if (!may) unsendable("before the page is drawn again");
+              await page.settle();
+              assert.equal(page.form(), may, "the draft");
+              assert.equal(reads(), isFresh ? 0 : 1, "one read more at most");
+              if (!may) {
+                unsendable("after it is");
+                assert.notEqual(page.may(), true, "no action is offered");
+                if (!isFresh) assert.equal(page.cover(), false, "no old rows");
+              }
+              if (retry) {
+                if (name.endsWith("false") || name === "refused") {
+                  await arrives(retry);
+                  unsendable("in the turn the retry says no");
+                  await page.settle();
+                } else await page.read(retry);
+                const yes = name.endsWith("true");
+                const no = name.endsWith("false");
+                assert.equal(
+                  page.form(),
+                  may && (yes || name === "failed"),
+                  "after the retry",
+                );
+                assert.equal(reads(), 0, "no second retry");
+                assert.equal(page.may(), yes ? true : no ? false : undefined);
+                assert.equal(page.failed() !== undefined, !yes && !no);
+              }
+              if (!may) unsendable("at the end");
+              assert.equal(page.said.length, said, "nothing is said");
+              if (!may && page.may()) {
+                await page.open({ kind: "write", machine: machine(2) });
+                assert.deepEqual([page.form(), page.words()], [true, ""]);
+                assert.equal(page.state().save, true, "a new form works");
+              }
+              clear();
+            }
+          });
+
+  for (const isFresh of [true, false])
+    it(`lets no save that was out give the right back, ${isFresh ? "with" : "without"} it in the rows`, async () => {
+      for (const after of [true, false]) {
+        const page = await start();
+        await reopen(page);
+        await page.submit();
+        await page.read(rows(isFresh, false));
+        assert.equal(page.form(), false);
+        assert.equal(page.may(), false);
+        await page.save(rows(true, true));
+        assert.notEqual(page.may(), true, "its reply is not an answer to this");
+        assert.equal(reads(), isFresh ? 0 : 1);
+        if (!isFresh) await page.read(rows(true, after));
+        assert.equal(page.may(), !isFresh && after);
+        assert.equal(reads(), 0);
+        assert.equal(page.form(), false);
+        assert.deepEqual(page.said, []);
+        clear();
+      }
+    });
+
+  it("takes a denial that comes while the page is away", async () => {
+    for (const isFresh of [true, false]) {
+      const page = await start();
+      await reopen(page);
+      await page.change({ active: false });
+      const send = page.sender();
+      await arrives(rows(isFresh, false));
+      send();
+      assert.equal(saves(), 0);
+      await page.settle();
+      assert.equal(reads(), 0, "nothing is read for a page that is away");
+      await page.change({ active: true });
+      assert.equal(page.form(), false);
+      assert.notEqual(page.may(), true, "the old view offers nothing");
+      assert.equal(reads(), 1);
+      await page.read(rows(true, true));
+      assert.deepEqual([page.form(), page.may()], [false, true]);
+      clear();
+    }
+  });
+
+  it("keeps no form opened from rows that were just denied", async () => {
+    for (const isFresh of [true, false]) {
+      const page = await start();
+      await reopen(page);
+      await page.submit();
+      await page.save(rows(true, true));
+      const open = page.opener({ kind: "write", machine: machine(2) });
+      await arrives(rows(isFresh, false));
+      open();
+      await page.settle();
+      assert.equal(page.form(), false);
+      while (reads()) await page.read(rows(true, true));
+      assert.equal(page.form(), false);
+      clear();
+    }
+  });
+
+  it("sends nothing in the turn coverage itself is refused", async () => {
+    for (const lost of [denied, no("not_found", 404)]) {
+      const page = await start();
+      await page.returns();
+      const send = page.sender();
+      await arrives(lost);
+      send();
+      assert.equal(saves(), 0);
+      await page.settle();
+      assert.deepEqual([page.form(), page.said], [false, []]);
+      clear();
+    }
+  });
+
+  it("reads once more for two saves that landed and one denial", async () => {
+    for (const after of [true, false]) {
+      const page = await start();
+      await page.submit();
+      await regain(page);
+      await page.open({ kind: "write", machine: machine(2) });
+      await page.type("Kept for parts");
+      await page.submit();
+      await regain(page);
+      await page.open({ kind: "write", machine: machine(2) });
+      await page.returns();
+      await page.save(rows(true, true));
+      await page.save(rows(true, true));
+      await page.read(rows(false, false));
+      assert.deepEqual([page.form(), page.cover(), reads()], [false, false, 1]);
+      await page.read(rows(false, after));
+      assert.deepEqual([page.may(), reads()], [after, 0]);
+      assert.deepEqual([page.form(), page.said], [false, []]);
+      clear();
+    }
+  });
+
+  it("closes a form with its own save out on old rows, and its reply says nothing", async () => {
+    for (const [name, said] of SAVES) {
+      const page = await start();
+      await page.submit();
+      await regain(page);
+      await page.open({ kind: "write", machine: machine(2) });
+      await page.type("Kept for parts");
+      await page.returns();
+      await page.submit();
+      await page.save(rows(true, true));
+      await page.read(rows(false, false));
+      assert.equal(page.form(), false, name);
+      await page.save(said);
+      await page.read(rows(true, false));
+      while (reads()) await page.read(rows(true, false));
+      assert.deepEqual([page.form(), page.said], [false, []], name);
+      assert.equal(page.may(), false);
+      clear();
+    }
+  });
+
+  it("keeps a refused save's reason through a denial with old rows", async () => {
+    for (const [name, retry] of RETRIES) {
+      const page = await start();
+      await page.submit();
+      await regain(page);
+      await page.open({ kind: "write", machine: machine(2) });
+      await page.type("Kept for parts");
+      await page.submit();
+      await page.save(denied, 1);
+      await page.save(rows(true, true));
+      await page.read(rows(false, false));
+      const ends = () =>
+        assert.deepEqual(
+          [page.form(), page.state().notice],
+          [true, true],
+          name,
+        );
+      ends();
+      assert.equal(reads(), 1);
+      if (retry) await page.read(retry);
+      if (name === "refused") assert.equal(page.form(), false);
+      else {
+        ends();
+        await page.submit();
+        assert.equal(saves(), 0, "Close sends nothing");
+        assert.equal(page.form(), false);
+      }
+      assert.deepEqual(page.said, []);
+      clear();
+    }
   });
 });
