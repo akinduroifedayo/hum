@@ -309,23 +309,32 @@ const heightOf = (el: Element) => {
   return bottom - top;
 };
 
+/** What gets taller or shorter as the rows change, apart from the rows. */
+export interface Grows {
+  /** What is over the rows, and the part of it that grows. */
+  over: number;
+  from: Element | null;
+  /** What is under them. */
+  under: number;
+}
+
 /**
- * Whether every row that shows keeps its place and its size once these rows
- * take the place of those there, and no other comes to show beside them. It is
- * worked out before that. What is new or has changed is already laid out on
- * the page, unseen, as `data-coming`.
+ * How far Hum will scroll to keep what the person is on still once these rows
+ * take the place of those there. Null unless every row that shows then keeps
+ * its place and its size, and no other comes to show beside them. It is worked
+ * out before that. What is new or has changed is already laid out on the page,
+ * unseen, as `data-coming`.
  */
-export function rowsKeepPlace(
+export function plannedScroll(
   section: HTMLElement | null,
   { mark }: Stay,
   /** The names of all that will be drawn, in order. */
   next: readonly string[],
-  /** How much taller what is over the rows gets, and what is under them. */
-  grows: { over: number; under: number },
-): boolean {
+  grows: Grows,
+): number | null {
   const area = areaOf(section);
   const rows = rowsOf(section);
-  if (!area || !section) return true;
+  if (!area || !section) return 0;
   const page = area === document.scrollingElement ? 0 : topOf(area);
   const end = page + area.clientHeight;
   const boxes = rows.map((row) => row.getBoundingClientRect());
@@ -337,17 +346,18 @@ export function rowsKeepPlace(
   const shows = boxes.map(({ top, bottom }) => bottom > page && top < end);
   const [first, last] = [shows.indexOf(true), shows.lastIndexOf(true)];
   const [above, below] = [boxes[first], boxes[last]];
-  if (!above || !below) return true;
   const at = next.indexOf(names[first] ?? "");
-  const same = names.slice(first, last + 1).every((name, n) => {
-    const grew = (will.get(name) ?? 0) - (was.get(name) ?? 0);
-    return next[at + n] === name && Math.abs(grew) < 0.5;
-  });
-  if (at < 0 || !same) return false;
-  // The list's own start or end shows, so a row put there would too.
-  if (first === 0 && above.top > page && at > 0) return false;
-  const ends = at + last - first === next.length - 1;
-  if (last === rows.length - 1 && below.bottom < end && !ends) return false;
+  if (above && below) {
+    const same = names.slice(first, last + 1).every((name, n) => {
+      const grew = (will.get(name) ?? 0) - (was.get(name) ?? 0);
+      return next[at + n] === name && Math.abs(grew) < 0.5;
+    });
+    if (at < 0 || !same) return null;
+    // The list's own start or end shows, so a row put there would too.
+    if (first === 0 && above.top > page && at > 0) return null;
+    const ends = at + last - first === next.length - 1;
+    if (last === rows.length - 1 && below.bottom < end && !ends) return null;
+  }
 
   // How far down each goes, and then how far Hum can scroll to make up for it.
   const sum = (sizes: typeof was, of: readonly string[]) =>
@@ -365,29 +375,27 @@ export function rowsKeepPlace(
   // Beside a taller part of the page the list has room of its own to fill.
   const spare = Math.max(0, room - pad);
   const grown = spare > 0 ? Math.max(0, taller - spare) : taller;
+  /** How far down the page what they are on goes. */
+  const moves = (on: Mark, el: Element) => {
+    if ("row" in on) return goes(on.row);
+    if (!section.contains(el)) return 0;
+    const row = rows[0];
+    const under =
+      row && row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+    if (under) return taller - grows.under;
+    // Only what starts below the part that grows goes with the rows.
+    const end = grows.from?.getBoundingClientRect().bottom ?? Infinity;
+    return topOf(el) >= end - 0.5 ? grows.over : 0;
+  };
   const down = area.scrollTop;
   const most = area.scrollHeight - area.clientHeight;
   const ending = most > 0 ? most + grown : bottom + grown - end;
-  let by = 0;
-  if (mark) {
-    const el = "row" in mark ? rowOf(section, mark.row) : mark.el;
-    if (!el?.isConnected) return false;
-    const after = (other: Element | undefined) =>
-      other !== undefined &&
-      (other.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !==
-        0;
-    const moves =
-      "row" in mark
-        ? goes(mark.row)
-        : !section.contains(el)
-          ? 0
-          : after(rows[0])
-            ? taller - grows.under
-            : grows.over;
-    by = topOf(el) - mark.top + moves;
-  }
+  const el = mark && ("row" in mark ? rowOf(section, mark.row) : mark.el);
+  if (mark && above && !el?.isConnected) return null;
+  const by = mark && el ? topOf(el) - mark.top + moves(mark, el) : 0;
   const scrolls = Math.max(0, Math.min(ending, down + by)) - down;
-  return Math.abs(goes(names[first] ?? "") - scrolls) < 0.5;
+  if (above && Math.abs(goes(names[first] ?? "") - scrolls) >= 0.5) return null;
+  return scrolls;
 }
 
 /** Focus on a row, with the page left where it is. */

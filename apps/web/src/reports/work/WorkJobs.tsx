@@ -61,9 +61,9 @@ import {
   onlyThePage,
   onPersonScroll,
   onRecord,
+  plannedScroll,
   putOutOfSight,
   ringHeading,
-  rowsKeepPlace,
   type Stay,
   tookFocus,
   whatTheyAreOn,
@@ -290,17 +290,21 @@ export function WorkJobs({
    */
   const letsIn = useRef<(next: MovesList) => boolean>(() => true);
   letsIn.current = (next) => {
+    const tall = (el: HTMLElement | null) => el?.offsetHeight ?? 0;
+    const over = tall(countsToCome.current) - tall(counts.current);
+    // Rows a person scrolled are theirs: Hum has no scroll to make up with.
+    if (keepsRows.current) return over === 0;
     if (!left || !placed.current || !stay.current) return true;
     const keys = next.rows.map(moveKey);
     const all = keys.slice(0, toDraw(keys));
-    const tall = (el: HTMLElement | null) => el?.offsetHeight ?? 0;
     const ends = all.length === keys.length && next.cursor === null;
     const keep =
       keys.includes(left.record) &&
-      rowsKeepPlace(section.current, stay.current, all, {
-        over: tall(countsToCome.current) - tall(counts.current),
+      plannedScroll(section.current, stay.current, all, {
+        over,
+        from: counts.current,
         under: ends ? -tall(showMore.current) : 0,
-      });
+      }) !== null;
     if (keep) return true;
     stay.current = null;
     letBrowser.current?.();

@@ -90,6 +90,8 @@ const orderOf = (a: Move, b: Move) =>
         : 1
       : b.index - a.index;
 
+/** What the counts say was unfinished before, when a test sets it. */
+let before: number | null = null;
 function answer(query: URLSearchParams): Answer {
   const [of, from] = (query.get("cursor") ?? `v${version}.0`).split(".");
   const start = Number(from);
@@ -110,10 +112,15 @@ function answer(query: URLSearchParams): Answer {
     )
     .sort(orderOf);
   const end = start + Number(query.get("limit"));
+  const first = page(all.length);
   return {
     status: 200,
     body: {
-      ...page(all.length),
+      ...first,
+      totals: {
+        ...first.totals,
+        unfinished_before: before ?? first.totals.unfinished_before,
+      },
       total: all.length,
       moves: all
         .slice(start, end)
@@ -180,6 +187,13 @@ const layOut = () => {
 /** What was on screen at each step: where focus was, and if the rows were old. */
 let seen: { focus: string; first: string | undefined; old: boolean }[] = [];
 
+/** How many lines the counts over the rows take, for what they say. */
+let linesOf: (counts: string) => number = () => 1;
+/** That of those on the page, and of those to come. */
+let countLines = { now: 1, next: 1 };
+/** How far down the rows start. */
+const headNow = () => HEAD + LINE * (countLines.now - 1);
+
 class Row {
   closest = () => this;
   key: string;
@@ -193,7 +207,8 @@ class Row {
     return drawnRows.includes(this.key);
   }
   getBoundingClientRect = () => {
-    const top = HEAD + (layOut().tops.get(this.key) ?? -ROW) - scroll + above;
+    const top =
+      headNow() + (layOut().tops.get(this.key) ?? -ROW) - scroll + above;
     return { top, bottom: top + heightOf(this.key) };
   };
   focus = () => focusOn(this);
@@ -226,6 +241,8 @@ const named = (name: string, at: number | (() => number) = 0) => {
   };
   return node;
 };
+/** A control of the page beside the jobs. */
+const elsewhere = named("a figure", 200);
 /** What is around the part that scrolls, as the drawer is. It never moves. */
 const around = {
   name: "around",
@@ -238,12 +255,33 @@ const nodes = {
   page: named("page heading"),
   refresh: named("Refresh list"),
   retry: named("Try again"),
-  more: named("Show more"),
+  more: named("Show more", () => headNow() + layOut().end),
+  allDates: named("All dates", 24),
   close: named("Close", 20),
-  kinds: named("All", () => kindsAt),
+  kinds: named("All", () => kindsAt + headNow() - HEAD),
 };
+/** The counts, under the jobs' heading, and those to come, laid out unseen. */
+const countsNode = Object.assign(named("counts", 56), {
+  getBoundingClientRect: () => ({
+    top: 56 - scroll,
+    bottom: 56 + LINE * countLines.now - scroll,
+  }),
+});
+Object.defineProperty(countsNode, "offsetHeight", {
+  get: () => LINE * countLines.now,
+});
+const countsToCome = named("counts to come");
+Object.defineProperty(countsToCome, "offsetHeight", {
+  get: () => LINE * countLines.next,
+});
 /** What goes with the jobs when the report itself is refused. */
-const ofTheJobs = [nodes.jobs, nodes.more, nodes.close, nodes.kinds];
+const ofTheJobs = [
+  nodes.allDates,
+  nodes.jobs,
+  nodes.more,
+  nodes.close,
+  nodes.kinds,
+];
 /** Controls of the report beside the jobs, as a test names them. */
 const ofTheReport = ["Export CSV", "a filter menu", "a date dialog"].map(
   (name) => named(name),
@@ -307,6 +345,9 @@ beforeEach(() => {
   [pages, queries, drawnRows, seen, held] = [[], [], [], [], null];
   [entries, on, replaced] = [[{ address: OPENING, state: null }], 0, 0];
   kindsAt = 80;
+  linesOf = () => 1;
+  before = null;
+  countLines = { now: 1, next: 1 };
   for (const node of [...Object.values(nodes), ...ofTheReport])
     Object.assign(node, { isConnected: true, ring: false });
   under = VIEW;
@@ -337,7 +378,7 @@ beforeEach(() => {
         return view;
       },
       get scrollHeight() {
-        return Math.max(view, HEAD + layOut().end + under);
+        return Math.max(view, headNow() + layOut().end + under);
       },
       contains: (node: unknown) => node !== BODY && node !== around,
       get scrollTop() {
@@ -503,7 +544,7 @@ function open(reader = "a", siteId = SITE) {
         : drawnRows.map(rowNode),
     getBoundingClientRect: () => ({
       top: above - scroll,
-      bottom: HEAD + layOut().end - scroll + above,
+      bottom: headNow() + layOut().end - scroll + above,
     }),
     lastElementChild: null,
     querySelector: (what: string) => {
@@ -519,12 +560,16 @@ function open(reader = "a", siteId = SITE) {
         ? nodes.jobs
         : String(props.className).includes("wkr-more")
           ? nodes.more
-          : props.className === "wkr-list-failed"
-            ? {
-                querySelector: () => nodes.retry,
-                contains: () => focus === nodes.retry,
-              }
-            : nodes.refresh;
+          : type === "p" && props.role === "status"
+            ? countsNode
+            : type === "p" && props["data-unseen"]
+              ? countsToCome
+              : props.className === "wkr-list-failed"
+                ? {
+                    querySelector: () => nodes.retry,
+                    contains: () => focus === nodes.retry,
+                  }
+                : nodes.refresh;
   /** The jobs as drawn now. What isn't drawn any more loses focus. */
   const jobs = () => {
     const drawnPage = given.active ? elements(whole.tree()) : [];
@@ -572,6 +617,13 @@ function open(reader = "a", siteId = SITE) {
           key: row.props["data-coming"],
           height: heightOf(row),
         }));
+      for (const { type, props } of all)
+        if (type === "p" && (props.role === "status" || props["data-unseen"]))
+          countLines[props["data-unseen"] ? "next" : "now"] = linesOf(
+            elements(props.children)
+              .flatMap((span) => span.props.children)
+              .join("; "),
+          );
       const there = (name: string) =>
         all.some((each) => String(each.props.className).includes(name));
       nodes.more.isConnected = there("wkr-more");
@@ -2140,9 +2192,16 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
     await at.settle();
     /** Lets the answers in, as far as they come. */
     const letIn = async () => {
+      const was = inView().map((row) => [row, topOf(row), heightOf(row)]);
       figuresHeld = null;
       letGo();
       await at.settle();
+      // Whatever else a test is of: rows let in leave those that showed alone.
+      const { moves, keepsRows } = at.control;
+      if (!moves.list || moves.busy || moves.notice || keepsRows.current)
+        return;
+      for (const [row, top, tall] of was as [string, number, number][])
+        assert.deepEqual([row, topOf(row), heightOf(row)], [row, top, tall]);
     };
     const finish = async () => {
       await letIn();
@@ -3794,6 +3853,90 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
               if (count) assert.equal(drawnRows[0], "top001:0");
             }
           });
+
+    // The counts are over the kinds and the rows, and under or beside the rest.
+    const stops: [string, () => unknown, boolean][] = [
+      ["Close", () => nodes.close, true],
+      ["All dates", () => nodes.allDates, true],
+      ["the jobs' heading", () => nodes.jobs, true],
+      ["something outside the jobs", () => elsewhere, true],
+      ["the kind control", () => nodes.kinds, false],
+      ["a row", () => rowNode("job003:0"), false],
+      ["Show more", () => nodes.more, false],
+      ["nothing", () => BODY, false],
+    ];
+    for (const wide of [true, false])
+      for (const [what, lines] of [
+        ["wrap", [1, 2]],
+        ["unwrap", [2, 1]],
+        ["change and keep their lines", [1, 1]],
+      ] as const)
+        for (const [where, y] of [
+          ["at the top", 0],
+          ["scrolled a little", 15],
+          // As the page is on return, with no scroll since.
+          ["past the header", null],
+        ] as const)
+          for (const [anchor, of, over] of stops) {
+            // That far up, `Show more` is out of view.
+            if (anchor === "Show more" && y !== null) continue;
+            const wraps = lines[0] !== lines[1];
+            // Above the counts it can't be kept still with the jobs as well,
+            // and at the top, or to go up past it, there is nothing to scroll.
+            const holds =
+              wraps && (y === 0 || (y === 15 && (over || what === "unwrap")));
+            it(`${holds ? "holds" : "updates"} when the counts ${what}, ${where}, on ${anchor}, ${wide ? "beside" : "drawer"}`, async () => {
+              linesOf = (counts) => (/250/.test(counts) ? lines[0] : lines[1]);
+              const { at, finish } = await loading(1, {
+                wide,
+                next: [...base(), move("x", -60.5)],
+              });
+              const on = of() as { focus: () => void };
+              if (of() === BODY) {
+                if (y !== null) showsStop(y, nodes.close);
+                pressNothing();
+              } else if (y !== null) showsStop(y, on);
+              else on.focus();
+              const still = place();
+              assert.ok(still.length > 0);
+              const from = scroll;
+              await finish();
+              assert.deepEqual(place(), still);
+              assert.equal(focus, on);
+              assert.equal(at.control.moves.differs, holds);
+              if (holds) assert.equal(scroll, from);
+            });
+          }
+
+    // The drawer, opened from a figure, has one short count.
+    for (const [what, from, to] of [
+      ["wrap", 7, 77777],
+      ["unwrap", 77777, 7],
+      ["change and keep their lines", 7, 8],
+    ] as const)
+      for (const how of ["at the top", "on Close", "on a row", "held"]) {
+        const wraps = what !== "change and keep their lines";
+        const holds = wraps && how !== "on a row";
+        it(`${holds ? "holds" : "updates"} when only the counts ${what}, ${how}`, async () => {
+          linesOf = (counts) => (/77,777/.test(counts) ? 2 : 1);
+          before = from;
+          const { at, finish } = await loading(1, { next: base() });
+          assert.equal(countLines.now, from === 77777 ? 2 : 1);
+          if (how === "at the top") showsStop(0, nodes.close);
+          if (how === "on Close") showsStop(15, nodes.close);
+          if (how === "held") {
+            input("wheel", { deltaY: -60 });
+            scroll -= 60;
+            heard();
+          }
+          const still = place();
+          before = to;
+          await finish();
+          assert.deepEqual(place(), still);
+          assert.equal(at.control.moves.differs, holds);
+          assert.equal(said(at), holds ? 1 : 0);
+        });
+      }
 
     it("lets a job that shows say something else at the same size", async () => {
       const { at, finish } = await loading(3, {

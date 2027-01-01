@@ -607,7 +607,9 @@ function useMoves({
         // The new rows are built and laid out first, which is the slow part. A
         // person can start to scroll meanwhile and be heard.
         const built = next;
-        if (!keepsRows.current) flushSync(() => setSwap(built));
+        // For rows that stay it is only the counts, which can take more lines.
+        const stays = keepsRows.current ? latest.current.list : null;
+        if (!stays || sameRows(stays, built)) flushSync(() => setSwap(built));
         // A frame tells only what came before it began, and one can have begun
         // before those were built. So this takes one that began since.
         const since = performance.now();
@@ -620,12 +622,15 @@ function useMoves({
         // so it is the page itself that says whether it has moved.
         lookAtPage.current();
       } while (goesOn(next));
-      if (place && was?.where === where && !keepsRows.current)
-        keepsRows.current = !mayLetIn.current(next);
       const fresh = { ...next, visit, where };
+      const held = keepsRows.current ? latest.current.list : null;
+      let lets = held === null || sameRows(held, fresh);
+      if (lets && (held || (place && was?.where === where)))
+        lets = mayLetIn.current(next);
+      if (!lets) keepsRows.current = true;
       flushSync(() => {
-        const rows = keepsRows.current ? latest.current.list : null;
-        const keeps = rows !== null && !sameRows(rows, fresh);
+        const rows = lets ? null : latest.current.list;
+        const keeps = rows !== null;
         if (!keeps) keepsRows.current = false;
         setNotice(null);
         setEnded((n) => n + 1);
