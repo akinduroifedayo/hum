@@ -168,6 +168,7 @@ describe("the week calls", () => {
           },
         ],
         held: [],
+        rejected: { total: 0, rows: [] },
       },
     });
     assert.deepEqual(hum.sent[0]?.body, {});
