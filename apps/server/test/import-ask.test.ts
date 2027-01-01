@@ -401,17 +401,36 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
   const removeSite = () =>
     withActor(t.h.pool, t.h.admin, (tx) => removeRecord(tx, "site", site));
 
-  /** Until a change to the site's AI settings is waiting for the gateway. */
-  async function waitingForLock() {
-    for (let tries = 0; tries < 200; tries++) {
-      const { rowCount } = await t.h.pool.query(
-        `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
-      );
-      if (rowCount) return;
-      await new Promise((done) => setTimeout(done, 10));
+  /** Until `n` requests or changes wait for the site's AI settings. Each look is a round trip, never a sleep. */
+  async function waitingForLock(n = 1) {
+    for (let looks = 0; looks < 5000; looks++) {
+      if ((await locks(false)) >= n) return;
     }
     assert.fail("no change is waiting");
+  }
+  /** How many hold the site's AI settings, or wait for them. */
+  const locks = async (granted: boolean): Promise<number> => {
+    const { rows } = await t.h.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_locks
+       WHERE locktype = 'advisory' AND granted = $1
+         AND ((classid::bigint << 32) | objid::bigint) = hashtextextended('ai_setting:' || $2, 0)
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      [granted, site],
+    );
+    return rows[0]?.n ?? 0;
+  };
+  /** What a test does while the provider has its request; the provider then answers whatever came of it. */
+  function whileAnswering(act: () => Promise<unknown>) {
+    let acted: Promise<unknown> | undefined;
+    chooses(undefined, async () => {
+      acted = act();
+      await acted.catch(() => {});
+    });
+    /** Fails the test with what went wrong there. */
+    return async () => {
+      assert.ok(acted, "the provider was asked");
+      await acted;
+    };
   }
 
   before(async () => {
@@ -1197,29 +1216,97 @@ P3,Quench collar,Glintkiln Hall,,
           assert.deepEqual(result, expected);
         });
 
-      for (const [what, change, expected] of changes.slice(0, 3))
-        it(`holds back the change when ${what} meanwhile, then drops the answer`, async () => {
+      /** One save each: `switchTo` turns a switch on first, and a request may go between the two. */
+      const once = (feature: "ask_hum" | "import_matching") => async () => {
+        const saved = await t.ai.setFeature(t.sam, site, feature, false);
+        assert.ok(!("error" in saved), JSON.stringify(saved));
+      };
+      for (const [what, change] of [
+        ["import matching goes off", once("import_matching")],
+        ["Ask Hum goes off", once("ask_hum")],
+        ["the site's AI goes off", siteAiOff],
+      ] as const) {
+        const expected = { outcome: "ai_off" };
+        it(`sends nothing when ${what} first, while it waits to send`, async () => {
+          const holder = await t.h.pool.connect();
+          let changing: Promise<unknown>;
+          let asking: Promise<ImportAskAnswer>;
+          let reached = () => {};
+          const sending = new Promise<void>((resolve) => {
+            reached = resolve;
+          });
+          try {
+            await holder.query("BEGIN");
+            await holder.query(
+              "SELECT pg_advisory_xact_lock_shared(hashtextextended('ai_setting:' || $1, 0))",
+              [site],
+            );
+            // The switch is first in line, and the request behind it.
+            changing = change();
+            await waitingForLock();
+            asking = go({
+              gateway: {
+                ...t.gateway,
+                send(...request) {
+                  reached();
+                  return t.gateway.send(...request);
+                },
+              },
+            });
+            await Promise.race([sending, asking]);
+            await waitingForLock(2);
+          } finally {
+            await holder.query("ROLLBACK");
+            holder.release();
+          }
+          assert.deepEqual(await asking, expected);
+          await changing;
+          assert.equal(t.requests.length, 0);
+          assert.equal(await locks(true), 0);
+        });
+
+        it(`makes the change wait when ${what} before the whole request has gone`, async () => {
           let changed = false;
           let changing: Promise<unknown> = Promise.resolve();
-          chooses(undefined, async () => {
-            changing = change().then(() => {
-              changed = true;
-            });
-            await waitingForLock();
-            assert.equal(changed, false);
-          });
-          const gateway: AiGateway = {
-            ...t.gateway,
-            async send(...request) {
-              const answer = await t.gateway.send(...request);
-              await changing;
-              return answer;
+          const held: string[] = [];
+          const gateway = createAiGateway({
+            pool: t.h.appPool,
+            config: t.config,
+            // Holding the settings, and its request not away yet.
+            fetch: async (...request) => {
+              changing = change().then(() => {
+                changed = true;
+              });
+              await waitingForLock();
+              held.push(changed ? "changed" : "waits");
+              assert.equal(t.requests.length, 0);
+              return fetch(...request);
             },
-          };
+          });
+          const answered = whileAnswering(async () => {
+            await changing;
+            held.push("changed before the headers");
+          });
           assert.deepEqual(await go({ gateway }), expected);
+          await answered();
+          assert.deepEqual(held, ["waits", "changed before the headers"]);
+          assert.equal(t.requests.length, 1);
+          assert.equal(await locks(true), 0);
+        });
+
+        it(`lets the change through when ${what} before the headers, and drops the answer`, async () => {
+          let changed = false;
+          const answered = whileAnswering(async () => {
+            await change();
+            changed = true;
+          });
+          assert.deepEqual(await go(), expected);
+          await answered();
           assert.equal(changed, true);
           assert.equal(t.requests.length, 1);
+          assert.equal(await locks(true), 0);
         });
+      }
 
       for (const [what, change, expected] of changes.slice(3))
         it(`lets the change through when ${what} meanwhile, and drops the answer`, async () => {

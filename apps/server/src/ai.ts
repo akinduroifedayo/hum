@@ -779,6 +779,8 @@ export function createAiGateway({
     ) {
       const features = [feature, ...also];
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
+      /** Ends a request nobody will read the answer of. */
+      const given = new AbortController();
       const payload = projectPayload(feature, input);
       const guarded = features.flatMap((each) => {
         const action = SENDER_NEEDS[each];
@@ -874,7 +876,11 @@ export function createAiGateway({
               },
               body: sent,
               redirect: "error",
-              signal: signal ? AbortSignal.any([signal, limit]) : limit,
+              signal: AbortSignal.any([
+                limit,
+                given.signal,
+                ...(signal ? [signal] : []),
+              ]),
             }),
           );
           // The settings are held until the whole request has gone, so nothing
@@ -894,8 +900,12 @@ export function createAiGateway({
             },
           };
         } catch {
+          given.abort();
           return { sent: false, reason: "unreachable" };
         }
+      }).catch((err) => {
+        given.abort();
+        throw err;
       });
       if ("sent" in answered) return answered;
       const { receipt, period } = answered;

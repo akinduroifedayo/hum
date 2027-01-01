@@ -298,8 +298,42 @@ describe("a provider that takes the request and sends no headers", () => {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const id = "slow-model";
+    let commit: (() => Promise<void>) | undefined;
+    /** Hum's own pool, with a step before the next COMMIT. */
+    const pool = new Proxy(h.appPool, {
+      get(of, key) {
+        if (key !== "connect") return Reflect.get(of, key);
+        return async () => {
+          const client = await of.connect();
+          return new Proxy(client, {
+            get(held, name) {
+              const value = Reflect.get(held, name);
+              if (name === "query")
+                return async (...sql: unknown[]) => {
+                  const step = commit;
+                  if (sql[0] === "COMMIT" && step) {
+                    commit = undefined;
+                    await step();
+                  }
+                  return value.apply(held, sql);
+                };
+              return typeof value === "function" ? value.bind(held) : value;
+            },
+          });
+        };
+      },
+    });
     const gateway = createAiGateway({
-      pool: h.appPool,
+      pool,
+      // Says that it failed, and leaves the failure to Hum.
+      fetch: async (...request) => {
+        try {
+          return await fetch(...request);
+        } catch (err) {
+          server.emit("failed");
+          throw err;
+        }
+      },
       config: parseAiConfig(
         {
           local_servers: [
@@ -331,9 +365,20 @@ describe("a provider that takes the request and sends no headers", () => {
     return {
       got,
       // Larger than what a network takes at once, as a recording is.
-      ask: () =>
-        gateway.send(site, "ask_hum", { question: "Why? ".repeat(3000) }),
+      ask: (
+        on: { signal?: AbortSignal; commit?: () => Promise<void> } = {},
+      ) => {
+        commit = on.commit;
+        return gateway.send(
+          site,
+          "ask_hum",
+          { question: "Why? ".repeat(3000) },
+          on.signal,
+        );
+      },
       taken: () => once(server, "taken"),
+      failed: () => once(server, "failed"),
+      hangUp: () => server.closeAllConnections(),
       answer: () => {
         for (const res of waiting.splice(0)) res.end(JSON.stringify(ANSWER));
       },
@@ -378,6 +423,88 @@ describe("a provider that takes the request and sends no headers", () => {
       provider.answer();
       assert.equal(reasonOf(await fresh), "sent");
       assert.equal(provider.got.length, 4);
+    } finally {
+      provider.close();
+    }
+  });
+
+  const UNREACHABLE = { sent: false, reason: "unreachable" };
+  const saysOff = async () => {
+    await set({ mode: "off" });
+    await set({ mode: "local" });
+  };
+
+  it("says it can't be reached when it hangs up after the request, and keeps nothing waiting", async () => {
+    const provider = await slowProvider();
+    try {
+      const taken = provider.taken();
+      const asked = provider.ask();
+      await taken;
+      // Saved at once, so the send holds nothing while it waits.
+      await saysOff();
+      provider.hangUp();
+      assert.deepEqual(await asked, UNREACHABLE);
+      await saysOff();
+      assert.equal(provider.got.length, 1);
+    } finally {
+      provider.close();
+    }
+  });
+
+  it("says so too when it hangs up while the send lets the settings go", async () => {
+    const provider = await slowProvider();
+    try {
+      const taken = provider.taken();
+      const failed = provider.failed();
+      const asked = provider.ask({
+        commit: async () => {
+          await taken;
+          provider.hangUp();
+          await failed;
+          // Time for a failure nobody handles to end the test.
+          await h.pool.query("SELECT 1");
+        },
+      });
+      assert.deepEqual(await asked, UNREACHABLE);
+      await saysOff();
+      assert.equal(provider.got.length, 1);
+    } finally {
+      provider.close();
+    }
+  });
+
+  it("stops when the person who asked goes away", async () => {
+    const provider = await slowProvider();
+    try {
+      const gone = new AbortController();
+      const taken = provider.taken();
+      const asked = provider.ask({ signal: gone.signal });
+      await taken;
+      gone.abort();
+      assert.deepEqual(await asked, UNREACHABLE);
+      await saysOff();
+    } finally {
+      provider.close();
+    }
+  });
+
+  it("gives its request up when the database fails as the settings are let go", async () => {
+    const provider = await slowProvider();
+    try {
+      const taken = provider.taken();
+      const failed = provider.failed();
+      await assert.rejects(
+        provider.ask({
+          commit: async () => {
+            await taken;
+            throw new Error("the database went away");
+          },
+        }),
+        /the database went away/,
+      );
+      // The provider never answers or hangs up: only giving up ends it.
+      await failed;
+      await saysOff();
     } finally {
       provider.close();
     }
