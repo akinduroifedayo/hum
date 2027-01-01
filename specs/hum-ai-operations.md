@@ -491,7 +491,7 @@ Use the [complete register](hum-ai-register.csv) for reverse lookup by ID. The o
 
 The [route map](hum-ai-routes.csv) accounts for all 633 entries in apps/server/src/permissions.ts. The line number identifies the rule, including named expressions whose definitions live above the table. 610 rows map to one or more operations. The remaining 23 have specific transport or infrastructure reasons. Exclusion from the manual denominator never excuses permission, egress or write checks. Each route lists related user intentions. A route's existence does not establish that it implements every variant or that its MCP tool accepts every argument.
 
-The [surface map](hum-ai-surfaces.csv) expands the sync envelope using packages/sync/src/registry.ts. It covers all 26 writable tables and their 73 operation or command combinations. Discard is a queue action under OP-208. Client references are relative to apps/web/src and apps/mobile/src. The 42 focused client mappings include offline queues, scans, evidence capture, import review, filters and trusted gestures. The route map adds literal path references as search aids only. Matching paths can share verbs, and computed URLs and client-only interactions can escape this scan. A blank reference means no literal match. It does not establish platform exclusion. iOS and Android require independent verification.
+The [surface map](hum-ai-surfaces.csv) expands the sync envelope using packages/sync/src/registry.ts. It covers all 26 writable tables and their 75 operation or command combinations. Restarting a stop (OP-109) and dismissing a close-out draft (OP-469) were added when the coverage check found them unmapped (#1797). Discard is a queue action under OP-208. Client references are relative to apps/web/src and apps/mobile/src. The 42 focused client mappings include offline queues, scans, evidence capture, import review, filters and trusted gestures. The route map adds literal path references as search aids only. Matching paths can share verbs, and computed URLs and client-only interactions can escape this scan. A blank reference means no literal match. It does not establish platform exclusion. iOS and Android require independent verification.
 
 ## Outside callers
 
@@ -511,3 +511,22 @@ The pinned agentCall function classifies 166 routes as read, 237 as person_only,
 Use every inventoried manual operation on each applicable platform and role, less documented and approved exclusions only. Pending, unsupported and failed cases stay visible. New controls enter the inventory before release. Count a required trusted handoff only when it opens the correct control with permitted context and returns the outcome. Never use it to hide missing draft support. Keep employee performance analysis excluded and route legitimate assignment filters to the manual control. Show my assigned work remains an operational lookup. Generated workspaces remain excluded.
 
 The mapping is a static planning baseline. For each affected ticket reconcile the actual screen controls, aliases, role groups, offline states and argument variants against its IDs. Add missing IDs and record exclusions before freezing that scope. Track manual and conversational outcomes separately for web, iOS, Android and any external caller. Unresolved coverage blocks the affected parity claim. No behavioral passes are implied.
+
+## When the coverage check fails
+
+`node scripts/operation-coverage.mjs` compares this inventory with the code, and `pnpm lint` runs it. Each failure names the entry, where it is, what is missing and the file to edit. Most print a row to paste.
+
+| Failure | Fix |
+| --- | --- |
+| A new route, MCP tool or status move | Add or complete the row in the [route map](hum-ai-routes.csv), with the tool under `MCP tools`. |
+| A new sync operation or command, or a new client control | Add a row to the [surface map](hum-ai-surfaces.csv). `controls` names what the client file declares. |
+| A changed rule, role or agent policy | Check that its operations still fit, then update the row. Who each action lets through is in the [role map](hum-ai-roles.csv). |
+| A route, command or client file that is gone | Correct or delete its map row. Its operations stay in the register. |
+| A new operation | Add the next free ID to the register, from OP-671. OP-001 to OP-670 stay as they are. |
+
+- **Operation or exclusion.** Give operation IDs, or a reason that says what the entry is, such as "restore chunk". Never both.
+- **Roles.** Routes and sync changes name the action or roles the code asks for. A client control names an action, a list such as `roles Planner, Admin`, or `unknown`.
+- **Platforms.** Judge web, iOS and Android each on its own: `web unverified | ios unknown | android excluded: reason`. `unverified` means code refers to it and nobody has checked it works. `unknown` means no literal match was found, never that the platform is excluded. An operation from OP-671 on can't leave a platform or its role unknown.
+- **Behavior.** It stays `untested`, `pending`, `unsupported` or `failed`. All of them stay in the count. This check can't record a pass.
+
+A client control is a top-level declaration in a web or phone `.tsx` file whose JSX sets a gesture prop such as `onPress` or `onClick`. The check can't see a button added inside a declaration that already counts, a gesture set another way, or an offline queue with no JSX. The [unreconciled controls](hum-ai-unreconciled-controls.csv) had no operation when the check began: 873 on web and 619 on phones. That list may only shrink, and it is a gap in the inventory, not an exclusion.

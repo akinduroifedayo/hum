@@ -467,7 +467,7 @@ OP-465,Guide,hold work undo,route,753,sync work_order,untested
 OP-466,Guide,confirm closeout,route,759,sync work_order_closeout,untested
 OP-467,Guide,confirm closeout for other,route,760,sync work_order_closeout,untested
 OP-468,Guide,confirm draft for other,route,767,sync work_order_closeout,untested
-OP-469,Guide,dismiss draft,route,771,,untested
+OP-469,Guide,dismiss draft,route,771,sync work_order_closeout,untested
 OP-470,Guide,retry draft,route,772,,untested
 OP-471,Propose,edit step,route,778,,untested
 OP-472,Guide,remove step,route,779,,untested
