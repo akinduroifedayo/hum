@@ -851,16 +851,31 @@ export function checkCoverage(maps, sources) {
       gone(`action ${action}`, MAPS.roles, "every route and sync rule");
 
   // Each operation keeps the evidence its basis claims, and a new one is settled.
+  const inClients = new Set(
+    routeRows
+      .filter(
+        (row) =>
+          row["web path references"].trim() ||
+          row["mobile path references"].trim(),
+      )
+      .flatMap((row) => idsOf(row["operation IDs"])),
+  );
   for (const [id, [row]] of seen) {
     const so = covered.get(id);
     const from = MAPS.register;
     if (numberOf(id) > BASELINE) {
       const missing = [];
+      // A route no client uses yet is unknown everywhere: pending, never excluded.
+      const pending =
+        so &&
+        !so.kinds.has("surface") &&
+        !Object.keys(so.at).length &&
+        !inClients.has(id);
       if (!so)
         missing.push("a row that maps a route, sync command or control to it");
       if (!so?.roles) missing.push("role: no row says who may use it");
       for (const platform of PLATFORMS)
-        if (!so?.at[platform])
+        if (!so?.at[platform] && !pending)
           missing.push(
             `platform: ${platform} is unknown; say unverified, or excluded: why`,
           );

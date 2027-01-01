@@ -670,3 +670,4 @@ OP-668,Guide,choose main photo,client or sync,,web locations/MainPhotoDialog.tsx
 OP-669,Guide,prepare nameplate photo,client or sync,,web nameplate-photo.ts,untested
 OP-670,Read,filter compliance,client or sync,,web pm-compliance-filters.ts,untested
 OP-671,Propose,record restart,route,674,sync asset_downtime,untested
+OP-672,Read,find work for an opening,route,,,untested

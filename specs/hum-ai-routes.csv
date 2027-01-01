@@ -323,7 +323,7 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 648,POST,/api/sites/:siteId/work-orders,"{ kind: ""anyOf"", actions: [""planWorkOrders"", ""startAndCompleteWork""], why: ""a Planner raises any; someone on the work raises a follow-up from a checklist step (WO rule 22, issue 171, `workOrderCreateAction`)"", }",OP-142 OP-033,,write_allowed,propose_work_order,Propose Propose,untested,planner-home-api.ts:19 | work-orders-api.ts:606 | work-orders-api.ts:652,work-orders/approvals-saved.ts:328,planWorkOrders or startAndCompleteWork,web unverified | ios unverified | android unverified
 654,GET,/api/sites/:siteId/weeks/:weekStart/draft,read,OP-447,,read,get_week_draft,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 655,POST,/api/sites/:siteId/weeks/:weekStart/draft,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-448,,not_yet,,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
-659,POST,/api/sites/:siteId/weeks/:weekStart/draft/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-449,,not_yet,,Guide,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+659,POST,/api/sites/:siteId/weeks/:weekStart/draft/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-449 OP-048,,not_yet,,Guide Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
 663,GET,/api/sites/:siteId/weeks/:weekStart/recovery-plan,read,OP-450,,read,get_recovery_plan,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 664,POST,/api/sites/:siteId/weeks/:weekStart/recovery-plan/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-451,,not_yet,,Guide,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
 668,GET,/api/assets/:id/downtime,read,OP-106,,person_only,,Read,untested,work-orders/AssetDowntime.tsx:142,,readSiteRecords,web unverified | ios unknown | android unknown
@@ -429,6 +429,7 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 912,GET,/api/sites/:siteId/weeks/:weekStart,read,OP-047,,read,get_week,Read,untested,week-api.ts:286,work-orders/week-api.ts:245,readSiteRecords,web unverified | ios unverified | android unverified
 913,GET,/api/sites/:siteId/weeks/:weekStart/pms,read,OP-514,,read,list_week_pms,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 914,GET,/api/sites/:siteId/weeks/:weekStart/conflicts,read,OP-046,,read,list_week_conflicts,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+,GET,/api/sites/:siteId/weeks/:weekStart/ready-alternatives,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-672,,person_only,,Read,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
 915,POST,/api/sites/:siteId/weeks/:weekStart/lock,"{ kind: ""action"", action: ""lockWeek"", }",OP-515,,not_yet,,Guide,untested,,,lockWeek,web unknown | ios unknown | android unknown
 919,POST,/api/sites/:siteId/weeks/:weekStart/unlock,"{ kind: ""action"", action: ""lockWeek"", }",OP-516,,not_yet,,Guide,untested,,,lockWeek,web unknown | ios unknown | android unknown
 923,POST,/api/sites/:siteId/shifts,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-517,,not_yet,,Guide,untested,,,editCrewsAndShifts,web unknown | ios unknown | android unknown

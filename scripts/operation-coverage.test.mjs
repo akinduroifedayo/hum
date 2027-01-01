@@ -70,7 +70,7 @@ const newRouteRow = {
   method: "POST",
   "registered path": newRoute.path,
   "permission rule expression": newRoute.code,
-  "operation IDs": "OP-672",
+  "operation IDs": "OP-673",
   "agent policy": "not_yet",
   "target paths in ID order": "Propose",
   behavior: "untested",
@@ -79,7 +79,7 @@ const newRouteRow = {
     "web unverified | ios excluded: pumps are set up on the web | android excluded: pumps are set up on the web",
 };
 const newOperation = {
-  operation: "OP-672",
+  operation: "OP-673",
   "target path": "Propose",
   task: "add pump",
   basis: "route",
@@ -94,18 +94,18 @@ test("the inventory matches the code, entry for entry", () => {
   assert.deepEqual(
     { ...counts, controls: undefined, unknown: undefined },
     {
-      operations: 671,
+      operations: 672,
       baseline: 670,
       basis: {
-        route: 573,
+        route: 574,
         "client or sync": 27,
         "derived or manual": 31,
         "target only": 40,
       },
-      behavior: { untested: 671 },
-      routes: 634,
+      behavior: { untested: 672 },
+      routes: 635,
       routesExcluded: 23,
-      agents: { read: 167, person_only: 237, not_yet: 201, write_allowed: 29 },
+      agents: { read: 167, person_only: 238, not_yet: 201, write_allowed: 29 },
       sync: 75,
       syncTables: 26,
       clientRows: 71,
@@ -127,7 +127,7 @@ test("the command passes with no AI key, database or network setting", () => {
   assert.equal(run.status, 0, run.stderr);
   has(
     run.stdout,
-    "671 operations (670 baseline)",
+    "672 operations (670 baseline)",
     "No behavior is checked here",
   );
 });
@@ -543,11 +543,11 @@ test("every baseline ID stays, exactly once", () => {
 
   const moved = said(
     edit("register", (rows) => {
-      rows[at(rows, "OP-300")].operation = "OP-672";
+      rows[at(rows, "OP-300")].operation = "OP-673";
     }),
     sources,
   ).join("\n");
-  has(moved, "operation OP-300 is gone or was renumbered", "OP-672 is new");
+  has(moved, "operation OP-300 is gone or was renumbered", "OP-673 is new");
 });
 
 test("a baseline operation keeps its meaning", () => {
@@ -586,7 +586,7 @@ test("an operation can't be marked as passed", () => {
     sources,
   );
   assert.deepEqual(pending.problems, []);
-  assert.equal(pending.counts.operations, 671);
+  assert.equal(pending.counts.operations, 672);
 });
 
 test("a new operation with a complete mapping passes and keeps the baseline", () => {
@@ -596,7 +596,7 @@ test("a new operation with a complete mapping passes and keeps the baseline", ()
   };
   const { problems, counts } = checkCoverage(both, withRoute);
   assert.deepEqual(problems.map(say), []);
-  assert.equal(counts.operations, 672);
+  assert.equal(counts.operations, 673);
   assert.equal(counts.baseline, 670);
 });
 
@@ -610,9 +610,63 @@ test("a new operation can't leave a platform unknown", () => {
   };
   has(
     only(both, withRoute),
-    "operation OP-672 is new and its mapping isn't settled",
+    "operation OP-673 is new and its mapping isn't settled",
     "platform: ios is unknown",
     "platform: android is unknown",
+  );
+});
+
+test("a new operation nobody has built a screen for stays pending, not excluded", () => {
+  const nowhere = {
+    ...newRouteRow,
+    platforms: "web unknown | ios unknown | android unknown",
+  };
+  const withRow = (row) => ({
+    ...add("routes", row),
+    register: add("register", newOperation).register,
+  });
+  const { problems, counts } = checkCoverage(withRow(nowhere), withRoute);
+  assert.deepEqual(problems.map(say), []);
+  const before = checkCoverage(maps, sources).counts.unknown;
+  for (const platform of ["web", "ios", "android"])
+    assert.equal(counts.unknown[platform], before[platform] + 1);
+
+  const unsettled = [
+    "operation OP-673 is new and its mapping isn't settled",
+    "platform: web is unknown",
+  ];
+  has(
+    only(
+      withRow({ ...nowhere, "web path references": "pumps-api.ts:4" }),
+      withRoute,
+    ),
+    ...unsettled,
+  );
+  const control = {
+    surface: "web",
+    "source or table": "pumps/Pump.tsx",
+    action: "add pump",
+    "operation IDs": "OP-673",
+    controls: "Pump",
+    gestures: "Pump:onClick",
+    roles: "buildPms",
+    platforms: "web unknown",
+  };
+  has(
+    only(
+      { ...withRow(nowhere), surfaces: add("surfaces", control).surfaces },
+      {
+        ...withRoute,
+        client: new Map([
+          ...sources.client,
+          [
+            "apps/web/src/pumps/Pump.tsx",
+            "export const Pump = () => <button onClick={go} />;\n",
+          ],
+        ]),
+      },
+    ),
+    ...unsettled,
   );
 });
 
