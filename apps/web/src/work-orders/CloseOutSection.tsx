@@ -409,7 +409,10 @@ export function CloseOutEditor({
   const [localResult, setLocalResult] = useState<{
     press: number;
     text: string;
+    checked: boolean;
+    version: number | undefined;
   } | null>(null);
+  const result = localResult?.version === held?.version ? localResult : null;
   // Closing a comparison and wrapping the result can both move the actions.
   // Keep the next tap on Save even if the browser already anchored the scroll.
   useLayoutEffect(() => {
@@ -469,17 +472,21 @@ export function CloseOutEditor({
   useEffect(() => {
     if (!receipt || (receipt.confirmed && form.confirmation)) return;
     setReceipt(null);
-    notify(
-      dirty
+    // Keep the entire recovery sequence in the editor. A floating receipt
+    // would outlive this check and cover the next action.
+    setLocalResult((last) => ({
+      press: (last?.press ?? 0) + 1,
+      checked: true,
+      version: held?.version,
+      text: dirty
         ? t("web.guestChoice.newer", {
             result: receipt.saveOnly
               ? t("web.guestChoice.earlier")
               : receipt.text,
           })
         : receipt.text,
-      !dirty,
-    );
-  }, [receipt, dirty, notify, form.confirmation]);
+    }));
+  }, [receipt, dirty, held?.version, form.confirmation]);
   const checkReturn = useRef<string | null>(null);
   useEffect(() => {
     if (finalMove === "check") {
@@ -489,14 +496,13 @@ export function CloseOutEditor({
     if (checking || !checkReturn.current) return;
     const target = checkReturn.current;
     checkReturn.current = null;
-    // Check again disappears when the read settles all choices. Leave
+    // Check again may become a fresh comparison. Leave
     // focus alone if the guest has already moved to another control.
     if (
-      !review &&
       typeof document !== "undefined" &&
       document.activeElement === document.body
     )
-      document.getElementById?.(target)?.focus();
+      document.getElementById?.(review ? `${base}-review` : target)?.focus();
   }, [checking, review, finalMove, base]);
   const choices =
     review &&
@@ -506,10 +512,13 @@ export function CloseOutEditor({
       seenOf(held),
       base,
       busy,
-      (next) =>
-        setForm((f) => (f.review === review ? { ...f, review: next } : f)),
+      (next) => {
+        setLocalResult(null);
+        setForm((f) => (f.review === review ? { ...f, review: next } : f));
+      },
       async () => {
         if (!onCheck || checking) return;
+        setLocalResult(null);
         checkReturn.current = `${base}-${review.action?.press ?? "save"}`;
         setChecking(true);
         const latest = await onCheck();
@@ -910,6 +919,7 @@ export function CloseOutEditor({
       !checklistReady
     )
       return;
+    setLocalResult(null);
     setShowErrors(true);
     if (check.checklist?.gap === "blank_required") onChecklistBlocked();
     if (check.summary || check.checklist) {
@@ -979,12 +989,15 @@ export function CloseOutEditor({
         setProblem(null);
         setLocalResult((last) => ({
           press: (last?.press ?? 0) + 1,
+          checked: false,
+          version: held?.version,
           text: review
             ? t("web.guestChoice.keptSaved")
             : t("web.guestChoice.followUpFixed"),
         }));
         return;
       }
+      setLocalResult(null);
       if (!Object.values(offered).includes(null)) return onCancel();
       // A choice of the saved value needs no PATCH. Cancel would remount
       // the editor and forget which proposal fields were left out.
@@ -993,6 +1006,7 @@ export function CloseOutEditor({
       setProblem(null);
       return;
     }
+    setLocalResult(null);
     if (!beginPress("save")) return;
     setSavingLater(true);
     setProblem(null);
@@ -1021,6 +1035,7 @@ export function CloseOutEditor({
       return;
     if (saveForLater && quantityWaits(selected))
       return setProblem(words.partBlank);
+    setLocalResult(null);
     if (!beginPress("confirm_draft")) return;
     setDraftBusy("confirm");
     setProblem(null);
@@ -1048,6 +1063,7 @@ export function CloseOutEditor({
 
   const dismiss = async () => {
     if (!online || blocked() || draftBusy) return;
+    setLocalResult(null);
     setDraftBusy("dismiss");
     setProblem(null);
     const result = await works.confirmCloseOut(order.id, {
@@ -1061,6 +1077,7 @@ export function CloseOutEditor({
 
   const retry = async () => {
     if (!online || savingGuest || draftBusy || canSubmit?.() === false) return;
+    setLocalResult(null);
     setDraftBusy("retry");
     setProblem(null);
     const result = await works.retryDraft(order.id);
@@ -1204,7 +1221,10 @@ export function CloseOutEditor({
           decide={mayDecideDraft}
           lists={lists}
           edits={edits}
-          onEdits={setEdits}
+          onEdits={(next) => {
+            setLocalResult(null);
+            setEdits(next);
+          }}
           busy={draftBusy}
           online={online && !saving && !savingGuest}
           onConfirmAll={() => void confirmAll()}
@@ -1461,6 +1481,15 @@ export function CloseOutEditor({
         {errors.note ? <p className="co-error">{errors.note}</p> : null}
       </div>
 
+      {guest && (
+        <div className="co-recovery-result" role="status">
+          {!finalMove && result?.checked && (
+            <p key={result.press} className="wo-note">
+              {result.text}
+            </p>
+          )}
+        </div>
+      )}
       {!finalMove && followUpWarning ? (
         <div className="wo-note is-redline">
           <Icon id="alert" size={16} />
@@ -1469,8 +1498,8 @@ export function CloseOutEditor({
               <p>{followUpWarning}</p>
             </div>
             <p className="co-follow-up-result" role="status">
-              {localResult && (
-                <span key={localResult.press}>{localResult.text}</span>
+              {result && !result.checked && (
+                <span key={result.press}>{result.text}</span>
               )}
             </p>
           </div>

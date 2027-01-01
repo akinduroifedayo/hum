@@ -5205,6 +5205,19 @@ describe("guest recovery across visits", () => {
   const OTHER = "b0000000-0000-4000-8000-00000000000b";
   afterEach(unmountAll);
 
+  function checkedResult(guest: Awaited<ReturnType<typeof open>>) {
+    assert.equal(
+      guest.notice,
+      null,
+      "Check again must not cover the close-out actions",
+    );
+    const status = guest
+      .rows()
+      .find((e) => e.props.className === "co-recovery-result");
+    assert.equal(status?.props.role, "status");
+    return status?.props.children?.props?.children;
+  }
+
   async function left(server = hum(), finishing = false) {
     const guest = await open(server);
     fill(guest);
@@ -6487,17 +6500,20 @@ describe("guest recovery across visits", () => {
         return;
       }
       if (change === "none" || change === "same") {
-        assert.equal(guest.notice?.text, words.draft.confirmedToast);
+        assert.equal(checkedResult(guest), words.draft.confirmedToast);
         assert.equal(unsavedDraft(), null);
         return;
       }
       if (change !== "reopen")
-        assert.match(guest.notice?.text ?? "", /newer edits aren’t saved/);
+        assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
       if (change === "combined saved" || change === "follow-up") {
         const saved = change === "combined saved";
         if (!saved) assert.match(String(guest.alert()), /Check guard fit/);
-        if (saved) guest.choice("remedy", "saved").onChange();
-        guest.dismiss();
+        if (saved) {
+          guest.choice("remedy", "saved").onChange();
+          await guest.settled();
+          assert.equal(checkedResult(guest), undefined);
+        }
         let previous: unknown = null;
         for (const first of [true, false, false]) {
           await guest.press(words.saveForLater);
@@ -6514,6 +6530,7 @@ describe("guest recovery across visits", () => {
           const status = guest
             .rows()
             .find((e) => e.props.className === "co-follow-up-result");
+          assert.equal(checkedResult(guest), undefined);
           assert.equal(status?.props.role, "status");
           const answer = status?.props.children;
           assert.ok(answer?.key != null);
@@ -6559,6 +6576,7 @@ describe("guest recovery across visits", () => {
       await guest.reopen();
       assert.equal(guest.choice(field).checked, false);
       guest.choice(field).onChange();
+      assert.equal(checkedResult(guest), undefined);
       await guest.press(words.saveForLater);
       assert.deepEqual(
         server.stored?.[field],
@@ -6592,7 +6610,7 @@ describe("guest recovery across visits", () => {
     assert.ok(
       !guest.rows().some((e) => e.props.className === "co-choice-summary"),
     );
-    assert.equal(guest.notice?.text, words.draft.confirmedToast);
+    assert.equal(checkedResult(guest), words.draft.confirmedToast);
   });
 
   it("keeps an explicitly retyped ring against a staff quantity", async () => {
@@ -6666,7 +6684,7 @@ describe("guest recovery across visits", () => {
       assert.equal(server.stored?.note, NOTE);
       assert.equal(server.stored?.confirmed_at, null);
       assert.equal(
-        guest.notice?.text,
+        checkedResult(guest),
         action === "complete"
           ? "Your close-out was saved. The work order isn’t complete."
           : "Your note was saved. The proposal wasn’t confirmed.",
@@ -6701,9 +6719,9 @@ describe("guest recovery across visits", () => {
       assert.equal(supplied.length, 1);
       assert.equal(server.stored?.note, NOTE);
       assert.equal(guest.shows.note, "Check the gasket");
-      assert.match(guest.notice?.text ?? "", /newer edits aren’t saved/);
+      assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
       assert.match(
-        guest.notice?.text ?? "",
+        checkedResult(guest) ?? "",
         action === "complete" ? /isn’t complete/ : /wasn’t confirmed/,
       );
     });
@@ -6960,7 +6978,7 @@ describe("guest recovery across visits", () => {
     await complete(guest);
     await guest.press("Check again");
     assert.equal(
-      guest.notice?.text,
+      checkedResult(guest),
       "Close-out saved and confirmed. The work order isn’t complete.",
     );
     assert.equal(server.patches.length, 1);
@@ -7631,7 +7649,7 @@ describe("guest recovery across visits", () => {
         assert.equal(supplied.length, 1);
         assert.equal(guest.shows.note, newer);
         if (!partial)
-          assert.match(guest.notice?.text ?? "", /newer edits aren’t saved/);
+          assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
         if (partial) {
           assert.equal(guest.choice("cause").checked, false);
           assert.equal(guest.control(words.saveForLater).disabled, true);
@@ -7730,8 +7748,11 @@ describe("guest recovery across visits", () => {
     assert.equal(supplied.length, 1);
     assert.equal(server.patches.length, 1);
     assert.equal(server.stored?.note, NOTE);
-    assert.equal(guest.notice?.text, words.savedForLater);
+    assert.equal(checkedResult(guest), words.savedForLater);
     assert.equal(guest.shows.note, NOTE);
+    guest.note("Later inspection");
+    assert.equal(checkedResult(guest), undefined);
+    assert.equal(supplied.length, 1);
     assert.ok(
       !guest.rows().some((e) => e.props.className === "co-choice-summary"),
     );

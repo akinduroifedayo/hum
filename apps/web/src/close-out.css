@@ -2,6 +2,14 @@
    and Settings › Close-out. Existing Quiet Flow tokens only: hairlines, no
    coloured edges, tint only for #1764 choices, redline only for validation. */
 
+/* Keep the polite region mounted without adding a blank grid row. */
+.co-recovery-result:empty {
+  position: absolute;
+}
+.co-recovery-result > p {
+  margin: 0;
+}
+
 .co-follow-up-warning {
   overflow-wrap: anywhere;
 }
