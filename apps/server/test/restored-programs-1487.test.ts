@@ -642,6 +642,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         if (!stops) {
           await dropStopPermission(from.owner);
           back.push(without(EXPORT_RECORDS, "stop_observation"));
+          back.push(without(EXPORT_RECORDS, "site_stop_reasons"));
         }
         let path = join(dir, `${name}.zip`);
         await exported(from.app, admin, path);

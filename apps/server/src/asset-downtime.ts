@@ -303,6 +303,10 @@ function answerValues(
       };
 }
 
+/** What a report answers: a default Unknown for planned is no answer. */
+const answersGiven = (planned: Planned): readonly (keyof AnswerStamps)[] =>
+  planned === "unknown" ? answerFields : ["planned", ...answerFields];
+
 /** Of these answers, the ones this stop still has open. */
 function openAnswers(row: AnswerFields, answers: StopAnswers): StopAnswers {
   return Object.fromEntries(
@@ -343,7 +347,7 @@ export async function shareStop(
     stopped_at,
     planned,
     start_uncertain,
-    ...answerValues(answers, madeAt),
+    ...answerValues(answers, madeAt, { fields: answersGiven(planned) }),
   });
   const { rows } = await tx.client.query<DowntimeRow & { open: string | null }>(
     `SELECT d.*, ${openStopOrder("d")} AS open FROM asset_downtime d
@@ -456,7 +460,9 @@ export async function insertAssetDowntime(
       id,
       site_id: site,
       ...facts,
-      ...answerValues(answers, madeAt),
+      ...answerValues(answers, madeAt, {
+        fields: answersGiven(facts.planned),
+      }),
     }),
   };
 }

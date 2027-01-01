@@ -845,6 +845,13 @@ describe("with no signal, twice, and from an older phone", () => {
     assert.equal(phone.store.record("asset_downtime", id)?.data.failed, "yes");
     const mine = phone.store.record("asset_downtime", id)?.data
       .answered as Answer;
+    // All of what the stop itself said was said at one time, the phone's.
+    const { planned } = mine;
+    const created = await h.pool.query<{ made_at: string }>(
+      "SELECT payload ->> 'made_at' AS made_at FROM sync_change WHERE record_id = $1 AND payload ->> 'op' = 'create'",
+      [id],
+    );
+    assert.equal(planned.at, created.rows[0]?.made_at);
     assert.equal(mine.failed.by, p.people.operator.id);
   });
 

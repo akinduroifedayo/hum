@@ -341,7 +341,11 @@ before(async () => {
     EXPORT_RECORDS,
     "import_batch_kept",
   );
-  const refresh = [...LATER_TABLES, "stop_observation"].map((name) => {
+  const refresh = [
+    ...LATER_TABLES,
+    "stop_observation",
+    "site_stop_reasons",
+  ].map((name) => {
     const descriptor = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
     assert.ok(descriptor);
     Reflect.deleteProperty(EXPORT_RECORDS, name);
@@ -744,6 +748,7 @@ for (const kind of [
         "import_batch_kept",
         ...LATER_TABLES,
         "stop_observation",
+        "site_stop_reasons",
         ...ORDER_TABLES,
         "work_order_part_fill",
         "checklist_finding_response",
@@ -755,6 +760,7 @@ for (const kind of [
         "restore_off",
         ...LATER_TABLES,
         "stop_observation",
+        "site_stop_reasons",
         ...ORDER_TABLES,
         "work_order_part_fill",
         "checklist_finding_response",
