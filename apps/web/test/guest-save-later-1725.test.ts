@@ -7971,7 +7971,22 @@ describe("guest recovery across visits", () => {
           });
           const view = 460;
           const below = 150;
-          const page = { compared: false, region: 0, at: 0 };
+          const space = { minHeight: "" };
+          const page = {
+            compared: false,
+            at: 0,
+            get region() {
+              const made = Number.parseFloat(space.minHeight) || 0;
+              return Math.max(made, this.compared ? 187 : 0);
+            },
+          };
+          const region = {
+            style: space,
+            dataset: {},
+            get offsetHeight() {
+              return page.region;
+            },
+          };
           const above = () => rest + (page.compared ? 287 : 0);
           const furthest = () =>
             Math.max(0, above() + page.region + below - view);
@@ -8005,12 +8020,7 @@ describe("guest recovery across visits", () => {
               place = { at, was: next };
               const inside = elements(element).map((e) => e.props.className);
               page.compared = inside.includes("co-choice-summary");
-              page.region = Math.max(
-                element.props.style?.minHeight ?? 0,
-                page.compared ? 187 : 0,
-              );
-              const region = { parentElement: pane, offsetHeight: page.region };
-              next.region.current = region as HTMLElement;
+              next.region.current = region as unknown as HTMLElement;
               if (was) at.componentDidUpdate(was, null, top);
               return region;
             }
@@ -8147,12 +8157,16 @@ describe("guest recovery across visits", () => {
         length?: number;
         atProposal?: boolean;
       }) {
-        const at = { ...start, length: start.length ?? 9000, region: 0 };
+        const at = { ...start, length: start.length ?? 9000 };
+        const style = { minHeight: "" };
+        const reserved = () => Number.parseFloat(style.minHeight) || 0;
         const pane = {
           clientHeight: VIEW.height,
           get scrollHeight() {
             return (
-              at.length + (Number.parseFloat(row.style.paddingBottom) || 0)
+              at.length +
+              reserved() +
+              (Number.parseFloat(row.style.paddingBottom) || 0)
             );
           },
           get scrollTop() {
@@ -8172,28 +8186,28 @@ describe("guest recovery across visits", () => {
           }),
         });
         const row = { parentElement: pane, style: { paddingBottom: "" } };
-        const button = { ...box(() => at.action), parentElement: row };
+        const button = {
+          ...box(() => at.action + reserved()),
+          parentElement: row,
+        };
         const spot = box(() => at.check ?? 0);
         const region = {
+          style,
+          dataset: {},
           get offsetHeight() {
-            return at.region;
+            return reserved();
           },
         };
-        const edited = { current: false };
         let props = {
           holding: true,
-          edited,
+          edits: 0,
           action: { current: button },
           region: { current: region },
           check: "check",
           result: "result",
           atProposal: start.atProposal ?? false,
           shown: false,
-          onShort: (height: number) => {
-            shorts.push(height);
-          },
         } as unknown as InstanceType<typeof HoldPlace>["props"];
-        const shorts: number[] = [];
         const hold = new HoldPlace(props);
         const top = (e: typeof spot) => e.getBoundingClientRect().top;
         Object.assign(globalThis, {
@@ -8204,9 +8218,11 @@ describe("guest recovery across visits", () => {
         });
         return {
           at,
-          shorts,
+          reserved,
           row,
-          edited,
+          scrollTo: (y: number) => {
+            pane.scrollTop = y;
+          },
           action: () => top(button as unknown as typeof spot),
           check: () => top(spot),
           step(change: () => void, next: Partial<typeof props> = {}) {
@@ -8319,7 +8335,7 @@ describe("guest recovery across visits", () => {
         p.step(grow(p, -207));
         assert.equal(p.at.scroll, 1000);
         assert.equal(p.row.style.paddingBottom, "");
-        assert.deepEqual(p.shorts, []);
+        assert.equal(p.reserved(), 0);
       });
 
       it("adds to the space it already made at the page's end", () => {
@@ -8349,23 +8365,72 @@ describe("guest recovery across visits", () => {
         assert.equal(p.row.style.paddingBottom, "116px");
       });
 
-      it("asks for the space the page's start lacks, and finishes once it is there", () => {
+      it("makes the space the page's start lacks, and takes it back first", () => {
         const p = page({ check: null, action: 500, scroll: 30 });
         const before = p.action();
         p.step(grow(p, -100));
-        assert.deepEqual(p.shorts, [70]);
-        // The page's own gap comes with the space.
-        p.step(() => {
-          p.at.region = 70;
-          grow(p, 78)();
-        });
         assert.equal(p.action(), before);
+        assert.equal(p.reserved(), 70);
+        p.step(grow(p, 100));
+        assert.equal(p.action(), before);
+        assert.equal(p.reserved(), 0);
       });
 
-      it("lets the guest's own edit move the page, once", () => {
+      it("keeps the guest's scroll made before the result shows", () => {
+        const p = page({
+          check: 1300,
+          action: 3000,
+          scroll: 1000,
+          atProposal: true,
+        });
+        p.step(() => {
+          grow(p, -207)();
+          p.at.check = null;
+        });
+        p.scrollTo(1600);
+        p.step(
+          () => {
+            p.at.check = 1120;
+          },
+          { shown: true, atProposal: false },
+        );
+        assert.equal(p.at.scroll, 1600);
+      });
+
+      it("keeps the guest's scroll made after the page made space", () => {
+        const p = page({ check: null, action: 500, scroll: 30 });
+        p.step(grow(p, -100));
+        p.scrollTo(240);
+        p.step(() => {});
+        assert.equal(p.at.scroll, 240);
+      });
+
+      for (const where of ["end", "start"])
+        it(`makes no more space each time the connection goes, the guest at the ${where}`, () => {
+          // The notes above and below the actions come and go together.
+          const p = page({ check: null, action: 500, scroll: 0, length: 1000 });
+          const spaces: number[] = [];
+          for (let i = 0; i < 6; i++)
+            for (const by of [95, -95]) {
+              p.scrollTo(where === "end" ? 1e6 : 0);
+              const before = p.action();
+              p.step(() => {
+                p.at.action += by;
+                p.at.length += 2 * by;
+                p.scrollTo(p.at.scroll);
+              });
+              assert.equal(p.action(), before);
+              spaces.push(
+                p.reserved() +
+                  (Number.parseFloat(p.row.style.paddingBottom) || 0),
+              );
+            }
+          assert.ok(Math.max(...spaces) <= 190, spaces.join());
+        });
+
+      it("lets the guest's own edit move the page, and no later change", () => {
         const p = page({ check: null, action: 2000, scroll: 1500 });
-        p.edited.current = true;
-        p.step(grow(p, 60));
+        p.step(grow(p, 60), { edits: 1 });
         assert.equal(p.at.scroll, 1500);
         const before = p.action();
         p.step(grow(p, 60));

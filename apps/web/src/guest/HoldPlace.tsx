@@ -4,8 +4,8 @@ import { scrollParent } from "../activity-return-dom.ts";
 interface Props {
   /** From a lost reply until its check's result has settled. */
   holding: boolean;
-  /** Set by the guest's own edit, the one change that may move the page. */
-  edited: RefObject<boolean>;
+  /** Counts the guest's own edits, the one change that may move the page. */
+  edits: number;
   /** An action that must stay where it is on screen. */
   action: RefObject<HTMLElement | null>;
   region: RefObject<HTMLElement | null>;
@@ -15,8 +15,6 @@ interface Props {
   /** The check is in the proposal, which closes with the answer. */
   atProposal: boolean;
   shown: boolean;
-  /** The space the page lacks to scroll back. */
-  onShort: (height: number) => void;
 }
 
 interface Places {
@@ -27,6 +25,9 @@ interface Places {
   /** Check again or its result, unless the guest scrolled it out of view. */
   check: number | undefined;
   atProposal: boolean;
+  scroll: number;
+  /** The page's height without the space made at its end. */
+  height: number;
 }
 
 /**
@@ -44,60 +45,96 @@ export class HoldPlace extends Component<Props> {
   private owed: Places | undefined;
 
   override getSnapshotBeforeUpdate(last: Props): Places | null {
-    const { edited } = this.props;
-    const own = edited.current;
-    edited.current = false;
+    const { owed } = this;
+    this.owed = undefined;
     const button = last.action.current;
-    if (!last.holding || own || !button) {
-      this.owed = undefined;
+    if (!last.holding || last.edits !== this.props.edits || !button)
       return null;
-    }
+    // A guest who scrolled since has chosen a new place.
+    if (owed && owed.scroll === owed.pane.scrollTop) return owed;
     const check = spot(last);
     const pane = scrollParent(button);
-    return (
-      this.owed ?? {
-        pane,
-        action: topOf(button),
-        actionSeen: inView(button, pane),
-        check: check && inView(check, pane) ? topOf(check) : undefined,
-        atProposal: last.atProposal,
-      }
-    );
+    return {
+      pane,
+      action: topOf(button),
+      actionSeen: inView(button, pane),
+      check: check && inView(check, pane) ? topOf(check) : undefined,
+      atProposal: last.atProposal,
+      scroll: pane.scrollTop,
+      height: pane.scrollHeight - spaceIn(button.parentElement),
+    };
   }
 
   override componentDidUpdate(_: Props, __: unknown, was: Places | null) {
-    this.owed = undefined;
-    const { action, region, onShort } = this.props;
-    const button = action.current;
+    const button = this.props.action.current;
     if (!was || !button) return;
     const { pane } = was;
     if (!was.actionSeen && was.check !== undefined && was.atProposal) {
       const now = spot(this.props);
       if (now) pane.scrollTop += topOf(now) - was.check;
       // The result shows in the update after the one that closes the proposal.
-      else this.owed = was;
-      return;
+      else this.owed = { ...was, scroll: pane.scrollTop };
     }
     // Nobody can press an action that was off screen and still is.
-    if (!was.actionSeen && was.check === undefined && !inView(button, pane))
-      return;
-    const moved = () => topOf(button) - was.action;
-    pane.scrollTop += moved();
-    // The page's end or its start can stop the scroll. Space fills the rest.
+    else if (was.actionSeen || was.check !== undefined || inView(button, pane))
+      this.hold(button, was);
+    giveBack(button.parentElement, was);
+  }
+
+  /** The page's start or its end can stop the scroll. Space fills the rest. */
+  private hold(button: HTMLElement, { pane, action }: Places) {
+    const region = this.props.region.current;
     const row = button.parentElement;
-    if (moved() > 1 && row?.style) {
-      const has = Number.parseFloat(row.style.paddingBottom) || 0;
-      row.style.paddingBottom = `${Math.ceil(has + moved())}px`;
+    const moved = () => topOf(button) - action;
+    if (region && "reserved" in region.dataset && moved() > 0)
+      reserve(region, region.offsetHeight - moved());
+    pane.scrollTop += moved();
+    if (moved() < -1 && region) {
+      // The space brings the page's own gap with it, so measure after.
+      reserve(region, region.offsetHeight + 1);
+      if (moved() < 0) reserve(region, region.offsetHeight - moved());
       pane.scrollTop += moved();
-    } else if (moved() < -1 && region.current) {
-      this.owed = was;
-      onShort(region.current.offsetHeight - moved());
+    }
+    if (moved() > 1 && row?.style) {
+      row.style.paddingBottom = `${Math.ceil(spaceIn(row) + moved())}px`;
+      pane.scrollTop += moved();
     }
   }
 
   override render() {
     return null;
   }
+}
+
+/** Takes away the space that {@link HoldPlace} made. */
+export function clearSpace(
+  row: HTMLElement | null,
+  region: HTMLElement | null,
+) {
+  if (row?.style) row.style.paddingBottom = "";
+  if (region?.style) reserve(region, 0);
+}
+
+function reserve(region: HTMLElement, height: number) {
+  region.style.minHeight = "";
+  if (height > region.offsetHeight) {
+    region.dataset.reserved = "";
+    region.style.minHeight = `${height}px`;
+  } else delete region.dataset.reserved;
+}
+
+const spaceIn = (row: HTMLElement | null) =>
+  Number.parseFloat(row?.style?.paddingBottom ?? "") || 0;
+
+/** Content that came back takes the space it left, or each lost connection
+ * would add more. Only space below the screen goes, so nothing moves. */
+function giveBack(row: HTMLElement | null, { pane, height }: Places) {
+  const space = spaceIn(row);
+  if (!row || !space) return;
+  const grown = pane.scrollHeight - space - height;
+  const below = pane.scrollHeight - pane.clientHeight - pane.scrollTop;
+  const spare = Math.floor(Math.min(space, grown, below));
+  if (spare > 0) row.style.paddingBottom = `${space - spare}px`;
 }
 
 const topOf = (element: Element) => element.getBoundingClientRect().top;

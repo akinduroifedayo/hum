@@ -38,6 +38,7 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -126,7 +127,7 @@ import {
   refreshGuest,
   selectedDraft,
 } from "../guest/close-out-choices.ts";
-import { HoldPlace } from "../guest/HoldPlace.tsx";
+import { clearSpace, HoldPlace } from "../guest/HoldPlace.tsx";
 import { trackPresses } from "../guest/presses.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { reconnectWatch } from "../shell/reconnect.ts";
@@ -565,10 +566,9 @@ export function CloseOutEditor({
         JSON.stringify(edits) !== JSON.stringify(form.confirmation.edits));
   }, [review, edits, form.confirmation]);
   const [byProposal, setByProposal] = useState(false);
-  const [checkHeight, setCheckHeight] = useState(0);
   const checkRegion = useRef<HTMLDivElement>(null);
   // The guest's own edit may move the page. HoldPlace lets only that through.
-  const edited = useRef(false);
+  const [ownEdits, countEdit] = useReducer((n: number) => n + 1, 0);
   // A guest pressed Check again and has no result yet. A reconnect that
   // finishes that check still owes them the focus.
   const asked = useRef(false);
@@ -695,7 +695,7 @@ export function CloseOutEditor({
       base,
       busy,
       (next) => {
-        edited.current = true;
+        countEdit();
         setLocalResult(null);
         setForm((f) => (f.review === review ? { ...f, review: next } : f));
       },
@@ -868,7 +868,7 @@ export function CloseOutEditor({
 
   const edit = (next: CloseOutDraft) => {
     if (submitted) return;
-    edited.current = true;
+    countEdit();
     // A check's result outlives typing. Taking it away would pull the
     // actions up to where Check again was.
     setLocalResult((last) => (last?.checked ? last : null));
@@ -1054,9 +1054,7 @@ export function CloseOutEditor({
     )
       pressedControl.current = document.activeElement;
     asked.current = false;
-    setCheckHeight(0);
-    if (saveButton.current?.parentElement?.style)
-      saveButton.current.parentElement.style.paddingBottom = "";
+    clearSpace(saveButton.current?.parentElement ?? null, checkRegion.current);
     attempt.current = {
       press,
       partial: false,
@@ -1493,7 +1491,7 @@ export function CloseOutEditor({
             lists={lists}
             edits={edits}
             onEdits={(next) => {
-              edited.current = true;
+              countEdit();
               setLocalResult(null);
               setEdits(next);
             }}
@@ -1780,23 +1778,17 @@ export function CloseOutEditor({
         </div>
       ) : null}
 
-      <div
-        ref={checkRegion}
-        className="co-check-region"
-        data-reserved={!!checkHeight || undefined}
-        style={{ minHeight: checkHeight || undefined }}
-      >
+      <div ref={checkRegion} className="co-check-region">
         {guest ? (
           <HoldPlace
             holding={checking || !!receipt || unresolvedCheck || paused}
-            edited={edited}
+            edits={ownEdits}
             action={saveButton}
             region={checkRegion}
             check={`${base}-check`}
             result={`${base}-result`}
             atProposal={!!atProposal}
             shown={!!result?.checked}
-            onShort={setCheckHeight}
           />
         ) : null}
         {!atProposal && recoveryStatus}

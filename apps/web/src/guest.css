@@ -236,4 +236,9 @@ button.guest-row:active {
   .guest-main :is(.hum-btn, .guest-link) {
     min-height: 44px;
   }
+  /* Large text on a narrow phone would push the whole page sideways. */
+  .guest-main .co-proposal-actions .hum-btn {
+    height: auto;
+    white-space: normal;
+  }
 }
