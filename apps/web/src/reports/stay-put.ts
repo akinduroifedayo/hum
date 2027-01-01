@@ -110,6 +110,9 @@ export const tookFocus = (had: Element | null): boolean =>
  */
 export function useHadFocus(): RefObject<Element | null> {
   const had = useRef<Element | null>(null);
+  // Read before this update changes the page. With the browser's Find bar open
+  // no event tells of a match that lets go of what had focus.
+  if (nothingHasFocus() && !tookFocus(had.current)) had.current = null;
   useLayoutEffect(() => {
     const note = () => {
       had.current = nothingHasFocus() ? null : document.activeElement;

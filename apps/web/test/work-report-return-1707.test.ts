@@ -3417,6 +3417,23 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
               });
             }
 
+    // With the browser's Find bar open the page isn't told when a match lets go
+    // of what had focus.
+    for (const [error, said] of lost)
+      for (const wide of [true, false])
+        for (const read of ["jobs", "figures"] as const)
+          it(`leaves focus: on nothing since Find let go of a row, ${error} on the ${read}, ${wide ? "beside" : "drawer"}`, async () => {
+            const { at, asked } = await returning(wide, false);
+            rowNode("job012:0").focus();
+            focus = BODY;
+            const from = headingsAt(-299, -178);
+            (read === "jobs" ? jobsRead : figuresRead)(asked).say(said);
+            await at.settle();
+            assert.deepEqual(drawnRows, []);
+            assert.equal(focus, BODY);
+            assert.equal(scroll, from, "the page stays");
+          });
+
     /** What they did since they came back, what has focus, and if it goes. */
     const since: [string, () => void, () => unknown, boolean][] = [
       ["nothing", () => {}, () => rowNode("job012:0"), true],
