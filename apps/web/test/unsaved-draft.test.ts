@@ -61,10 +61,14 @@ describe("typing that another record would replace", () => {
   it("is reported by the close-out and problem report forms", () => {
     const closeOut = read("work-orders/CloseOutSection.tsx");
     assert.equal(
-      closeOut.match(/useUnsavedDraft\(\s+"close-out",/g)?.length,
+      closeOut.match(/useUnsavedDraft\(\s*"close-out",/g)?.length,
       2,
     );
-    assert.match(closeOut, /isCloseOutDirty\(held, draft\)/);
+    assert.match(
+      closeOut,
+      /const dirty =\s+isCloseOutDirty\(held, form\.draft\) \|\|/,
+    );
+    assert.match(closeOut, /useUnsavedDraft\("close-out", dirty \|\|/);
     assert.match(
       read("requests/RequestForm.tsx"),
       /useUnsavedDraft\("report", isReportDirty\(form\)\);/,

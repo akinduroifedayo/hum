@@ -969,11 +969,14 @@ export function CloseOutEditor({
     const submission =
       reviewed && closeOutSubmission(selected, reviewed, expected);
     if (submission) setForm((form) => ({ ...form, sending: submission }));
+    // Hum already accepts a repeat of the same answers over `reviewed`.
+    // Only a revision needs to name what an earlier request may have saved.
+    const revised = previous.filter((entry) => !seenMatches(entry, expected));
     const result = await works.editCloseOut(
       order.id,
       changes,
       reviewed,
-      previous.length > 1 ? previous : previous[0],
+      revised.length > 1 ? revised : revised[0],
     );
     if (submission) {
       const unanswered = !result.ok && unansweredSave(result.error);

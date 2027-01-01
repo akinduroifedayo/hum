@@ -10,7 +10,7 @@
   scroll-margin-block: var(--space-md);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .co-recovery-result > p {
   min-height: 48px;
@@ -522,7 +522,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-md);
   border: 1px solid var(--border-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-ground);
   padding: var(--space-lg);
   min-width: 0;
@@ -555,8 +555,7 @@
 .co-proposal-actions .co-choice-instruction {
   color: var(--text-primary);
 }
-.co-choice-line,
-.co-choice-label {
+.co-choice-line {
   display: flex;
   gap: var(--space-sm);
   font-weight: 600;
@@ -571,16 +570,12 @@
 .co-choice-summary[role="status"] .shell-icon {
   color: var(--signal-clear-text);
 }
-.co-choice-label input {
-  width: 16px;
-  height: 16px;
-  margin: 2px 0;
-  flex: none;
-  accent-color: var(--signal-focus);
-}
+/* The class is on the part's field; its label holds the dot and words. */
 .co-choice-label {
   padding: 4px 0;
-  cursor: pointer;
+}
+.co-choice-label > label {
+  font-weight: 600;
 }
 /* Align the description and links with the title after the 18px icon. */
 .co-choice-summary > p,
@@ -600,10 +595,11 @@
 }
 @media (pointer: coarse) {
   /* Keep the full touch target above the value, with its label close to it. */
-  .co-choice-label {
+  .co-choice-label > label {
     align-items: flex-end;
   }
 }
+.co-choice-options,
 .co-choice-columns,
 .co-choice-stack,
 .co-choice-indent,
@@ -639,7 +635,6 @@
 }
 .co-choice:focus,
 .co-choice-summary:focus,
-.co-choice input:focus-visible,
 .co-section:has(.co-choice) button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -648,7 +643,7 @@
   .co-choice-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .co-choice > .co-goto {
+  .co-choice-options > .co-goto {
     margin-inline-start: calc(18px + var(--space-sm));
   }
 }
@@ -658,8 +653,10 @@
     padding: var(--space-md);
   }
   .co-choice-label {
-    gap: 6px;
     padding-block: 2px;
+  }
+  .co-choice-label > label {
+    gap: 6px;
   }
   .co-choice-columns,
   .co-choice-stack {
@@ -694,7 +691,8 @@
 .co-choice-plain,
 .co-choice-plain > div,
 .co-choice-plain > div > div,
-.co-choice-plain > div > div > div {
+.co-choice-plain > div > div > div,
+.co-choice-plain > div > div > div > div {
   display: contents;
 }
 

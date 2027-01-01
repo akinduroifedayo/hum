@@ -7,6 +7,8 @@ import {
   proposalFieldLabels,
 } from "@hum/session";
 import { Fragment, type ReactNode } from "react";
+import { Checkbox } from "@/checkbox.tsx";
+import { keepArrowKeys, Radio, RadioGroup } from "@/radio.tsx";
 import { closeOutCopy as words } from "../close-out-copy.ts";
 import type { CloseOutDraft } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -49,10 +51,25 @@ function focus(id: string) {
 }
 
 // Keep the input at the same keyed React path when comparison appears.
-// The inactive wrappers generate no boxes.
+// The inactive wrappers generate no boxes, and with nothing to choose this is
+// a plain named group: no radio role, and arrow keys stay with the input.
 export function plainChoice(key: Field, children: ReactNode) {
   return (
-    <fieldset className="co-choice-plain" aria-label={label(key)}>
+    <RadioGroup
+      aria-label={label(key)}
+      className="co-choice-plain"
+      render={({ ref, className, children }) => (
+        // biome-ignore lint/a11y/useSemanticElements: React Aria needs the element it would draw
+        <div
+          ref={ref}
+          role="group"
+          className={className}
+          aria-label={label(key)}
+        >
+          {children}
+        </div>
+      )}
+    >
       <div key="columns">
         <div key="mine">
           <div key="control">
@@ -60,7 +77,7 @@ export function plainChoice(key: Field, children: ReactNode) {
           </div>
         </div>
       </div>
-    </fieldset>
+    </RadioGroup>
   );
 }
 
@@ -241,18 +258,9 @@ export function choiceControls(
     const parts = key === "parts_used";
     const unresolved = missing.includes(key);
     const radio = (side: "saved" | "mine", text: string) => (
-      <label className="co-choice-label">
-        <input
-          type="radio"
-          name={`${base}-keep-${key}`}
-          data-field={key}
-          value={side}
-          checked={item.choice === side}
-          disabled={busy || review.check}
-          onChange={() => update(choose(review, key, side))}
-        />
+      <Radio className="co-choice-label" data-field={key} value={side}>
         {text}
-      </label>
+      </Radio>
     );
     const savedValue =
       key === "note"
@@ -261,11 +269,30 @@ export function choiceControls(
           ? null
           : saved[key]?.text;
     return (
-      <fieldset
+      <RadioGroup
         className="co-choice"
+        optionsClassName="co-choice-options"
         id={`${base}-choice-${key}`}
-        tabIndex={-1}
         aria-label={label(key)}
+        name={`${base}-keep-${key}`}
+        value={item.choice ?? null}
+        isDisabled={busy || review.check}
+        onChange={(side) =>
+          update(choose(review, key, side as "saved" | "mine"))
+        }
+        // Links and Hum move the focus here. The answer's own controls sit
+        // inside, so only a radio's arrow keys may move the choice.
+        render={(props) => (
+          <div
+            {...props}
+            role="radiogroup"
+            tabIndex={-1}
+            onKeyDown={(event) =>
+              (event.target as HTMLInputElement).type === "radio" &&
+              props.onKeyDown?.(event)
+            }
+          />
+        )}
       >
         <strong
           className={unresolved ? "co-choice-line" : "co-choice-line co-chosen"}
@@ -362,22 +389,21 @@ export function choiceControls(
                             })}
                       </strong>
                       <p>{t("web.guestChoice.remove")}</p>
-                      <label className="co-choice-label">
-                        <input
-                          type="checkbox"
-                          disabled={
-                            busy || review.check || item.choice === "saved"
-                          }
-                          checked={review.consent.includes(id)}
-                          onChange={(e) =>
-                            update({
-                              ...review,
-                              consent: e.target.checked
-                                ? [...review.consent, id]
-                                : review.consent.filter((k) => k !== id),
-                            })
-                          }
-                        />
+                      <Checkbox
+                        className="co-choice-label"
+                        isDisabled={
+                          busy || review.check || item.choice === "saved"
+                        }
+                        isSelected={review.consent.includes(id)}
+                        onChange={(on) =>
+                          update({
+                            ...review,
+                            consent: on
+                              ? [...review.consent, id]
+                              : review.consent.filter((k) => k !== id),
+                          })
+                        }
+                      >
                         {rows.length === 2
                           ? t("web.guestChoice.right", {
                               quantities: list(rows),
@@ -385,7 +411,7 @@ export function choiceControls(
                           : t("web.guestChoice.allRight", {
                               quantities: list(rows),
                             })}
-                      </label>
+                      </Checkbox>
                     </div>
                   ))
                 : null}
@@ -395,11 +421,12 @@ export function choiceControls(
         <button
           type="button"
           className="co-goto"
+          onKeyDown={keepArrowKeys}
           onClick={() => focus(locked ? summaryId : `${base}-${press}`)}
         >
           {t("web.guestChoice.back", { action })}
         </button>
-      </fieldset>
+      </RadioGroup>
     );
   };
   return {

@@ -360,11 +360,31 @@ async function open(server: ReturnType<typeof hum>) {
     settled,
     control: (label: string) => button(label).props,
     choice: (field: string, value = "mine") => {
-      const radio = elements(usable()).find(
-        (e) => e.props["data-field"] === field && e.props.value === value,
+      const isRadio = (e: Drawn) =>
+        e.props["data-field"] === field && e.props.value === value;
+      const rows = elements(usable());
+      const radio = rows.find(isRadio);
+      // The group holds the choice and says when it changes.
+      const group = rows.find(
+        (e) => nameOf(e) === "RadioGroup" && elements(e).some(isRadio),
+      )?.props;
+      assert.ok(radio && group, field);
+      return {
+        checked: group.value === value,
+        disabled: !!(group.isDisabled || radio.props.isDisabled),
+        onChange: () => group.onChange(value),
+      };
+    },
+    /** The tick that accepts a repeated part name, if it is asked for. */
+    consent: () => {
+      const box = elements(usable()).find((e) => nameOf(e) === "Checkbox");
+      return (
+        box && {
+          checked: box.props.isSelected,
+          disabled: !!box.props.isDisabled,
+          onChange: box.props.onChange as (on: boolean) => void,
+        }
       );
-      assert.ok(radio, field);
-      return radio.props;
     },
 
     rows: () => elements(usable()),
@@ -6124,15 +6144,13 @@ describe("guest recovery across visits", () => {
         await guest.settled();
         assert.equal(guest.choice("parts_used").checked, false);
         guest.choice("parts_used").onChange();
-        const consent = guest
-          .rows()
-          .find((e) => e.props.type === "checkbox")?.props;
+        const consent = guest.consent();
         assert.ok(consent);
         assert.equal(consent.checked, false);
         await guest.press(words.saveForLater);
         assert.equal(supplied.length, 1);
         assert.deepEqual(server.stored?.parts_used, parts(saved));
-        consent.onChange({ target: { checked: true } });
+        consent.onChange(true);
         await guest.press(words.saveForLater);
         assert.equal(supplied.length, 2);
         assert.deepEqual(server.stored?.parts_used, parts(expected));
@@ -6195,14 +6213,12 @@ describe("guest recovery across visits", () => {
       }
       assert.equal(guest.choice("parts_used").checked, false);
       guest.choice("parts_used").onChange();
-      const consent = guest
-        .rows()
-        .find((row) => row.props.type === "checkbox")?.props;
+      const consent = guest.consent();
       assert.ok(consent);
       await guest.press(words.saveForLater);
       assert.equal(supplied.length, 1);
       assert.deepEqual(server.stored?.parts_used, saved);
-      consent.onChange({ target: { checked: true } });
+      consent.onChange(true);
       await guest.press(words.saveForLater);
       assert.deepEqual(
         server.stored?.parts_used,
@@ -6260,14 +6276,12 @@ describe("guest recovery across visits", () => {
         })),
         expected,
       );
-      const consent = guest
-        .rows()
-        .find((e) => e.props.type === "checkbox")?.props;
+      const consent = guest.consent();
       assert.equal(!!consent, change === "deliberate");
       if (consent) {
         await guest.press(words.saveForLater);
         await guest.press(words.complete);
-        consent.onChange({ target: { checked: true } });
+        consent.onChange(true);
       }
       assert.equal(supplied.length, 1);
       await guest.press(words.saveForLater);
@@ -6743,7 +6757,8 @@ describe("guest recovery across visits", () => {
         .rows()
         .filter(
           (e) =>
-            e.type === "fieldset" && e.props.className?.startsWith("co-choice"),
+            nameOf(e) === "RadioGroup" &&
+            e.props.className?.startsWith("co-choice"),
         )
         .map((e) => e.props["aria-label"]);
     const before = groupNames();
@@ -8131,9 +8146,8 @@ describe("guest recovery across visits", () => {
         await guest.press(words.saveForLater);
         guest.part(words.quantityLabel(1), quantity);
         guest.choice("parts_used").onChange();
-        const consent = () =>
-          guest.rows().find((e) => e.props.type === "checkbox")?.props;
-        consent()?.onChange({ target: { checked: true } });
+        const consent = () => guest.consent();
+        consent()?.onChange(true);
         if (action === "confirm") {
           guest.draft("ConfirmAll");
           await guest.settled();
@@ -8733,12 +8747,11 @@ describe("guest recovery across visits", () => {
       guest.ask();
       await guest.settled();
       assert.deepEqual(guest.partNames(), ["Packing ring", "Packing ring"]);
-      const tick = () =>
-        guest.rows().find((e) => e.props.type === "checkbox")?.props;
+      const tick = () => guest.consent();
       guest.choice("note").onChange();
       guest.choice("parts_used").onChange();
       assert.equal(guest.control(words.saveForLater).disabled, true);
-      tick()?.onChange({ target: { checked: true } });
+      tick()?.onChange(true);
       assert.equal(guest.control(words.saveForLater).disabled, false);
       const latest = [ring(7), ring(7), bolt];
       server.write({ parts_used: latest });
@@ -8754,7 +8767,7 @@ describe("guest recovery across visits", () => {
       );
       assert.equal(guest.partValue(words.quantityLabel(1)), "5");
       guest.choice("parts_used", saved ? "saved" : "mine").onChange();
-      if (!saved) tick()?.onChange({ target: { checked: true } });
+      if (!saved) tick()?.onChange(true);
       assert.equal(guest.control(words.saveForLater).disabled, false);
       assert.equal(server.attempts.length, 0);
       await guest.press(words.saveForLater);
@@ -8897,10 +8910,7 @@ describe("guest recovery across visits", () => {
       guest.choice("parts_used").onChange();
       if (change === "duplicate") {
         assert.equal(guest.control(words.saveForLater).disabled, true);
-        guest
-          .rows()
-          .find((e) => e.props.type === "checkbox")
-          ?.props.onChange({ target: { checked: true } });
+        guest.consent()?.onChange(true);
       }
       await guest.press(words.saveForLater);
       assert.deepEqual(server.stored?.parts_used, expected);

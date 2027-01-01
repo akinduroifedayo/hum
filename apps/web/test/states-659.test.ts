@@ -389,7 +389,7 @@ describe("copy (#664, #677, #668)", () => {
     const guest = read("guest/GuestShell.tsx");
     assert.match(
       guest,
-      /offline \? statesCopy\.connectGuestWork : statesCopy\.serverBody/,
+      /offline\s*\?\s*statesCopy\.connectGuestWork\s*:\s*statesCopy\.serverBody/,
     );
   });
 });
