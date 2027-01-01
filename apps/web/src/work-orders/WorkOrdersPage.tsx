@@ -664,6 +664,7 @@ export function WorkOrdersPage({
   const recordBody = useRef<HTMLDivElement>(null);
   /** The job another screen opened; that screen took its focus with it. */
   const entering = useRef<string | null>(null);
+  const wayBack = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
@@ -2038,6 +2039,11 @@ export function WorkOrdersPage({
       : { kind: "none" as const };
   const loading = state === undefined || state.kind === "loading";
   const failed = state?.kind === "failed";
+  // With no title to land on, the first stop is the way back, as on a request.
+  useEffect(() => {
+    if (!failed || selected !== entering.current) return;
+    restoreFocus(null, document, () => wayBack.current);
+  }, [failed, selected]);
   const block = leadBlockOf(lead, {
     myTimer,
     closing: closing || panelOpen,
@@ -2292,6 +2298,7 @@ export function WorkOrdersPage({
           {listBeside && !cameFrom ? null : (
             <button
               type="button"
+              ref={wayBack}
               className="nq-link nq-back"
               onClick={cameFrom ? cameFrom.onBack : backToList}
             >
