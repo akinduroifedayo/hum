@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * The 24 parts (#881). The gallery must show every one. ButtonGroup
+ * The 24 parts (#881) and the Work report's ChartEnds (#1707). The gallery must show every one. ButtonGroup
  * and StatusDot stay out (the design lead's #881 targets, section 3).
  */
 // i18n-ignore: component names, shown as code on a developer page
@@ -30,6 +30,7 @@ export const PARTS = [
   "Tooltip",
   "Popover",
   "Menu",
+  "ChartEnds",
 ] as const;
 export type PartName = (typeof PARTS)[number];
 

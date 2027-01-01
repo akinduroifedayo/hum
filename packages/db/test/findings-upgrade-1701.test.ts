@@ -24,10 +24,11 @@ import { freshDatabase } from "../src/testing.ts";
 
 const FINDINGS = "0257_checklist_findings.sql";
 const FIRST_ANSWER = "0260_checklist_first_answer.sql";
-/** Come after both (#1709, #1703, #1705). A reading's recheck settles it too: a waiver is a decision. */
+/** Come after both (#1709, #1703, #1726, #1705). A reading's recheck settles it too: a waiver is a decision. */
 const LATER = [
   "0261_pm_coverage_exceptions.sql",
   "0264_checklist_recheck.sql",
+  "0265_temporary_fixes.sql",
   "0266_checklist_recheck_chronology.sql",
   "0267_work_under_way_lock.sql",
   "0270_checklist_recheck_later_repair.sql",

@@ -30,7 +30,7 @@ OP-028,Guide,remove document,target only,,,untested
 OP-029,Read,open checklist,route,776,,untested
 OP-030,Read,compare readings,derived or manual · compare existing readings,,,untested
 OP-031,Propose,draft template,route,244 781,,untested
-OP-032,Propose,record findings,route,799,sync checklist_finding_response,untested
+OP-032,Propose,record findings,route,799,sync checklist_finding_response | sync checklist_finding_recheck,untested
 OP-033,Propose,raise follow-up,route,648,,untested
 OP-034,Guide,perform inspection,derived or manual · physical check,,,untested
 OP-035,Guide,attest completion,route,793,sync checklist_signoff,untested
@@ -467,7 +467,7 @@ OP-465,Guide,hold work undo,route,753,sync work_order,untested
 OP-466,Guide,confirm closeout,route,759,sync work_order_closeout,untested
 OP-467,Guide,confirm closeout for other,route,760,sync work_order_closeout,untested
 OP-468,Guide,confirm draft for other,route,767,sync work_order_closeout,untested
-OP-469,Guide,dismiss draft,route,771,,untested
+OP-469,Guide,dismiss draft,route,771,sync work_order_closeout,untested
 OP-470,Guide,retry draft,route,772,,untested
 OP-471,Propose,edit step,route,778,,untested
 OP-472,Guide,remove step,route,779,,untested
@@ -669,3 +669,5 @@ OP-667,Guide,manage unsent photos,client or sync,,web guest/unsent-photos.ts,unt
 OP-668,Guide,choose main photo,client or sync,,web locations/MainPhotoDialog.tsx,untested
 OP-669,Guide,prepare nameplate photo,client or sync,,web nameplate-photo.ts,untested
 OP-670,Read,filter compliance,client or sync,,web pm-compliance-filters.ts,untested
+OP-671,Propose,record restart,route,674,sync asset_downtime,untested
+OP-672,Read,find work for an opening,route,,,untested

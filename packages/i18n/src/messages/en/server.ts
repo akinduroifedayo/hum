@@ -735,6 +735,16 @@ export const server = {
   "server.audit.findingAction.noAction": "Finding needs no action",
   "server.audit.findingAction.rechecked": "Recheck reading recorded",
   "server.audit.findingAction.waived": "Recheck waived",
+  "server.audit.temporaryFixAction.marked": "Fix marked temporary",
+  "server.audit.temporaryFixAction.linked":
+    "Work order linked to temporary fix",
+  "server.audit.temporaryFixAction.yes": "Linked work resolved temporary fix",
+  "server.audit.temporaryFixAction.no":
+    "Linked work didn’t resolve temporary fix",
+  "server.audit.temporaryFixAction.unsure":
+    "Not sure linked work resolved temporary fix",
+  "server.audit.temporaryFixAction.resolved":
+    "Temporary fix resolved elsewhere",
   "server.audit.actionOf.73": "Checklist template saved",
   "server.audit.actionOf.74": "Checklist template retired",
   "server.audit.actionOf.75": "Checklist template brought back",
@@ -1137,6 +1147,8 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.note": "Note",
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at": "Recorded",
   "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.decided_at":
+    "Decided",
+  "server.audit-columns.AUDIT_COLUMNS.temporary_fix_record.decided_at":
     "Decided",
   "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.checkpoint_id":
     "Checkpoint",

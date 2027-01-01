@@ -268,6 +268,9 @@ export const auditDisplayWords = {
   get whyWaived() {
     return t("session.findings.waiverReason");
   },
+  get temporaryFixReason() {
+    return t("session.audit.display.temporaryFixReason");
+  },
 };
 
 const auditCreatedFields: Partial<
@@ -278,6 +281,7 @@ const auditCreatedFields: Partial<
   checklist_result: ["step", "result", "reading", "note"],
   checklist_finding_response: ["step", "linkedWorkOrder", "whyNoAction"],
   checklist_finding_recheck: ["step", "reading", "whyWaived"],
+  temporary_fix_record: ["linkedWorkOrder", "temporaryFixReason"],
 };
 
 export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {

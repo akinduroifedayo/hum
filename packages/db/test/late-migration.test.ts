@@ -161,8 +161,9 @@ const ORDERS_UNDO = "0227_work_order_import_undo.sql";
 const RECHECKS = "0264_checklist_recheck.sql";
 // Replaces functions of RECHECKS's, so it never lands before it.
 const CHRONOLOGY = "0266_checklist_recheck_chronology.sql";
-// Reads what ORDERS_UNDO adds to a work order (#1701).
+// Replaces functions of CHRONOLOGY's and RECHECKS's.
 const LATER_REPAIR = "0270_checklist_recheck_later_repair.sql";
+// Reads what ORDERS_UNDO adds to a work order (#1701).
 const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
@@ -181,7 +182,11 @@ const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const FAILED_COMPONENT = "0245_failed_component.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
-// In the order they run: 0258 comes between the first two.
+// Uses functions 0227 makes (#1726).
+const TEMPORARY_FIXES = "0265_temporary_fixes.sql";
+// Calls only 0038's week key, and only as work is written (#1705). Main had it before 0265.
+const WORK_TIME = "0267_work_under_way_lock.sql";
+// In the order they run: 0258 comes between the other two.
 const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
   // Not an order main had, but the files allow it: 0238 and 0239 widen what
@@ -196,6 +201,7 @@ const ORDERS = {
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
     EXCEPTIONS,
+    TEMPORARY_FIXES,
   ],
   // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
@@ -210,6 +216,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -243,6 +250,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -271,6 +279,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -302,6 +311,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -351,6 +361,7 @@ const ORDERS = {
     FAILED_COMPONENT,
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
     // Uses 0169's guard.
     MACHINE_FEEDS,
     EXCEPTIONS,
@@ -462,6 +473,7 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...FINDINGS_AND_STOPS, MACHINE_FEEDS, EXCEPTIONS].sort(),
     },
     {
+      // Main had 0265 and 0267 before any of these (#1703).
       name: "main with everything but the rechecks",
       missing: [RECHECKS, CHRONOLOGY, LATER_REPAIR],
     },
@@ -497,6 +509,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
+        TEMPORARY_FIXES,
       ],
     },
     {
@@ -514,6 +527,22 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       name: "the stops without a work order before the coverage exceptions",
       missing: [EXCEPTIONS],
+    },
+    {
+      name: "main with the work time lock, before the temporary fixes",
+      missing: [TEMPORARY_FIXES],
+    },
+    {
+      name: "the temporary fixes before the work time lock",
+      missing: [WORK_TIME],
+    },
+    {
+      name: "neither the temporary fixes nor the work time lock",
+      missing: [TEMPORARY_FIXES, WORK_TIME],
+    },
+    {
+      name: "main from before the rechecks and the temporary fixes",
+      missing: [RECHECKS, CHRONOLOGY, LATER_REPAIR, TEMPORARY_FIXES],
     },
     {
       name: "equipment and work order refresh before first week and proposals",
@@ -542,6 +571,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
+        TEMPORARY_FIXES,
       ],
     },
     {

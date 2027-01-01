@@ -314,4 +314,15 @@ describe("sync registry", () => {
     const events = SYNC_REGISTRY.find((t) => t.table === "asset_event");
     assert.deepEqual(events?.ops, []);
   });
+
+  it("what people said about temporary fixes only pulls: no phone sends it yet (#1726)", () => {
+    const entry = SYNC_REGISTRY.find((t) => t.table === "temporary_fix_record");
+    assert.deepEqual(entry, {
+      table: "temporary_fix_record",
+      scope: "site_id",
+      ops: [],
+      writable: [],
+      addOnly: true,
+    });
+  });
 });

@@ -385,6 +385,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0260_checklist_first_answer.sql");
   include("0261_pm_coverage_exceptions.sql");
   include("0264_checklist_recheck.sql");
+  include("0265_temporary_fixes.sql");
   include("0266_checklist_recheck_chronology.sql");
   include("0267_work_under_way_lock.sql");
   include("0270_checklist_recheck_later_repair.sql");

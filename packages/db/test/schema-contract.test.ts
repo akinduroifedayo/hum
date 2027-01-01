@@ -221,6 +221,7 @@ describe("schema contract", () => {
         "sync_conflict",
         "sync_epoch",
         "sync_era",
+        "temporary_fix_record",
         "time_category_multiplier",
         "time_sheet_export",
         "vendor",

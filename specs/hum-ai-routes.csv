@@ -1,634 +1,637 @@
-permissions.ts line at 2d8ee72bb,method,registered path,permission rule expression,operation IDs,excluded transport or infrastructure,agent policy,MCP tools,target paths in ID order,behavior,web path references,mobile path references
-214,GET,/api/sites/:siteId/pms,read,OP-055,,read,list_pms,Read,untested,pms-api.ts:193,
-215,POST,/api/sites/:siteId/pms,"{ kind: ""action"", action: ""buildPms"" }",OP-057,,not_yet,,Propose,untested,pms-api.ts:193,
-216,GET,/api/sites/:siteId/pms/:id,read,OP-055,,read,get_pm,Read,untested,,
-217,PATCH,/api/sites/:siteId/pms/:id,"{ kind: ""action"", action: ""buildPms"" }",OP-058,,not_yet,,Propose,untested,,
-218,POST,/api/sites/:siteId/pms/:id/skip,"{ kind: ""action"", action: ""skipPmCycle"", }",OP-061,,not_yet,,Propose,untested,,
-222,POST,/api/sites/:siteId/pms/:id/switch-off,"{ kind: ""action"", action: ""buildPms"", }",OP-062,,not_yet,,Propose,untested,,
-226,POST,/api/sites/:siteId/pms/:id/switch-on,"{ kind: ""action"", action: ""buildPms"", }",OP-063,,not_yet,,Propose,untested,,
-230,POST,/api/sites/:siteId/pms/:id/raise,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-155,,not_yet,,Propose,untested,,
-234,GET,/api/sites/:siteId/pms/:id/versions,read,OP-245,,read,list_pm_versions,Read,untested,,
-235,GET,/api/sites/:siteId/pms/:id/versions/:number,read,OP-245,,read,get_pm_version,Read,untested,,
-236,POST,/api/sites/:siteId/pms/:id/apply,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-246,,not_yet,,Guide,untested,,
-240,POST,/api/sites/:siteId/pms/:id/checklist/apply-template,"{ kind: ""action"", action: ""buildPms"", }",OP-060,,not_yet,,Propose,untested,,
-244,POST,/api/sites/:siteId/pms/:id/checklist/template,buildChecklists,OP-031,,not_yet,,Propose,untested,,
-245,GET,/api/sites/:siteId/pms/:id/interval-proposal,read,OP-056,,read,get_pm_interval_proposal,Read,untested,,
-246,POST,/api/sites/:siteId/pms/:id/interval-proposal/:proposalId/approve,buildPms,OP-247,,not_yet,,Guide,untested,,
-248,POST,/api/sites/:siteId/pms/:id/interval-proposal/:proposalId/dismiss,buildPms,OP-248,,not_yet,,Guide,untested,,
-250,DELETE,/api/sites/:siteId/pms/:id/procedures/:documentId,buildPms,OP-249,,not_yet,,Guide,untested,,
-251,GET,/api/sites/:siteId/pm-drafts,read,OP-250,,read,list_pm_drafts,Read,untested,,pms/drafts/api.ts:77
-252,POST,/api/sites/:siteId/pm-drafts,buildPms,OP-251,,not_yet,,Propose,untested,,pms/drafts/api.ts:77
-253,GET,/api/sites/:siteId/pm-drafts/:id,read,OP-250,,read,get_pm_draft,Read,untested,,
-254,POST,/api/sites/:siteId/pm-drafts/:id/fields,buildPms,OP-252,,not_yet,,Propose,untested,,
-255,POST,/api/sites/:siteId/pm-drafts/:id/approve,buildPms,OP-064,,not_yet,,Guide,untested,,
-256,POST,/api/sites/:siteId/pm-drafts/:id/reject,buildPms,OP-213,,not_yet,,Guide,untested,,
-257,GET,/api/sites/:siteId/routes,read,OP-253,,read,list_routes,Read,untested,pms-api.ts:195,
-258,POST,/api/sites/:siteId/routes,buildPms,OP-254,,not_yet,,Propose,untested,pms-api.ts:195,
-259,GET,/api/sites/:siteId/routes/:id,read,OP-253,,read,get_route,Read,untested,,
-260,PATCH,/api/sites/:siteId/routes/:id,buildPms,OP-255 OP-059,,not_yet,,Propose Propose,untested,,
-261,GET,/api/sites/:siteId/pm-tolerance,read,OP-256,,read,get_pm_tolerance,Read,untested,pms-api.ts:201,
-262,PUT,/api/sites/:siteId/pm-tolerance,"{ kind: ""action"", action: ""editSites"", }",OP-257,,not_yet,,Guide,untested,pms-api.ts:201,
-266,GET,/api/sites/:siteId/work-movement,read,OP-258,,read,get_work_movement,Read,untested,,
-267,GET,/api/sites/:siteId/work-movement/jobs,read,OP-259,,read,list_work_movement_jobs,Read,untested,,
-268,GET,/api/sites/:siteId/work-movement/moves,read,OP-260,,read,list_work_movement_moves,Read,untested,,
-269,GET,/api/sites/:siteId/backlog,read,OP-173,,read,get_backlog,Read,untested,backlog-api.ts:20,backlog/api.ts:68
-270,POST,/api/sites/:siteId/backlog/history,read,OP-261,,not_yet,,Read,untested,reports/overview/overview-history-api.ts:24,
-271,GET,/api/sites/:siteId/backlog-limits,read,OP-262,,read,get_backlog_limits,Read,untested,,backlog/api.ts:114
-272,PATCH,/api/sites/:siteId/backlog-limits,siteSettings,OP-263,,not_yet,,Guide,untested,,backlog/api.ts:114
-274,GET,/api/sites/:siteId/metric-targets,read,OP-174,,read,get_metric_targets,Read,untested,,
-275,PATCH,/api/sites/:siteId/metric-targets,siteSettings,OP-176,,not_yet,,Propose,untested,,
-276,GET,/api/sites/:siteId/approval-rules,read,OP-264,,read,list_approval_rules,Read,untested,work-orders-api.ts:614,
-277,PATCH,/api/sites/:siteId/approval-rules,approvalRules,OP-265,,not_yet,,Guide,untested,work-orders-api.ts:614,
-278,POST,/api/sites/:siteId/approval-rules,approvalRules,OP-266,,not_yet,,Guide,untested,work-orders-api.ts:614,
-279,PUT,/api/sites/:siteId/approval-rules/order,approvalRules,OP-267,,not_yet,,Guide,untested,,
-280,PUT,/api/sites/:siteId/approval-rules/:ruleId,approvalRules,OP-268,,not_yet,,Guide,untested,,
-281,PATCH,/api/sites/:siteId/approval-rules/:ruleId,approvalRules,OP-269,,not_yet,,Guide,untested,,
-282,DELETE,/api/sites/:siteId/approval-rules/:ruleId,approvalRules,OP-270,,not_yet,,Guide,untested,,
-283,GET,/api/sites/:siteId/work-order-approvals,read,OP-271,,person_only,,Read,untested,,
-284,GET,/api/work-order-approvals/:id,decideApproval,OP-198,,person_only,,Read,untested,,
-285,GET,/api/work-order-approvals/:id/similar-fixes,decideApproval,OP-018,,person_only,,Read,untested,,
-286,GET,/api/work-order-approvals/:id/brief,decideApproval,OP-210,,person_only,,Read,untested,,
-288,POST,/api/work-order-approvals/:id/brief,decideApproval,OP-210,,person_only,,Read,untested,,
-289,POST,/api/work-order-approvals/:id/seen,read,OP-272,,person_only,,Guide,untested,,work-orders/approvals-saved.ts:343
-290,POST,/api/work-order-approvals/:id/decision,decideApproval,OP-212 OP-213,,person_only,,Guide Guide,untested,,
-291,POST,/api/work-order-approvals/:id/reassign,approvalRules,OP-273,,person_only,,Guide,untested,,
-292,POST,/api/work-orders/:id/submit-approval,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-274,,person_only,,Propose,untested,,
-296,GET,/api/sites/:siteId/automation-rules,automationRules,OP-187,,read,list_automation_rules,Read,untested,,automation/AutomationScreen.tsx:118
-297,POST,/api/sites/:siteId/automation-rules,automationRules,OP-190,,not_yet,,Propose,untested,,automation/AutomationScreen.tsx:118
-298,POST,/api/sites/:siteId/automation-rules/preview,automationRules,OP-188,,not_yet,,Read,untested,,
-299,POST,/api/sites/:siteId/automation-rules/draft,automationRules,OP-190,,not_yet,,Propose,untested,,
-300,POST,/api/sites/:siteId/automation-rules/draft/decision,automationRules,OP-275,,not_yet,,Guide,untested,,
-301,PUT,/api/sites/:siteId/automation-rules/order,automationRules,OP-276,,not_yet,,Guide,untested,,
-302,PUT,/api/sites/:siteId/automation-rules/:ruleId,automationRules,OP-191,,not_yet,,Propose,untested,,
-303,DELETE,/api/sites/:siteId/automation-rules/:ruleId,automationRules,OP-277,,not_yet,,Guide,untested,,
-304,GET,/api/sites/:siteId/automation-rules/:ruleId/runs,automationRules,OP-278,,read,list_automation_rule_runs,Read,untested,,
-305,POST,/api/sites/:siteId/automation-rules/:ruleId/pause,automationRules,OP-195,,not_yet,,Guide,untested,,
-306,POST,/api/sites/:siteId/automation-rules/:ruleId/switch-on,automationRules,OP-194,,not_yet,,Guide,untested,,
-307,GET,/api/sites/:siteId/backlog/change,read,OP-279,,read,get_backlog_change,Read,untested,,
-308,PUT,/api/sites/:siteId/backlog/dismissal,read,OP-193,,not_yet,,Propose,untested,,
-309,PUT,/api/sites/:siteId/backlog/insights,read,OP-280,,not_yet,,Guide,untested,,
-310,POST,/api/sites/:siteId/backlog/causes,read,OP-281,,not_yet,,Read,untested,,
-311,POST,/api/sites/:siteId/backlog/follow-up,read,OP-282,,not_yet,,Read,untested,,
-312,POST,/api/sites/:siteId/ask,read,OP-088 OP-089 OP-090,,not_yet,,Read Read Read,untested,ask-api.ts:27,ask/api.ts:26
-313,GET,/api/sites/:siteId/backlog-views,read,OP-283,,person_only,,Read,untested,backlog-views-api.ts:12,backlog/views-api.ts:27
-314,PUT,/api/sites/:siteId/backlog-views/:id,read,OP-175,,person_only,,Propose,untested,,
-315,DELETE,/api/sites/:siteId/backlog-views/:id,read,OP-284,,person_only,,Guide,untested,,
-316,GET,/api/sites/:siteId/pm-compliance-views,read,OP-285,,person_only,,Read,untested,pm-compliance-views-api.ts:12,pm-compliance/views-api.ts:26
-317,PUT,/api/sites/:siteId/pm-compliance-views/:id,read,OP-286,,person_only,,Propose,untested,,
-318,DELETE,/api/sites/:siteId/pm-compliance-views/:id,read,OP-287,,person_only,,Guide,untested,,
-319,GET,/api/sites/:siteId/import-matches,imports,OP-288,,person_only,,Read,untested,import-api.ts:259,
-320,POST,/api/sites/:siteId/import-matches,imports,OP-289,,person_only,,Guide,untested,import-api.ts:259,
-321,GET,/api/sites/:siteId/imports,imports,OP-290,,person_only,,Read,untested,import-api.ts:251,
-322,GET,/api/sites/:siteId/imports/:id,imports,OP-291,,person_only,,Read,untested,,
-323,GET,/api/sites/:siteId/imports/:id/undo,imports,OP-292,,person_only,,Read,untested,,
-324,POST,/api/sites/:siteId/imports/:id/undo,imports,OP-215,,person_only,,Guide,untested,,
-325,POST,/api/sites/:siteId/imports,imports,OP-009,,person_only,,Guide,untested,import-api.ts:251,
-326,PUT,/api/sites/:siteId/imports/attachments/:id,imports,OP-007,,person_only,,Guide,untested,,
-327,POST,/api/sites/:siteId/imports/attachments/:id/cancel,imports,OP-293,,person_only,,Guide,untested,,
-328,POST,/api/sites/:siteId/imports/read,imports,OP-001,,person_only,,Read,untested,,
-329,POST,/api/sites/:siteId/imports/preview,imports,OP-294 OP-002,,person_only,,Read Read,untested,,
-330,POST,/api/sites/:siteId/imports/proposals,imports,OP-004 OP-005 OP-006,,person_only,,Propose Propose Propose,untested,,
-331,POST,/api/sites/:siteId/imports/ask,imports,OP-003,,person_only,,Read,untested,,
-332,POST,/api/sites/:siteId/imports/:id/summary,imports,OP-295,,person_only,,Read,untested,,
-333,GET,/api/sites/:siteId/report-overview-views,read,OP-296,,person_only,,Read,untested,report-overview-views-api.ts:13,
-334,PUT,/api/sites/:siteId/report-overview-views/:id,read,OP-102,,person_only,,Propose,untested,,
-335,DELETE,/api/sites/:siteId/report-overview-views/:id,read,OP-297,,person_only,,Guide,untested,,
-336,GET,/api/sites/:siteId/home-pins,read,OP-298,,person_only,,Read,untested,,
-337,PUT,/api/sites/:siteId/home-pins/:id,read,OP-299,,person_only,,Guide,untested,,
-338,DELETE,/api/sites/:siteId/home-pins/:id,read,OP-300,,person_only,,Guide,untested,,
-339,PATCH,/api/sites/:siteId/home-pins/:id/filters,read,OP-301,,person_only,,Guide,untested,,
-341,GET,/api/sites/:siteId/home-report-pins,read,OP-302,,person_only,,Read,untested,,
-342,PUT,/api/sites/:siteId/home-report-pins/:id,read,OP-303,,person_only,,Guide,untested,,
-343,PATCH,/api/sites/:siteId/home-report-pins/:id/filters,read,OP-304,,person_only,,Guide,untested,,
-344,GET,/api/sites/:siteId/home-filters,read,OP-305,,person_only,,Read,untested,,
-345,PATCH,/api/sites/:siteId/home-filters,read,OP-306,,person_only,,Guide,untested,,
-346,GET,/api/sites/:siteId/home-widgets,read,OP-307,,person_only,,Read,untested,,
-347,PUT,/api/sites/:siteId/home-widgets/:id,read,OP-308,,person_only,,Guide,untested,,
-349,GET,/api/sites/:siteId/home-layout-names,read,OP-309,,person_only,,Read,untested,,
-350,PUT,/api/sites/:siteId/home-layout-names/:id,read,OP-310,,person_only,,Guide,untested,,
-351,DELETE,/api/sites/:siteId/home-layout-names/:id,read,OP-311,,person_only,,Guide,untested,,
-352,PUT,/api/sites/:siteId/home-starting-layout,read,OP-312,,person_only,,Guide,untested,,
-353,PUT,/api/sites/:siteId/home-starting-layout/phone,read,OP-313,,person_only,,Guide,untested,,
-354,GET,/api/sites/:siteId/home-layouts/:surface,read,OP-314,,person_only,,Read,untested,,
-355,PUT,/api/sites/:siteId/home-layouts/:surface,read,OP-315,,person_only,,Guide,untested,,
-356,GET,/api/sites/:siteId/home-layouts/:surface/draft,read,OP-316,,person_only,,Read,untested,,
-357,PUT,/api/sites/:siteId/home-layouts/:surface/draft,read,OP-317,,person_only,,Guide,untested,,
-358,DELETE,/api/sites/:siteId/home-layouts/:surface/draft,read,OP-318,,person_only,,Guide,untested,,
-359,GET,/api/sites/:siteId/performance,read,OP-183,,read,get_performance,Read,untested,site-performance-api.ts:36,home/performance-api.ts:47
-360,GET,/api/sites/:siteId/performance/:measure,read,OP-184,,read,get_performance_measure,Read,untested,,
-361,GET,/api/sites/:siteId/monitor/shortages,kitParts,OP-077,,person_only,,Read,untested,,
-362,GET,/api/sites/:siteId/monitor/:widget,read,OP-319,,person_only,,Read,untested,,
-363,GET,/api/sites/:siteId/monitor/pins/:id,read,OP-320,,person_only,,Read,untested,,
-366,GET,/api/sites/:siteId/home-defaults,siteSettings,OP-321,,read,list_home_defaults,Read,untested,,
-367,GET,/api/sites/:siteId/home-defaults/:id,read,OP-321,,read,get_home_default,Read,untested,,
-368,PUT,/api/sites/:siteId/home-defaults/:id,siteSettings,OP-322,,not_yet,,Guide,untested,,
-369,DELETE,/api/sites/:siteId/home-defaults/:id,siteSettings,OP-323,,not_yet,,Guide,untested,,
-370,GET,/api/sites/:siteId/home-start,read,OP-324,,person_only,,Read,untested,,
-371,PUT,/api/sites/:siteId/home-start,read,OP-325,,person_only,,Guide,untested,,
-372,GET,/api/sites/:siteId/reports,read,OP-326,,read,list_reports,Read,untested,,
-373,GET,/api/sites/:siteId/reports/:id,read,OP-327,,read,get_report,Read,untested,,
-374,GET,/api/sites/:siteId/reports/:id/numbers,read,OP-328,,read,get_report_numbers,Read,untested,,
-375,PUT,/api/sites/:siteId/reports/:id,read,OP-329,,person_only,,Propose,untested,,
-376,GET,/api/sites/:siteId/reports/:id/views,read,OP-330,,person_only,,Read,untested,,
-377,PUT,/api/sites/:siteId/reports/:id/views/:viewId,read,OP-102,,person_only,,Propose,untested,,
-378,GET,/api/sites/:siteId/reports/:id/grants,read,OP-331,,person_only,,Read,untested,,
-379,PUT,/api/sites/:siteId/reports/:id/grants/:personId,read,OP-332,,person_only,,Guide,untested,,
-380,DELETE,/api/sites/:siteId/reports/:id/grants/:personId,read,OP-333,,person_only,,Guide,untested,,
-381,GET,/api/sites/:siteId/reports/:id/sharing,read,OP-334,,person_only,,Read,untested,,
-382,PUT,/api/sites/:siteId/reports/:id/audiences,read,OP-335,,person_only,,Guide,untested,,
-383,PUT,/api/sites/:siteId/reports/:id/blocks/:personId,read,OP-336,,person_only,,Propose,untested,,
-384,DELETE,/api/sites/:siteId/reports/:id/blocks/:personId,read,OP-337,,person_only,,Guide,untested,,
-385,GET,/api/sites/:siteId/reports/:id/versions,read,OP-338,,person_only,,Read,untested,,
-386,GET,/api/sites/:siteId/reports/:id/versions/:revision,read,OP-338,,person_only,,Read,untested,,
-387,POST,/api/sites/:siteId/reports/:id/versions/:revision/restore,read,OP-339,,person_only,,Guide,untested,,
-388,GET,/api/sites/:siteId/reports/:id/dependents,read,OP-340,,person_only,,Read,untested,,
-389,POST,/api/sites/:siteId/reports/:id/trash,read,OP-341,,person_only,,Guide,untested,,
-390,GET,/api/sites/:siteId/report-trash,read,OP-342,,person_only,,Read,untested,,
-391,POST,/api/sites/:siteId/report-trash/:id/restore,read,OP-343,,person_only,,Guide,untested,,
-393,GET,/api/sites/:siteId/reports/:id/schedules,read,OP-344,,person_only,,Read,untested,,
-394,POST,/api/sites/:siteId/reports/:id/schedules/preview,read,OP-345,,person_only,,Read,untested,,
-395,PUT,/api/sites/:siteId/reports/:id/schedules/:scheduleId,read,OP-103,,person_only,,Propose,untested,,
-396,POST,/api/sites/:siteId/reports/:id/schedules/:scheduleId/pause,read,OP-346,,person_only,,Guide,untested,,
-397,POST,/api/sites/:siteId/reports/:id/schedules/:scheduleId/resume,read,OP-347,,person_only,,Guide,untested,,
-398,GET,/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries,read,OP-348,,person_only,,Read,untested,,
-399,POST,/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries/:deliveryId/retry,read,OP-349,,person_only,,Guide,untested,,
-401,GET,/api/sites/:siteId/report-drafts,read,OP-350,,person_only,,Read,untested,,
-402,PUT,/api/sites/:siteId/report-drafts/:id,read,OP-351,,person_only,,Propose,untested,,
-403,DELETE,/api/sites/:siteId/report-drafts/:id,read,OP-352,,person_only,,Guide,untested,,
-404,POST,/api/sites/:siteId/report-drafts/:id/publish,read,OP-353,,person_only,,Guide,untested,,
-406,POST,/api/sites/:siteId/report-drafts/ask,read,OP-101,,person_only,,Propose,untested,,
-407,GET,/api/sites/:siteId/report-templates,read,OP-354,,person_only,,Read,untested,,
-408,PUT,/api/sites/:siteId/report-templates/:id,read,OP-355,,person_only,,Propose,untested,,
-410,GET,/api/sites/:siteId/report-formulas,read,OP-356,,person_only,,Read,untested,report-formula-api.ts:12,
-411,PUT,/api/sites/:siteId/report-formulas/:id,read,OP-357,,person_only,,Propose,untested,,
-413,GET,/api/sites/:siteId/report-combinations/fields,read,OP-358,,person_only,,Read,untested,,
-414,POST,/api/sites/:siteId/report-combinations,read,OP-359,,person_only,,Propose,untested,reports/combined/combined-api.ts:29,reports/combined-report-api.ts:41
-415,POST,/api/sites/:siteId/report-runs,read,OP-097,,person_only,,Read,untested,,
-416,GET,/api/sites/:siteId/report-runs/:id,read,OP-360,,person_only,,Read,untested,chart-insights-api.ts:16,
-417,GET,/api/sites/:siteId/report-runs/:id/opened,read,OP-361,,person_only,,Read,untested,,
-418,GET,/api/sites/:siteId/report-runs/:id/evidence,read,OP-091,,person_only,,Read,untested,,
-419,POST,/api/sites/:siteId/report-runs/:id/cancel,read,OP-362,,person_only,,Guide,untested,,
-420,GET,/api/sites/:siteId/report-handovers,read,OP-134,,person_only,,Read,untested,,
-421,GET,/api/sites/:siteId/report-handovers/:id,read,OP-134,,person_only,,Read,untested,,
-422,PUT,/api/sites/:siteId/report-handovers/:id,read,OP-137,,person_only,,Propose,untested,,
-423,DELETE,/api/sites/:siteId/report-handovers/:id,read,OP-363,,person_only,,Guide,untested,,
-424,POST,/api/sites/:siteId/report-handovers/:id/summary,read,OP-364,,person_only,,Read,untested,,
-425,GET,/api/sites/:siteId/report-runs/:id/exports,read,OP-365,,person_only,,Read,untested,,
-426,POST,/api/sites/:siteId/report-runs/:id/exports,read,OP-105,,person_only,,Guide,untested,,
-427,GET,/api/sites/:siteId/report-runs/:id/exports/:exportId,read,OP-365,,person_only,,Read,untested,,
-428,POST,/api/sites/:siteId/report-runs/:id/exports/:exportId/cancel,read,OP-366,,person_only,,Guide,untested,,
-429,GET,/api/sites/:siteId/report-runs/:id/exports/:exportId/file,read,OP-105,,person_only,,Guide,untested,,
-433,GET,/api/sites/:siteId/report-library,read,OP-367,,person_only,,Read,untested,,
-434,PATCH,/api/sites/:siteId/report-library/:id,read,OP-368,,person_only,,Propose,untested,,
-435,PUT,/api/sites/:siteId/report-folders/:id,read,OP-369,,person_only,,Propose,untested,,
-436,DELETE,/api/sites/:siteId/report-folders/:id,read,OP-370,,person_only,,Guide,untested,,
-437,GET,/api/sites/:siteId/report-folders/:id/people,read,OP-371,,person_only,,Read,untested,,
-438,PUT,/api/sites/:siteId/report-folders/:id/people/:personId,read,OP-372,,person_only,,Guide,untested,,
-439,DELETE,/api/sites/:siteId/report-folders/:id/people/:personId,read,OP-373,,person_only,,Guide,untested,,
-440,GET,/api/sites/:siteId/report-folders/:id/reports/:reportId/rights,read,OP-331,,person_only,,Read,untested,,
-443,GET,/api/sites/:siteId/report-transfers,people,OP-374,,person_only,,Read,untested,,
-444,PUT,/api/sites/:siteId/report-transfers/:id,people,OP-375,,person_only,,Guide,untested,,
-445,GET,/api/sites/:siteId/report-activity,people,OP-376,,person_only,,Read,untested,,
-446,GET,/api/sites/:siteId/reports/:id/snapshots,read,OP-377,,person_only,,Read,untested,,
-447,GET,/api/sites/:siteId/report-snapshots/:id,read,OP-378,,person_only,,Read,untested,,
-448,PUT,/api/sites/:siteId/report-snapshots/:id,read,OP-379,,person_only,,Propose,untested,,
-449,GET,/api/sites/:siteId/report-snapshots/:id/evidence,read,OP-091,,person_only,,Read,untested,,
-450,GET,/api/sites/:siteId/report-snapshots/:id/readers,read,OP-380,,person_only,,Read,untested,,
-451,PUT,/api/sites/:siteId/report-snapshots/:id/readers/:personId,read,OP-381,,person_only,,Guide,untested,,
-452,DELETE,/api/sites/:siteId/report-snapshots/:id/readers/:personId,read,OP-382,,person_only,,Guide,untested,,
-454,GET,/api/sites/:siteId/report-runs/:id/explanation,read,OP-383,,person_only,,Read,untested,,
-455,PUT,/api/sites/:siteId/report-runs/:id/dismissal,read,OP-193,,person_only,,Propose,untested,,
-456,GET,/api/sites/:siteId/pm-compliance/explanation,read,OP-384,,person_only,,Read,untested,,
-457,PUT,/api/sites/:siteId/pm-compliance/dismissal,read,OP-193,,person_only,,Propose,untested,,
-458,GET,/api/sites/:siteId/pm-compliance,read,OP-385,,read,get_pm_compliance,Read,untested,chart-insights-api.ts:18 | pm-compliance-api.ts:27,pm-compliance/api.ts:48
-459,GET,/api/sites/:siteId/pm-coverage,read,OP-386,,read,get_pm_coverage,Read,untested,,
-460,POST,/api/sites/:siteId/pm-coverage/exceptions,pmCoverageExceptions,OP-387,,not_yet,,Propose,untested,,
-461,PUT,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId,pmCoverageExceptions,OP-388,,not_yet,,Propose,untested,,
-463,POST,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId/withdraw,pmCoverageExceptions,OP-389,,not_yet,,Guide,untested,,
-465,GET,/api/sites/:siteId/pm-compliance/cycles,read,OP-390,,read,list_pm_cycles,Read,untested,,
-466,GET,/api/sites/:siteId/pm-compliance/recovery,read,OP-153,,read,get_pm_recovery,Read,untested,pm-recovery-plan-api.ts:25,pm-compliance/recovery-plan-api.ts:25
-467,POST,/api/sites/:siteId/pm-compliance/recovery/review,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-156,,not_yet,,Propose,untested,,
-471,POST,/api/sites/:siteId/pm-compliance/recovery/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-391,,not_yet,,Guide,untested,,
-475,PUT,/api/sites/:siteId/pm-compliance-target,"{ kind: ""action"", action: ""editSites"", }",OP-176,,not_yet,,Propose,untested,,
-479,GET,/health,health,,liveness probe,read,,,internal,,
-480,GET,/api/health,health,,liveness probe,read,,,internal,health.ts:21,
-481,GET,/api/docs,apiDocs,,static developer reference,read,,,internal,,
-482,GET,/api/openapi.json,apiDocs,,machine schema,read,,,internal,,
-483,GET,/api/comments,"{ ...readAssigned, requestOwner: true }",OP-132,,read,list_comments,Read,untested,comments/Thread.tsx:185 | comments/Thread.tsx:288 | comments/Thread.tsx:316,
-484,POST,/api/comments,"{ kind: ""action"", action: ""commentOnRecords"", guest: ""assignedWorkOrder"", }",OP-135,,person_only,,Propose,untested,comments/Thread.tsx:185 | comments/Thread.tsx:288 | comments/Thread.tsx:316,
-489,POST,/api/comments/:id/versions,"{ kind: ""action"", action: ""commentOnRecords"", guest: ""assignedWorkOrder"", }",OP-136 OP-138,,person_only,,Propose Guide,untested,comments/Thread.tsx:288,
-494,POST,/api/work-orders/:id/comments,comment,OP-135,,write_allowed,propose_work_order_comment,Propose,untested,,
-495,PATCH,/api/work-orders/:id/comments/:commentId,comment,OP-136,,write_allowed,propose_work_order_comment_edit,Propose,untested,,
-496,POST,/api/work-orders/:id/comments/:commentId/withdraw,comment,OP-138,,write_allowed,withdraw_work_order_comment,Guide,untested,,
-497,GET,/api/setup,firstRun,OP-112,,person_only,,Read,untested,auth-api.ts:42 | auth-api.ts:47,auth/api.ts:129 | auth/api.ts:132
-498,POST,/api/setup,firstRun,OP-115,,person_only,,Guide,untested,auth-api.ts:42 | auth-api.ts:47,auth/api.ts:129 | auth/api.ts:132
-499,POST,/api/setup/restore/prepare,firstRestore,OP-243,,person_only,,Guide,untested,,
-500,POST,/api/setup/restore/start,firstRestore,OP-243,,person_only,,Guide,untested,,
-501,PUT,/api/setup/restore/part,firstRestore,,restore chunk,person_only,,,internal,,
-502,GET,/api/setup/restore/upload,firstRestore,,restore upload cursor,person_only,,,internal,,
-503,POST,/api/setup/restore/stop,firstRestore,OP-392,,person_only,,Guide,untested,,
-504,POST,/api/setup/restore/check,firstRestore,OP-393,,person_only,,Guide,untested,,
-505,POST,/api/setup/restore/confirm,firstRestore,OP-394,,person_only,,Guide,untested,,
-506,GET,/api/setup/restore/progress,firstRestore,OP-395,,person_only,,Read,untested,,
-507,POST,/api/setup/restore/finish,firstRestore,OP-396,,person_only,,Guide,untested,,
-508,POST,/api/auth/sign-in,"{ kind: ""public"", why: ""email and password are the credential"", }",OP-397,,person_only,,Guide,untested,auth-api.ts:50,auth/api.ts:143
-512,POST,/api/auth/sign-out,"{ kind: ""public"", why: ""ends only the session it is sent with"", }",OP-398,,person_only,,Guide,untested,auth-api.ts:54,auth/api.ts:149
-516,GET,/api/session,"{ kind: ""identity"", why: ""the person's own session"" }",OP-216,,person_only,,Read,untested,auth-api.ts:43,auth/api.ts:155
-517,GET,/api/session/status,"{ kind: ""identity"", why: ""whether the person's own session is still open"", }",,session heartbeat,person_only,,,internal,,
-521,GET,/api/sites,"{ kind: ""identity"", why: ""the sites the person belongs to (Foundation rule 7)"", }",OP-399,,read,list_sites,Read,untested,automation-rules-api.ts:115 | report-builder-api.ts:42 | report-export-api.ts:19 | report-handover-api.ts:14 | report-library-api.ts:16 | report-ownership-api.ts:13 | report-sharing-api.ts:15 | report-snapshots-api.ts:20 | reports/delivery/report-schedule-api.ts:17 | sites-api.ts:27 | sites-api.ts:29,home/widgets-api.ts:59 | reports/custom-report-api.ts:122 | reports/library-api.ts:39 | reports/overview-api.ts:67 | sites/api.ts:34 | sites/api.ts:40
-525,GET,/api/full-exports,fullExport,OP-400,,person_only,,Read,untested,full-export-api.ts:127,
-526,GET,/api/full-exports/contents,fullExport,OP-401,,person_only,,Guide,untested,,
-527,POST,/api/full-exports,fullExport,OP-402,,person_only,,Guide,untested,full-export-api.ts:127,
-528,GET,/api/full-exports/:id/file,fullExport,OP-242,,person_only,,Guide,untested,full-export-api.ts:272,
-529,GET,/api/full-exports/restored,fullExport,OP-403,,person_only,,Read,untested,full-export-api.ts:253,
-530,POST,/api/full-exports/restored/close,fullExport,OP-404,,person_only,,Guide,untested,,
-531,GET,/api/sites/:siteId/off-since-restore,people,OP-405,,person_only,,Read,untested,off-since-restore-api.ts:85,
-532,POST,/api/sites,"{ kind: ""action"", action: ""editSites"" }",OP-406,,not_yet,,Guide,untested,automation-rules-api.ts:115 | report-builder-api.ts:42 | report-export-api.ts:19 | report-handover-api.ts:14 | report-library-api.ts:16 | report-ownership-api.ts:13 | report-sharing-api.ts:15 | report-snapshots-api.ts:20 | reports/delivery/report-schedule-api.ts:17 | sites-api.ts:27 | sites-api.ts:29,home/widgets-api.ts:59 | reports/custom-report-api.ts:122 | reports/library-api.ts:39 | reports/overview-api.ts:67 | sites/api.ts:34 | sites/api.ts:40
-533,PATCH,/api/sites/:id,"{ kind: ""action"", action: ""editSites"" }",OP-407,,not_yet,,Guide,untested,home-defaults-api.ts:13 | home-layout-api.ts:16 | labour-api.ts:242 | meters-api.ts:52 | parts-api.ts:160 | pms/pm-drafts/pm-drafts-api.ts:23 | schedule-api.ts:57 | sites-api.ts:34,home/defaults-api.ts:29 | home/layout-api.ts:61 | home/pins-api.ts:47 | meters/api.ts:72 | parts/api.ts:355 | pms/api.ts:200 | sites/api.ts:46
-534,GET,/api/people,people,OP-408,,read,list_people,Guide,untested,,
-535,PUT,/api/sites/:siteId/people/:id/email,people,OP-409,,person_only,,Guide,untested,people-api.ts:184,
-536,POST,/api/sites/:siteId/people/invite,people,OP-218,,person_only,,Guide,untested,people-api.ts:190,
-537,POST,/api/people,people,OP-410,,person_only,,Guide,untested,,
-538,GET,/api/people/:id,people,OP-411,,read,get_person,Guide,untested,,
-539,POST,/api/people/:id/link,people,OP-412,,person_only,,Guide,untested,,
-540,POST,/api/people/:id/end-access,people,OP-221,,person_only,,Guide,untested,,
-541,POST,/api/people/:id/unlock,people,OP-222,,person_only,,Guide,untested,,
-542,POST,/api/people/:id/restore,people,OP-413,,person_only,,Guide,untested,,
-543,PATCH,/api/people/:id/roles,people,OP-219,,not_yet,,Guide,untested,,
-544,POST,/api/agents,agents,OP-239,,person_only,,Guide,untested,agents-api.ts:59,
-545,GET,/api/agents/:id,agents,OP-414,,read,get_agent,Read,untested,,
-546,PATCH,/api/agents/:id/roles,agents,OP-415,,person_only,,Guide,untested,,
-547,POST,/api/agents/:id/keys,agents,OP-236,,person_only,,Guide,untested,,
-548,POST,/api/agents/:id/keys/:keyId/revoke,agents,OP-237,,person_only,,Guide,untested,,
-549,PUT,/api/agents/:id/grants,agents,OP-238,,person_only,,Guide,untested,,
-550,PUT,/api/agents/:id/read-only,agents,OP-416,,person_only,,Guide,untested,,
-551,GET,/api/mcp,agentKey,,MCP transport,read,,,internal,,
-552,POST,/api/mcp,agentKey,,MCP transport,write_allowed,,,internal,,
-553,GET,/api/sites/:siteId/guests,inviteGuest,OP-417,,read,list_guests,Guide,untested,guest-api.ts:81,work-orders/guest-invite.ts:44
-554,POST,/api/sites/:siteId/guests,inviteGuest,OP-418,,person_only,,Guide,untested,guest-api.ts:81,work-orders/guest-invite.ts:44
-555,GET,/api/guest/work-orders,"{ kind: ""identity"", why: ""a guest's own assigned work orders at their one site (issue 176)"", }",OP-419,,person_only,,Read,untested,guest-api.ts:108,
-559,GET,/api/links/:token,link,OP-420,,person_only,,Guide,untested,links.ts:125,
-560,POST,/api/links/:token,link,OP-421,,person_only,,Guide,untested,links.ts:125,
-561,GET,/api/sites/:siteId/locations,read,OP-116,,read,list_locations,Read,untested,locations-api.ts:42,agent-proposals/api.ts:155
-562,GET,/api/sites/:siteId/locations/:id,read,OP-422,,read,get_location,Read,untested,,
-563,POST,/api/sites/:siteId/locations,masterData,OP-121,,write_allowed,propose_location,Propose,untested,locations-api.ts:42,agent-proposals/api.ts:155
-564,PATCH,/api/locations/:id,masterData,OP-122,,write_allowed,propose_location_changes,Propose,untested,locations-api.ts:50,
-565,GET,/api/sites/:siteId/asset-types,read,OP-423,,read,list_asset_types,Read,untested,asset-types-api.ts:41,asset-types/api.ts:35
-566,POST,/api/sites/:siteId/asset-types,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-424,,not_yet,,Propose,untested,asset-types-api.ts:41,asset-types/api.ts:35
-570,GET,/api/sites/:siteId/asset-types/:id,read,OP-423,,read,get_asset_type,Read,untested,,
-571,PATCH,/api/sites/:siteId/asset-types/:id,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-425,,not_yet,,Propose,untested,,
-575,GET,/api/sites/:siteId/assets,read,OP-116,,read,list_assets,Read,untested,assets-api.ts:87,parts/part-issue-api.ts:51
-576,POST,/api/sites/:siteId/assets,masterData,OP-118,,write_allowed,propose_asset,Propose,untested,assets-api.ts:87,parts/part-issue-api.ts:51
-577,GET,/api/assets/:id,read,OP-117,,read,get_asset,Read,untested,assets-api.ts:88,agent-proposals/api.ts:143 | assets/MainPhotoScreen.tsx:52
-578,GET,/api/assets/:id/photos,read,OP-426,,read,list_asset_photos,Read,untested,,
-579,GET,/api/assets/:id/main-photo/:photoId,read,OP-426,,read,,Read,untested,,
-580,PATCH,/api/assets/:id,masterData,OP-119,,write_allowed,propose_asset_changes,Propose,untested,assets-api.ts:88,agent-proposals/api.ts:143 | assets/MainPhotoScreen.tsx:52
-581,POST,/api/assets/:id/state,"{ kind: ""action"", action: ""moveAsset"" }",OP-427,,not_yet,,Propose,untested,,
-582,POST,/api/assets/:id/move,"{ kind: ""action"", action: ""moveAsset"" }",OP-120,,not_yet,,Propose,untested,,
-583,POST,/api/assets/:id/retire,"{ kind: ""action"", action: ""retireAsset"" }",OP-124,,not_yet,,Guide,untested,,
-585,POST,/api/assets/:id/restore,"{ kind: ""action"", action: ""retireAsset"" }",OP-428,,not_yet,,Guide,untested,,
-586,POST,/api/assets/:id/score,"{ kind: ""action"", action: ""scoreCriticality"" }",OP-429,,not_yet,,Propose,untested,,
-588,GET,/api/sites/:siteId/nameplate-reads/availability,masterData,OP-430,,read,get_nameplate_availability,Read,untested,assets-api.ts:110,
-589,POST,/api/sites/:siteId/nameplate-reads,masterData,OP-431,,not_yet,,Read,untested,assets-api.ts:125,assets/nameplate-api.ts:24
-590,GET,/api/sites/:siteId/assets/:id/meters,read,OP-432,,read,list_meters,Read,untested,,
-593,POST,/api/sites/:siteId/assets/:id/meters,masterData,OP-161,,not_yet,,Propose,untested,,
-594,POST,/api/sites/:siteId/assets/:id/meters/readings,readMeter,OP-159,,not_yet,,Propose,untested,,
-595,GET,/api/sites/:siteId/meters/:id,read,OP-157,,read,get_meter,Read,untested,,
-596,PATCH,/api/sites/:siteId/meters/:id,masterData,OP-161,,not_yet,,Propose,untested,,
-598,POST,/api/sites/:siteId/meters/:id/readings,"{ ...readMeter, guest: ""assignedWorkOrder"", }",OP-159,,write_allowed,propose_meter_reading,Propose,untested,,
-602,POST,/api/sites/:siteId/meters/:id/decisions,"{ kind: ""action"", action: ""manageMeterReadings"", }",OP-433,,not_yet,,Guide,untested,,
-606,GET,/api/assets/:id/activity,read,OP-434,,read,get_asset_activity,Read,untested,,
-607,GET,/api/locations/:id/activity,read,OP-435,,read,get_location_activity,Read,untested,assets-api.ts:102,
-610,GET,/api/sites/:siteId/audit,"{ kind: ""action"", action: ""seeAuditTrail"" }",OP-209,,read,list_audit_entries,Read,untested,audit-api.ts:314,audit/api.ts:84
-611,POST,/api/sites/:siteId/audit/exports,exportAudit,OP-436,,write_allowed,,Guide,untested,,
-612,GET,/api/sites/:siteId/audit/exports,exportAudit,OP-437,,read,list_audit_exports,Read,untested,,
-613,GET,/api/sites/:siteId/audit/exports/:id,exportAudit,OP-438,,read,,Guide,untested,,
-615,GET,/api/labels/:token,read,OP-125,,read,get_label,Read,untested,labels-api.ts:30,labels/api.ts:19
-616,POST,/api/sites/:siteId/labels,"{ kind: ""action"", action: ""printQrLabels"" }",OP-130,,write_allowed,,Guide,untested,labels-api.ts:38,
-619,GET,/api/sites/:siteId/conflicts,read,OP-204,,read,list_conflicts,Read,untested,conflicts-api.ts:90,
-621,POST,/api/conflicts/:id/undo-hold,"{ kind: ""action"", action: ""settleOwnConflict"", }",OP-439,,not_yet,,Guide,untested,conflicts-api.ts:116,
-626,GET,/api/sites/:siteId/flags,read,OP-440,,read,list_flags,Read,untested,flags-api.ts:92,
-627,POST,/api/sites/:siteId/flags,flag,OP-123,,not_yet,,Propose,untested,flags-api.ts:92,
-629,POST,/api/flags/:id/edit,flag,OP-441,,not_yet,,Propose,untested,,
-630,POST,/api/flags/:id/withdraw,flag,OP-442,,not_yet,,Guide,untested,,
-631,POST,/api/flags/:id/add,handleFlag,OP-443,,not_yet,,Propose,untested,,
-632,POST,/api/flags/:id/attach,handleFlag,OP-444,,not_yet,,Propose,untested,,
-633,POST,/api/flags/:id/dismiss,handleFlag,OP-445,,not_yet,,Guide,untested,,
-635,GET,/api/flag-photos/:id,read,OP-446,,read,,Read,untested,flags-api.ts:43,
-636,GET,/api/assets/:id/flags,read,OP-440,,read,list_asset_flags,Read,untested,flags-api.ts:108,flags/api.ts:18
-637,GET,/api/sites/:siteId/work-orders,read,OP-140,,read,list_work_orders,Read,untested,planner-home-api.ts:19 | work-orders-api.ts:606 | work-orders-api.ts:652,work-orders/approvals-saved.ts:328
-640,POST,/api/sites/:siteId/requests,"{ kind: ""action"", action: ""sendAppRequest"", }",OP-013,,write_allowed,propose_request,Propose,untested,triage-api.ts:143,
-644,POST,/api/sites/:siteId/requests/:id/suggestion,"{ kind: ""action"", action: ""triageRequests"", }",OP-011 OP-012,,not_yet,,Read Read,untested,triage-api.ts:149,requests/api.ts:8
-648,POST,/api/sites/:siteId/work-orders,"{ kind: ""anyOf"", actions: [""planWorkOrders"", ""startAndCompleteWork""], why: ""a Planner raises any; someone on the work raises a follow-up from a checklist step (WO rule 22, issue 171, `workOrderCreateAction`)"", }",OP-142 OP-033,,write_allowed,propose_work_order,Propose Propose,untested,planner-home-api.ts:19 | work-orders-api.ts:606 | work-orders-api.ts:652,work-orders/approvals-saved.ts:328
-654,GET,/api/sites/:siteId/weeks/:weekStart/draft,read,OP-447,,read,get_week_draft,Read,untested,,
-655,POST,/api/sites/:siteId/weeks/:weekStart/draft,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-448,,not_yet,,Propose,untested,,
-659,POST,/api/sites/:siteId/weeks/:weekStart/draft/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-449,,not_yet,,Guide,untested,,
-663,GET,/api/sites/:siteId/weeks/:weekStart/recovery-plan,read,OP-450,,read,get_recovery_plan,Read,untested,,
-664,POST,/api/sites/:siteId/weeks/:weekStart/recovery-plan/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-451,,not_yet,,Guide,untested,,
-668,GET,/api/assets/:id/downtime,read,OP-106,,person_only,,Read,untested,work-orders/AssetDowntime.tsx:142,
-669,POST,/api/sites/:siteId/asset-downtime,"{ kind: ""anyOf"", actions: [""recordAssetDowntime"", ""recordStopWithoutWorkOrder""], why: ""an assigned Technician records it on their work order, and a person given it at the site records it without one (WO rule 14, issue 1734)"", }",OP-109,,not_yet,,Propose,untested,work-orders/AssetDowntime.tsx:423,
-674,POST,/api/asset-downtime/:id/command,"{ kind: ""anyOf"", actions: [ ""recordAssetDowntime"", ""recordStopWithoutWorkOrder"", ""linkAssetDowntime"", ""correctAssetDowntime"", ], why: ""whoever may record a stop records its restart, those on the work, a Planner or a Supervisor link a work order, and a Supervisor corrects it or takes the link away with a reason (WO rule 14, issues 170 and 1734)"", }",OP-110 OP-111 OP-452 OP-453,,not_yet,,Propose Propose Propose Propose,untested,work-orders/AssetDowntime.tsx:437,
-684,GET,/api/work-orders/:id,readAssigned,OP-140,,read,get_work_order,Read,untested,work-orders-api.ts:586,agent-proposals/api.ts:169 | parts/api.ts:483 | parts/purchase-order-api.ts:96 | work-orders/week-api.ts:246
-685,GET,/api/work-orders/:id/similar-fixes,readAssigned,OP-018,,read,get_similar_fixes,Read,untested,work-orders-api.ts:771,work-orders/similar-fixes.ts:28
-686,GET,/api/work-orders/:id/estimated-cost-suggestion,read,OP-454,,person_only,,Read,untested,,work-orders/estimated-cost.ts:82
-687,GET,/api/work-orders/:id/similar-fixes/summary,readAssigned,OP-455,,read,get_similar_fixes_summary,Read,untested,,work-orders/similar-summary.ts:31
-689,POST,/api/work-orders/:id/similar-fixes/summary,readAssigned,OP-456,,not_yet,,Read,untested,,work-orders/similar-summary.ts:31
-690,GET,/api/work-orders/:id/bin-count-assignment,"{ kind: ""action"", action: ""assignGuestBinCount"", }",OP-457,,read,get_bin_count_assignment,Read,untested,,
-694,POST,/api/work-orders/:id/bin-count-assignment,"{ kind: ""action"", action: ""assignGuestBinCount"", }",OP-458,,not_yet,,Propose,untested,,
-698,GET,/api/work-orders/:id/close-out-settings,readAssigned,OP-459,,read,get_work_order_close_out_settings,Read,untested,guest-api.ts:111,
-699,PATCH,/api/work-orders/:id,"{ kind: ""anyOf"", actions: [""editWorkOrders"", ""planWorkOrders""], why: ""its fields need editWorkOrders; its lead, others, crew, day and shift need planWorkOrders (issue 157)"", }",OP-143 OP-051 OP-052 OP-049 OP-050,,write_allowed,propose_work_order_changes,Propose Propose Propose Propose Propose,untested,work-orders-api.ts:586,agent-proposals/api.ts:169 | parts/api.ts:483 | parts/purchase-order-api.ts:96 | work-orders/week-api.ts:246
-704,POST,/api/work-orders/:id/plan,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-460,,write_allowed,propose_work_order_status,Propose,untested,,
-708,POST,/api/work-orders/:id/schedule,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-048,,write_allowed,propose_work_order_status,Propose,untested,,
-712,POST,/api/work-orders/:id/start,workAssigned,OP-147,,write_allowed,propose_work_order_status,Propose,untested,,
-713,POST,/api/work-orders/:id/complete,workAssigned,OP-040,,write_allowed,propose_work_order_status,Propose,untested,,
-714,POST,/api/work-orders/:id/close,"{ kind: ""action"", action: ""closeWorkOrders"", }",OP-044,,write_allowed,propose_work_order_status,Guide,untested,,
-718,POST,/api/work-orders/:id/back,"{ kind: ""action"", action: ""moveBackOrCancelWorkOrders"", }",OP-461,,write_allowed,propose_work_order_status,Propose,untested,,
-722,POST,/api/work-orders/:id/cancel,"{ kind: ""action"", action: ""moveBackOrCancelWorkOrders"", }",OP-150,,write_allowed,propose_work_order_status,Propose,untested,,
-726,POST,/api/work-orders/:id/reopen,"{ kind: ""action"", action: ""closeWorkOrders"", }",OP-151,,write_allowed,propose_work_order_status,Propose,untested,,
-730,POST,/api/work-orders/:id/priority,"{ kind: ""action"", action: ""overridePriority"", }",OP-144,,write_allowed,propose_priority,Propose,untested,,
-736,GET,/api/agent-proposals/mine,"{ kind: ""identity"", why: ""an agent's own proposals"", }",OP-462,,read,list_my_proposals,Read,untested,,
-740,GET,/api/sites/:siteId/agent-proposals,proposals,OP-462,,person_only,,Read,untested,agent-proposals-api.ts:67,agent-proposals/api.ts:130
-741,GET,/api/agent-proposals/:id,proposalRead,OP-211,,read,get_proposal,Read,untested,,
-742,GET,/api/work-orders/:id/agent-proposals,readAssigned,OP-462,,read,list_work_order_proposals,Read,untested,,
-744,GET,/api/assets/:id/agent-proposals,read,OP-462,,read,list_asset_proposals,Read,untested,,
-745,GET,/api/locations/:id/agent-proposals,read,OP-462,,read,list_location_proposals,Read,untested,,
-746,GET,/api/requests/:id/agent-proposals,read,OP-462,,read,list_request_proposals,Read,untested,,
-747,POST,/api/agent-proposals/:id/confirm,proposals,OP-463,,person_only,,Guide,untested,,
-748,POST,/api/agent-proposals/:id/reject,proposals,OP-213,,person_only,,Guide,untested,,
-749,POST,/api/agent-proposals/:id/undo,proposals,OP-215,,person_only,,Guide,untested,,
-750,POST,/api/agent-proposals/:id/undo-hold,proposals,OP-464,,person_only,,Guide,untested,,
-751,POST,/api/work-orders/:id/hold,holdMove,OP-148,,write_allowed,propose_work_order_status,Propose,untested,,
-752,POST,/api/work-orders/:id/resume,holdMove,OP-149,,write_allowed,propose_work_order_status,Propose,untested,,
-753,POST,/api/work-orders/:id/undo-hold,holdMove,OP-465,,not_yet,,Guide,untested,,
-754,POST,/api/work-orders/:id/time,workAssigned,OP-085,,not_yet,,Propose,untested,,
-758,PATCH,/api/work-orders/:id/close-out,workAssigned,OP-039,,not_yet,,Propose,untested,,
-759,POST,/api/work-orders/:id/close-out/confirm,workAssigned,OP-466,,not_yet,,Guide,untested,,
-760,POST,/api/work-orders/:id/close-out/confirm-for,"{ kind: ""action"", action: ""confirmCloseOutForTechnician"", }",OP-467,,not_yet,,Guide,untested,,
-766,POST,/api/work-orders/:id/close-out/draft/confirm,workAssigned,OP-043,,not_yet,,Guide,untested,,
-767,POST,/api/work-orders/:id/close-out/draft/confirm-for,"{ kind: ""action"", action: ""confirmCloseOutForTechnician"", }",OP-468,,not_yet,,Guide,untested,,
-771,POST,/api/work-orders/:id/close-out/draft/dismiss,draftDecider,OP-469,,not_yet,,Guide,untested,,
-772,POST,/api/work-orders/:id/close-out/draft/retry,draftDecider,OP-470,,not_yet,,Guide,untested,,
-776,GET,/api/work-orders/:id/checklist,read,OP-029,,read,get_checklist,Read,untested,,
-777,POST,/api/work-orders/:id/checklist/steps,buildChecklists,OP-146,,not_yet,,Propose,untested,,
-778,PATCH,/api/work-orders/:id/checklist/steps/:stepId,buildChecklists,OP-471,,not_yet,,Propose,untested,,
-779,POST,/api/work-orders/:id/checklist/steps/:stepId/remove,buildChecklists,OP-472,,not_yet,,Guide,untested,,
-780,PUT,/api/work-orders/:id/checklist/order,buildChecklists,OP-473,,not_yet,,Propose,untested,,
-781,POST,/api/work-orders/:id/checklist/template,buildChecklists,OP-031,,not_yet,,Propose,untested,,
-782,POST,/api/work-orders/:id/checklist/apply-template,buildChecklists,OP-474,,not_yet,,Propose,untested,,
-783,GET,/api/sites/:siteId/checklist-templates,read,OP-475,,read,list_checklist_templates,Read,untested,work-orders-api.ts:836,
-784,PATCH,/api/checklist-templates/:id,buildChecklists,OP-476,,not_yet,,Propose,untested,,
-785,POST,/api/work-orders/:id/checkpoints/results,"{ kind: ""action"", action: ""startAndCompleteWork"", }",OP-477,,not_yet,,Propose,untested,,
-789,POST,/api/work-orders/:id/checklist/results,"{ kind: ""action"", action: ""startAndCompleteWork"", }",OP-478,,not_yet,,Propose,untested,,
-793,POST,/api/work-orders/:id/checklist/sign-off,"{ kind: ""action"", action: ""startAndCompleteWork"", }",OP-035,,not_yet,,Guide,untested,,
-799,POST,/api/work-orders/:id/checklist/findings/:resultId/responses,"{ kind: ""anyOf"", actions: [""planWorkOrders"", ""startAndCompleteWork""], why: ""a Planner, or someone who may record on the inspection, answers its findings (WO rule 22)"", }",OP-032,,not_yet,,Propose,untested,,
-804,GET,/api/sites/:siteId/close-out-settings,read,OP-459,,read,get_close_out_settings,Read,untested,work-orders-api.ts:590,
-805,PUT,/api/sites/:siteId/close-out-settings,"{ kind: ""action"", action: ""editSites"", }",OP-479,,not_yet,,Guide,untested,work-orders-api.ts:590,
-809,GET,/api/sites/:siteId/part-suggestions,read,OP-480,,read,list_part_suggestions,Read,untested,work-orders-api.ts:747,
-810,GET,/api/sites/:siteId/hold-reasons,read,OP-481,,read,list_hold_reasons,Read,untested,work-orders-api.ts:592,
-811,PUT,/api/sites/:siteId/hold-reasons,"{ kind: ""action"", action: ""editSites"", }",OP-482,,not_yet,,Guide,untested,work-orders-api.ts:592,
-816,GET,/api/sites/:siteId/time-categories,read,OP-483,,read,list_time_categories,Read,untested,work-orders-api.ts:684,
-817,GET,/api/sites/:siteId/labour,"{ kind: ""anyOf"", actions: [""seeLabourCost"", ""setLabourRates""], why: ""a Manager or Admin reads the site's rates; an Admin also sets them (Labour and other cost rules 1 and 7)"", }",OP-484,,read,get_site_labour,Read,untested,,
-822,PUT,/api/sites/:siteId/labour,"{ kind: ""action"", action: ""setLabourRates"" }",OP-485,,not_yet,,Guide,untested,,
-823,POST,/api/sites/:siteId/labour-rates,"{ kind: ""action"", action: ""setLabourRates"", }",OP-486,,not_yet,,Guide,untested,,
-828,GET,/api/work-orders/:id/labour,readAssigned,OP-082,,read,get_work_order_labour,Read,untested,,
-829,GET,/api/work-orders/:id/cost,readAssigned,OP-083,,read,get_work_order_cost,Read,untested,,
-830,GET,/api/sites/:siteId/time-sheet,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-487,,read,,Guide,untested,labour-api.ts:304,
-834,GET,/api/sites/:siteId/time-sheet/people,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-488,,read,list_time_sheet_people,Guide,untested,labour-api.ts:291,
-838,POST,/api/sites/:siteId/time-sheet/exports,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-489,,not_yet,,Guide,untested,time-sheet-export-api.ts:112,
-842,GET,/api/sites/:siteId/time-sheet/exports,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-490,,read,list_time_sheet_exports,Guide,untested,time-sheet-export-api.ts:112,
-846,GET,/api/sites/:siteId/time-sheet/exports/:pressId,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-491,,read,,Guide,untested,,
-850,POST,/api/work-order-time/:id/category,"{ kind: ""action"", action: ""correctTimeCategory"", }",OP-492,,not_yet,,Guide,untested,,
-855,GET,/api/sites/:siteId/other-cost-categories,read,OP-493,,read,list_other_cost_categories,Read,untested,,
-856,PUT,/api/sites/:siteId/other-cost-categories,"{ kind: ""action"", action: ""editSites"", }",OP-494,,not_yet,,Guide,untested,,
-860,GET,/api/work-orders/:id/other-costs,read,OP-083,,read,list_other_costs,Read,untested,,
-861,POST,/api/work-orders/:id/other-costs,"{ kind: ""action"", action: ""addOtherCost"", }",OP-087,,not_yet,,Propose,untested,,
-865,POST,/api/other-costs/:id/correct,"{ kind: ""action"", action: ""correctOtherCost"", }",OP-495,,not_yet,,Propose,untested,,
-870,GET,/api/assets/:id/cost,read,OP-083,,read,get_asset_cost,Read,untested,,
-871,GET,/api/assets/:id/cost/lines,read,OP-084,,read,list_asset_cost_lines,Read,untested,,
-872,GET,/api/locations/:id/cost,read,OP-083,,read,get_location_cost,Read,untested,,
-873,GET,/api/sites/:siteId/part-kitting,read,OP-496,,read,get_part_kitting,Read,untested,,
-874,PUT,/api/sites/:siteId/part-kitting,siteSettings,OP-497,,not_yet,,Guide,untested,,
-875,GET,/api/sites/:siteId/pick-list,read,OP-498,,read,get_pick_list,Read,untested,,
-876,GET,/api/work-orders/:id/part-reservations,read,OP-499,,read,list_part_reservations,Read,untested,,
-877,POST,/api/work-orders/:id/part-reservations,reservationCommand,OP-078 OP-079 OP-500,,not_yet,,Propose Propose Propose,untested,,
-878,POST,/api/work-orders/:id/part-reservations/preview,reservationCommand,OP-501,,not_yet,,Read,untested,,
-880,POST,/api/work-orders/:id/part-reservations/resolve,read,OP-502,,not_yet,,Guide,untested,,
-881,GET,/api/work-orders/:id/part-shortage-fills,read,OP-503,,person_only,,Read,untested,,
-882,POST,/api/work-orders/:id/part-shortage-fills,"{ kind: ""action"", action: ""movePartReservations"", }",OP-504,,not_yet,,Propose,untested,,
-886,POST,/api/work-orders/:id/part-shortage-fills/preview,"{ kind: ""action"", action: ""movePartReservations"", }",OP-505,,not_yet,,Read,untested,,
-890,POST,/api/work-orders/:id/part-shortage-fills/resolve,read,OP-506,,not_yet,,Guide,untested,,
-891,GET,/api/work-orders/:id/part-kit,read,OP-507,,read,get_part_kit,Read,untested,,
-892,POST,/api/work-orders/:id/part-kit/picks,kitParts,OP-081,,not_yet,,Propose,untested,,
-893,POST,/api/work-orders/:id/part-kit/ready,kitParts,OP-508,,not_yet,,Propose,untested,,
-894,PUT,/api/work-orders/:id/readiness/:check,"{ kind: ""action"", action: ""chooseReadinessChecks"", }",OP-509,,person_only,,Guide,untested,,
-898,POST,/api/work-orders/:id/readiness/:check/mark,"{ kind: ""anyOf"", actions: MARK_READINESS_ACTIONS, why: ""issue 159: the check's own row decides (Parts kitted, Machine available or Tools or contractor booked, Permit or lockout)"", }",OP-510,,person_only,,Guide,untested,,
-903,GET,/api/sites/:siteId/priority-setting,"{ kind: ""action"", action: ""editSites"", }",OP-511,,read,get_priority_setting,Read,untested,work-orders-api.ts:588,
-907,PUT,/api/sites/:siteId/priority-setting,"{ kind: ""action"", action: ""editSites"", }",OP-512,,not_yet,,Guide,untested,work-orders-api.ts:588,
-911,GET,/api/sites/:siteId/schedule-setup,read,OP-513,,read,get_schedule_setup,Read,untested,,
-912,GET,/api/sites/:siteId/weeks/:weekStart,read,OP-047,,read,get_week,Read,untested,week-api.ts:286,work-orders/week-api.ts:245
-913,GET,/api/sites/:siteId/weeks/:weekStart/pms,read,OP-514,,read,list_week_pms,Read,untested,,
-914,GET,/api/sites/:siteId/weeks/:weekStart/conflicts,read,OP-046,,read,list_week_conflicts,Read,untested,,
-915,POST,/api/sites/:siteId/weeks/:weekStart/lock,"{ kind: ""action"", action: ""lockWeek"", }",OP-515,,not_yet,,Guide,untested,,
-919,POST,/api/sites/:siteId/weeks/:weekStart/unlock,"{ kind: ""action"", action: ""lockWeek"", }",OP-516,,not_yet,,Guide,untested,,
-923,POST,/api/sites/:siteId/shifts,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-517,,not_yet,,Guide,untested,,
-927,PATCH,/api/sites/:siteId/shifts/:id,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-518,,not_yet,,Guide,untested,,
-931,POST,/api/sites/:siteId/crews,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-519,,not_yet,,Guide,untested,,
-935,PATCH,/api/sites/:siteId/crews/:id,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-520,,not_yet,,Guide,untested,,
-939,GET,/api/assets/:id/work-orders,read,OP-140,,read,list_asset_work_orders,Read,untested,work-orders-api.ts:765,
-940,GET,/api/sites/:siteId/ai,"{ kind: ""action"", action: ""editSites"" }",OP-521,,read,get_ai_settings,Read,untested,,
-941,GET,/api/sites/:siteId/ai-acceptance,"{ kind: ""roles"", roles: [""Manager"", ""Admin""], why: ""AI rule 6: managers see how often AI drafts are accepted unchanged"", }",OP-522,,read,get_ai_acceptance,Read,untested,,
-946,GET,/api/sites/:siteId/mail-service,siteSettings,OP-523,,read,get_mail_service,Guide,untested,people-api.ts:232,people/api.ts:123
-947,GET,/api/sites/:siteId/mail-service/waiting,siteSettings,OP-524,,read,get_waiting_mail,Guide,untested,,
-948,PUT,/api/sites/:siteId/mail-service,siteSettings,OP-525,,not_yet,,Guide,untested,people-api.ts:232,people/api.ts:123
-949,POST,/api/sites/:siteId/mail-service/test,siteSettings,OP-526,,not_yet,,Guide,untested,,
-950,DELETE,/api/sites/:siteId/mail-service,siteSettings,OP-527,,not_yet,,Guide,untested,people-api.ts:232,people/api.ts:123
-952,GET,/api/sites/:siteId/webhooks/deliveries,webhooks,OP-528,,person_only,,Guide,untested,,
-953,GET,/api/sites/:siteId/webhooks/deliveries/:deliveryId,webhooks,OP-528,,person_only,,Guide,untested,,
-954,POST,/api/sites/:siteId/webhooks/deliveries/resend,webhooks,OP-529,,person_only,,Guide,untested,,
-955,POST,/api/sites/:siteId/webhooks/:id/test,webhooks,OP-530,,person_only,,Guide,untested,,
-956,POST,/api/sites/:siteId/webhooks/:id/pause,webhooks,OP-531,,person_only,,Guide,untested,,
-957,POST,/api/sites/:siteId/webhooks/:id/resume,webhooks,OP-532,,person_only,,Guide,untested,,
-958,GET,/api/sites/:siteId/webhooks,webhooks,OP-533,,person_only,,Guide,untested,webhooks/delivery/api.ts:204,
-959,POST,/api/sites/:siteId/webhooks,webhooks,OP-241,,person_only,,Guide,untested,webhooks/delivery/api.ts:204,
-960,GET,/api/sites/:siteId/webhooks/accounts,webhooks,OP-534,,person_only,,Guide,untested,,
-961,GET,/api/sites/:siteId/webhooks/private-addresses,webhooks,OP-535,,person_only,,Guide,untested,,
-962,PUT,/api/sites/:siteId/webhooks/private-addresses,webhooks,OP-536,,person_only,,Guide,untested,,
-963,GET,/api/sites/:siteId/webhooks/:id,webhooks,OP-537,,person_only,,Guide,untested,,
-964,PUT,/api/sites/:siteId/webhooks/:id,webhooks,OP-241,,person_only,,Guide,untested,,
-965,POST,/api/sites/:siteId/webhooks/:id/new-secret,webhooks,OP-538,,person_only,,Guide,untested,,
-966,POST,/api/sites/:siteId/webhooks/:id/switch-on,webhooks,OP-539,,person_only,,Guide,untested,,
-967,DELETE,/api/sites/:siteId/webhooks/:id,webhooks,OP-540,,person_only,,Guide,untested,,
-968,GET,/api/sites/:siteId/machine-feeds,machineFeeds,OP-177,,person_only,,Read,untested,machine-feeds-api.ts:295,
-969,POST,/api/sites/:siteId/machine-feeds,machineFeeds,OP-179,,person_only,,Guide,untested,machine-feeds-api.ts:295,
-970,GET,/api/sites/:siteId/machine-feeds/senders,machineFeeds,OP-541,,person_only,,Guide,untested,,
-971,GET,/api/sites/:siteId/machine-feeds/:id,machineFeeds,OP-177,,person_only,,Read,untested,,
-972,PUT,/api/sites/:siteId/machine-feeds/:id,machineFeeds,OP-179,,person_only,,Guide,untested,,
-973,DELETE,/api/sites/:siteId/machine-feeds/:id,machineFeeds,OP-542,,person_only,,Guide,untested,,
-974,POST,/api/sites/:siteId/machine-feeds/:id/signals,machineFeeds,OP-543,,person_only,,Guide,untested,,
-975,PUT,/api/sites/:siteId/machine-feeds/:id/signals/:signalId,machineFeeds,OP-544,,person_only,,Guide,untested,,
-976,DELETE,/api/sites/:siteId/machine-feeds/:id/signals/:signalId,machineFeeds,OP-545,,person_only,,Guide,untested,,
-977,POST,/api/sites/:siteId/machine-feeds/:id/turn-on,machineFeeds,OP-181,,person_only,,Guide,untested,,
-978,POST,/api/sites/:siteId/machine-feeds/:id/turn-off,machineFeeds,OP-546,,person_only,,Guide,untested,,
-979,GET,/api/sites/:siteId/machine-feeds/:id/events,machineFeeds,OP-547,,person_only,,Read,untested,,
-980,GET,/api/sites/:siteId/machine-feeds/:id/events/:eventId,machineFeeds,OP-547,,person_only,,Read,untested,,
-981,GET,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-548,,person_only,,Read,untested,,
-982,POST,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-180,,person_only,,Guide,untested,,
-984,POST,/api/sites/:siteId/machine-events/:feedId,read,,machine ingestion,write_allowed,,,internal,,
-985,POST,/api/sites/:siteId/machine-events/:feedId/test,read,,machine test transport,write_allowed,,,internal,,
-986,GET,/api/sites/:siteId/assets/:id/machine-signals,read,OP-178,,person_only,,Read,untested,machine-feeds-api.ts:362,
-987,GET,/api/notifications,ownInbox,OP-549,,person_only,,Read,untested,notifications-api.ts:101,inbox/notifications-api.ts:45
-988,GET,/api/notifications/waiting,ownWaiting,OP-550,,person_only,,Read,untested,notifications-api.ts:105,inbox/notifications-api.ts:48
-989,GET,/api/notifications/:id,ownInbox,OP-551,,person_only,,Read,untested,notifications-api.ts:145,
-990,GET,/api/notifications/:id/work-orders,ownInbox,OP-552,,person_only,,Read,untested,,
-991,POST,/api/notifications/read,ownInbox,OP-553,,person_only,,Guide,untested,api-call.ts:70 | notifications-api.ts:121,inbox/notifications-api.ts:51
-992,GET,/api/first-week,ownFirstWeek,OP-112,,person_only,,Read,untested,first-week-api.ts:34,first-week/api.ts:61
-993,PUT,/api/first-week/steps/:step,ownFirstWeek,OP-554,,person_only,,Guide,untested,,
-994,PUT,/api/first-week/visibility,ownFirstWeek,OP-555,,person_only,,Guide,untested,,
-995,PUT,/api/first-week/completion-seen,ownFirstWeek,OP-556,,person_only,,Guide,untested,,
-996,POST,/api/first-week/report-opened,ownFirstWeek,,setup open receipt,person_only,,,internal,,
-997,POST,/api/first-week/suggestion,ownFirstWeek,OP-113,,person_only,,Read,untested,api-call.ts:69,
-998,GET,/api/notification-settings,ownNotificationSettings,OP-557,,person_only,,Read,untested,,
-999,PUT,/api/notification-settings,ownNotificationSettings,OP-196,,person_only,,Guide,untested,,
-1000,GET,/api/sites/:siteId/notification-defaults,read,OP-558,,read,get_notification_defaults,Read,untested,notifications/NotificationSettingsPage.tsx:77,
-1001,PUT,/api/sites/:siteId/notification-defaults,notificationDefaults,OP-559,,not_yet,,Guide,untested,notifications/NotificationSettingsPage.tsx:77,
-1002,GET,/api/sites/:siteId/delivery-log,notificationDefaults,OP-189,,read,list_delivery_log,Read,untested,delivery-log-api.ts:428,
-1003,GET,/api/sites/:siteId/delivery-log/recipients,notificationDefaults,OP-560,,read,list_delivery_recipients,Guide,untested,,
-1004,POST,/api/push/device,ownPhone,OP-561,,person_only,,Guide,untested,,push/push-api.ts:82 | push/push-api.ts:94
-1005,DELETE,/api/push/device,ownPhone,OP-562,,person_only,,Guide,untested,,push/push-api.ts:82 | push/push-api.ts:94
-1006,GET,/api/push/wakes/:wakeId,"{ kind: ""identity"", why: ""the phone session the wake was sent to, about a record its person may still read (Notifications rules 7 and 8)"", }",,notification wake,person_only,,,internal,,push/push-api.ts:100
-1011,GET,/api/push/mode,notificationDefaults,OP-563,,read,get_push_mode,Read,untested,push-mode-api.ts:43,
-1012,PUT,/api/push/mode,notificationDefaults,OP-564,,not_yet,,Guide,untested,push-mode-api.ts:43,
-1013,GET,/api/push/log,notificationDefaults,OP-565,,read,list_push_log,Guide,untested,,
-1014,PATCH,/api/sites/:siteId/ai/features,"{ kind: ""action"", action: ""editSites"", }",OP-566,,not_yet,,Guide,untested,,
-1018,POST,/api/sites/:siteId/ai/provider,"{ kind: ""action"", action: ""editSites"", }",OP-228,,not_yet,,Guide,untested,,
-1022,GET,/api/media/:id/parts,"{ ...readAssigned, requestOwner: true }",,media cursor,read,list_media_parts,,internal,comments/Thread.tsx:533,
-1023,PUT,/api/media/:id/parts/:index,"{ kind: ""anyOf"", actions: ATTACH_MEDIA_ACTIONS, guest: ""assignedWorkOrder"", requestOwner: true, why: ""only the author of a file on permitted work or their own request (issues 160, 176, 304)"", }",,media chunk,not_yet,,,internal,,
-1030,GET,/api/media/:id/content,"{ ...readAssigned, requestOwner: true }",OP-567,,read,,Guide,untested,comments/Thread.tsx:345 | locations/MainPhotoDialog.tsx:48 | work-orders-api.ts:336,
-1031,GET,/api/media/:id/peaks,"{ ...readAssigned, requestOwner: true }",,waveform rendering,read,get_media_peaks,,internal,work-orders-api.ts:353,work-orders/peaks-api.ts:39
-1032,POST,/api/media/:id/missing,"{ kind: ""roles"", roles: MARK_MEDIA_MISSING_ROLES, why: ""WO rule 20: a Supervisor, Manager or Admin at the site marks a file Missing"", }",OP-568,,not_yet,,Guide,untested,work-orders-api.ts:795,
-1037,POST,/api/media/:id/delete,"{ kind: ""roles"", roles: DELETE_RECORDING_ROLES, why: ""AI rule 9: an Admin at the site deletes a recording"", }",OP-569,,not_yet,,Guide,untested,work-orders-api.ts:789,
-1042,GET,/api/assets/:id/documents,read,OP-022,,read,list_asset_documents,Read,untested,documents-api.ts:478,documents/api.ts:424
-1043,GET,/api/locations/:id/documents,read,OP-022,,read,list_location_documents,Read,untested,,
-1044,GET,/api/asset-types/:id/documents,read,OP-022,,read,list_asset_type_documents,Read,untested,,
-1045,GET,/api/pms/:id/documents,read,OP-022,,read,list_pm_documents,Read,untested,documents-api.ts:496,documents/api.ts:436
-1046,GET,/api/parts/:id/documents,read,OP-022,,read,list_part_documents,Read,untested,,
-1047,POST,/api/documents,editDocuments,OP-025 OP-027,,not_yet,,Propose Guide,untested,documents-api.ts:515,documents/api.ts:483
-1048,GET,/api/documents/:id,read,OP-023,,read,get_document,Read,untested,documents-api.ts:508,documents/api.ts:442
-1049,POST,/api/documents/:id/versions,editDocuments,OP-570,,not_yet,,Guide,untested,documents-api.ts:524,documents/api.ts:484
-1050,POST,/api/documents/:id/archive,editDocuments,OP-571,,not_yet,,Guide,untested,documents-api.ts:530,documents/api.ts:448
-1051,POST,/api/documents/:id/notes,"{ kind: ""action"", action: ""markDocumentNeedsUpdate"", }",OP-572,,not_yet,,Propose,untested,documents-api.ts:536,documents/api.ts:460
-1055,GET,/api/document-versions/:id/parts,read,,document cursor,read,list_document_parts,,internal,documents-api.ts:427,documents/api.ts:419
-1056,PUT,/api/document-versions/:id/parts/:index,editDocuments,,document chunk,not_yet,,,internal,documents-api.ts:441,
-1057,GET,/api/document-versions/:id/content,read,OP-573,,read,,Guide,untested,,
-1058,GET,/api/work-orders/:id/documents,read,OP-022 OP-197,,read,list_work_order_documents,Read Read,untested,documents-api.ts:502,documents/api.ts:505
-1059,POST,/api/document-versions/:id/approve,"{ kind: ""action"", action: ""approveSafetyProcedure"", }",OP-202,,person_only,,Guide,untested,documents-api.ts:542 | documents-api.ts:548,documents/api.ts:512 | documents/api.ts:519
-1063,POST,/api/work-orders/:id/documents/:documentId/use,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-574,,not_yet,,Guide,untested,documents-api.ts:554,documents/api.ts:529
-1067,PUT,/api/documents/:id/keep-on-phones,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-575,,not_yet,,Guide,untested,documents-api.ts:560,documents/api.ts:535
-1071,GET,/api/phone-documents,"{ kind: ""identity"", why: ""the signed-in person's own assigned work, at sites they read (Doc rule 7)"", }",OP-576,,read,list_phone_documents,Read,untested,,
-1075,GET,/api/public/labels/:token,requestLabel,OP-577,,read,,Guide,untested,requests-api.ts:256,
-1076,GET,/api/public/labels/:token/photo,requestLabel,OP-578,,read,,Guide,untested,requests/RequestForm.tsx:314,
-1077,POST,/api/public/requests,requestLabel,OP-579,,not_yet,,Guide,untested,requests-api.ts:262,
-1078,GET,/api/public/requests/:token,requestLink,OP-580,,read,,Guide,untested,requests-api.ts:290,
-1079,POST,/api/public/requests/:token/stop-emails,requestLink,OP-581,,not_yet,,Guide,untested,requests-api.ts:296,
-1080,GET,/api/public/requests/:token/photos/:id/parts,requestLink,,public photo cursor,read,,,internal,,
-1081,PUT,/api/public/requests/:token/photos/:id/parts/:index,requestLink,,public photo chunk,not_yet,,,internal,requests-api.ts:328,
-1082,GET,/api/public/requests/:token/photos/:id/content,requestLink,OP-582,,read,,Guide,untested,requests-api.ts:245,
-1083,GET,/api/sites/:siteId/requests,"{ ...read, requestOwner: true }",OP-010,,read,list_requests,Read,untested,triage-api.ts:143,
-1084,GET,/api/sites/:siteId/requests/:id,"{ ...read, requestOwner: true }",OP-010,,read,get_request,Read,untested,requests-api.ts:278,requests/report-api.ts:105
-1085,GET,/api/sites/:siteId/my-requests,ownRequests,OP-583,,person_only,,Read,untested,my-requests-api.ts:12,
-1086,GET,/api/sites/:siteId/my-requests/labels,ownRequests,OP-584,,person_only,,Read,untested,,
-1088,GET,/api/sites/:siteId/requests/:id/email,siteSettings,OP-585,,read,get_request_email,Guide,untested,triage-api.ts:166,
-1089,GET,/api/sites/:siteId/request-codes,siteSettings,OP-586,,read,list_request_codes,Read,untested,request-links-api.ts:53,
-1090,PUT,/api/assets/:id/requests-paused,siteSettings,OP-587,,not_yet,,Guide,untested,,
-1091,PUT,/api/locations/:id/requests-paused,siteSettings,OP-588,,not_yet,,Guide,untested,,
-1092,POST,/api/requests/:id/decision,"{ kind: ""action"", action: ""triageRequests"", }",OP-014 OP-015 OP-016 OP-589,,write_allowed,propose_triage,Propose Propose Propose Propose,untested,triage-api.ts:156,
-1096,GET,/api/public/requests/:token/refusals,"{ kind: ""identity"", why: ""the signed-in sender's own refused changes on their own request (issue 304); the link alone shows none"", }",OP-590,,person_only,,Guide,untested,requests-api.ts:302,
-1100,GET,/api/requester/labels/:token,"{ kind: ""identity"", why: ""a person with a staff role at the label's site, or a current Requester at its sign-in site, sees its form (issue 905); an open public label can redirect an outsider without site or record data"", }",OP-591,,person_only,,Guide,untested,requests-api.ts:267,requests/report-api.ts:86
-1107,POST,/api/requester/labels/:token/matches,"{ kind: ""action"", action: ""sendAppRequest"", }",OP-592,,person_only,,Guide,untested,requests-api.ts:272,requests/report-api.ts:93
-1113,POST,/api/requester/requests,"{ kind: ""action"", action: ""sendAppRequest"", }",OP-013,,person_only,,Propose,untested,requests-api.ts:284,requests/report-api.ts:123
-1117,POST,/api/sync/pull,"{ kind: ""identity"", why: ""only records the signed-in person may read, their assigned guest work or their own requests"", }",,sync download,write_allowed,,,internal,,
-1121,POST,/api/sync/push,"{ kind: ""sync"" }",,sync change envelope,not_yet,,,internal,conflicts-api.ts:99 | guest-api.ts:122 | requests-api.ts:308,
-1122,POST,/api/sync/ended-guest,"{ kind: ""endedGuest"", why: ""the session Hum ended with the guest's access; each change must be the guest grant's work on a work order still assigned to them, and goes only to the review queue"", }",,guest cleanup,person_only,,,internal,,
-1126,GET,/api/sites/:siteId/storerooms,read,OP-593,,read,list_storerooms,Read,untested,,
-1127,POST,/api/sites/:siteId/storerooms,"{ kind: ""action"", action: ""editParts"" }",OP-594,,not_yet,,Propose,untested,,
-1128,POST,/api/sites/:siteId/storerooms/:storeroomId/bins,"{ kind: ""action"", action: ""editParts"", }",OP-595,,not_yet,,Propose,untested,,
-1132,PATCH,/api/sites/:siteId/storeroom-bins/:binId/count-priority,"{ kind: ""action"", action: ""editParts"", }",OP-596,,not_yet,,Propose,untested,,
-1136,PATCH,/api/sites/:siteId/count-approval-threshold,siteSettings,OP-597,,not_yet,,Guide,untested,,
-1137,POST,/api/sites/:siteId/part-bins/:binId/counts,"{ kind: ""action"", action: ""recordBinCount"", guest: ""assignedBinCount"", }",OP-074,,not_yet,,Guide,untested,,
-1142,GET,/api/sites/:siteId/parts,read,OP-065,,read,list_parts,Read,untested,,
-1143,POST,/api/sites/:siteId/parts,"{ kind: ""anyOf"", actions: [""editParts"", ""editSharedParts""], why: ""local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)"", }",OP-068,,not_yet,,Propose,untested,,
-1148,GET,/api/sites/:siteId/part-bins/:binId/available-serials,"{ kind: ""action"", action: ""issueParts"", }",OP-598,,read,list_available_serials,Read,untested,,
-1152,GET,/api/sites/:siteId/work-orders/:orderId/serial-repair,read,OP-599,,read,get_serial_repair,Read,untested,,
-1153,GET,/api/sites/:siteId/parts/:partId/serial-spares,read,OP-600,,read,list_serial_spares,Read,untested,,
-1154,GET,/api/sites/:siteId/serial-spare-cycles/:cycleId,read,OP-601,,read,get_serial_spare_cycle,Read,untested,,
-1155,POST,/api/sites/:siteId/serial-spare-cycles/:cycleId/removal,"{ kind: ""action"", action: ""inspectSerialSpare"", }",OP-602,,not_yet,,Propose,untested,,
-1159,POST,/api/sites/:siteId/serial-spare-cycles/:cycleId/repair-cost,"{ kind: ""action"", action: ""addOtherCost"", }",OP-603,,not_yet,,Propose,untested,,
-1163,POST,/api/sites/:siteId/serial-spare-cycles/:cycleId/actions,"{ kind: ""anyOf"", actions: [""inspectSerialSpare"", ""releaseSerialSpare""], why: ""inspection and stock release require separate actions (Parts rule 14)"", }",OP-604 OP-605,,not_yet,,Guide Guide,untested,,
-1168,GET,/api/sites/:siteId/part-issues,read,OP-606,,read,list_part_issues,Read,untested,,
-1169,GET,/api/sites/:siteId/part-issues/:issueId,read,OP-606,,read,get_part_issue,Read,untested,,
-1170,GET,/api/sites/:siteId/part-costs,read,OP-083,,read,get_part_costs,Read,untested,,
-1171,POST,/api/sites/:siteId/part-issues,"{ kind: ""action"", action: ""issueParts"", }",OP-070,,not_yet,,Propose,untested,,
-1175,POST,/api/sites/:siteId/part-issues/:issueId/returns,"{ kind: ""action"", action: ""returnParts"", }",OP-071,,not_yet,,Propose,untested,,
-1179,GET,/api/sites/:siteId/parts/:id,read,OP-065,,read,get_part,Read,untested,,
-1180,GET,/api/sites/:siteId/stock-alerts/:alertId,"{ kind: ""action"", action: ""preparePurchases"", }",OP-607,,read,get_stock_alert,Read,untested,,
-1184,GET,/api/sites/:siteId/parts/:partId/usage,read,OP-608,,read,get_part_usage,Read,untested,,
-1185,GET,/api/sites/:siteId/parts/:partId/stock-target-suggestion,"{ kind: ""roles"", roles: [""Manager""], why: ""Managers review the part usage evidence for proposed levels (Parts rule 6)"", }",OP-609,,read,get_stock_target_suggestion,Read,untested,,
-1190,PUT,/api/sites/:siteId/parts/:id/storerooms/:storeroomId/stock-targets,"{ kind: ""action"", action: ""editParts"", }",OP-610,,not_yet,,Propose,untested,,
-1194,PATCH,/api/sites/:siteId/parts/:id,"{ kind: ""anyOf"", actions: [""editParts"", ""editSharedParts""], why: ""local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)"", }",OP-069,,not_yet,,Propose,untested,,
-1199,POST,/api/sites/:siteId/parts/:id/bins,"{ kind: ""action"", action: ""editParts"", }",OP-611,,not_yet,,Propose,untested,,
-1203,GET,/api/sites/:siteId/assets/:assetId/parts,read,OP-612,,read,list_asset_parts,Read,untested,,
-1204,POST,/api/sites/:siteId/assets/:assetId/parts,"{ kind: ""action"", action: ""editSparePartsList"", }",OP-613,,not_yet,,Propose,untested,,
-1208,DELETE,/api/sites/:siteId/assets/:assetId/parts/:partId,"{ kind: ""action"", action: ""editSparePartsList"", }",OP-614,,not_yet,,Guide,untested,,
-1212,GET,/api/sites/:siteId/asset-types/:assetTypeId/parts,read,OP-615,,read,list_asset_type_parts,Read,untested,,
-1213,POST,/api/sites/:siteId/asset-types/:assetTypeId/parts,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-616,,not_yet,,Propose,untested,,
-1217,DELETE,/api/sites/:siteId/asset-types/:assetTypeId/parts/:partId,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-617,,not_yet,,Guide,untested,,
-1221,GET,/api/sites/:siteId/purchase-approval-settings,"purchase(""configure"")",OP-618,,read,get_purchase_approval_settings,Read,untested,,
-1222,PUT,/api/sites/:siteId/purchase-approval-settings,"purchase(""configure"")",OP-619,,not_yet,,Guide,untested,,
-1223,GET,/api/sites/:siteId/purchase-requests,"purchase(""read"")",OP-620,,read,list_purchase_requests,Read,untested,,
-1224,POST,/api/sites/:siteId/purchase-requests,"purchase(""submit"")",OP-167,,not_yet,,Propose,untested,,
-1225,POST,/api/sites/:siteId/purchase-requests/preview,"purchase(""read"")",OP-621,,not_yet,,Read,untested,,
-1226,POST,/api/sites/:siteId/purchase-requests/direct-preview,"purchase(""submit"")",OP-622,,not_yet,,Read,untested,,
-1228,GET,/api/sites/:siteId/purchase-requests/:requestId,"purchase(""read"")",OP-623,,read,get_purchase_request,Read,untested,,
-1229,GET,/api/sites/:siteId/purchase-suggestions/:suggestionId,"purchase(""submit"")",OP-624,,read,get_purchase_suggestion,Read,untested,,
-1231,GET,/api/sites/:siteId/purchase-orders/receivable,"purchase(""receive"")",OP-625,,read,list_receivable_orders,Read,untested,,
-1232,GET,/api/sites/:siteId/purchase-orders/:orderId,"purchase(""read"")",OP-164,,read,get_purchase_order,Read,untested,,
-1233,PUT,/api/sites/:siteId/purchase-orders/:orderId/service-date,"purchase( ""record_service_date"", )",OP-626,,not_yet,,Propose,untested,,
-1236,PUT,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/service-date,"purchase(""record_service_date"")",OP-627,,not_yet,,Propose,untested,,
-1238,POST,/api/sites/:siteId/purchase-orders/:orderId/receipts,"purchase(""receive"")",OP-169,,not_yet,,Propose,untested,,
-1240,POST,/api/sites/:siteId/purchase-orders/:orderId/balance-closure,"purchase(""resolve_delivery"")",OP-628,,not_yet,,Guide,untested,,
-1242,POST,/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/supplier-return,"purchase(""resolve_delivery"")",OP-629,,not_yet,,Propose,untested,,
-1244,GET,/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment,"purchase(""resolve_delivery"")",OP-630,,read,get_held_amendment,Read,untested,,
-1246,POST,/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment,heldAmendment,OP-631,,not_yet,,Guide,untested,,
-1248,GET,/api/sites/:siteId/purchase-allocated-orders/:requestId,"purchase(""read"")",OP-632,,read,get_allocated_order,Read,untested,,
-1250,POST,/api/sites/:siteId/purchase-allocated-orders,"purchase(""create_order"")",OP-633,,not_yet,,Propose,untested,,
-1251,POST,/api/sites/:siteId/purchase-allocated-orders/preview,"purchase(""create_order"")",OP-634,,not_yet,,Read,untested,,
-1253,PATCH,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId,"purchase(""edit_order"")",OP-635,,not_yet,,Propose,untested,,
-1255,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/preview,"purchase(""edit_order"")",OP-636,,not_yet,,Read,untested,,
-1257,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts,"purchase(""receive"")",OP-637,,not_yet,,Propose,untested,,
-1259,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/balance-closure,"purchase(""resolve_delivery"")",OP-638,,not_yet,,Guide,untested,,
-1261,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/supplier-return,"purchase(""resolve_delivery"")",OP-639,,not_yet,,Propose,untested,,
-1263,GET,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment,"purchase(""resolve_delivery"")",OP-640,,read,get_allocated_held_amendment,Read,untested,,
-1265,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment,heldAmendment,OP-641,,not_yet,,Guide,untested,,
-1267,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/receipts,"purchase(""receive"")",OP-642,,not_yet,,Propose,untested,,
-1269,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/dispatch-fixture,"purchase(""dispatch_fixture"")",OP-643,,not_yet,,Guide,untested,,
-1271,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/decision,"purchase(""decide_order"")",OP-170,,not_yet,,Guide,untested,,
-1273,POST,/api/sites/:siteId/purchase-requests/:requestId/decision,"purchase(""decide_request"")",OP-170,,not_yet,,Guide,untested,,
-1275,POST,/api/sites/:siteId/purchase-requests/:requestId/order,"purchase(""create_order"")",OP-168,,not_yet,,Propose,untested,,
-1277,PATCH,/api/sites/:siteId/purchase-requests/:requestId/order,"purchase(""edit_order"")",OP-644,,not_yet,,Propose,untested,,
-1279,POST,/api/sites/:siteId/purchase-requests/:requestId/order/decision,"purchase(""decide_order"")",OP-170,,not_yet,,Guide,untested,,
-1281,POST,/api/sites/:siteId/purchase-requests/:requestId/order/dispatch-fixture,"purchase(""dispatch_fixture"")",OP-645,,not_yet,,Guide,untested,,
-1283,GET,/api/sites/:siteId/vendors,read,OP-163,,read,list_vendors,Read,untested,,
-1284,POST,/api/sites/:siteId/vendors,"{ kind: ""anyOf"", actions: [""editVendors"", ""editSharedVendors""], why: ""local vendors need editVendors; shared organisation vendors need company-level editSharedVendors (Sites 10)"", }",OP-165,,not_yet,,Propose,untested,,
-1289,GET,/api/sites/:siteId/vendors/:id,read,OP-163,,read,get_vendor,Read,untested,,
-1290,PATCH,/api/sites/:siteId/vendors/:id,"{ kind: ""anyOf"", actions: [""editVendors"", ""editSharedVendors""], why: ""local vendors need editVendors; shared organisation vendors need company-level editSharedVendors (Sites 10)"", }",OP-166,,not_yet,,Propose,untested,,
-1295,GET,/api/sites/:siteId/parts/:id/vendors,read,OP-646,,read,list_part_vendors,Read,untested,,
-1296,POST,/api/sites/:siteId/parts/:id/vendors,"{ kind: ""action"", action: ""editVendors"", }",OP-647,,not_yet,,Propose,untested,,
-1300,PATCH,/api/sites/:siteId/parts/:id/vendors/:linkId,"{ kind: ""action"", action: ""editVendors"", }",OP-648,,not_yet,,Propose,untested,,
-1304,DELETE,/api/sites/:siteId/parts/:id/vendors/:linkId,"{ kind: ""action"", action: ""editVendors"", }",OP-649,,not_yet,,Guide,untested,,
-1308,GET,/api/sites/:siteId/part-transfers,read,OP-650,,read,list_part_transfers,Read,untested,,
-1309,GET,/api/sites/:siteId/part-transfers/:id,read,OP-650,,read,get_part_transfer,Read,untested,,
-1310,POST,/api/sites/:siteId/part-transfers,"{ kind: ""action"", action: ""dispatchPartTransfers"", }",OP-072,,not_yet,,Propose,untested,,
-1314,POST,/api/sites/:siteId/part-transfers/:id/rate,"{ kind: ""action"", action: ""recordPartTransferRate"", }",OP-651,,not_yet,,Propose,untested,,
-1318,POST,/api/sites/:siteId/part-transfers/:id/receive,"{ kind: ""action"", action: ""receivePartTransfers"", }",OP-652,,not_yet,,Guide,untested,,
-1322,GET,/api/sites/:siteId/parts/opening-balances,read,OP-653,,read,list_opening_balances,Read,untested,,
-1323,POST,/api/sites/:siteId/parts/opening-balances,"{ kind: ""action"", action: ""bookOpeningBalances"", }",OP-075,,not_yet,,Guide,untested,,
+permissions.ts line at 2d8ee72bb,method,registered path,permission rule expression,operation IDs,excluded transport or infrastructure,agent policy,MCP tools,target paths in ID order,behavior,web path references,mobile path references,roles,platforms
+214,GET,/api/sites/:siteId/pms,read,OP-055,,read,list_pms,Read,untested,pms-api.ts:193,,readSiteRecords,web unverified | ios unknown | android unknown
+215,POST,/api/sites/:siteId/pms,"{ kind: ""action"", action: ""buildPms"" }",OP-057,,not_yet,,Propose,untested,pms-api.ts:193,,buildPms,web unverified | ios unknown | android unknown
+216,GET,/api/sites/:siteId/pms/:id,read,OP-055,,read,get_pm,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+217,PATCH,/api/sites/:siteId/pms/:id,"{ kind: ""action"", action: ""buildPms"" }",OP-058,,not_yet,,Propose,untested,,,buildPms,web unknown | ios unknown | android unknown
+218,POST,/api/sites/:siteId/pms/:id/skip,"{ kind: ""action"", action: ""skipPmCycle"", }",OP-061,,not_yet,,Propose,untested,,,skipPmCycle,web unknown | ios unknown | android unknown
+222,POST,/api/sites/:siteId/pms/:id/switch-off,"{ kind: ""action"", action: ""buildPms"", }",OP-062,,not_yet,,Propose,untested,,,buildPms,web unknown | ios unknown | android unknown
+226,POST,/api/sites/:siteId/pms/:id/switch-on,"{ kind: ""action"", action: ""buildPms"", }",OP-063,,not_yet,,Propose,untested,,,buildPms,web unknown | ios unknown | android unknown
+230,POST,/api/sites/:siteId/pms/:id/raise,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-155,,not_yet,,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+234,GET,/api/sites/:siteId/pms/:id/versions,read,OP-245,,read,list_pm_versions,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+235,GET,/api/sites/:siteId/pms/:id/versions/:number,read,OP-245,,read,get_pm_version,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+236,POST,/api/sites/:siteId/pms/:id/apply,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-246,,not_yet,,Guide,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+240,POST,/api/sites/:siteId/pms/:id/checklist/apply-template,"{ kind: ""action"", action: ""buildPms"", }",OP-060,,not_yet,,Propose,untested,,,buildPms,web unknown | ios unknown | android unknown
+244,POST,/api/sites/:siteId/pms/:id/checklist/template,buildChecklists,OP-031,,not_yet,,Propose,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+245,GET,/api/sites/:siteId/pms/:id/interval-proposal,read,OP-056,,read,get_pm_interval_proposal,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+246,POST,/api/sites/:siteId/pms/:id/interval-proposal/:proposalId/approve,buildPms,OP-247,,not_yet,,Guide,untested,,,buildPms,web unknown | ios unknown | android unknown
+248,POST,/api/sites/:siteId/pms/:id/interval-proposal/:proposalId/dismiss,buildPms,OP-248,,not_yet,,Guide,untested,,,buildPms,web unknown | ios unknown | android unknown
+250,DELETE,/api/sites/:siteId/pms/:id/procedures/:documentId,buildPms,OP-249,,not_yet,,Guide,untested,,,buildPms,web unknown | ios unknown | android unknown
+251,GET,/api/sites/:siteId/pm-drafts,read,OP-250,,read,list_pm_drafts,Read,untested,,pms/drafts/api.ts:77,readSiteRecords,web unknown | ios unverified | android unverified
+252,POST,/api/sites/:siteId/pm-drafts,buildPms,OP-251,,not_yet,,Propose,untested,,pms/drafts/api.ts:77,buildPms,web unknown | ios unverified | android unverified
+253,GET,/api/sites/:siteId/pm-drafts/:id,read,OP-250,,read,get_pm_draft,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+254,POST,/api/sites/:siteId/pm-drafts/:id/fields,buildPms,OP-252,,not_yet,,Propose,untested,,,buildPms,web unknown | ios unknown | android unknown
+255,POST,/api/sites/:siteId/pm-drafts/:id/approve,buildPms,OP-064,,not_yet,,Guide,untested,,,buildPms,web unknown | ios unknown | android unknown
+256,POST,/api/sites/:siteId/pm-drafts/:id/reject,buildPms,OP-213,,not_yet,,Guide,untested,,,buildPms,web unknown | ios unknown | android unknown
+257,GET,/api/sites/:siteId/routes,read,OP-253,,read,list_routes,Read,untested,pms-api.ts:195,,readSiteRecords,web unverified | ios unknown | android unknown
+258,POST,/api/sites/:siteId/routes,buildPms,OP-254,,not_yet,,Propose,untested,pms-api.ts:195,,buildPms,web unverified | ios unknown | android unknown
+259,GET,/api/sites/:siteId/routes/:id,read,OP-253,,read,get_route,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+260,PATCH,/api/sites/:siteId/routes/:id,buildPms,OP-255 OP-059,,not_yet,,Propose Propose,untested,,,buildPms,web unknown | ios unknown | android unknown
+261,GET,/api/sites/:siteId/pm-tolerance,read,OP-256,,read,get_pm_tolerance,Read,untested,pms-api.ts:201,,readSiteRecords,web unverified | ios unknown | android unknown
+262,PUT,/api/sites/:siteId/pm-tolerance,"{ kind: ""action"", action: ""editSites"", }",OP-257,,not_yet,,Guide,untested,pms-api.ts:201,,editSites,web unverified | ios unknown | android unknown
+266,GET,/api/sites/:siteId/work-movement,read,OP-258,,read,get_work_movement,Read,untested,work-report-api.ts:8,,readSiteRecords,web unverified | ios unknown | android unknown
+267,GET,/api/sites/:siteId/work-movement/jobs,read,OP-259,,read,list_work_movement_jobs,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+268,GET,/api/sites/:siteId/work-movement/moves,read,OP-260,,read,list_work_movement_moves,Read,untested,work-report-api.ts:16,,readSiteRecords,web unverified | ios unknown | android unknown
+269,GET,/api/sites/:siteId/backlog,read,OP-173,,read,get_backlog,Read,untested,backlog-api.ts:20,backlog/api.ts:68,readSiteRecords,web unverified | ios unverified | android unverified
+270,POST,/api/sites/:siteId/backlog/history,read,OP-261,,not_yet,,Read,untested,reports/overview/overview-history-api.ts:24,,readSiteRecords,web unverified | ios unknown | android unknown
+271,GET,/api/sites/:siteId/backlog-limits,read,OP-262,,read,get_backlog_limits,Read,untested,,backlog/api.ts:114,readSiteRecords,web unknown | ios unverified | android unverified
+272,PATCH,/api/sites/:siteId/backlog-limits,siteSettings,OP-263,,not_yet,,Guide,untested,,backlog/api.ts:114,editSites,web unknown | ios unverified | android unverified
+274,GET,/api/sites/:siteId/metric-targets,read,OP-174,,read,get_metric_targets,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+275,PATCH,/api/sites/:siteId/metric-targets,siteSettings,OP-176,,not_yet,,Propose,untested,,,editSites,web unknown | ios unknown | android unknown
+276,GET,/api/sites/:siteId/approval-rules,read,OP-264,,read,list_approval_rules,Read,untested,work-orders-api.ts:614,,readSiteRecords,web unverified | ios unknown | android unknown
+277,PATCH,/api/sites/:siteId/approval-rules,approvalRules,OP-265,,not_yet,,Guide,untested,work-orders-api.ts:614,,setUpApprovalRules,web unverified | ios unknown | android unknown
+278,POST,/api/sites/:siteId/approval-rules,approvalRules,OP-266,,not_yet,,Guide,untested,work-orders-api.ts:614,,setUpApprovalRules,web unverified | ios unknown | android unknown
+279,PUT,/api/sites/:siteId/approval-rules/order,approvalRules,OP-267,,not_yet,,Guide,untested,,,setUpApprovalRules,web unknown | ios unknown | android unknown
+280,PUT,/api/sites/:siteId/approval-rules/:ruleId,approvalRules,OP-268,,not_yet,,Guide,untested,,,setUpApprovalRules,web unknown | ios unknown | android unknown
+281,PATCH,/api/sites/:siteId/approval-rules/:ruleId,approvalRules,OP-269,,not_yet,,Guide,untested,,,setUpApprovalRules,web unknown | ios unknown | android unknown
+282,DELETE,/api/sites/:siteId/approval-rules/:ruleId,approvalRules,OP-270,,not_yet,,Guide,untested,,,setUpApprovalRules,web unknown | ios unknown | android unknown
+283,GET,/api/sites/:siteId/work-order-approvals,read,OP-271,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+284,GET,/api/work-order-approvals/:id,decideApproval,OP-198,,person_only,,Read,untested,,,decideWorkOrderApproval,web unknown | ios unknown | android unknown
+285,GET,/api/work-order-approvals/:id/similar-fixes,decideApproval,OP-018,,person_only,,Read,untested,,,decideWorkOrderApproval,web unknown | ios unknown | android unknown
+286,GET,/api/work-order-approvals/:id/brief,decideApproval,OP-210,,person_only,,Read,untested,,,decideWorkOrderApproval,web unknown | ios unknown | android unknown
+288,POST,/api/work-order-approvals/:id/brief,decideApproval,OP-210,,person_only,,Read,untested,,,decideWorkOrderApproval,web unknown | ios unknown | android unknown
+289,POST,/api/work-order-approvals/:id/seen,read,OP-272,,person_only,,Guide,untested,,work-orders/approvals-saved.ts:343,readSiteRecords,web unknown | ios unverified | android unverified
+290,POST,/api/work-order-approvals/:id/decision,decideApproval,OP-212 OP-213,,person_only,,Guide Guide,untested,,,decideWorkOrderApproval,web unknown | ios unknown | android unknown
+291,POST,/api/work-order-approvals/:id/reassign,approvalRules,OP-273,,person_only,,Guide,untested,,,setUpApprovalRules,web unknown | ios unknown | android unknown
+292,POST,/api/work-orders/:id/submit-approval,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-274,,person_only,,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+296,GET,/api/sites/:siteId/automation-rules,automationRules,OP-187,,read,list_automation_rules,Read,untested,,automation/AutomationScreen.tsx:118,buildAutomationRules,web unknown | ios unverified | android unverified
+297,POST,/api/sites/:siteId/automation-rules,automationRules,OP-190,,not_yet,,Propose,untested,,automation/AutomationScreen.tsx:118,buildAutomationRules,web unknown | ios unverified | android unverified
+298,POST,/api/sites/:siteId/automation-rules/preview,automationRules,OP-188,,not_yet,,Read,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+299,POST,/api/sites/:siteId/automation-rules/draft,automationRules,OP-190,,not_yet,,Propose,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+300,POST,/api/sites/:siteId/automation-rules/draft/decision,automationRules,OP-275,,not_yet,,Guide,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+301,PUT,/api/sites/:siteId/automation-rules/order,automationRules,OP-276,,not_yet,,Guide,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+302,PUT,/api/sites/:siteId/automation-rules/:ruleId,automationRules,OP-191,,not_yet,,Propose,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+303,DELETE,/api/sites/:siteId/automation-rules/:ruleId,automationRules,OP-277,,not_yet,,Guide,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+304,GET,/api/sites/:siteId/automation-rules/:ruleId/runs,automationRules,OP-278,,read,list_automation_rule_runs,Read,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+305,POST,/api/sites/:siteId/automation-rules/:ruleId/pause,automationRules,OP-195,,not_yet,,Guide,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+306,POST,/api/sites/:siteId/automation-rules/:ruleId/switch-on,automationRules,OP-194,,not_yet,,Guide,untested,,,buildAutomationRules,web unknown | ios unknown | android unknown
+307,GET,/api/sites/:siteId/backlog/change,read,OP-279,,read,get_backlog_change,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+308,PUT,/api/sites/:siteId/backlog/dismissal,read,OP-193,,not_yet,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+309,PUT,/api/sites/:siteId/backlog/insights,read,OP-280,,not_yet,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+310,POST,/api/sites/:siteId/backlog/causes,read,OP-281,,not_yet,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+311,POST,/api/sites/:siteId/backlog/follow-up,read,OP-282,,not_yet,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+312,POST,/api/sites/:siteId/ask,read,OP-088 OP-089 OP-090,,not_yet,,Read Read Read,untested,ask-api.ts:27,ask/api.ts:26,readSiteRecords,web unverified | ios unverified | android unverified
+313,GET,/api/sites/:siteId/backlog-views,read,OP-283,,person_only,,Read,untested,backlog-views-api.ts:12,backlog/views-api.ts:27,readSiteRecords,web unverified | ios unverified | android unverified
+314,PUT,/api/sites/:siteId/backlog-views/:id,read,OP-175,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+315,DELETE,/api/sites/:siteId/backlog-views/:id,read,OP-284,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+316,GET,/api/sites/:siteId/pm-compliance-views,read,OP-285,,person_only,,Read,untested,pm-compliance-views-api.ts:12,pm-compliance/views-api.ts:26,readSiteRecords,web unverified | ios unverified | android unverified
+317,PUT,/api/sites/:siteId/pm-compliance-views/:id,read,OP-286,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+318,DELETE,/api/sites/:siteId/pm-compliance-views/:id,read,OP-287,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+319,GET,/api/sites/:siteId/import-matches,imports,OP-288,,person_only,,Read,untested,import-api.ts:259,,importRecords,web unverified | ios unknown | android unknown
+320,POST,/api/sites/:siteId/import-matches,imports,OP-289,,person_only,,Guide,untested,import-api.ts:259,,importRecords,web unverified | ios unknown | android unknown
+321,GET,/api/sites/:siteId/imports,imports,OP-290,,person_only,,Read,untested,import-api.ts:251,,importRecords,web unverified | ios unknown | android unknown
+322,GET,/api/sites/:siteId/imports/:id,imports,OP-291,,person_only,,Read,untested,,,importRecords,web unknown | ios unknown | android unknown
+323,GET,/api/sites/:siteId/imports/:id/undo,imports,OP-292,,person_only,,Read,untested,,,importRecords,web unknown | ios unknown | android unknown
+324,POST,/api/sites/:siteId/imports/:id/undo,imports,OP-215,,person_only,,Guide,untested,,,importRecords,web unknown | ios unknown | android unknown
+325,POST,/api/sites/:siteId/imports,imports,OP-009,,person_only,,Guide,untested,import-api.ts:251,,importRecords,web unverified | ios unknown | android unknown
+326,PUT,/api/sites/:siteId/imports/attachments/:id,imports,OP-007,,person_only,,Guide,untested,,,importRecords,web unknown | ios unknown | android unknown
+327,POST,/api/sites/:siteId/imports/attachments/:id/cancel,imports,OP-293,,person_only,,Guide,untested,,,importRecords,web unknown | ios unknown | android unknown
+328,POST,/api/sites/:siteId/imports/read,imports,OP-001,,person_only,,Read,untested,,,importRecords,web unknown | ios unknown | android unknown
+329,POST,/api/sites/:siteId/imports/preview,imports,OP-294 OP-002,,person_only,,Read Read,untested,,,importRecords,web unknown | ios unknown | android unknown
+330,POST,/api/sites/:siteId/imports/proposals,imports,OP-004 OP-005 OP-006,,person_only,,Propose Propose Propose,untested,,,importRecords,web unknown | ios unknown | android unknown
+331,POST,/api/sites/:siteId/imports/ask,imports,OP-003,,person_only,,Read,untested,,,importRecords,web unknown | ios unknown | android unknown
+332,POST,/api/sites/:siteId/imports/:id/summary,imports,OP-295,,person_only,,Read,untested,,,importRecords,web unknown | ios unknown | android unknown
+333,GET,/api/sites/:siteId/report-overview-views,read,OP-296,,person_only,,Read,untested,report-overview-views-api.ts:13,,readSiteRecords,web unverified | ios unknown | android unknown
+334,PUT,/api/sites/:siteId/report-overview-views/:id,read,OP-102,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+335,DELETE,/api/sites/:siteId/report-overview-views/:id,read,OP-297,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+336,GET,/api/sites/:siteId/home-pins,read,OP-298,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+337,PUT,/api/sites/:siteId/home-pins/:id,read,OP-299,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+338,DELETE,/api/sites/:siteId/home-pins/:id,read,OP-300,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+339,PATCH,/api/sites/:siteId/home-pins/:id/filters,read,OP-301,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+341,GET,/api/sites/:siteId/home-report-pins,read,OP-302,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+342,PUT,/api/sites/:siteId/home-report-pins/:id,read,OP-303,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+343,PATCH,/api/sites/:siteId/home-report-pins/:id/filters,read,OP-304,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+344,GET,/api/sites/:siteId/home-filters,read,OP-305,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+345,PATCH,/api/sites/:siteId/home-filters,read,OP-306,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+346,GET,/api/sites/:siteId/home-widgets,read,OP-307,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+347,PUT,/api/sites/:siteId/home-widgets/:id,read,OP-308,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+349,GET,/api/sites/:siteId/home-layout-names,read,OP-309,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+350,PUT,/api/sites/:siteId/home-layout-names/:id,read,OP-310,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+351,DELETE,/api/sites/:siteId/home-layout-names/:id,read,OP-311,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+352,PUT,/api/sites/:siteId/home-starting-layout,read,OP-312,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+353,PUT,/api/sites/:siteId/home-starting-layout/phone,read,OP-313,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+354,GET,/api/sites/:siteId/home-layouts/:surface,read,OP-314,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+355,PUT,/api/sites/:siteId/home-layouts/:surface,read,OP-315,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+356,GET,/api/sites/:siteId/home-layouts/:surface/draft,read,OP-316,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+357,PUT,/api/sites/:siteId/home-layouts/:surface/draft,read,OP-317,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+358,DELETE,/api/sites/:siteId/home-layouts/:surface/draft,read,OP-318,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+359,GET,/api/sites/:siteId/performance,read,OP-183,,read,get_performance,Read,untested,site-performance-api.ts:36,home/performance-api.ts:47,readSiteRecords,web unverified | ios unverified | android unverified
+360,GET,/api/sites/:siteId/performance/:measure,read,OP-184,,read,get_performance_measure,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+361,GET,/api/sites/:siteId/monitor/shortages,kitParts,OP-077,,person_only,,Read,untested,,,kitPartReservations,web unknown | ios unknown | android unknown
+362,GET,/api/sites/:siteId/monitor/:widget,read,OP-319,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+363,GET,/api/sites/:siteId/monitor/pins/:id,read,OP-320,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+366,GET,/api/sites/:siteId/home-defaults,siteSettings,OP-321,,read,list_home_defaults,Read,untested,,,editSites,web unknown | ios unknown | android unknown
+367,GET,/api/sites/:siteId/home-defaults/:id,read,OP-321,,read,get_home_default,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+368,PUT,/api/sites/:siteId/home-defaults/:id,siteSettings,OP-322,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+369,DELETE,/api/sites/:siteId/home-defaults/:id,siteSettings,OP-323,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+370,GET,/api/sites/:siteId/home-start,read,OP-324,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+371,PUT,/api/sites/:siteId/home-start,read,OP-325,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+372,GET,/api/sites/:siteId/reports,read,OP-326,,read,list_reports,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+373,GET,/api/sites/:siteId/reports/:id,read,OP-327,,read,get_report,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+374,GET,/api/sites/:siteId/reports/:id/numbers,read,OP-328,,read,get_report_numbers,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+375,PUT,/api/sites/:siteId/reports/:id,read,OP-329,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+376,GET,/api/sites/:siteId/reports/:id/views,read,OP-330,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+377,PUT,/api/sites/:siteId/reports/:id/views/:viewId,read,OP-102,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+378,GET,/api/sites/:siteId/reports/:id/grants,read,OP-331,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+379,PUT,/api/sites/:siteId/reports/:id/grants/:personId,read,OP-332,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+380,DELETE,/api/sites/:siteId/reports/:id/grants/:personId,read,OP-333,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+381,GET,/api/sites/:siteId/reports/:id/sharing,read,OP-334,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+382,PUT,/api/sites/:siteId/reports/:id/audiences,read,OP-335,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+383,PUT,/api/sites/:siteId/reports/:id/blocks/:personId,read,OP-336,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+384,DELETE,/api/sites/:siteId/reports/:id/blocks/:personId,read,OP-337,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+385,GET,/api/sites/:siteId/reports/:id/versions,read,OP-338,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+386,GET,/api/sites/:siteId/reports/:id/versions/:revision,read,OP-338,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+387,POST,/api/sites/:siteId/reports/:id/versions/:revision/restore,read,OP-339,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+388,GET,/api/sites/:siteId/reports/:id/dependents,read,OP-340,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+389,POST,/api/sites/:siteId/reports/:id/trash,read,OP-341,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+390,GET,/api/sites/:siteId/report-trash,read,OP-342,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+391,POST,/api/sites/:siteId/report-trash/:id/restore,read,OP-343,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+393,GET,/api/sites/:siteId/reports/:id/schedules,read,OP-344,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+394,POST,/api/sites/:siteId/reports/:id/schedules/preview,read,OP-345,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+395,PUT,/api/sites/:siteId/reports/:id/schedules/:scheduleId,read,OP-103,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+396,POST,/api/sites/:siteId/reports/:id/schedules/:scheduleId/pause,read,OP-346,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+397,POST,/api/sites/:siteId/reports/:id/schedules/:scheduleId/resume,read,OP-347,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+398,GET,/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries,read,OP-348,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+399,POST,/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries/:deliveryId/retry,read,OP-349,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+401,GET,/api/sites/:siteId/report-drafts,read,OP-350,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+402,PUT,/api/sites/:siteId/report-drafts/:id,read,OP-351,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+403,DELETE,/api/sites/:siteId/report-drafts/:id,read,OP-352,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+404,POST,/api/sites/:siteId/report-drafts/:id/publish,read,OP-353,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+406,POST,/api/sites/:siteId/report-drafts/ask,read,OP-101,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+407,GET,/api/sites/:siteId/report-templates,read,OP-354,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+408,PUT,/api/sites/:siteId/report-templates/:id,read,OP-355,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+410,GET,/api/sites/:siteId/report-formulas,read,OP-356,,person_only,,Read,untested,report-formula-api.ts:12,,readSiteRecords,web unverified | ios unknown | android unknown
+411,PUT,/api/sites/:siteId/report-formulas/:id,read,OP-357,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+413,GET,/api/sites/:siteId/report-combinations/fields,read,OP-358,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+414,POST,/api/sites/:siteId/report-combinations,read,OP-359,,person_only,,Propose,untested,reports/combined/combined-api.ts:29,reports/combined-report-api.ts:41,readSiteRecords,web unverified | ios unverified | android unverified
+415,POST,/api/sites/:siteId/report-runs,read,OP-097,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+416,GET,/api/sites/:siteId/report-runs/:id,read,OP-360,,person_only,,Read,untested,chart-insights-api.ts:16,,readSiteRecords,web unverified | ios unknown | android unknown
+417,GET,/api/sites/:siteId/report-runs/:id/opened,read,OP-361,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+418,GET,/api/sites/:siteId/report-runs/:id/evidence,read,OP-091,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+419,POST,/api/sites/:siteId/report-runs/:id/cancel,read,OP-362,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+420,GET,/api/sites/:siteId/report-handovers,read,OP-134,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+421,GET,/api/sites/:siteId/report-handovers/:id,read,OP-134,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+422,PUT,/api/sites/:siteId/report-handovers/:id,read,OP-137,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+423,DELETE,/api/sites/:siteId/report-handovers/:id,read,OP-363,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+424,POST,/api/sites/:siteId/report-handovers/:id/summary,read,OP-364,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+425,GET,/api/sites/:siteId/report-runs/:id/exports,read,OP-365,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+426,POST,/api/sites/:siteId/report-runs/:id/exports,read,OP-105,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+427,GET,/api/sites/:siteId/report-runs/:id/exports/:exportId,read,OP-365,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+428,POST,/api/sites/:siteId/report-runs/:id/exports/:exportId/cancel,read,OP-366,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+429,GET,/api/sites/:siteId/report-runs/:id/exports/:exportId/file,read,OP-105,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+433,GET,/api/sites/:siteId/report-library,read,OP-367,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+434,PATCH,/api/sites/:siteId/report-library/:id,read,OP-368,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+435,PUT,/api/sites/:siteId/report-folders/:id,read,OP-369,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+436,DELETE,/api/sites/:siteId/report-folders/:id,read,OP-370,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+437,GET,/api/sites/:siteId/report-folders/:id/people,read,OP-371,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+438,PUT,/api/sites/:siteId/report-folders/:id/people/:personId,read,OP-372,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+439,DELETE,/api/sites/:siteId/report-folders/:id/people/:personId,read,OP-373,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+440,GET,/api/sites/:siteId/report-folders/:id/reports/:reportId/rights,read,OP-331,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+443,GET,/api/sites/:siteId/report-transfers,people,OP-374,,person_only,,Read,untested,,,managePeople,web unknown | ios unknown | android unknown
+444,PUT,/api/sites/:siteId/report-transfers/:id,people,OP-375,,person_only,,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+445,GET,/api/sites/:siteId/report-activity,people,OP-376,,person_only,,Read,untested,,,managePeople,web unknown | ios unknown | android unknown
+446,GET,/api/sites/:siteId/reports/:id/snapshots,read,OP-377,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+447,GET,/api/sites/:siteId/report-snapshots/:id,read,OP-378,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+448,PUT,/api/sites/:siteId/report-snapshots/:id,read,OP-379,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+449,GET,/api/sites/:siteId/report-snapshots/:id/evidence,read,OP-091,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+450,GET,/api/sites/:siteId/report-snapshots/:id/readers,read,OP-380,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+451,PUT,/api/sites/:siteId/report-snapshots/:id/readers/:personId,read,OP-381,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+452,DELETE,/api/sites/:siteId/report-snapshots/:id/readers/:personId,read,OP-382,,person_only,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+454,GET,/api/sites/:siteId/report-runs/:id/explanation,read,OP-383,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+455,PUT,/api/sites/:siteId/report-runs/:id/dismissal,read,OP-193,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+456,GET,/api/sites/:siteId/pm-compliance/explanation,read,OP-384,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+457,PUT,/api/sites/:siteId/pm-compliance/dismissal,read,OP-193,,person_only,,Propose,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+458,GET,/api/sites/:siteId/pm-compliance,read,OP-385,,read,get_pm_compliance,Read,untested,chart-insights-api.ts:18 | pm-compliance-api.ts:27,pm-compliance/api.ts:48,readSiteRecords,web unverified | ios unverified | android unverified
+459,GET,/api/sites/:siteId/pm-coverage,read,OP-386,,read,get_pm_coverage,Read,untested,pm-coverage-api.ts:16,pm-compliance/coverage-api.ts:33,readSiteRecords,web unverified | ios unverified | android unverified
+,GET,/api/sites/:siteId/repeat-breakdowns,read,OP-152,,read,list_repeat_breakdowns,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+460,POST,/api/sites/:siteId/pm-coverage/exceptions,pmCoverageExceptions,OP-387,,not_yet,,Propose,untested,pm-coverage-api.ts:24,pm-compliance/coverage-api.ts:39,roles Supervisor,web unverified | ios unverified | android unverified
+461,PUT,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId,pmCoverageExceptions,OP-388,,not_yet,,Propose,untested,pm-coverage-api.ts:24,pm-compliance/coverage-api.ts:39,roles Supervisor,web unverified | ios unverified | android unverified
+463,POST,/api/sites/:siteId/pm-coverage/exceptions/:exceptionId/withdraw,pmCoverageExceptions,OP-389,,not_yet,,Guide,untested,pm-coverage-api.ts:24,pm-compliance/coverage-api.ts:39,roles Supervisor,web unverified | ios unverified | android unverified
+465,GET,/api/sites/:siteId/pm-compliance/cycles,read,OP-390,,read,list_pm_cycles,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+466,GET,/api/sites/:siteId/pm-compliance/recovery,read,OP-153,,read,get_pm_recovery,Read,untested,pm-recovery-plan-api.ts:25,pm-compliance/recovery-plan-api.ts:25,readSiteRecords,web unverified | ios unverified | android unverified
+467,POST,/api/sites/:siteId/pm-compliance/recovery/review,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-156,,not_yet,,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+471,POST,/api/sites/:siteId/pm-compliance/recovery/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-391,,not_yet,,Guide,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+475,PUT,/api/sites/:siteId/pm-compliance-target,"{ kind: ""action"", action: ""editSites"", }",OP-176,,not_yet,,Propose,untested,,,editSites,web unknown | ios unknown | android unknown
+479,GET,/health,health,,liveness probe,read,,,internal,,,public,
+480,GET,/api/health,health,,liveness probe,read,,,internal,health.ts:21,,public,
+481,GET,/api/docs,apiDocs,,static developer reference,read,,,internal,,,public,
+482,GET,/api/openapi.json,apiDocs,,machine schema,read,,,internal,,,public,
+483,GET,/api/comments,"{ ...readAssigned, requestOwner: true }",OP-132,,read,list_comments,Read,untested,comments/Thread.tsx:185 | comments/Thread.tsx:288 | comments/Thread.tsx:316,,readSiteRecords; guest assignedWorkOrder; request owner,web unverified | ios unknown | android unknown
+484,POST,/api/comments,"{ kind: ""action"", action: ""commentOnRecords"", guest: ""assignedWorkOrder"", }",OP-135,,person_only,,Propose,untested,comments/Thread.tsx:185 | comments/Thread.tsx:288 | comments/Thread.tsx:316,,commentOnRecords; guest assignedWorkOrder,web unverified | ios unknown | android unknown
+489,POST,/api/comments/:id/versions,"{ kind: ""action"", action: ""commentOnRecords"", guest: ""assignedWorkOrder"", }",OP-136 OP-138,,person_only,,Propose Guide,untested,comments/Thread.tsx:288,,commentOnRecords; guest assignedWorkOrder,web unverified | ios unknown | android unknown
+494,POST,/api/work-orders/:id/comments,comment,OP-135,,write_allowed,propose_work_order_comment,Propose,untested,,,commentOnRecords,web unknown | ios unknown | android unknown
+495,PATCH,/api/work-orders/:id/comments/:commentId,comment,OP-136,,write_allowed,propose_work_order_comment_edit,Propose,untested,,,commentOnRecords,web unknown | ios unknown | android unknown
+496,POST,/api/work-orders/:id/comments/:commentId/withdraw,comment,OP-138,,write_allowed,withdraw_work_order_comment,Guide,untested,,,commentOnRecords,web unknown | ios unknown | android unknown
+497,GET,/api/setup,firstRun,OP-112,,person_only,,Read,untested,auth-api.ts:42 | auth-api.ts:47,auth/api.ts:129 | auth/api.ts:132,public,web unverified | ios unverified | android unverified
+498,POST,/api/setup,firstRun,OP-115,,person_only,,Guide,untested,auth-api.ts:42 | auth-api.ts:47,auth/api.ts:129 | auth/api.ts:132,public,web unverified | ios unverified | android unverified
+499,POST,/api/setup/restore/prepare,firstRestore,OP-243,,person_only,,Guide,untested,,,public,web unknown | ios unknown | android unknown
+500,POST,/api/setup/restore/start,firstRestore,OP-243,,person_only,,Guide,untested,,,public,web unknown | ios unknown | android unknown
+501,PUT,/api/setup/restore/part,firstRestore,,restore chunk,person_only,,,internal,,,public,
+502,GET,/api/setup/restore/upload,firstRestore,,restore upload cursor,person_only,,,internal,,,public,
+503,POST,/api/setup/restore/stop,firstRestore,OP-392,,person_only,,Guide,untested,,,public,web unknown | ios unknown | android unknown
+504,POST,/api/setup/restore/check,firstRestore,OP-393,,person_only,,Guide,untested,,,public,web unknown | ios unknown | android unknown
+505,POST,/api/setup/restore/confirm,firstRestore,OP-394,,person_only,,Guide,untested,,,public,web unknown | ios unknown | android unknown
+506,GET,/api/setup/restore/progress,firstRestore,OP-395,,person_only,,Read,untested,,,public,web unknown | ios unknown | android unknown
+507,POST,/api/setup/restore/finish,firstRestore,OP-396,,person_only,,Guide,untested,,,public,web unknown | ios unknown | android unknown
+508,POST,/api/auth/sign-in,"{ kind: ""public"", why: ""email and password are the credential"", }",OP-397,,person_only,,Guide,untested,auth-api.ts:50,auth/api.ts:143,public,web unverified | ios unverified | android unverified
+512,POST,/api/auth/sign-out,"{ kind: ""public"", why: ""ends only the session it is sent with"", }",OP-398,,person_only,,Guide,untested,auth-api.ts:54,auth/api.ts:149,public,web unverified | ios unverified | android unverified
+516,GET,/api/session,"{ kind: ""identity"", why: ""the person's own session"" }",OP-216,,person_only,,Read,untested,auth-api.ts:43,auth/api.ts:155,any signed-in person,web unverified | ios unverified | android unverified
+517,GET,/api/session/status,"{ kind: ""identity"", why: ""whether the person's own session is still open"", }",,session heartbeat,person_only,,,internal,,,any signed-in person,
+521,GET,/api/sites,"{ kind: ""identity"", why: ""the sites the person belongs to (Foundation rule 7)"", }",OP-399,,read,list_sites,Read,untested,automation-rules-api.ts:115 | report-builder-api.ts:42 | report-export-api.ts:19 | report-handover-api.ts:14 | report-library-api.ts:16 | report-ownership-api.ts:13 | report-sharing-api.ts:15 | report-snapshots-api.ts:20 | reports/delivery/report-schedule-api.ts:17 | sites-api.ts:27 | sites-api.ts:29,home/widgets-api.ts:59 | reports/custom-report-api.ts:122 | reports/library-api.ts:39 | reports/overview-api.ts:67 | sites/api.ts:34 | sites/api.ts:40,any signed-in person,web unverified | ios unverified | android unverified
+525,GET,/api/full-exports,fullExport,OP-400,,person_only,,Read,untested,full-export-api.ts:127,,makeFullExport,web unverified | ios unknown | android unknown
+526,GET,/api/full-exports/contents,fullExport,OP-401,,person_only,,Guide,untested,,,makeFullExport,web unknown | ios unknown | android unknown
+527,POST,/api/full-exports,fullExport,OP-402,,person_only,,Guide,untested,full-export-api.ts:127,,makeFullExport,web unverified | ios unknown | android unknown
+528,GET,/api/full-exports/:id/file,fullExport,OP-242,,person_only,,Guide,untested,full-export-api.ts:272,,makeFullExport,web unverified | ios unknown | android unknown
+529,GET,/api/full-exports/restored,fullExport,OP-403,,person_only,,Read,untested,full-export-api.ts:253,,makeFullExport,web unverified | ios unknown | android unknown
+530,POST,/api/full-exports/restored/close,fullExport,OP-404,,person_only,,Guide,untested,,,makeFullExport,web unknown | ios unknown | android unknown
+531,GET,/api/sites/:siteId/off-since-restore,people,OP-405,,person_only,,Read,untested,off-since-restore-api.ts:85,,managePeople,web unverified | ios unknown | android unknown
+532,POST,/api/sites,"{ kind: ""action"", action: ""editSites"" }",OP-406,,not_yet,,Guide,untested,automation-rules-api.ts:115 | report-builder-api.ts:42 | report-export-api.ts:19 | report-handover-api.ts:14 | report-library-api.ts:16 | report-ownership-api.ts:13 | report-sharing-api.ts:15 | report-snapshots-api.ts:20 | reports/delivery/report-schedule-api.ts:17 | sites-api.ts:27 | sites-api.ts:29,home/widgets-api.ts:59 | reports/custom-report-api.ts:122 | reports/library-api.ts:39 | reports/overview-api.ts:67 | sites/api.ts:34 | sites/api.ts:40,editSites,web unverified | ios unverified | android unverified
+533,PATCH,/api/sites/:id,"{ kind: ""action"", action: ""editSites"" }",OP-407,,not_yet,,Guide,untested,home-defaults-api.ts:13 | home-layout-api.ts:16 | labour-api.ts:242 | meters-api.ts:52 | parts-api.ts:160 | pms/pm-drafts/pm-drafts-api.ts:23 | schedule-api.ts:57 | sites-api.ts:34,home/defaults-api.ts:29 | home/layout-api.ts:61 | home/pins-api.ts:47 | meters/api.ts:72 | parts/api.ts:355 | pms/api.ts:200 | sites/api.ts:46,editSites,web unverified | ios unverified | android unverified
+534,GET,/api/people,people,OP-408,,read,list_people,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+535,PUT,/api/sites/:siteId/people/:id/email,people,OP-409,,person_only,,Guide,untested,people-api.ts:184,,managePeople,web unverified | ios unknown | android unknown
+536,POST,/api/sites/:siteId/people/invite,people,OP-218,,person_only,,Guide,untested,people-api.ts:190,,managePeople,web unverified | ios unknown | android unknown
+537,POST,/api/people,people,OP-410,,person_only,,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+538,GET,/api/people/:id,people,OP-411,,read,get_person,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+539,POST,/api/people/:id/link,people,OP-412,,person_only,,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+540,POST,/api/people/:id/end-access,people,OP-221,,person_only,,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+541,POST,/api/people/:id/unlock,people,OP-222,,person_only,,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+542,POST,/api/people/:id/restore,people,OP-413,,person_only,,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+543,PATCH,/api/people/:id/roles,people,OP-219,,not_yet,,Guide,untested,,,managePeople,web unknown | ios unknown | android unknown
+544,POST,/api/agents,agents,OP-239,,person_only,,Guide,untested,agents-api.ts:59,,connectAgents,web unverified | ios unknown | android unknown
+545,GET,/api/agents/:id,agents,OP-414,,read,get_agent,Read,untested,,,connectAgents,web unknown | ios unknown | android unknown
+546,PATCH,/api/agents/:id/roles,agents,OP-415,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
+547,POST,/api/agents/:id/keys,agents,OP-236,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
+548,POST,/api/agents/:id/keys/:keyId/revoke,agents,OP-237,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
+549,PUT,/api/agents/:id/grants,agents,OP-238,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
+550,PUT,/api/agents/:id/read-only,agents,OP-416,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
+551,GET,/api/mcp,agentKey,,MCP transport,read,,,internal,,,public,
+552,POST,/api/mcp,agentKey,,MCP transport,write_allowed,,,internal,,,public,
+553,GET,/api/sites/:siteId/guests,inviteGuest,OP-417,,read,list_guests,Guide,untested,guest-api.ts:81,work-orders/guest-invite.ts:44,inviteContractorGuest,web unverified | ios unverified | android unverified
+554,POST,/api/sites/:siteId/guests,inviteGuest,OP-418,,person_only,,Guide,untested,guest-api.ts:81,work-orders/guest-invite.ts:44,inviteContractorGuest,web unverified | ios unverified | android unverified
+555,GET,/api/guest/work-orders,"{ kind: ""identity"", why: ""a guest's own assigned work orders at their one site (issue 176)"", }",OP-419,,person_only,,Read,untested,guest-api.ts:108,,any signed-in person,web unverified | ios unknown | android unknown
+559,GET,/api/links/:token,link,OP-420,,person_only,,Guide,untested,links.ts:125,,public,web unverified | ios unknown | android unknown
+560,POST,/api/links/:token,link,OP-421,,person_only,,Guide,untested,links.ts:125,,public,web unverified | ios unknown | android unknown
+561,GET,/api/sites/:siteId/locations,read,OP-116,,read,list_locations,Read,untested,locations-api.ts:42,agent-proposals/api.ts:155,readSiteRecords,web unverified | ios unverified | android unverified
+562,GET,/api/sites/:siteId/locations/:id,read,OP-422,,read,get_location,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+563,POST,/api/sites/:siteId/locations,masterData,OP-121,,write_allowed,propose_location,Propose,untested,locations-api.ts:42,agent-proposals/api.ts:155,editAssetsAndLocations,web unverified | ios unverified | android unverified
+564,PATCH,/api/locations/:id,masterData,OP-122,,write_allowed,propose_location_changes,Propose,untested,locations-api.ts:50,,editAssetsAndLocations,web unverified | ios unknown | android unknown
+565,GET,/api/sites/:siteId/asset-types,read,OP-423,,read,list_asset_types,Read,untested,asset-types-api.ts:41,asset-types/api.ts:35,readSiteRecords,web unverified | ios unverified | android unverified
+566,POST,/api/sites/:siteId/asset-types,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-424,,not_yet,,Propose,untested,asset-types-api.ts:41,asset-types/api.ts:35,editAssetTypes,web unverified | ios unverified | android unverified
+570,GET,/api/sites/:siteId/asset-types/:id,read,OP-423,,read,get_asset_type,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+571,PATCH,/api/sites/:siteId/asset-types/:id,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-425,,not_yet,,Propose,untested,,,editAssetTypes,web unknown | ios unknown | android unknown
+575,GET,/api/sites/:siteId/assets,read,OP-116,,read,list_assets,Read,untested,assets-api.ts:87,parts/part-issue-api.ts:51,readSiteRecords,web unverified | ios unverified | android unverified
+576,POST,/api/sites/:siteId/assets,masterData,OP-118,,write_allowed,propose_asset,Propose,untested,assets-api.ts:87,parts/part-issue-api.ts:51,editAssetsAndLocations,web unverified | ios unverified | android unverified
+577,GET,/api/assets/:id,read,OP-117,,read,get_asset,Read,untested,assets-api.ts:88,agent-proposals/api.ts:143 | assets/MainPhotoScreen.tsx:52,readSiteRecords,web unverified | ios unverified | android unverified
+578,GET,/api/assets/:id/photos,read,OP-426,,read,list_asset_photos,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+579,GET,/api/assets/:id/main-photo/:photoId,read,OP-426,,read,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+580,PATCH,/api/assets/:id,masterData,OP-119,,write_allowed,propose_asset_changes,Propose,untested,assets-api.ts:88,agent-proposals/api.ts:143 | assets/MainPhotoScreen.tsx:52,editAssetsAndLocations,web unverified | ios unverified | android unverified
+581,POST,/api/assets/:id/state,"{ kind: ""action"", action: ""moveAsset"" }",OP-427,,not_yet,,Propose,untested,,,moveAsset,web unknown | ios unknown | android unknown
+582,POST,/api/assets/:id/move,"{ kind: ""action"", action: ""moveAsset"" }",OP-120,,not_yet,,Propose,untested,,,moveAsset,web unknown | ios unknown | android unknown
+583,POST,/api/assets/:id/retire,"{ kind: ""action"", action: ""retireAsset"" }",OP-124,,not_yet,,Guide,untested,,,retireAsset,web unknown | ios unknown | android unknown
+585,POST,/api/assets/:id/restore,"{ kind: ""action"", action: ""retireAsset"" }",OP-428,,not_yet,,Guide,untested,,,retireAsset,web unknown | ios unknown | android unknown
+586,POST,/api/assets/:id/score,"{ kind: ""action"", action: ""scoreCriticality"" }",OP-429,,not_yet,,Propose,untested,,,scoreCriticality,web unknown | ios unknown | android unknown
+588,GET,/api/sites/:siteId/nameplate-reads/availability,masterData,OP-430,,read,get_nameplate_availability,Read,untested,assets-api.ts:110,,editAssetsAndLocations,web unverified | ios unknown | android unknown
+589,POST,/api/sites/:siteId/nameplate-reads,masterData,OP-431,,not_yet,,Read,untested,assets-api.ts:125,assets/nameplate-api.ts:24,editAssetsAndLocations,web unverified | ios unverified | android unverified
+590,GET,/api/sites/:siteId/assets/:id/meters,read,OP-432,,read,list_meters,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+593,POST,/api/sites/:siteId/assets/:id/meters,masterData,OP-161,,not_yet,,Propose,untested,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
+594,POST,/api/sites/:siteId/assets/:id/meters/readings,readMeter,OP-159,,not_yet,,Propose,untested,,,recordMeterReading,web unknown | ios unknown | android unknown
+595,GET,/api/sites/:siteId/meters/:id,read,OP-157,,read,get_meter,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+596,PATCH,/api/sites/:siteId/meters/:id,masterData,OP-161,,not_yet,,Propose,untested,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
+598,POST,/api/sites/:siteId/meters/:id/readings,"{ ...readMeter, guest: ""assignedWorkOrder"", }",OP-159,,write_allowed,propose_meter_reading,Propose,untested,,,recordMeterReading; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+602,POST,/api/sites/:siteId/meters/:id/decisions,"{ kind: ""action"", action: ""manageMeterReadings"", }",OP-433,,not_yet,,Guide,untested,,,manageMeterReadings,web unknown | ios unknown | android unknown
+606,GET,/api/assets/:id/activity,read,OP-434,,read,get_asset_activity,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+607,GET,/api/locations/:id/activity,read,OP-435,,read,get_location_activity,Read,untested,assets-api.ts:102,,readSiteRecords,web unverified | ios unknown | android unknown
+610,GET,/api/sites/:siteId/audit,"{ kind: ""action"", action: ""seeAuditTrail"" }",OP-209,,read,list_audit_entries,Read,untested,audit-api.ts:314,audit/api.ts:84,seeAuditTrail,web unverified | ios unverified | android unverified
+611,POST,/api/sites/:siteId/audit/exports,exportAudit,OP-436,,write_allowed,,Guide,untested,,,exportAuditTrail,web unknown | ios unknown | android unknown
+612,GET,/api/sites/:siteId/audit/exports,exportAudit,OP-437,,read,list_audit_exports,Read,untested,,,exportAuditTrail,web unknown | ios unknown | android unknown
+613,GET,/api/sites/:siteId/audit/exports/:id,exportAudit,OP-438,,read,,Guide,untested,,,exportAuditTrail,web unknown | ios unknown | android unknown
+615,GET,/api/labels/:token,read,OP-125,,read,get_label,Read,untested,labels-api.ts:30,labels/api.ts:19,readSiteRecords,web unverified | ios unverified | android unverified
+616,POST,/api/sites/:siteId/labels,"{ kind: ""action"", action: ""printQrLabels"" }",OP-130,,write_allowed,,Guide,untested,labels-api.ts:38,,printQrLabels,web unverified | ios unknown | android unknown
+619,GET,/api/sites/:siteId/conflicts,read,OP-204,,read,list_conflicts,Read,untested,conflicts-api.ts:90,,readSiteRecords,web unverified | ios unknown | android unknown
+621,POST,/api/conflicts/:id/undo-hold,"{ kind: ""action"", action: ""settleOwnConflict"", }",OP-439,,not_yet,,Guide,untested,conflicts-api.ts:116,,settleOwnConflict,web unverified | ios unknown | android unknown
+626,GET,/api/sites/:siteId/flags,read,OP-440,,read,list_flags,Read,untested,flags-api.ts:92,,readSiteRecords,web unverified | ios unknown | android unknown
+627,POST,/api/sites/:siteId/flags,flag,OP-123,,not_yet,,Propose,untested,flags-api.ts:92,,flagEquipment,web unverified | ios unknown | android unknown
+629,POST,/api/flags/:id/edit,flag,OP-441,,not_yet,,Propose,untested,,,flagEquipment,web unknown | ios unknown | android unknown
+630,POST,/api/flags/:id/withdraw,flag,OP-442,,not_yet,,Guide,untested,,,flagEquipment,web unknown | ios unknown | android unknown
+631,POST,/api/flags/:id/add,handleFlag,OP-443,,not_yet,,Propose,untested,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
+632,POST,/api/flags/:id/attach,handleFlag,OP-444,,not_yet,,Propose,untested,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
+633,POST,/api/flags/:id/dismiss,handleFlag,OP-445,,not_yet,,Guide,untested,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
+635,GET,/api/flag-photos/:id,read,OP-446,,read,,Read,untested,flags-api.ts:43,,readSiteRecords,web unverified | ios unknown | android unknown
+636,GET,/api/assets/:id/flags,read,OP-440,,read,list_asset_flags,Read,untested,flags-api.ts:108,flags/api.ts:18,readSiteRecords,web unverified | ios unverified | android unverified
+637,GET,/api/sites/:siteId/work-orders,read,OP-140,,read,list_work_orders,Read,untested,planner-home-api.ts:19 | work-orders-api.ts:606 | work-orders-api.ts:652,work-orders/approvals-saved.ts:328,readSiteRecords,web unverified | ios unverified | android unverified
+640,POST,/api/sites/:siteId/requests,"{ kind: ""action"", action: ""sendAppRequest"", }",OP-013,,write_allowed,propose_request,Propose,untested,triage-api.ts:143,,sendAppRequest,web unverified | ios unknown | android unknown
+644,POST,/api/sites/:siteId/requests/:id/suggestion,"{ kind: ""action"", action: ""triageRequests"", }",OP-011 OP-012,,not_yet,,Read Read,untested,triage-api.ts:149,requests/api.ts:8,triageRequests,web unverified | ios unverified | android unverified
+648,POST,/api/sites/:siteId/work-orders,"{ kind: ""anyOf"", actions: [""planWorkOrders"", ""startAndCompleteWork""], why: ""a Planner raises any; someone on the work raises a follow-up from a checklist step (WO rule 22, issue 171, `workOrderCreateAction`)"", }",OP-142 OP-033,,write_allowed,propose_work_order,Propose Propose,untested,planner-home-api.ts:19 | work-orders-api.ts:606 | work-orders-api.ts:652,work-orders/approvals-saved.ts:328,planWorkOrders or startAndCompleteWork,web unverified | ios unverified | android unverified
+654,GET,/api/sites/:siteId/weeks/:weekStart/draft,read,OP-447,,read,get_week_draft,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+655,POST,/api/sites/:siteId/weeks/:weekStart/draft,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-448,,not_yet,,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+659,POST,/api/sites/:siteId/weeks/:weekStart/draft/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-449 OP-048,,not_yet,,Guide Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+663,GET,/api/sites/:siteId/weeks/:weekStart/recovery-plan,read,OP-450,,read,get_recovery_plan,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+664,POST,/api/sites/:siteId/weeks/:weekStart/recovery-plan/confirm,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-451,,not_yet,,Guide,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+668,GET,/api/assets/:id/downtime,read,OP-106,,person_only,,Read,untested,work-orders/AssetDowntime.tsx:142,,readSiteRecords,web unverified | ios unknown | android unknown
+669,POST,/api/sites/:siteId/asset-downtime,"{ kind: ""anyOf"", actions: [""recordAssetDowntime"", ""recordStopWithoutWorkOrder""], why: ""an assigned Technician records it on their work order, and a person given it at the site records it without one (WO rule 14, issue 1734)"", }",OP-109,,not_yet,,Propose,untested,work-orders/AssetDowntime.tsx:423,,recordAssetDowntime or recordStopWithoutWorkOrder,web unverified | ios unknown | android unknown
+674,POST,/api/asset-downtime/:id/command,"{ kind: ""anyOf"", actions: [ ""recordAssetDowntime"", ""recordStopWithoutWorkOrder"", ""linkAssetDowntime"", ""correctAssetDowntime"", ], why: ""whoever may record a stop records its restart, those on the work, a Planner or a Supervisor link a work order, and a Supervisor corrects it or takes the link away with a reason (WO rule 14, issues 170 and 1734)"", }",OP-110 OP-111 OP-452 OP-453 OP-671,,not_yet,,Propose Propose Propose Propose Propose,untested,work-orders/AssetDowntime.tsx:437,,recordAssetDowntime or recordStopWithoutWorkOrder or linkAssetDowntime or correctAssetDowntime,web unverified | ios unknown | android unknown
+684,GET,/api/work-orders/:id,readAssigned,OP-140,,read,get_work_order,Read,untested,work-orders-api.ts:586,agent-proposals/api.ts:169 | parts/api.ts:483 | parts/purchase-order-api.ts:96 | work-orders/week-api.ts:246,readSiteRecords; guest assignedWorkOrder,web unverified | ios unverified | android unverified
+685,GET,/api/work-orders/:id/similar-fixes,readAssigned,OP-018,,read,get_similar_fixes,Read,untested,work-orders-api.ts:771,work-orders/similar-fixes.ts:28,readSiteRecords; guest assignedWorkOrder,web unverified | ios unverified | android unverified
+686,GET,/api/work-orders/:id/estimated-cost-suggestion,read,OP-454,,person_only,,Read,untested,,work-orders/estimated-cost.ts:82,readSiteRecords,web unknown | ios unverified | android unverified
+687,GET,/api/work-orders/:id/similar-fixes/summary,readAssigned,OP-455,,read,get_similar_fixes_summary,Read,untested,,work-orders/similar-summary.ts:31,readSiteRecords; guest assignedWorkOrder,web unknown | ios unverified | android unverified
+689,POST,/api/work-orders/:id/similar-fixes/summary,readAssigned,OP-456,,not_yet,,Read,untested,,work-orders/similar-summary.ts:31,readSiteRecords; guest assignedWorkOrder,web unknown | ios unverified | android unverified
+690,GET,/api/work-orders/:id/bin-count-assignment,"{ kind: ""action"", action: ""assignGuestBinCount"", }",OP-457,,read,get_bin_count_assignment,Read,untested,,,assignGuestBinCount,web unknown | ios unknown | android unknown
+694,POST,/api/work-orders/:id/bin-count-assignment,"{ kind: ""action"", action: ""assignGuestBinCount"", }",OP-458,,not_yet,,Propose,untested,,,assignGuestBinCount,web unknown | ios unknown | android unknown
+698,GET,/api/work-orders/:id/close-out-settings,readAssigned,OP-459,,read,get_work_order_close_out_settings,Read,untested,guest-api.ts:111,,readSiteRecords; guest assignedWorkOrder,web unverified | ios unknown | android unknown
+699,PATCH,/api/work-orders/:id,"{ kind: ""anyOf"", actions: [""editWorkOrders"", ""planWorkOrders""], why: ""its fields need editWorkOrders; its lead, others, crew, day and shift need planWorkOrders (issue 157)"", }",OP-143 OP-051 OP-052 OP-049 OP-050,,write_allowed,propose_work_order_changes,Propose Propose Propose Propose Propose,untested,work-orders-api.ts:586,agent-proposals/api.ts:169 | parts/api.ts:483 | parts/purchase-order-api.ts:96 | work-orders/week-api.ts:246,editWorkOrders or planWorkOrders,web unverified | ios unverified | android unverified
+704,POST,/api/work-orders/:id/plan,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-460,,write_allowed,propose_work_order_status,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+708,POST,/api/work-orders/:id/schedule,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-048,,write_allowed,propose_work_order_status,Propose,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+712,POST,/api/work-orders/:id/start,workAssigned,OP-147,,write_allowed,propose_work_order_status,Propose,untested,,,startAndCompleteWork; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+713,POST,/api/work-orders/:id/complete,workAssigned,OP-040,,write_allowed,propose_work_order_status,Propose,untested,,,startAndCompleteWork; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+714,POST,/api/work-orders/:id/close,"{ kind: ""action"", action: ""closeWorkOrders"", }",OP-044,,write_allowed,propose_work_order_status,Guide,untested,,,closeWorkOrders,web unknown | ios unknown | android unknown
+718,POST,/api/work-orders/:id/back,"{ kind: ""action"", action: ""moveBackOrCancelWorkOrders"", }",OP-461,,write_allowed,propose_work_order_status,Propose,untested,,,moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
+722,POST,/api/work-orders/:id/cancel,"{ kind: ""action"", action: ""moveBackOrCancelWorkOrders"", }",OP-150,,write_allowed,propose_work_order_status,Propose,untested,,,moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
+726,POST,/api/work-orders/:id/reopen,"{ kind: ""action"", action: ""closeWorkOrders"", }",OP-151,,write_allowed,propose_work_order_status,Propose,untested,,,closeWorkOrders,web unknown | ios unknown | android unknown
+730,POST,/api/work-orders/:id/priority,"{ kind: ""action"", action: ""overridePriority"", }",OP-144,,write_allowed,propose_priority,Propose,untested,,,overridePriority,web unknown | ios unknown | android unknown
+736,GET,/api/agent-proposals/mine,"{ kind: ""identity"", why: ""an agent's own proposals"", }",OP-462,,read,list_my_proposals,Read,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+740,GET,/api/sites/:siteId/agent-proposals,proposals,OP-462,,person_only,,Read,untested,agent-proposals-api.ts:67,agent-proposals/api.ts:130,planWorkOrders or editWorkOrders or overridePriority or editAssetsAndLocations or triageRequests or recordMeterReading,web unverified | ios unverified | android unverified
+741,GET,/api/agent-proposals/:id,proposalRead,OP-211,,read,get_proposal,Read,untested,,,readSiteRecords or planWorkOrders,web unknown | ios unknown | android unknown
+742,GET,/api/work-orders/:id/agent-proposals,readAssigned,OP-462,,read,list_work_order_proposals,Read,untested,,,readSiteRecords; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+744,GET,/api/assets/:id/agent-proposals,read,OP-462,,read,list_asset_proposals,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+745,GET,/api/locations/:id/agent-proposals,read,OP-462,,read,list_location_proposals,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+746,GET,/api/requests/:id/agent-proposals,read,OP-462,,read,list_request_proposals,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+747,POST,/api/agent-proposals/:id/confirm,proposals,OP-463,,person_only,,Guide,untested,,,planWorkOrders or editWorkOrders or overridePriority or editAssetsAndLocations or triageRequests or recordMeterReading,web unknown | ios unknown | android unknown
+748,POST,/api/agent-proposals/:id/reject,proposals,OP-213,,person_only,,Guide,untested,,,planWorkOrders or editWorkOrders or overridePriority or editAssetsAndLocations or triageRequests or recordMeterReading,web unknown | ios unknown | android unknown
+749,POST,/api/agent-proposals/:id/undo,proposals,OP-215,,person_only,,Guide,untested,,,planWorkOrders or editWorkOrders or overridePriority or editAssetsAndLocations or triageRequests or recordMeterReading,web unknown | ios unknown | android unknown
+750,POST,/api/agent-proposals/:id/undo-hold,proposals,OP-464,,person_only,,Guide,untested,,,planWorkOrders or editWorkOrders or overridePriority or editAssetsAndLocations or triageRequests or recordMeterReading,web unknown | ios unknown | android unknown
+751,POST,/api/work-orders/:id/hold,holdMove,OP-148,,write_allowed,propose_work_order_status,Propose,untested,,,planWorkOrders or startAndCompleteWork,web unknown | ios unknown | android unknown
+752,POST,/api/work-orders/:id/resume,holdMove,OP-149,,write_allowed,propose_work_order_status,Propose,untested,,,planWorkOrders or startAndCompleteWork,web unknown | ios unknown | android unknown
+753,POST,/api/work-orders/:id/undo-hold,holdMove,OP-465,,not_yet,,Guide,untested,,,planWorkOrders or startAndCompleteWork,web unknown | ios unknown | android unknown
+754,POST,/api/work-orders/:id/time,workAssigned,OP-085,,not_yet,,Propose,untested,,,startAndCompleteWork; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+758,PATCH,/api/work-orders/:id/close-out,workAssigned,OP-039,,not_yet,,Propose,untested,,,startAndCompleteWork; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+759,POST,/api/work-orders/:id/close-out/confirm,workAssigned,OP-466,,not_yet,,Guide,untested,,,startAndCompleteWork; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+760,POST,/api/work-orders/:id/close-out/confirm-for,"{ kind: ""action"", action: ""confirmCloseOutForTechnician"", }",OP-467,,not_yet,,Guide,untested,,,confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
+766,POST,/api/work-orders/:id/close-out/draft/confirm,workAssigned,OP-043,,not_yet,,Guide,untested,,,startAndCompleteWork; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+767,POST,/api/work-orders/:id/close-out/draft/confirm-for,"{ kind: ""action"", action: ""confirmCloseOutForTechnician"", }",OP-468,,not_yet,,Guide,untested,,,confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
+771,POST,/api/work-orders/:id/close-out/draft/dismiss,draftDecider,OP-469,,not_yet,,Guide,untested,,,startAndCompleteWork or confirmCloseOutForTechnician; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+772,POST,/api/work-orders/:id/close-out/draft/retry,draftDecider,OP-470,,not_yet,,Guide,untested,,,startAndCompleteWork or confirmCloseOutForTechnician; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+776,GET,/api/work-orders/:id/checklist,read,OP-029,,read,get_checklist,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+777,POST,/api/work-orders/:id/checklist/steps,buildChecklists,OP-146,,not_yet,,Propose,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+778,PATCH,/api/work-orders/:id/checklist/steps/:stepId,buildChecklists,OP-471,,not_yet,,Propose,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+779,POST,/api/work-orders/:id/checklist/steps/:stepId/remove,buildChecklists,OP-472,,not_yet,,Guide,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+780,PUT,/api/work-orders/:id/checklist/order,buildChecklists,OP-473,,not_yet,,Propose,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+781,POST,/api/work-orders/:id/checklist/template,buildChecklists,OP-031,,not_yet,,Propose,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+782,POST,/api/work-orders/:id/checklist/apply-template,buildChecklists,OP-474,,not_yet,,Propose,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+783,GET,/api/sites/:siteId/checklist-templates,read,OP-475,,read,list_checklist_templates,Read,untested,work-orders-api.ts:836,,readSiteRecords,web unverified | ios unknown | android unknown
+784,PATCH,/api/checklist-templates/:id,buildChecklists,OP-476,,not_yet,,Propose,untested,,,buildChecklists,web unknown | ios unknown | android unknown
+785,POST,/api/work-orders/:id/checkpoints/results,"{ kind: ""action"", action: ""startAndCompleteWork"", }",OP-477,,not_yet,,Propose,untested,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+789,POST,/api/work-orders/:id/checklist/results,"{ kind: ""action"", action: ""startAndCompleteWork"", }",OP-478,,not_yet,,Propose,untested,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+793,POST,/api/work-orders/:id/checklist/sign-off,"{ kind: ""action"", action: ""startAndCompleteWork"", }",OP-035,,not_yet,,Guide,untested,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+799,POST,/api/work-orders/:id/checklist/findings/:resultId/responses,"{ kind: ""anyOf"", actions: [""planWorkOrders"", ""startAndCompleteWork""], why: ""a Planner, or someone who may record on the inspection, answers its findings (WO rule 22)"", }",OP-032,,not_yet,,Propose,untested,,,planWorkOrders or startAndCompleteWork,web unknown | ios unknown | android unknown
+,POST,/api/work-orders/:id/checklist/findings/:resultId/rechecks,"{ kind: ""anyOf"", actions: [""startAndCompleteWork"", ""closeWorkOrders""], why: ""someone who may record on the inspection reads it again; waiving that takes the right to Close (WO rule 12)"", }",OP-032,,not_yet,,Propose,untested,,,startAndCompleteWork or closeWorkOrders,web unknown | ios unknown | android unknown
+804,GET,/api/sites/:siteId/close-out-settings,read,OP-459,,read,get_close_out_settings,Read,untested,work-orders-api.ts:590,,readSiteRecords,web unverified | ios unknown | android unknown
+805,PUT,/api/sites/:siteId/close-out-settings,"{ kind: ""action"", action: ""editSites"", }",OP-479,,not_yet,,Guide,untested,work-orders-api.ts:590,,editSites,web unverified | ios unknown | android unknown
+809,GET,/api/sites/:siteId/part-suggestions,read,OP-480,,read,list_part_suggestions,Read,untested,work-orders-api.ts:747,,readSiteRecords,web unverified | ios unknown | android unknown
+810,GET,/api/sites/:siteId/hold-reasons,read,OP-481,,read,list_hold_reasons,Read,untested,work-orders-api.ts:592,,readSiteRecords,web unverified | ios unknown | android unknown
+811,PUT,/api/sites/:siteId/hold-reasons,"{ kind: ""action"", action: ""editSites"", }",OP-482,,not_yet,,Guide,untested,work-orders-api.ts:592,,editSites,web unverified | ios unknown | android unknown
+816,GET,/api/sites/:siteId/time-categories,read,OP-483,,read,list_time_categories,Read,untested,work-orders-api.ts:684,,readSiteRecords,web unverified | ios unknown | android unknown
+817,GET,/api/sites/:siteId/labour,"{ kind: ""anyOf"", actions: [""seeLabourCost"", ""setLabourRates""], why: ""a Manager or Admin reads the site's rates; an Admin also sets them (Labour and other cost rules 1 and 7)"", }",OP-484,,read,get_site_labour,Read,untested,,,seeLabourCost or setLabourRates,web unknown | ios unknown | android unknown
+822,PUT,/api/sites/:siteId/labour,"{ kind: ""action"", action: ""setLabourRates"" }",OP-485,,not_yet,,Guide,untested,,,setLabourRates,web unknown | ios unknown | android unknown
+823,POST,/api/sites/:siteId/labour-rates,"{ kind: ""action"", action: ""setLabourRates"", }",OP-486,,not_yet,,Guide,untested,,,setLabourRates,web unknown | ios unknown | android unknown
+828,GET,/api/work-orders/:id/labour,readAssigned,OP-082,,read,get_work_order_labour,Read,untested,,,readSiteRecords; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+829,GET,/api/work-orders/:id/cost,readAssigned,OP-083,,read,get_work_order_cost,Read,untested,,,readSiteRecords; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+830,GET,/api/sites/:siteId/time-sheet,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-487,,read,,Guide,untested,labour-api.ts:304,,seeLabourCost,web unverified | ios unknown | android unknown
+834,GET,/api/sites/:siteId/time-sheet/people,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-488,,read,list_time_sheet_people,Guide,untested,labour-api.ts:291,,seeLabourCost,web unverified | ios unknown | android unknown
+838,POST,/api/sites/:siteId/time-sheet/exports,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-489,,not_yet,,Guide,untested,time-sheet-export-api.ts:112,,seeLabourCost,web unverified | ios unknown | android unknown
+842,GET,/api/sites/:siteId/time-sheet/exports,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-490,,read,list_time_sheet_exports,Guide,untested,time-sheet-export-api.ts:112,,seeLabourCost,web unverified | ios unknown | android unknown
+846,GET,/api/sites/:siteId/time-sheet/exports/:pressId,"{ kind: ""action"", action: ""seeLabourCost"", }",OP-491,,read,,Guide,untested,,,seeLabourCost,web unknown | ios unknown | android unknown
+850,POST,/api/work-order-time/:id/category,"{ kind: ""action"", action: ""correctTimeCategory"", }",OP-492,,not_yet,,Guide,untested,,,correctTimeCategory,web unknown | ios unknown | android unknown
+855,GET,/api/sites/:siteId/other-cost-categories,read,OP-493,,read,list_other_cost_categories,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+856,PUT,/api/sites/:siteId/other-cost-categories,"{ kind: ""action"", action: ""editSites"", }",OP-494,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+860,GET,/api/work-orders/:id/other-costs,read,OP-083,,read,list_other_costs,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+861,POST,/api/work-orders/:id/other-costs,"{ kind: ""action"", action: ""addOtherCost"", }",OP-087,,not_yet,,Propose,untested,,,addOtherCost,web unknown | ios unknown | android unknown
+865,POST,/api/other-costs/:id/correct,"{ kind: ""action"", action: ""correctOtherCost"", }",OP-495,,not_yet,,Propose,untested,,,correctOtherCost,web unknown | ios unknown | android unknown
+870,GET,/api/assets/:id/cost,read,OP-083,,read,get_asset_cost,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+871,GET,/api/assets/:id/cost/lines,read,OP-084,,read,list_asset_cost_lines,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+872,GET,/api/locations/:id/cost,read,OP-083,,read,get_location_cost,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+873,GET,/api/sites/:siteId/part-kitting,read,OP-496,,read,get_part_kitting,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+874,PUT,/api/sites/:siteId/part-kitting,siteSettings,OP-497,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+875,GET,/api/sites/:siteId/pick-list,read,OP-498,,read,get_pick_list,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+876,GET,/api/work-orders/:id/part-reservations,read,OP-499,,read,list_part_reservations,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+877,POST,/api/work-orders/:id/part-reservations,reservationCommand,OP-078 OP-079 OP-500,,not_yet,,Propose Propose Propose,untested,,,reserveParts or movePartReservations,web unknown | ios unknown | android unknown
+878,POST,/api/work-orders/:id/part-reservations/preview,reservationCommand,OP-501,,not_yet,,Read,untested,,,reserveParts or movePartReservations,web unknown | ios unknown | android unknown
+880,POST,/api/work-orders/:id/part-reservations/resolve,read,OP-502,,not_yet,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+881,GET,/api/work-orders/:id/part-shortage-fills,read,OP-503,,person_only,,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+882,POST,/api/work-orders/:id/part-shortage-fills,"{ kind: ""action"", action: ""movePartReservations"", }",OP-504,,not_yet,,Propose,untested,,,movePartReservations,web unknown | ios unknown | android unknown
+886,POST,/api/work-orders/:id/part-shortage-fills/preview,"{ kind: ""action"", action: ""movePartReservations"", }",OP-505,,not_yet,,Read,untested,,,movePartReservations,web unknown | ios unknown | android unknown
+890,POST,/api/work-orders/:id/part-shortage-fills/resolve,read,OP-506,,not_yet,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+891,GET,/api/work-orders/:id/part-kit,read,OP-507,,read,get_part_kit,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+892,POST,/api/work-orders/:id/part-kit/picks,kitParts,OP-081,,not_yet,,Propose,untested,,,kitPartReservations,web unknown | ios unknown | android unknown
+893,POST,/api/work-orders/:id/part-kit/ready,kitParts,OP-508,,not_yet,,Propose,untested,,,kitPartReservations,web unknown | ios unknown | android unknown
+894,PUT,/api/work-orders/:id/readiness/:check,"{ kind: ""action"", action: ""chooseReadinessChecks"", }",OP-509,,person_only,,Guide,untested,,,chooseReadinessChecks,web unknown | ios unknown | android unknown
+898,POST,/api/work-orders/:id/readiness/:check/mark,"{ kind: ""anyOf"", actions: MARK_READINESS_ACTIONS, why: ""issue 159: the check's own row decides (Parts kitted, Machine available or Tools or contractor booked, Permit or lockout)"", }",OP-510,,person_only,,Guide,untested,,,markPartsKittedCheck or markMachineOrToolsCheck or markPermitOrLockoutCheck,web unknown | ios unknown | android unknown
+903,GET,/api/sites/:siteId/priority-setting,"{ kind: ""action"", action: ""editSites"", }",OP-511,,read,get_priority_setting,Read,untested,work-orders-api.ts:588,,editSites,web unverified | ios unknown | android unknown
+907,PUT,/api/sites/:siteId/priority-setting,"{ kind: ""action"", action: ""editSites"", }",OP-512,,not_yet,,Guide,untested,work-orders-api.ts:588,,editSites,web unverified | ios unknown | android unknown
+911,GET,/api/sites/:siteId/schedule-setup,read,OP-513,,read,get_schedule_setup,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+912,GET,/api/sites/:siteId/weeks/:weekStart,read,OP-047,,read,get_week,Read,untested,week-api.ts:286,work-orders/week-api.ts:245,readSiteRecords,web unverified | ios unverified | android unverified
+913,GET,/api/sites/:siteId/weeks/:weekStart/pms,read,OP-514,,read,list_week_pms,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+914,GET,/api/sites/:siteId/weeks/:weekStart/conflicts,read,OP-046,,read,list_week_conflicts,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+,GET,/api/sites/:siteId/weeks/:weekStart/ready-alternatives,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-672,,person_only,,Read,untested,,,planWorkOrders,web unknown | ios unknown | android unknown
+915,POST,/api/sites/:siteId/weeks/:weekStart/lock,"{ kind: ""action"", action: ""lockWeek"", }",OP-515,,not_yet,,Guide,untested,,,lockWeek,web unknown | ios unknown | android unknown
+919,POST,/api/sites/:siteId/weeks/:weekStart/unlock,"{ kind: ""action"", action: ""lockWeek"", }",OP-516,,not_yet,,Guide,untested,,,lockWeek,web unknown | ios unknown | android unknown
+923,POST,/api/sites/:siteId/shifts,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-517,,not_yet,,Guide,untested,,,editCrewsAndShifts,web unknown | ios unknown | android unknown
+927,PATCH,/api/sites/:siteId/shifts/:id,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-518,,not_yet,,Guide,untested,,,editCrewsAndShifts,web unknown | ios unknown | android unknown
+931,POST,/api/sites/:siteId/crews,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-519,,not_yet,,Guide,untested,,,editCrewsAndShifts,web unknown | ios unknown | android unknown
+935,PATCH,/api/sites/:siteId/crews/:id,"{ kind: ""action"", action: ""editCrewsAndShifts"", }",OP-520,,not_yet,,Guide,untested,,,editCrewsAndShifts,web unknown | ios unknown | android unknown
+939,GET,/api/assets/:id/work-orders,read,OP-140,,read,list_asset_work_orders,Read,untested,work-orders-api.ts:765,,readSiteRecords,web unverified | ios unknown | android unknown
+940,GET,/api/sites/:siteId/ai,"{ kind: ""action"", action: ""editSites"" }",OP-521,,read,get_ai_settings,Read,untested,,,editSites,web unknown | ios unknown | android unknown
+941,GET,/api/sites/:siteId/ai-acceptance,"{ kind: ""roles"", roles: [""Manager"", ""Admin""], why: ""AI rule 6: managers see how often AI drafts are accepted unchanged"", }",OP-522,,read,get_ai_acceptance,Read,untested,,,"roles Manager, Admin",web unknown | ios unknown | android unknown
+946,GET,/api/sites/:siteId/mail-service,siteSettings,OP-523,,read,get_mail_service,Guide,untested,people-api.ts:232,people/api.ts:123,editSites,web unverified | ios unverified | android unverified
+947,GET,/api/sites/:siteId/mail-service/waiting,siteSettings,OP-524,,read,get_waiting_mail,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+948,PUT,/api/sites/:siteId/mail-service,siteSettings,OP-525,,not_yet,,Guide,untested,people-api.ts:232,people/api.ts:123,editSites,web unverified | ios unverified | android unverified
+949,POST,/api/sites/:siteId/mail-service/test,siteSettings,OP-526,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+950,DELETE,/api/sites/:siteId/mail-service,siteSettings,OP-527,,not_yet,,Guide,untested,people-api.ts:232,people/api.ts:123,editSites,web unverified | ios unverified | android unverified
+952,GET,/api/sites/:siteId/webhooks/deliveries,webhooks,OP-528,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+953,GET,/api/sites/:siteId/webhooks/deliveries/:deliveryId,webhooks,OP-528,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+954,POST,/api/sites/:siteId/webhooks/deliveries/resend,webhooks,OP-529,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+955,POST,/api/sites/:siteId/webhooks/:id/test,webhooks,OP-530,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+956,POST,/api/sites/:siteId/webhooks/:id/pause,webhooks,OP-531,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+957,POST,/api/sites/:siteId/webhooks/:id/resume,webhooks,OP-532,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+958,GET,/api/sites/:siteId/webhooks,webhooks,OP-533,,person_only,,Guide,untested,webhooks/delivery/api.ts:204,,setUpWebhooks,web unverified | ios unknown | android unknown
+959,POST,/api/sites/:siteId/webhooks,webhooks,OP-241,,person_only,,Guide,untested,webhooks/delivery/api.ts:204,,setUpWebhooks,web unverified | ios unknown | android unknown
+960,GET,/api/sites/:siteId/webhooks/accounts,webhooks,OP-534,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+961,GET,/api/sites/:siteId/webhooks/private-addresses,webhooks,OP-535,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+962,PUT,/api/sites/:siteId/webhooks/private-addresses,webhooks,OP-536,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+963,GET,/api/sites/:siteId/webhooks/:id,webhooks,OP-537,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+964,PUT,/api/sites/:siteId/webhooks/:id,webhooks,OP-241,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+965,POST,/api/sites/:siteId/webhooks/:id/new-secret,webhooks,OP-538,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+966,POST,/api/sites/:siteId/webhooks/:id/switch-on,webhooks,OP-539,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+967,DELETE,/api/sites/:siteId/webhooks/:id,webhooks,OP-540,,person_only,,Guide,untested,,,setUpWebhooks,web unknown | ios unknown | android unknown
+968,GET,/api/sites/:siteId/machine-feeds,machineFeeds,OP-177,,person_only,,Read,untested,machine-feeds-api.ts:295,,setUpMachineFeeds,web unverified | ios unknown | android unknown
+969,POST,/api/sites/:siteId/machine-feeds,machineFeeds,OP-179,,person_only,,Guide,untested,machine-feeds-api.ts:295,,setUpMachineFeeds,web unverified | ios unknown | android unknown
+970,GET,/api/sites/:siteId/machine-feeds/senders,machineFeeds,OP-541,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+971,GET,/api/sites/:siteId/machine-feeds/:id,machineFeeds,OP-177,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+972,PUT,/api/sites/:siteId/machine-feeds/:id,machineFeeds,OP-179,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+973,DELETE,/api/sites/:siteId/machine-feeds/:id,machineFeeds,OP-542,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+974,POST,/api/sites/:siteId/machine-feeds/:id/signals,machineFeeds,OP-543,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+975,PUT,/api/sites/:siteId/machine-feeds/:id/signals/:signalId,machineFeeds,OP-544,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+976,DELETE,/api/sites/:siteId/machine-feeds/:id/signals/:signalId,machineFeeds,OP-545,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+977,POST,/api/sites/:siteId/machine-feeds/:id/turn-on,machineFeeds,OP-181,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+978,POST,/api/sites/:siteId/machine-feeds/:id/turn-off,machineFeeds,OP-546,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+979,GET,/api/sites/:siteId/machine-feeds/:id/events,machineFeeds,OP-547,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+980,GET,/api/sites/:siteId/machine-feeds/:id/events/:eventId,machineFeeds,OP-547,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+981,GET,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-548,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+982,POST,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-180,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+984,POST,/api/sites/:siteId/machine-events/:feedId,read,,machine ingestion,write_allowed,,,internal,,,readSiteRecords,
+985,POST,/api/sites/:siteId/machine-events/:feedId/test,read,,machine test transport,write_allowed,,,internal,,,readSiteRecords,
+986,GET,/api/sites/:siteId/assets/:id/machine-signals,read,OP-178,,person_only,,Read,untested,machine-feeds-api.ts:362,,readSiteRecords,web unverified | ios unknown | android unknown
+987,GET,/api/notifications,ownInbox,OP-549,,person_only,,Read,untested,notifications-api.ts:101,inbox/notifications-api.ts:45,any signed-in person,web unverified | ios unverified | android unverified
+988,GET,/api/notifications/waiting,ownWaiting,OP-550,,person_only,,Read,untested,notifications-api.ts:105,inbox/notifications-api.ts:48,any signed-in person,web unverified | ios unverified | android unverified
+989,GET,/api/notifications/:id,ownInbox,OP-551,,person_only,,Read,untested,notifications-api.ts:145,,any signed-in person,web unverified | ios unknown | android unknown
+990,GET,/api/notifications/:id/work-orders,ownInbox,OP-552,,person_only,,Read,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+991,POST,/api/notifications/read,ownInbox,OP-553,,person_only,,Guide,untested,api-call.ts:70 | notifications-api.ts:121,inbox/notifications-api.ts:51,any signed-in person,web unverified | ios unverified | android unverified
+992,GET,/api/first-week,ownFirstWeek,OP-112,,person_only,,Read,untested,first-week-api.ts:34,first-week/api.ts:61,any signed-in person,web unverified | ios unverified | android unverified
+993,PUT,/api/first-week/steps/:step,ownFirstWeek,OP-554,,person_only,,Guide,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+994,PUT,/api/first-week/visibility,ownFirstWeek,OP-555,,person_only,,Guide,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+995,PUT,/api/first-week/completion-seen,ownFirstWeek,OP-556,,person_only,,Guide,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+996,POST,/api/first-week/report-opened,ownFirstWeek,,setup open receipt,person_only,,,internal,,,any signed-in person,
+997,POST,/api/first-week/suggestion,ownFirstWeek,OP-113,,person_only,,Read,untested,api-call.ts:69,,any signed-in person,web unverified | ios unknown | android unknown
+998,GET,/api/notification-settings,ownNotificationSettings,OP-557,,person_only,,Read,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+999,PUT,/api/notification-settings,ownNotificationSettings,OP-196,,person_only,,Guide,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+1000,GET,/api/sites/:siteId/notification-defaults,read,OP-558,,read,get_notification_defaults,Read,untested,notifications/NotificationSettingsPage.tsx:77,,readSiteRecords,web unverified | ios unknown | android unknown
+1001,PUT,/api/sites/:siteId/notification-defaults,notificationDefaults,OP-559,,not_yet,,Guide,untested,notifications/NotificationSettingsPage.tsx:77,,setNotificationDefaults,web unverified | ios unknown | android unknown
+1002,GET,/api/sites/:siteId/delivery-log,notificationDefaults,OP-189,,read,list_delivery_log,Read,untested,delivery-log-api.ts:428,,setNotificationDefaults,web unverified | ios unknown | android unknown
+1003,GET,/api/sites/:siteId/delivery-log/recipients,notificationDefaults,OP-560,,read,list_delivery_recipients,Guide,untested,,,setNotificationDefaults,web unknown | ios unknown | android unknown
+1004,POST,/api/push/device,ownPhone,OP-561,,person_only,,Guide,untested,,push/push-api.ts:82 | push/push-api.ts:94,any signed-in person,web unknown | ios unverified | android unverified
+1005,DELETE,/api/push/device,ownPhone,OP-562,,person_only,,Guide,untested,,push/push-api.ts:82 | push/push-api.ts:94,any signed-in person,web unknown | ios unverified | android unverified
+1006,GET,/api/push/wakes/:wakeId,"{ kind: ""identity"", why: ""the phone session the wake was sent to, about a record its person may still read (Notifications rules 7 and 8)"", }",,notification wake,person_only,,,internal,,push/push-api.ts:100,any signed-in person,
+1011,GET,/api/push/mode,notificationDefaults,OP-563,,read,get_push_mode,Read,untested,push-mode-api.ts:43,,setNotificationDefaults,web unverified | ios unknown | android unknown
+1012,PUT,/api/push/mode,notificationDefaults,OP-564,,not_yet,,Guide,untested,push-mode-api.ts:43,,setNotificationDefaults,web unverified | ios unknown | android unknown
+1013,GET,/api/push/log,notificationDefaults,OP-565,,read,list_push_log,Guide,untested,,,setNotificationDefaults,web unknown | ios unknown | android unknown
+1014,PATCH,/api/sites/:siteId/ai/features,"{ kind: ""action"", action: ""editSites"", }",OP-566,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+1018,POST,/api/sites/:siteId/ai/provider,"{ kind: ""action"", action: ""editSites"", }",OP-228,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+1022,GET,/api/media/:id/parts,"{ ...readAssigned, requestOwner: true }",,media cursor,read,list_media_parts,,internal,comments/Thread.tsx:533,,readSiteRecords; guest assignedWorkOrder; request owner,
+1023,PUT,/api/media/:id/parts/:index,"{ kind: ""anyOf"", actions: ATTACH_MEDIA_ACTIONS, guest: ""assignedWorkOrder"", requestOwner: true, why: ""only the author of a file on permitted work or their own request (issues 160, 176, 304)"", }",,media chunk,not_yet,,,internal,,,startAndCompleteWork or editWorkOrders or planWorkOrders or closeWorkOrders or moveBackOrCancelWorkOrders; guest assignedWorkOrder; request owner,
+1030,GET,/api/media/:id/content,"{ ...readAssigned, requestOwner: true }",OP-567,,read,,Guide,untested,comments/Thread.tsx:345 | locations/MainPhotoDialog.tsx:48 | work-orders-api.ts:336,,readSiteRecords; guest assignedWorkOrder; request owner,web unverified | ios unknown | android unknown
+1031,GET,/api/media/:id/peaks,"{ ...readAssigned, requestOwner: true }",,waveform rendering,read,get_media_peaks,,internal,work-orders-api.ts:353,work-orders/peaks-api.ts:39,readSiteRecords; guest assignedWorkOrder; request owner,
+1032,POST,/api/media/:id/missing,"{ kind: ""roles"", roles: MARK_MEDIA_MISSING_ROLES, why: ""WO rule 20: a Supervisor, Manager or Admin at the site marks a file Missing"", }",OP-568,,not_yet,,Guide,untested,work-orders-api.ts:795,,"roles Admin, Manager, Supervisor",web unverified | ios unknown | android unknown
+1037,POST,/api/media/:id/delete,"{ kind: ""roles"", roles: DELETE_RECORDING_ROLES, why: ""AI rule 9: an Admin at the site deletes a recording"", }",OP-569,,not_yet,,Guide,untested,work-orders-api.ts:789,,roles Admin,web unverified | ios unknown | android unknown
+1042,GET,/api/assets/:id/documents,read,OP-022,,read,list_asset_documents,Read,untested,documents-api.ts:478,documents/api.ts:424,readSiteRecords,web unverified | ios unverified | android unverified
+1043,GET,/api/locations/:id/documents,read,OP-022,,read,list_location_documents,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1044,GET,/api/asset-types/:id/documents,read,OP-022,,read,list_asset_type_documents,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1045,GET,/api/pms/:id/documents,read,OP-022,,read,list_pm_documents,Read,untested,documents-api.ts:496,documents/api.ts:436,readSiteRecords,web unverified | ios unverified | android unverified
+1046,GET,/api/parts/:id/documents,read,OP-022,,read,list_part_documents,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1047,POST,/api/documents,editDocuments,OP-025 OP-027,,not_yet,,Propose Guide,untested,documents-api.ts:515,documents/api.ts:483,editDocuments,web unverified | ios unverified | android unverified
+1048,GET,/api/documents/:id,read,OP-023,,read,get_document,Read,untested,documents-api.ts:508,documents/api.ts:442,readSiteRecords,web unverified | ios unverified | android unverified
+1049,POST,/api/documents/:id/versions,editDocuments,OP-570,,not_yet,,Guide,untested,documents-api.ts:524,documents/api.ts:484,editDocuments,web unverified | ios unverified | android unverified
+1050,POST,/api/documents/:id/archive,editDocuments,OP-571,,not_yet,,Guide,untested,documents-api.ts:530,documents/api.ts:448,editDocuments,web unverified | ios unverified | android unverified
+1051,POST,/api/documents/:id/notes,"{ kind: ""action"", action: ""markDocumentNeedsUpdate"", }",OP-572,,not_yet,,Propose,untested,documents-api.ts:536,documents/api.ts:460,markDocumentNeedsUpdate,web unverified | ios unverified | android unverified
+1055,GET,/api/document-versions/:id/parts,read,,document cursor,read,list_document_parts,,internal,documents-api.ts:427,documents/api.ts:419,readSiteRecords,
+1056,PUT,/api/document-versions/:id/parts/:index,editDocuments,,document chunk,not_yet,,,internal,documents-api.ts:441,,editDocuments,
+1057,GET,/api/document-versions/:id/content,read,OP-573,,read,,Guide,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1058,GET,/api/work-orders/:id/documents,read,OP-022 OP-197,,read,list_work_order_documents,Read Read,untested,documents-api.ts:502,documents/api.ts:505,readSiteRecords,web unverified | ios unverified | android unverified
+1059,POST,/api/document-versions/:id/approve,"{ kind: ""action"", action: ""approveSafetyProcedure"", }",OP-202,,person_only,,Guide,untested,documents-api.ts:542 | documents-api.ts:548,documents/api.ts:512 | documents/api.ts:519,approveSafetyProcedure,web unverified | ios unverified | android unverified
+1063,POST,/api/work-orders/:id/documents/:documentId/use,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-574,,not_yet,,Guide,untested,documents-api.ts:554,documents/api.ts:529,planWorkOrders,web unverified | ios unverified | android unverified
+1067,PUT,/api/documents/:id/keep-on-phones,"{ kind: ""action"", action: ""planWorkOrders"", }",OP-575,,not_yet,,Guide,untested,documents-api.ts:560,documents/api.ts:535,planWorkOrders,web unverified | ios unverified | android unverified
+1071,GET,/api/phone-documents,"{ kind: ""identity"", why: ""the signed-in person's own assigned work, at sites they read (Doc rule 7)"", }",OP-576,,read,list_phone_documents,Read,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+1075,GET,/api/public/labels/:token,requestLabel,OP-577,,read,,Guide,untested,requests-api.ts:256,,public,web unverified | ios unknown | android unknown
+1076,GET,/api/public/labels/:token/photo,requestLabel,OP-578,,read,,Guide,untested,requests/RequestForm.tsx:314,,public,web unverified | ios unknown | android unknown
+1077,POST,/api/public/requests,requestLabel,OP-579,,not_yet,,Guide,untested,requests-api.ts:262,,public,web unverified | ios unknown | android unknown
+1078,GET,/api/public/requests/:token,requestLink,OP-580,,read,,Guide,untested,requests-api.ts:290,,public,web unverified | ios unknown | android unknown
+1079,POST,/api/public/requests/:token/stop-emails,requestLink,OP-581,,not_yet,,Guide,untested,requests-api.ts:296,,public,web unverified | ios unknown | android unknown
+1080,GET,/api/public/requests/:token/photos/:id/parts,requestLink,,public photo cursor,read,,,internal,,,public,
+1081,PUT,/api/public/requests/:token/photos/:id/parts/:index,requestLink,,public photo chunk,not_yet,,,internal,requests-api.ts:328,,public,
+1082,GET,/api/public/requests/:token/photos/:id/content,requestLink,OP-582,,read,,Guide,untested,requests-api.ts:245,,public,web unverified | ios unknown | android unknown
+1083,GET,/api/sites/:siteId/requests,"{ ...read, requestOwner: true }",OP-010,,read,list_requests,Read,untested,triage-api.ts:143,,readSiteRecords; request owner,web unverified | ios unknown | android unknown
+1084,GET,/api/sites/:siteId/requests/:id,"{ ...read, requestOwner: true }",OP-010,,read,get_request,Read,untested,requests-api.ts:278,requests/report-api.ts:105,readSiteRecords; request owner,web unverified | ios unverified | android unverified
+1085,GET,/api/sites/:siteId/my-requests,ownRequests,OP-583,,person_only,,Read,untested,my-requests-api.ts:12,,any signed-in person,web unverified | ios unknown | android unknown
+1086,GET,/api/sites/:siteId/my-requests/labels,ownRequests,OP-584,,person_only,,Read,untested,,,any signed-in person,web unknown | ios unknown | android unknown
+1088,GET,/api/sites/:siteId/requests/:id/email,siteSettings,OP-585,,read,get_request_email,Guide,untested,triage-api.ts:166,,editSites,web unverified | ios unknown | android unknown
+1089,GET,/api/sites/:siteId/request-codes,siteSettings,OP-586,,read,list_request_codes,Read,untested,request-links-api.ts:53,,editSites,web unverified | ios unknown | android unknown
+1090,PUT,/api/assets/:id/requests-paused,siteSettings,OP-587,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+1091,PUT,/api/locations/:id/requests-paused,siteSettings,OP-588,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+1092,POST,/api/requests/:id/decision,"{ kind: ""action"", action: ""triageRequests"", }",OP-014 OP-015 OP-016 OP-589,,write_allowed,propose_triage,Propose Propose Propose Propose,untested,triage-api.ts:156,,triageRequests,web unverified | ios unknown | android unknown
+1096,GET,/api/public/requests/:token/refusals,"{ kind: ""identity"", why: ""the signed-in sender's own refused changes on their own request (issue 304); the link alone shows none"", }",OP-590,,person_only,,Guide,untested,requests-api.ts:302,,any signed-in person,web unverified | ios unknown | android unknown
+1100,GET,/api/requester/labels/:token,"{ kind: ""identity"", why: ""a person with a staff role at the label's site, or a current Requester at its sign-in site, sees its form (issue 905); an open public label can redirect an outsider without site or record data"", }",OP-591,,person_only,,Guide,untested,requests-api.ts:267,requests/report-api.ts:86,any signed-in person,web unverified | ios unverified | android unverified
+1107,POST,/api/requester/labels/:token/matches,"{ kind: ""action"", action: ""sendAppRequest"", }",OP-592,,person_only,,Guide,untested,requests-api.ts:272,requests/report-api.ts:93,sendAppRequest,web unverified | ios unverified | android unverified
+1113,POST,/api/requester/requests,"{ kind: ""action"", action: ""sendAppRequest"", }",OP-013,,person_only,,Propose,untested,requests-api.ts:284,requests/report-api.ts:123,sendAppRequest,web unverified | ios unverified | android unverified
+1117,POST,/api/sync/pull,"{ kind: ""identity"", why: ""only records the signed-in person may read, their assigned guest work or their own requests"", }",,sync download,write_allowed,,,internal,,,any signed-in person,
+1121,POST,/api/sync/push,"{ kind: ""sync"" }",,sync change envelope,not_yet,,,internal,conflicts-api.ts:99 | guest-api.ts:122 | requests-api.ts:308,,each sync change,
+1122,POST,/api/sync/ended-guest,"{ kind: ""endedGuest"", why: ""the session Hum ended with the guest's access; each change must be the guest grant's work on a work order still assigned to them, and goes only to the review queue"", }",,guest cleanup,person_only,,,internal,,,ended guest,
+1126,GET,/api/sites/:siteId/storerooms,read,OP-593,,read,list_storerooms,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1127,POST,/api/sites/:siteId/storerooms,"{ kind: ""action"", action: ""editParts"" }",OP-594,,not_yet,,Propose,untested,,,editParts,web unknown | ios unknown | android unknown
+1128,POST,/api/sites/:siteId/storerooms/:storeroomId/bins,"{ kind: ""action"", action: ""editParts"", }",OP-595,,not_yet,,Propose,untested,,,editParts,web unknown | ios unknown | android unknown
+1132,PATCH,/api/sites/:siteId/storeroom-bins/:binId/count-priority,"{ kind: ""action"", action: ""editParts"", }",OP-596,,not_yet,,Propose,untested,,,editParts,web unknown | ios unknown | android unknown
+1136,PATCH,/api/sites/:siteId/count-approval-threshold,siteSettings,OP-597,,not_yet,,Guide,untested,,,editSites,web unknown | ios unknown | android unknown
+1137,POST,/api/sites/:siteId/part-bins/:binId/counts,"{ kind: ""action"", action: ""recordBinCount"", guest: ""assignedBinCount"", }",OP-074,,not_yet,,Guide,untested,,,recordBinCount; guest assignedBinCount,web unknown | ios unknown | android unknown
+1142,GET,/api/sites/:siteId/parts,read,OP-065,,read,list_parts,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1143,POST,/api/sites/:siteId/parts,"{ kind: ""anyOf"", actions: [""editParts"", ""editSharedParts""], why: ""local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)"", }",OP-068,,not_yet,,Propose,untested,,,editParts or editSharedParts,web unknown | ios unknown | android unknown
+1148,GET,/api/sites/:siteId/part-bins/:binId/available-serials,"{ kind: ""action"", action: ""issueParts"", }",OP-598,,read,list_available_serials,Read,untested,,,issueParts,web unknown | ios unknown | android unknown
+1152,GET,/api/sites/:siteId/work-orders/:orderId/serial-repair,read,OP-599,,read,get_serial_repair,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1153,GET,/api/sites/:siteId/parts/:partId/serial-spares,read,OP-600,,read,list_serial_spares,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1154,GET,/api/sites/:siteId/serial-spare-cycles/:cycleId,read,OP-601,,read,get_serial_spare_cycle,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1155,POST,/api/sites/:siteId/serial-spare-cycles/:cycleId/removal,"{ kind: ""action"", action: ""inspectSerialSpare"", }",OP-602,,not_yet,,Propose,untested,,,inspectSerialSpare,web unknown | ios unknown | android unknown
+1159,POST,/api/sites/:siteId/serial-spare-cycles/:cycleId/repair-cost,"{ kind: ""action"", action: ""addOtherCost"", }",OP-603,,not_yet,,Propose,untested,,,addOtherCost,web unknown | ios unknown | android unknown
+1163,POST,/api/sites/:siteId/serial-spare-cycles/:cycleId/actions,"{ kind: ""anyOf"", actions: [""inspectSerialSpare"", ""releaseSerialSpare""], why: ""inspection and stock release require separate actions (Parts rule 14)"", }",OP-604 OP-605,,not_yet,,Guide Guide,untested,,,inspectSerialSpare or releaseSerialSpare,web unknown | ios unknown | android unknown
+1168,GET,/api/sites/:siteId/part-issues,read,OP-606,,read,list_part_issues,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1169,GET,/api/sites/:siteId/part-issues/:issueId,read,OP-606,,read,get_part_issue,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1170,GET,/api/sites/:siteId/part-costs,read,OP-083,,read,get_part_costs,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1171,POST,/api/sites/:siteId/part-issues,"{ kind: ""action"", action: ""issueParts"", }",OP-070,,not_yet,,Propose,untested,,,issueParts,web unknown | ios unknown | android unknown
+1175,POST,/api/sites/:siteId/part-issues/:issueId/returns,"{ kind: ""action"", action: ""returnParts"", }",OP-071,,not_yet,,Propose,untested,,,returnParts,web unknown | ios unknown | android unknown
+1179,GET,/api/sites/:siteId/parts/:id,read,OP-065,,read,get_part,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1180,GET,/api/sites/:siteId/stock-alerts/:alertId,"{ kind: ""action"", action: ""preparePurchases"", }",OP-607,,read,get_stock_alert,Read,untested,,,preparePurchases,web unknown | ios unknown | android unknown
+1184,GET,/api/sites/:siteId/parts/:partId/usage,read,OP-608,,read,get_part_usage,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1185,GET,/api/sites/:siteId/parts/:partId/stock-target-suggestion,"{ kind: ""roles"", roles: [""Manager""], why: ""Managers review the part usage evidence for proposed levels (Parts rule 6)"", }",OP-609,,read,get_stock_target_suggestion,Read,untested,,,roles Manager,web unknown | ios unknown | android unknown
+1190,PUT,/api/sites/:siteId/parts/:id/storerooms/:storeroomId/stock-targets,"{ kind: ""action"", action: ""editParts"", }",OP-610,,not_yet,,Propose,untested,,,editParts,web unknown | ios unknown | android unknown
+1194,PATCH,/api/sites/:siteId/parts/:id,"{ kind: ""anyOf"", actions: [""editParts"", ""editSharedParts""], why: ""local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)"", }",OP-069,,not_yet,,Propose,untested,,,editParts or editSharedParts,web unknown | ios unknown | android unknown
+1199,POST,/api/sites/:siteId/parts/:id/bins,"{ kind: ""action"", action: ""editParts"", }",OP-611,,not_yet,,Propose,untested,,,editParts,web unknown | ios unknown | android unknown
+1203,GET,/api/sites/:siteId/assets/:assetId/parts,read,OP-612,,read,list_asset_parts,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1204,POST,/api/sites/:siteId/assets/:assetId/parts,"{ kind: ""action"", action: ""editSparePartsList"", }",OP-613,,not_yet,,Propose,untested,,,editSparePartsList,web unknown | ios unknown | android unknown
+1208,DELETE,/api/sites/:siteId/assets/:assetId/parts/:partId,"{ kind: ""action"", action: ""editSparePartsList"", }",OP-614,,not_yet,,Guide,untested,,,editSparePartsList,web unknown | ios unknown | android unknown
+1212,GET,/api/sites/:siteId/asset-types/:assetTypeId/parts,read,OP-615,,read,list_asset_type_parts,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1213,POST,/api/sites/:siteId/asset-types/:assetTypeId/parts,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-616,,not_yet,,Propose,untested,,,editAssetTypes,web unknown | ios unknown | android unknown
+1217,DELETE,/api/sites/:siteId/asset-types/:assetTypeId/parts/:partId,"{ kind: ""action"", action: ""editAssetTypes"", }",OP-617,,not_yet,,Guide,untested,,,editAssetTypes,web unknown | ios unknown | android unknown
+1221,GET,/api/sites/:siteId/purchase-approval-settings,"purchase(""configure"")",OP-618,,read,get_purchase_approval_settings,Read,untested,,,configurePurchaseAuthority; purchase grant configure,web unknown | ios unknown | android unknown
+1222,PUT,/api/sites/:siteId/purchase-approval-settings,"purchase(""configure"")",OP-619,,not_yet,,Guide,untested,,,configurePurchaseAuthority; purchase grant configure,web unknown | ios unknown | android unknown
+1223,GET,/api/sites/:siteId/purchase-requests,"purchase(""read"")",OP-620,,read,list_purchase_requests,Read,untested,,,readPurchases; purchase grant read,web unknown | ios unknown | android unknown
+1224,POST,/api/sites/:siteId/purchase-requests,"purchase(""submit"")",OP-167,,not_yet,,Propose,untested,,,preparePurchases; purchase grant submit,web unknown | ios unknown | android unknown
+1225,POST,/api/sites/:siteId/purchase-requests/preview,"purchase(""read"")",OP-621,,not_yet,,Read,untested,,,readPurchases; purchase grant read,web unknown | ios unknown | android unknown
+1226,POST,/api/sites/:siteId/purchase-requests/direct-preview,"purchase(""submit"")",OP-622,,not_yet,,Read,untested,,,preparePurchases; purchase grant submit,web unknown | ios unknown | android unknown
+1228,GET,/api/sites/:siteId/purchase-requests/:requestId,"purchase(""read"")",OP-623,,read,get_purchase_request,Read,untested,,,readPurchases; purchase grant read,web unknown | ios unknown | android unknown
+1229,GET,/api/sites/:siteId/purchase-suggestions/:suggestionId,"purchase(""submit"")",OP-624,,read,get_purchase_suggestion,Read,untested,,,preparePurchases; purchase grant submit,web unknown | ios unknown | android unknown
+1231,GET,/api/sites/:siteId/purchase-orders/receivable,"purchase(""receive"")",OP-625,,read,list_receivable_orders,Read,untested,,,recordPurchaseReceipt; purchase grant receive,web unknown | ios unknown | android unknown
+1232,GET,/api/sites/:siteId/purchase-orders/:orderId,"purchase(""read"")",OP-164,,read,get_purchase_order,Read,untested,,,readPurchases; purchase grant read,web unknown | ios unknown | android unknown
+1233,PUT,/api/sites/:siteId/purchase-orders/:orderId/service-date,"purchase( ""record_service_date"", )",OP-626,,not_yet,,Propose,untested,,,recordPurchaseServiceDate; purchase grant record_service_date,web unknown | ios unknown | android unknown
+1236,PUT,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/service-date,"purchase(""record_service_date"")",OP-627,,not_yet,,Propose,untested,,,recordPurchaseServiceDate; purchase grant record_service_date,web unknown | ios unknown | android unknown
+1238,POST,/api/sites/:siteId/purchase-orders/:orderId/receipts,"purchase(""receive"")",OP-169,,not_yet,,Propose,untested,,,recordPurchaseReceipt; purchase grant receive,web unknown | ios unknown | android unknown
+1240,POST,/api/sites/:siteId/purchase-orders/:orderId/balance-closure,"purchase(""resolve_delivery"")",OP-628,,not_yet,,Guide,untested,,,resolvePurchaseDelivery; purchase grant resolve_delivery,web unknown | ios unknown | android unknown
+1242,POST,/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/supplier-return,"purchase(""resolve_delivery"")",OP-629,,not_yet,,Propose,untested,,,resolvePurchaseDelivery; purchase grant resolve_delivery,web unknown | ios unknown | android unknown
+1244,GET,/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment,"purchase(""resolve_delivery"")",OP-630,,read,get_held_amendment,Read,untested,,,resolvePurchaseDelivery; purchase grant resolve_delivery,web unknown | ios unknown | android unknown
+1246,POST,/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment,heldAmendment,OP-631,,not_yet,,Guide,untested,,,resolvePurchaseDelivery or decidePurchases,web unknown | ios unknown | android unknown
+1248,GET,/api/sites/:siteId/purchase-allocated-orders/:requestId,"purchase(""read"")",OP-632,,read,get_allocated_order,Read,untested,,,readPurchases; purchase grant read,web unknown | ios unknown | android unknown
+1250,POST,/api/sites/:siteId/purchase-allocated-orders,"purchase(""create_order"")",OP-633,,not_yet,,Propose,untested,,,preparePurchases; purchase grant create_order,web unknown | ios unknown | android unknown
+1251,POST,/api/sites/:siteId/purchase-allocated-orders/preview,"purchase(""create_order"")",OP-634,,not_yet,,Read,untested,,,preparePurchases; purchase grant create_order,web unknown | ios unknown | android unknown
+1253,PATCH,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId,"purchase(""edit_order"")",OP-635,,not_yet,,Propose,untested,,,preparePurchases; purchase grant edit_order,web unknown | ios unknown | android unknown
+1255,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/preview,"purchase(""edit_order"")",OP-636,,not_yet,,Read,untested,,,preparePurchases; purchase grant edit_order,web unknown | ios unknown | android unknown
+1257,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts,"purchase(""receive"")",OP-637,,not_yet,,Propose,untested,,,recordPurchaseReceipt; purchase grant receive,web unknown | ios unknown | android unknown
+1259,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/balance-closure,"purchase(""resolve_delivery"")",OP-638,,not_yet,,Guide,untested,,,resolvePurchaseDelivery; purchase grant resolve_delivery,web unknown | ios unknown | android unknown
+1261,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/supplier-return,"purchase(""resolve_delivery"")",OP-639,,not_yet,,Propose,untested,,,resolvePurchaseDelivery; purchase grant resolve_delivery,web unknown | ios unknown | android unknown
+1263,GET,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment,"purchase(""resolve_delivery"")",OP-640,,read,get_allocated_held_amendment,Read,untested,,,resolvePurchaseDelivery; purchase grant resolve_delivery,web unknown | ios unknown | android unknown
+1265,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment,heldAmendment,OP-641,,not_yet,,Guide,untested,,,resolvePurchaseDelivery or decidePurchases,web unknown | ios unknown | android unknown
+1267,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/receipts,"purchase(""receive"")",OP-642,,not_yet,,Propose,untested,,,recordPurchaseReceipt; purchase grant receive,web unknown | ios unknown | android unknown
+1269,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/dispatch-fixture,"purchase(""dispatch_fixture"")",OP-643,,not_yet,,Guide,untested,,,recordPurchaseDispatch; purchase grant dispatch_fixture,web unknown | ios unknown | android unknown
+1271,POST,/api/sites/:siteId/purchase-allocated-orders/:requestId/decision,"purchase(""decide_order"")",OP-170,,not_yet,,Guide,untested,,,decidePurchases; purchase grant decide_order,web unknown | ios unknown | android unknown
+1273,POST,/api/sites/:siteId/purchase-requests/:requestId/decision,"purchase(""decide_request"")",OP-170,,not_yet,,Guide,untested,,,decidePurchases; purchase grant decide_request,web unknown | ios unknown | android unknown
+1275,POST,/api/sites/:siteId/purchase-requests/:requestId/order,"purchase(""create_order"")",OP-168,,not_yet,,Propose,untested,,,preparePurchases; purchase grant create_order,web unknown | ios unknown | android unknown
+1277,PATCH,/api/sites/:siteId/purchase-requests/:requestId/order,"purchase(""edit_order"")",OP-644,,not_yet,,Propose,untested,,,preparePurchases; purchase grant edit_order,web unknown | ios unknown | android unknown
+1279,POST,/api/sites/:siteId/purchase-requests/:requestId/order/decision,"purchase(""decide_order"")",OP-170,,not_yet,,Guide,untested,,,decidePurchases; purchase grant decide_order,web unknown | ios unknown | android unknown
+1281,POST,/api/sites/:siteId/purchase-requests/:requestId/order/dispatch-fixture,"purchase(""dispatch_fixture"")",OP-645,,not_yet,,Guide,untested,,,recordPurchaseDispatch; purchase grant dispatch_fixture,web unknown | ios unknown | android unknown
+1283,GET,/api/sites/:siteId/vendors,read,OP-163,,read,list_vendors,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1284,POST,/api/sites/:siteId/vendors,"{ kind: ""anyOf"", actions: [""editVendors"", ""editSharedVendors""], why: ""local vendors need editVendors; shared organisation vendors need company-level editSharedVendors (Sites 10)"", }",OP-165,,not_yet,,Propose,untested,,,editVendors or editSharedVendors,web unknown | ios unknown | android unknown
+1289,GET,/api/sites/:siteId/vendors/:id,read,OP-163,,read,get_vendor,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1290,PATCH,/api/sites/:siteId/vendors/:id,"{ kind: ""anyOf"", actions: [""editVendors"", ""editSharedVendors""], why: ""local vendors need editVendors; shared organisation vendors need company-level editSharedVendors (Sites 10)"", }",OP-166,,not_yet,,Propose,untested,,,editVendors or editSharedVendors,web unknown | ios unknown | android unknown
+1295,GET,/api/sites/:siteId/parts/:id/vendors,read,OP-646,,read,list_part_vendors,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1296,POST,/api/sites/:siteId/parts/:id/vendors,"{ kind: ""action"", action: ""editVendors"", }",OP-647,,not_yet,,Propose,untested,,,editVendors,web unknown | ios unknown | android unknown
+1300,PATCH,/api/sites/:siteId/parts/:id/vendors/:linkId,"{ kind: ""action"", action: ""editVendors"", }",OP-648,,not_yet,,Propose,untested,,,editVendors,web unknown | ios unknown | android unknown
+1304,DELETE,/api/sites/:siteId/parts/:id/vendors/:linkId,"{ kind: ""action"", action: ""editVendors"", }",OP-649,,not_yet,,Guide,untested,,,editVendors,web unknown | ios unknown | android unknown
+1308,GET,/api/sites/:siteId/part-transfers,read,OP-650,,read,list_part_transfers,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1309,GET,/api/sites/:siteId/part-transfers/:id,read,OP-650,,read,get_part_transfer,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1310,POST,/api/sites/:siteId/part-transfers,"{ kind: ""action"", action: ""dispatchPartTransfers"", }",OP-072,,not_yet,,Propose,untested,,,dispatchPartTransfers,web unknown | ios unknown | android unknown
+1314,POST,/api/sites/:siteId/part-transfers/:id/rate,"{ kind: ""action"", action: ""recordPartTransferRate"", }",OP-651,,not_yet,,Propose,untested,,,recordPartTransferRate,web unknown | ios unknown | android unknown
+1318,POST,/api/sites/:siteId/part-transfers/:id/receive,"{ kind: ""action"", action: ""receivePartTransfers"", }",OP-652,,not_yet,,Guide,untested,,,receivePartTransfers,web unknown | ios unknown | android unknown
+1322,GET,/api/sites/:siteId/parts/opening-balances,read,OP-653,,read,list_opening_balances,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+1323,POST,/api/sites/:siteId/parts/opening-balances,"{ kind: ""action"", action: ""bookOpeningBalances"", }",OP-075,,not_yet,,Guide,untested,,,bookOpeningBalances,web unknown | ios unknown | android unknown

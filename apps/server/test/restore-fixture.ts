@@ -272,7 +272,7 @@ export function before0259(m: About, files: Map<string, Uint8Array>) {
 
 /**
  * What webhooks added (#1490), which no release had before 0224, and the
- * coverage exceptions that came after them (#1709).
+ * coverage exceptions (#1709) and temporary fixes (#1726) that came after them.
  */
 export const WEBHOOK_TABLES = [
   "site_webhook_setting",
@@ -280,6 +280,7 @@ export const WEBHOOK_TABLES = [
   "webhook_delivery",
   "webhook_try",
   "pm_coverage_exception",
+  "temporary_fix_record",
 ];
 const WEBHOOKS_LEFT_OUT = [
   "webhook_command",
@@ -297,6 +298,8 @@ export const WEBHOOK_MIGRATIONS = [
   // Machine feeds came after webhooks, so a Hum before webhooks has neither.
   MACHINE_FEEDS,
   "0261_pm_coverage_exceptions.sql",
+  "0265_temporary_fixes.sql",
+  "0267_work_under_way_lock.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
