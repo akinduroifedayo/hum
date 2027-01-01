@@ -191,7 +191,7 @@ export interface PmSite {
   summary: null | "never" | "down" | "gone";
   behind: null | "never" | "down" | "gone";
   recovery: null | "never" | "down" | "gone" | "none";
-  coverage: null | "never" | "down";
+  coverage: null | "never" | "down" | "gone";
   cover: session.PmCoverageAnswer;
   /** What the server says to an exception; it says the view unless told. */
   except: (
@@ -448,7 +448,9 @@ export function complianceProps(over: Partial<PmSite> = {}) {
             ? never()
             : net.coverage === "down"
               ? down
-              : ok(net.cover),
+              : net.coverage === "gone"
+                ? { kind: "refused", error: { error: "role_refused" } }
+                : ok(net.cover),
         write: async (request) => net.except(request),
       },
       onLost: () => {},

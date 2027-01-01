@@ -273,6 +273,15 @@ const base = {
   SafeAreaProvider: passes,
   SafeAreaView: "View",
   KeyboardRoom: host("KeyboardRoom"),
+  // The shipped one measures against a keyboard no test has. `most: 1` shows
+  // where a field is held to what fits, and how little it may be given.
+  FieldWithLine: ({
+    line,
+    children,
+  }: {
+    line: boolean;
+    children: (field: object) => unknown;
+  }) => children(line ? { most: 1, onSelectionChange: () => {} } : {}),
   KeyboardAvoidingView: host("KeyboardAvoidingView"),
   DateTimePicker,
   DateTimePickerAndroid: {

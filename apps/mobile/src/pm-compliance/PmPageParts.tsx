@@ -14,9 +14,12 @@ import { HumText, Press, useShell } from "../shell/ui";
 export function PmQuiet({
   children,
   grow = false,
+  whole = false,
 }: {
   children: ReactNode;
   grow?: boolean;
+  /** A count: it never shrinks, so its digits stay together. */
+  whole?: boolean;
 }) {
   const { colors, type } = useShell();
   return (
@@ -25,10 +28,26 @@ export function PmQuiet({
       text={{ ...type.rowMeta, fontSize: 13 }}
       tabular
       color={colors.textSecondary}
-      style={grow ? styles.grow : styles.shrink}
+      style={whole ? styles.count : grow ? styles.grow : styles.shrink}
     >
       {children}
     </HumText>
+  );
+}
+
+/** A label and its count, the count under it when both don't fit. */
+export function PmCounted({
+  label,
+  count,
+}: {
+  label: ReactNode;
+  count: number | undefined;
+}) {
+  return (
+    <View style={styles.counted}>
+      {label}
+      {count === undefined ? null : <PmQuiet whole>{count}</PmQuiet>}
+    </View>
   );
 }
 
@@ -185,16 +204,20 @@ export function PmPicker({
       ]}
     >
       {icon ? <Icon name={icon} size={16} color={colors.textPrimary} /> : null}
-      <HumText
-        type="body"
-        text={type.rowMeta}
-        tabular
-        color={colors.textPrimary}
-        style={[styles.strong, styles.shrink]}
-      >
-        {label}
-      </HumText>
-      {count === undefined ? null : <PmQuiet>{count}</PmQuiet>}
+      <PmCounted
+        label={
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            tabular
+            color={colors.textPrimary}
+            style={[styles.strong, styles.shrink]}
+          >
+            {label}
+          </HumText>
+        }
+        count={count}
+      />
       {menu ? (
         <Icon name="chevron-down" size={14} color={colors.textSecondary} />
       ) : null}
@@ -322,6 +345,14 @@ export function PmIconLine({
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
+  count: { flexShrink: 0 },
+  counted: {
+    flexShrink: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 6,
+  },
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
   link: { flexDirection: "row", alignItems: "center", gap: 5 },
@@ -345,6 +376,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   picker: {
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,

@@ -86,7 +86,8 @@ export function coverageStore({
       if (closed || at !== life || turn !== newest) return null;
       if (answer.kind !== "ok") {
         signedOut(answer);
-        set(null, "failed");
+        // `gone`: this person may not read it any more.
+        set(null, readStatus(answer) === "gone" ? "gone" : "failed");
         return null;
       }
       // A save landed while this was out, and it may have been read before it.

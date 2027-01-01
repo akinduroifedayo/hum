@@ -308,7 +308,8 @@ export function PmCoverCard({
   const { counts } = shown;
   const bars = pmCoverageBars(shown, site);
   const critical = bars.find((bar) => bar.level === "A")?.gaps ?? 0;
-  const widths = Math.min(fontScale, 2);
+  // A label stands over its bar where both don't fit, and keeps its words.
+  const large = fontScale >= largeTextScale;
   return (
     <PmCard title={pmPageText.coverTitle()} note={pmPageText.coverNow(shown)}>
       <View style={[styles.block, styles.lines]}>
@@ -335,7 +336,7 @@ export function PmCoverCard({
               key={level ?? "none"}
               accessible
               accessibilityLabel={spokenText(pmBarText(level, gaps))}
-              style={styles.bar}
+              style={large ? styles.barStacked : styles.bar}
             >
               <HumText
                 type="body"
@@ -344,7 +345,7 @@ export function PmCoverCard({
                   level === null ? colors.textSecondary : colors.textPrimary
                 }
                 style={[
-                  { width: 94 * widths, paddingRight: 10 },
+                  large ? null : styles.barName,
                   level === "A" && styles.semi,
                 ]}
               >
@@ -352,10 +353,10 @@ export function PmCoverCard({
               </HumText>
               <View
                 style={[
-                  styles.axis,
+                  large ? styles.axisStacked : styles.axis,
                   {
                     borderLeftColor: colors.hairlineStrong,
-                    paddingRight: 38 * widths,
+                    paddingRight: 38 * fontScale,
                   },
                 ]}
               >
@@ -439,6 +440,8 @@ const styles = StyleSheet.create({
   lines: { gap: spacing.unit },
   bars: { paddingHorizontal: spacing.lg, paddingBottom: 14 },
   bar: { flexDirection: "row", alignItems: "center" },
+  barName: { width: 94, paddingRight: 10 },
+  barStacked: { paddingTop: spacing.sm },
   axis: {
     flex: 1,
     alignSelf: "stretch",
@@ -447,5 +450,10 @@ const styles = StyleSheet.create({
     minHeight: 28,
     borderLeftWidth: 1,
   },
-  barCount: { marginLeft: 10 },
+  axisStacked: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderLeftWidth: 1,
+  },
+  barCount: { flexShrink: 0, marginLeft: 10 },
 });

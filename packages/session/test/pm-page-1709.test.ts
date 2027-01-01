@@ -637,6 +637,43 @@ describe("documenting an exception (#1709)", () => {
     );
   });
 
+  it("never ends a quoted reason with two stops", () => {
+    for (const [theirs, save, withdraw] of [
+      [
+        "Spare",
+        "It now says “Spare”. Save again to replace it.",
+        "It now says “Spare”. Withdraw again to take it back.",
+      ],
+      [
+        "Kept as a spare.",
+        "It now says “Kept as a spare.” Save again to replace it.",
+        "It now says “Kept as a spare.” Withdraw again to take it back.",
+      ],
+      [
+        "Spare?",
+        "It now says “Spare?” Save again to replace it.",
+        "It now says “Spare?” Withdraw again to take it back.",
+      ],
+    ] as const)
+      for (const [withdrawing, words] of [
+        [false, save],
+        [true, withdraw],
+      ] as const)
+        assert.ok(
+          pmExceptionNoticeText(
+            {
+              kind: "changed",
+              by_name: "Sam Kim",
+              at: "2026-12-04T15:12:00.000Z",
+              theirs,
+            },
+            "America/Chicago",
+            withdrawing,
+          ).endsWith(words),
+          words,
+        );
+  });
+
   it("finds the first try when its answer was lost and the words changed", () => {
     const form = startPmException(gap, "e-1");
     const after = pmExceptionAfter(

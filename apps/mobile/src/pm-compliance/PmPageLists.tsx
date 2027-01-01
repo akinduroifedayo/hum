@@ -38,14 +38,20 @@ import {
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type Ref, useMemo, useState } from "react";
-import { type HostInstance, StyleSheet, View } from "react-native";
+import { type Ref, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { OptionSheet, Segments } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   PmCard,
+  PmCounted,
   PmIconLine,
   PmLink,
   PmMachineName,
@@ -139,6 +145,25 @@ function PmShowAll({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
+/**
+ * `Show all` goes away as it is pressed, so a screen reader goes to the first
+ * row it added. `from` takes that row's place; the page doesn't scroll for it.
+ */
+function useShowAll() {
+  const row = useRef<HostInstance>(null);
+  const [from, setFrom] = useState<string | null>(null);
+  useEffect(() => {
+    if (from === null) return;
+    if (row.current)
+      AccessibilityInfo.sendAccessibilityEvent(row.current, "focus");
+    setFrom(null);
+  }, [from]);
+  return {
+    from: setFrom,
+    ref: (place: string) => (place === from ? row : undefined),
+  };
+}
+
 /** Every machine in scope and what looks after it now, critical first. */
 export function PmMachinesCard({
   shown,
@@ -163,6 +188,7 @@ export function PmMachinesCard({
   const { tab } = page.machines;
   const rows = pmCoverageRows(shown, { tab, query: page.query });
   const groups = pmMachineGroups(rows, page);
+  const more = useShowAll();
   const opened = groups.flatMap((of) =>
     of.open ? [pmLevelKey(of.level)] : [],
   );
@@ -197,13 +223,16 @@ export function PmMachinesCard({
                 : () => set({ open: pmFold(opened, pmLevelKey(level)) })
             }
           />
-          {rows.map((machine) => (
+          {rows.map((machine, at) => (
             <PmMachineRow
               key={machine.asset.id}
               machine={machine}
               shown={shown}
               marked={marked}
-              rowRef={rowRef}
+              rowRef={
+                rowRef(machine.asset.id) ??
+                more.ref(`${pmLevelKey(level)} ${at}`)
+              }
               onOpen={onOpen(machine.asset.id)}
               onExcept={onExcept}
             />
@@ -211,7 +240,10 @@ export function PmMachinesCard({
           {open && rows.length < count ? (
             <PmShowAll
               label={pmPageText.showAllMachines(count)}
-              onPress={() => set({ all: true })}
+              onPress={() => {
+                more.from(`${pmLevelKey(level)} ${rows.length}`);
+                set({ all: true });
+              }}
             />
           ) : null}
         </View>
@@ -249,23 +281,27 @@ function PmGroupHead({
     },
   ];
   const words = (
-    <>
-      <HumText
-        type="body"
-        text={type.rowMeta}
-        color={
-          level === "A"
-            ? colors.amberText
-            : level === null
-              ? colors.textSecondary
-              : colors.textPrimary
+    <View style={styles.main}>
+      <PmCounted
+        label={
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            color={
+              level === "A"
+                ? colors.amberText
+                : level === null
+                  ? colors.textSecondary
+                  : colors.textPrimary
+            }
+            style={[styles.strong, styles.shrink]}
+          >
+            {pmLevelText(level)}
+          </HumText>
         }
-        style={styles.strong}
-      >
-        {pmLevelText(level)}
-      </HumText>
-      <PmQuiet grow>{count}</PmQuiet>
-    </>
+        count={count}
+      />
+    </View>
   );
   return onFold ? (
     <Press
@@ -304,7 +340,7 @@ function PmMachineRow({
   machine: PmCoverageMachine;
   shown: PmCoverageAnswer;
   marked: boolean;
-  rowRef: PmRowRef;
+  rowRef: Ref<HostInstance> | undefined;
   onOpen: (() => void) | null;
   onExcept: (act: PmExceptionAct) => void;
 }) {
@@ -356,7 +392,7 @@ function PmMachineRow({
       ]}
     >
       <PmOpenRow
-        ref={rowRef(asset.id)}
+        ref={rowRef}
         first
         spoken={spokenText(
           [asset.name, asset.code, pmLevelText(machine.criticality), why, by]
@@ -422,6 +458,7 @@ export function PmDueWorkCard({
   const set = (next: Partial<PhonePmPage["due"]>) =>
     setPage((was) => ({ ...was, due: { ...was.due, ...next } }));
   const first = pmFirstRows(rows, all);
+  const more = useShowAll();
   const keyOf = (c: PmComplianceCycle) => pmComplianceCycleId(c);
   return (
     <PmCard
@@ -490,7 +527,7 @@ export function PmDueWorkCard({
             return (
               <PmOpenRow
                 key={keyOf(cycle)}
-                ref={at === 0 ? rowRef("due") : undefined}
+                ref={at === 0 ? rowRef("due") : more.ref(String(at))}
                 first={at === 0 && !narrow}
                 marked={marked}
                 spoken={spokenText(pmMarkName(cycle, today))}
@@ -529,7 +566,10 @@ export function PmDueWorkCard({
           {first.length < rows.length ? (
             <PmShowAll
               label={pmPageText.showAllWork(rows.length)}
-              onPress={() => set({ all: true })}
+              onPress={() => {
+                more.from(String(first.length));
+                set({ all: true });
+              }}
             />
           ) : null}
         </>
@@ -570,6 +610,7 @@ function PmWeeksGrid({
     () => pmWeekGrid(work, { tab, query }),
     [work, tab, query],
   );
+  const more = useShowAll();
   const window = pmWeekWindow(grid.weeks.length, back);
   const weeks = grid.weeks.slice(window.from, window.to);
   const rows = pmFirstRows(grid.rows, all);
@@ -655,6 +696,7 @@ function PmWeeksGrid({
         return (
           <Press
             key={row.asset.id}
+            ref={more.ref(String(at))}
             label={spokenText(
               [
                 row.asset.name,
@@ -723,7 +765,10 @@ function PmWeeksGrid({
       {rows.length < grid.rows.length ? (
         <PmShowAll
           label={pmPageText.showAllMachines(grid.rows.length)}
-          onPress={onAll}
+          onPress={() => {
+            more.from(String(rows.length));
+            onAll();
+          }}
         />
       ) : null}
       <View
@@ -803,6 +848,7 @@ function PmWeeksGrid({
 }
 
 const styles = StyleSheet.create({
+  shrink: { flexShrink: 1 },
   strong: { fontWeight: "600" },
   main: { flex: 1, gap: 3 },
   words: { gap: 3 },

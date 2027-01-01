@@ -567,15 +567,17 @@ export function pmExceptionNoticeText(
         name: notice.by_name,
         moment: moment(notice.at, timeZone),
       });
-      return notice.theirs === null
-        ? changed
-        : `${changed} ${
-            withdrawing
-              ? t("session.pm-page.exception.theirsWithdraw", {
-                  reason: notice.theirs,
-                })
-              : t("session.pm-page.exception.theirs", { reason: notice.theirs })
-          }`;
+      if (notice.theirs === null) return changed;
+      const reason = { reason: notice.theirs };
+      // A reason that ends its own sentence ends this one too.
+      const now = /[.!?…]$/.test(notice.theirs)
+        ? withdrawing
+          ? t("session.pm-page.exception.theirsEndedWithdraw", reason)
+          : t("session.pm-page.exception.theirsEnded", reason)
+        : withdrawing
+          ? t("session.pm-page.exception.theirsWithdraw", reason)
+          : t("session.pm-page.exception.theirs", reason);
+      return `${changed} ${now}`;
     }
     case "saved_before":
       return t("session.pm-page.exception.savedBefore");

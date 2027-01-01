@@ -4022,6 +4022,8 @@ Search never changes a headline figure. Every count is the number of rows behind
 
 **Why a machine has no active PM.** An icon and words for what its plans say: `Imported PM not switched on`, `PM switched off`, `Default PM not switched on`, `PM ended`, `PM paused` or `No PM, not on a route`. With several plans, the one nearest to running speaks, and the rest are counted beside it. Nothing is switched on from here. The row opens the machine.
 
+**Amber for criticality A.** On this page alone, on web and phones, the criticality A count and the `A` labels may be amber at the same time as `Below target` (Ife, 2027-01-01, [#1709](https://github.com/akinduroifedayo/hum/issues/1709)). This covers nothing else: no other page, widget, `Home` number, criticality level or amber mark.
+
 **`Show the N`** opens the tab that lists them, clears the search, shows all of them, scrolls to the first, puts focus on it and marks the rows with `--signal-focus-bg` for two seconds. With reduced motion the mark comes and goes at once. With none, there is no such link.
 
 **Exceptions.** For a machine that needs no PM, a Supervisor writes down why. Nobody else sees the action. `Document exception` opens a form with the machine, one required reason of up to 500 characters and the sentence `This only writes down why. It never starts, changes or switches on a PM.` An exception's row shows the reason, who gave it and when, with `Edit` and `Withdraw`. A refusal says what happened in words, names the person and time when someone else came first, and keeps what was typed. An exception left on a machine that is covered again says so on its row and can be withdrawn.

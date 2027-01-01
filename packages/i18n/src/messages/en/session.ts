@@ -4278,6 +4278,10 @@ export const session = {
     "It now says “{reason}”. Save again to replace it.",
   "session.pm-page.exception.theirsWithdraw":
     "It now says “{reason}”. Withdraw again to take it back.",
+  "session.pm-page.exception.theirsEnded":
+    "It now says “{reason}” Save again to replace it.",
+  "session.pm-page.exception.theirsEndedWithdraw":
+    "It now says “{reason}” Withdraw again to take it back.",
   "session.pm-page.exception.retryWithdraw":
     "Hum couldn’t withdraw this. Try again.",
   "session.pm-page.exception.savedBefore":

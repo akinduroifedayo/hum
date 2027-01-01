@@ -6,7 +6,7 @@ import type { Answer } from "../src/auth/api.ts";
 import { coverageApi } from "../src/pm-compliance/coverage-api.ts";
 import { coverageStore } from "../src/pm-compliance/coverage-store.ts";
 import * as pages from "../src/pm-compliance/page-model.ts";
-import { type Look, platforms } from "./draw-part.ts";
+import { type Look, type Part, platforms, styleOf } from "./draw-part.ts";
 import {
   complianceProps,
   coverageOf,
@@ -14,7 +14,7 @@ import {
   machines,
   type PmSite,
 } from "./phone-reports-1350-compliance.ts";
-import { scrolls } from "./phone-reports-1350-draw.ts";
+import { at as reportAt, scrolls } from "./phone-reports-1350-draw.ts";
 import {
   goOffline,
   NOW,
@@ -24,7 +24,7 @@ import {
   uuid,
   walk,
 } from "./phone-reports-1350-samples.ts";
-import { heard, tap } from "./phone-requests-1358-draw.ts";
+import { heard, holds, saidBy, tap } from "./phone-requests-1358-draw.ts";
 import type { Drawn } from "./render-bar.ts";
 
 // The PM compliance page on a phone (#1709): due work in a range and machines
@@ -960,3 +960,413 @@ describe("documenting an exception on a phone", () => {
     ]);
   });
 });
+
+/** The phone's text sizes: as made, where large text starts, and AX5. */
+const SIZES = [1, 1.5, 3.1] as const;
+const LARGE = 1.5;
+
+const pressOf = ({ parts }: Drawn, starts: string) =>
+  parts.find(
+    ({ type, props }) =>
+      type === "Press" && String(props.label ?? "").startsWith(starts),
+  ) ?? assert.fail(`no button ${starts}`);
+const textOf = ({ parts }: Drawn, words: string | RegExp, inside?: Part) =>
+  parts.find(
+    (part) =>
+      part.type === "HumText" &&
+      (typeof words === "string"
+        ? saidBy(part) === words
+        : words.test(saidBy(part))) &&
+      (!inside || holds(inside.path, part.path)),
+  ) ?? assert.fail(`no words ${words}`);
+/** Where a part is on its page, each edge rounded to a pixel. */
+const box = ({ node }: Part) => {
+  let [x, y] = [0, 0];
+  for (let at: Part["node"] | null = node; at; at = at.getParent()) {
+    x += at.getComputedLeft();
+    y += at.getComputedTop();
+  }
+  const [width, height] = [node.getComputedWidth(), node.getComputedHeight()];
+  return { x, y, width, height, right: x + width, bottom: y + height };
+};
+/** The scroll right around a part: inner parts come first. */
+const scrollerOf = ({ parts }: Drawn, part: Part) =>
+  parts.find(
+    (at) =>
+      typeof at.type === "function" &&
+      at.type.name === "ScrollView" &&
+      holds(at.path, part.path),
+  );
+
+for (const platform of platforms)
+  describe(`the PM compliance page in every text size (${platform})`, () => {
+    const big = machines[0];
+    assert.ok(big);
+    /** Each criticality, with a count as long as a plant's gets. */
+    const wide = coverageOf(
+      Array.from({ length: 520 }, (_, n) => ({
+        ...big,
+        cover: "gap" as const,
+        exception: null,
+        plans: [],
+        criticality:
+          n < 123
+            ? ("A" as const)
+            : n < 246
+              ? ("B" as const)
+              : n < 369
+                ? ("D" as const)
+                : null,
+        asset: {
+          ...big.asset,
+          id: uuid(3000 + n),
+          name: `Spare Pump ${n}`,
+          code: `SP-${n}`,
+        },
+      })),
+    );
+
+    for (const fontScale of SIZES) {
+      const look = { platform, fontScale, width: 402, height: 874 };
+      const large = fontScale >= LARGE;
+
+      it(`gives the search its own row from large text up, at ${fontScale}`, async () => {
+        const { drawn } = await page({}, [], look);
+        const search = drawn.parts.find(
+          ({ type, props }) =>
+            typeof type === "function" &&
+            type.name === "TextInput" &&
+            props.accessibilityLabel === "Search machines",
+        );
+        assert.ok(search);
+        const field = box(search);
+        const scope = box(pressOf(drawn, "Scope"));
+        if (large) {
+          assert.ok(scope.y >= field.bottom, "Scope is under it");
+          assert.ok(field.width > 300, `${field.width}`);
+        } else {
+          assert.ok(scope.x >= field.right, "Scope is beside it");
+          assert.ok(scope.y < field.bottom);
+        }
+      });
+
+      it(`never splits or cuts a count at ${fontScale}`, async () => {
+        const counted = async (steps: Step[]) => {
+          const { drawn } = await page({ cover: wide }, steps, look);
+          const pickers = ["Machines now, ", "Due work, "].map((name) => {
+            const of = pressOf(drawn, name);
+            return { of, count: String(of.props.label).split(", ").at(-1) };
+          });
+          const heads = drawn.parts.flatMap((of) => {
+            const name = String(
+              of.props.label ?? of.props.accessibilityLabel ?? "",
+            );
+            const count = /^(?:Criticality [A-D]|Not scored), (\d+)$/.exec(
+              name,
+            )?.[1];
+            return count && /^(Press|View)$/.test(String(of.type))
+              ? [{ of, count }]
+              : [];
+          });
+          assert.equal(heads.length, 4);
+          for (const { of, count } of [...pickers, ...heads]) {
+            assert.ok(count);
+            const digits = textOf(drawn, count, of);
+            const label = textOf(drawn, /^[A-Z]/, of);
+            const [room, n, words] = [of, digits, label].map(box) as [
+              ReturnType<typeof box>,
+              ReturnType<typeof box>,
+              ReturnType<typeof box>,
+            ];
+            const name = `${saidBy(label)} ${count}`;
+            assert.ok(n.right <= room.right, `${name} is whole`);
+            assert.ok(n.width >= 0.5 * 13 * fontScale * count.length, name);
+            assert.equal(styleOf(digits).flexShrink, 0, name);
+            // Beside its label, or under it: never in between.
+            assert.ok(
+              n.x >= words.right || n.y >= words.bottom - 1,
+              `${name} beside or under`,
+            );
+            if (!large) assert.ok(n.x >= words.right, name);
+          }
+          return heads.map(({ of }) => of.type);
+        };
+        assert.deepEqual(await counted([]), Array(4).fill("Press"));
+        assert.deepEqual(
+          await counted([type("Search machines", "Spare")]),
+          Array(4).fill("View"),
+        );
+      });
+
+      it(`puts a bar under its whole label from large text up, at ${fontScale}`, async () => {
+        const { drawn } = await page({ cover: wide }, [], look);
+        for (const [name, count] of [
+          ["Criticality A", "123"],
+          ["Criticality D", "123"],
+          ["Not scored", "151"],
+        ] as const) {
+          const bar = drawn.parts.find(
+            ({ type, props }) =>
+              type === "View" &&
+              String(props.accessibilityLabel).startsWith(`${name}: `),
+          );
+          assert.ok(bar, name);
+          const label = box(textOf(drawn, name, bar));
+          const digits = box(textOf(drawn, count, bar));
+          assert.ok(digits.right <= box(bar).right, `${name} ${count}`);
+          if (large) {
+            assert.ok(digits.y >= label.bottom - 1, name);
+            assert.ok(label.width >= box(bar).width - 1, name);
+          } else {
+            assert.ok(digits.x >= label.right, name);
+            assert.equal(label.width, 94);
+          }
+        }
+      });
+    }
+
+    it("goes to the first new row after Show all, for a screen reader", async () => {
+      const over = { cycles: many, cover: coverageOf(fleet) };
+      for (const [list, steps, nth] of [
+        ["machines", ["Show all 40 machines"], machineRows],
+        ["due work", ["Show all 30 PM cycles"], workRows],
+      ] as const) {
+        const { lines, drawn, focused, moved } = await page(over, [...steps], {
+          platform,
+        });
+        assert.equal(focused.length, 1, list);
+        const at = drawn.parts.find((part) => part.path === focused[0]);
+        assert.ok(at, list);
+        const said = String(at.props.label ?? at.props.accessibilityLabel);
+        assert.equal(`[${said}]`, nth(lines)[25], list);
+        assert.deepEqual(moved, [], "the page stays where it is");
+      }
+      const weeks = await page(
+        {
+          cycles: many.map((cycle, n) => ({
+            ...cycle,
+            asset: { ...cycle.asset, id: uuid(4000 + n), name: `Fan ${n}` },
+          })),
+        },
+        ["By week", "Show all 30 machines"],
+        { platform },
+      );
+      assert.equal(weeks.focused.length, 1);
+      const rows = weeks.drawn.parts.filter(
+        ({ type, props }) =>
+          type === "Press" && /^Fan \d+/.test(String(props.label)),
+      );
+      assert.equal(rows.length, 30);
+      assert.equal(rows[25]?.path, weeks.focused[0]);
+    });
+
+    it("is amber for Below target and criticality A alone", async () => {
+      const theme = humTheme.light;
+      const { drawn } = await page(
+        { cover: wide },
+        ["Criticality B, ", "Criticality D, ", "Not scored, "],
+        { platform },
+      );
+      const amber = drawn.parts
+        .filter(
+          ({ type, props }) =>
+            type === "HumText" && props.color === theme.amberText,
+        )
+        .map(saidBy);
+      assert.deepEqual(amber, [
+        "Below target",
+        "123 at criticality A",
+        "Criticality A",
+      ]);
+      for (const words of ["Criticality B", "Criticality D", "Not scored"])
+        for (const part of drawn.parts)
+          if (part.type === "HumText" && saidBy(part) === words)
+            assert.notEqual(part.props.color, theme.amberText);
+      // Reasons and outcomes draw their icon in their words' colour.
+      const icons = drawn.parts
+        .filter(
+          ({ type, props }) =>
+            type === "Icon" && props.color === theme.amberText,
+        )
+        .map(({ props }) => props.name);
+      assert.deepEqual(icons, ["warning", "warning"]);
+    });
+  });
+
+for (const platform of platforms)
+  describe(`the exception sheet in every text size (${platform})`, () => {
+    const open: Step = "Document exception for Palletizer PZ-2";
+    const changed = no("pm_exception_changed", {
+      by_name: "Robin Vale",
+      at: "2026-12-22T15:01:00.000Z",
+    });
+    const field = ({ parts }: Drawn) =>
+      parts.find(
+        ({ type, props }) =>
+          typeof type === "function" &&
+          type.name === "TextInput" &&
+          props.accessibilityLabel === "Reason (required)",
+      ) ?? assert.fail("no reason field");
+
+    for (const fontScale of SIZES) {
+      const look = { platform, fontScale, width: 402, height: 874 };
+      const large = fontScale >= LARGE;
+
+      it(`${large ? "scrolls its buttons after the reason" : "keeps its buttons under the scroll"} at ${fontScale}`, async () => {
+        for (const steps of [
+          [open],
+          ["Machines now, ", "Exceptions", "Withdraw"],
+        ] as Step[][]) {
+          const { drawn } = await page({}, steps, look);
+          const sheet = drawn.parts.find(
+            ({ type }) =>
+              typeof type === "function" && type.name === "PmControlSheet",
+          );
+          assert.ok(sheet);
+          // The last one: an iPhone sheet has its own Cancel in its bar.
+          const button = (label: string) =>
+            drawn.parts.findLast(
+              (part) =>
+                part.type === "Press" &&
+                part.props.label === label &&
+                holds(sheet.path, part.path),
+            );
+          const last = button(String(sheet.props.action));
+          const shut = button("Cancel");
+          assert.ok(shut && last);
+          const words = textOf(
+            drawn,
+            /^(Document exception for|Withdraw this)/,
+          );
+          const body = scrollerOf(drawn, words);
+          assert.ok(body);
+          for (const part of [last, shut])
+            assert.equal(holds(body.path, part.path), large);
+        }
+      });
+
+      it(`holds the reason to what fits over the keyboard from large text up, at ${fontScale}`, async () => {
+        const { drawn } = await page({}, [open], look);
+        const input = field(drawn);
+        assert.equal(
+          typeof input.props.onSelectionChange,
+          large ? "function" : "undefined",
+        );
+        const tall = Number(styleOf(input as Part).maxHeight);
+        // Two lines at the least, so the one being typed is always whole.
+        const line = phoneType[platform].fact.lineHeight * fontScale;
+        if (large) assert.ok(tall >= 2 * line && tall < 4 * line, `${tall}`);
+        else assert.ok(tall > 8 * line, `${tall}`);
+      });
+
+      it(`brings a refusal into view and keeps the words at ${fontScale}`, async () => {
+        const typed = await page(
+          {},
+          [
+            open,
+            type("Reason (required)", "Standby"),
+            type("Reason (required)", "Stand"),
+          ],
+          look,
+        );
+        assert.deepEqual(typed.moved, [], "typing and deleting move nothing");
+        const { drawn, moved, lines } = await page(
+          { except: () => changed },
+          [
+            open,
+            type("Reason (required)", "Standby boiler only"),
+            "Save exception",
+            type("Reason (required)", "Standby boiler only, still"),
+          ],
+          look,
+        );
+        const note = textOf(drawn, /^Robin Vale changed this/);
+        assert.ok(scrollerOf(drawn, note));
+        assert.ok(
+          lines.some((line) => line.endsWith(" = Standby boiler only, still")),
+        );
+        assert.equal(moved.length, 1);
+        const [to] = moved as { y: number }[];
+        assert.ok(to && to.y > 0);
+        // Right over the button it is about.
+        const save = pressOf(drawn, "Save exception");
+        assert.ok(box(save).y >= box(note).bottom);
+      });
+    }
+
+    it("leaves the PM switch-off sheet as it was, at every size", async () => {
+      for (const fontScale of SIZES)
+        for (const props of [{}, { scrolls: true }]) {
+          const sheet = reportAt(
+            "pms/PmSwitchSheet.tsx",
+            "PmControlSheet",
+            { platform, fontScale },
+            { useSheetMotion: () => ({ leave: (then: () => void) => then() }) },
+          )({
+            title: "Switch off",
+            heading: "Switch off this PM?",
+            named: "Belt check",
+            body: [],
+            footer: true,
+            busy: false,
+            notice: { text: "Not saved.", order: null, closeOnly: false },
+            offline: null,
+            onConfirm: () => {},
+            onOpenWorkOrder: () => {},
+            onClose: () => {},
+            ...props,
+          });
+          const inside = scrollerOf(sheet, pressOf(sheet, "Switch off"));
+          assert.equal(
+            inside !== undefined,
+            "scrolls" in props && fontScale >= LARGE,
+          );
+        }
+    });
+
+    it("goes for good when access is lost, and stays through anything else", async () => {
+      const again: Step = ({ props }) => {
+        props.covered = true;
+      };
+      const back: Step = ({ props }) => {
+        props.covered = false;
+      };
+      const answer =
+        (coverage: PmSite["coverage"]): Step =>
+        ({ props }) => {
+          (props.net as PmSite).coverage = coverage;
+          props.covered = true;
+        };
+      const words = type("Reason (required)", "Standby boiler only");
+      const lostRole = await page(
+        {},
+        [open, words, answer("gone"), back, answer(null), back],
+        { platform },
+      );
+      assert.ok(!lostRole.lines.some((line) => /^Reason/.test(line)));
+      has(lostRole.lines, "# Machines now");
+      const other = await page(
+        {},
+        [
+          open,
+          words,
+          ({ props }) => {
+            props.coverage = null;
+          },
+          again,
+          ({ props }) => {
+            props.coverage = complianceProps({}).coverage;
+          },
+          back,
+        ],
+        { platform },
+      );
+      assert.ok(!other.lines.some((line) => /^Reason/.test(line)));
+      const failed = await page({}, [open, words, answer("down"), back], {
+        platform,
+      });
+      assert.ok(
+        failed.lines.some((line) => line.endsWith(" = Standby boiler only")),
+      );
+    });
+  });

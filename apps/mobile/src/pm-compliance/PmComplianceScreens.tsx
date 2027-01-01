@@ -81,7 +81,7 @@ import { NothingRow } from "../reports/ReportParts";
 import { ActionButton } from "../shell/action-button";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { TickBox } from "../shell/SiteSheet";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
@@ -692,12 +692,17 @@ function ReportPage({
   back: { label: string; onPress: () => void };
   onOpen: (page: CompliancePage) => void;
 }) {
-  const { platform, reduceMotion } = useShell();
+  const { platform, reduceMotion, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   const pad = usePad();
   useComplianceStore(coverage);
   const [sheet, setSheet] = useState<PmSheet | null>(null);
   const [excepting, setExcepting] = useState<
-    (PmExceptionAct & { as_of: PmCoverageAnswer["as_of"] }) | null
+    | (PmExceptionAct & {
+        as_of: PmCoverageAnswer["as_of"];
+        from: CoverageStore | null;
+      })
+    | null
   >(null);
   // None of these work without a connection, so an open sheet closes too. An
   // exception being written stays, with its words.
@@ -718,6 +723,13 @@ function ReportPage({
   const work = store.cycles(pick.shown, ALL_CYCLES, filters);
   const status = bothRead(summary.status, work.status);
   const gone = status === "gone";
+  // Access that is lost takes the form with it, so no draft waits for it to
+  // return. A lost connection, a failed read or a refused save doesn't.
+  if (
+    excepting &&
+    (gone || excepting.from !== coverage || coverage?.status() === "gone")
+  )
+    setExcepting(null);
   const found = gone || checking ? null : pmPageFacts(summary, work, online);
   const copy = summary.saved?.value ?? null;
   const range = work.saved?.value.range ?? copy?.range ?? null;
@@ -860,8 +872,8 @@ function ReportPage({
         ) : (
           <>
             <View style={[pad, styles.section]}>
-              <View style={styles.inline}>
-                <View style={styles.fill}>
+              <View style={large ? styles.section : styles.inline}>
+                <View style={large ? null : styles.fill}>
                   <SearchField
                     label={pmPageText.search()}
                     value={page.query}
@@ -984,11 +996,12 @@ function ReportPage({
                       : null
                   }
                   onExcept={(act) =>
-                    setExcepting({ ...act, as_of: shown.as_of })
+                    setExcepting({ ...act, as_of: shown.as_of, from: coverage })
                   }
                 />
               </>
-            ) : coverage?.status() === "failed" ? (
+            ) : coverage?.status() === "failed" ||
+              coverage?.status() === "gone" ? (
               <View style={pad}>
                 <LoadFailed
                   title={pmPageText.coverFailed()}

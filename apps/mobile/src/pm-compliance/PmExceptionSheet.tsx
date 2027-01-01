@@ -14,11 +14,16 @@ import {
   type ReasonProblem,
   startPmException,
 } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useRef, useState } from "react";
+import type { TextInputInstance } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
 import { Field, FieldGroup } from "../auth/ui";
 import { PmControlSheet } from "../pms/PmSwitchSheet";
 import { reasonProblemText } from "../pms/state-controls.ts";
+import { FieldWithLine } from "../shell/DetentSheet";
+import { largeTextScale } from "../shell/layout.ts";
+import { useShell } from "../shell/ui";
 import type { CoverageStore } from "./coverage-store.ts";
 
 /**
@@ -51,6 +56,13 @@ export function PmExceptionSheet({
   const [notice, setNotice] = useState<PmExceptionNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  // At large text the box grows only as far as it fits over the keyboard, then
+  // scrolls inside, as iPhones and Android then keep the typed line in sight.
+  // The help under it may not leave it less than two lines.
+  const { fontScale, type } = useShell();
+  const large = fontScale >= largeTextScale;
+  const input = useRef<TextInputInstance>(null);
+  const twoLines = 2 * type.fact.lineHeight * fontScale + 2 * spacing.md;
   const ended = notice !== null && pmExceptionEnds(notice);
   const { name, code } = machine.asset;
   const title = withdrawing
@@ -106,6 +118,7 @@ export function PmExceptionSheet({
           : [pmExceptionText.onlyWords()]
       }
       footer
+      scrolls
       changed={!withdrawing && reason !== was}
       editing={machine.exception ? pmControlText.reason() : null}
       busy={busy}
@@ -125,19 +138,26 @@ export function PmExceptionSheet({
     >
       {withdrawing ? null : (
         <FieldGroup>
-          <Field
-            label={pmControlText.reason()}
-            value={reason}
-            onChangeText={(text) => {
-              setReason(text);
-              setProblem(null);
-            }}
-            help={pmExceptionText.help()}
-            error={problem ? reasonProblemText(problem) : undefined}
-            editable={!busy && !ended}
-            multiline
-            autoFocus
-          />
+          <FieldWithLine line={large} input={input}>
+            {({ most, ...fit }) => (
+              <Field
+                {...fit}
+                ref={input}
+                most={most === undefined ? undefined : Math.max(most, twoLines)}
+                label={pmControlText.reason()}
+                value={reason}
+                onChangeText={(text) => {
+                  setReason(text);
+                  setProblem(null);
+                }}
+                help={pmExceptionText.help()}
+                error={problem ? reasonProblemText(problem) : undefined}
+                editable={!busy && !ended}
+                multiline
+                autoFocus
+              />
+            )}
+          </FieldWithLine>
         </FieldGroup>
       )}
     </PmControlSheet>
