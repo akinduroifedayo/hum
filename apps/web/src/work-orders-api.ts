@@ -456,6 +456,14 @@ export function parseWorkOrderError(body: unknown): WorkOrderError | null {
   if (error === "invalid") {
     const { field, problem } = body as { field?: unknown; problem?: unknown };
     if (
+      field === "parts_used" &&
+      (problem === "quantity" ||
+        problem === "part_name_blank" ||
+        problem === "too_many_parts" ||
+        problem === "too_long")
+    )
+      return { error, field, problem };
+    if (
       typeof field === "string" &&
       FIELDS.has(field) &&
       typeof problem === "string" &&

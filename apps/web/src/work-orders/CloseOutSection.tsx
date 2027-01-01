@@ -83,6 +83,7 @@ import {
   editCloseOutForm,
   finishSubmission,
   firstName,
+  formatError,
   isCloseOutDirty,
   lateCloseOutLines,
   type PartOrigins,
@@ -741,6 +742,19 @@ export function CloseOutEditor({
     ),
   };
   const beginPress = (press: "save" | "complete" | "confirm_draft") => {
+    // Partial saves need only the selected list's format check. A blank
+    // row can still wait while the named parts and other answers save.
+    if (guest && changes.parts_used) {
+      const problem = formatError(
+        values,
+        "parts_used",
+        lists ?? defaultCloseOutSetting.lists[order.work_type],
+      );
+      if (problem) {
+        setProblem(problem);
+        return false;
+      }
+    }
     // Bound retained snapshots even when a hidden staff change prevents
     // sending any of them as alternatives. An exact
     // retry is still safe. A distinct revision needs a fresh read first.

@@ -73,7 +73,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { closeOutCopy } from "./close-out-copy.ts";
-import { closeOutRefusal } from "./close-out-model.ts";
+import { closeOutRefusal, partProblemText } from "./close-out-model.ts";
 import { mediaCopy } from "./media-copy.ts";
 import { readinessCopy } from "./readiness-copy.ts";
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
@@ -764,6 +764,8 @@ export function refusalText(
     case "work_order_not_assigned":
       return words.refused[failure.error];
     case "invalid":
+      if (failure.field === "parts_used")
+        return partProblemText(failure.problem) ?? words.refused.other;
       return failure.field === "reason"
         ? failure.problem === "too_long"
           ? words.reasonLong

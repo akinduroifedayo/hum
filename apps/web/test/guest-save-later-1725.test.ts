@@ -7042,6 +7042,44 @@ describe("guest recovery across visits", () => {
       assert.equal(guest.choice("parts_used").checked, false);
     });
 
+  for (const action of ["save", "confirm"] as const) {
+    for (const quantity of ["0", "1.23456"]) {
+      it(`checks selected parts before ${action} with quantity ${quantity}`, async () => {
+        const { server, supplied } = guardedHum();
+        if (action === "confirm") server.extra = independentProposal();
+        const insert = { name: "Insert", quantity: 1 };
+        const ring = { name: "Ring", quantity: 7 };
+        server.write({ parts_used: [insert] });
+        const guest = await open(server);
+        await guest.press(words.addPart);
+        guest.part(words.partNameLabel(2), "Ring");
+        guest.part(words.quantityLabel(2), "4");
+        server.write({ parts_used: [insert, ring] });
+        await guest.press(words.saveForLater);
+        guest.part(words.quantityLabel(1), quantity);
+        guest.choice("parts_used").onChange();
+        const consent = () =>
+          guest.rows().find((e) => e.props.type === "checkbox")?.props;
+        consent()?.onChange({ target: { checked: true } });
+        if (action === "confirm") {
+          guest.draft("ConfirmAll");
+          await guest.settled();
+        } else await guest.press(words.saveForLater);
+        assert.equal(supplied.length, 1);
+        assert.equal(guest.alert(), words.quantity);
+        assert.equal(guest.choice("parts_used").checked, true);
+        assert.equal(consent()?.checked, true);
+        assert.equal(guest.partValue(words.quantityLabel(1)), quantity);
+        guest.choice("parts_used", "saved").onChange();
+        guest.note(NOTE);
+        await guest.press(words.saveForLater);
+        assert.equal(supplied.length, 2);
+        assert.deepEqual(server.stored?.parts_used, [insert, ring]);
+        assert.equal(server.stored?.note, NOTE);
+      });
+    }
+  }
+
   for (const receipt of ["direct", "full", "partial"] as const) {
     it(`edits saved part occurrences independently after a ${receipt} receipt`, async () => {
       const { server, outcomes, supplied } = guardedHum();

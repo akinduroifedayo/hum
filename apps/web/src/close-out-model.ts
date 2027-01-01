@@ -942,7 +942,22 @@ const errorLabel: Record<CloseOutErrorField, string> = {
   note: words.note,
 };
 
-function formatError(
+export function partProblemText(problem: string): string | null {
+  switch (problem) {
+    case "too_long":
+      return words.partLong;
+    case "part_name_blank":
+      return words.partBlank;
+    case "quantity":
+      return words.quantity;
+    case "too_many_parts":
+      return words.tooManyParts;
+    default:
+      return null;
+  }
+}
+
+export function formatError(
   values: CloseOutValues,
   field: CloseOutValueField,
   lists: PickLists,
@@ -952,23 +967,14 @@ function formatError(
     lists,
   );
   if (!found) return null;
+  if (field === "parts_used") return partProblemText(found.problem);
   switch (found.problem) {
     case "blank":
       return words.otherBlank;
     case "too_long":
-      return field === "parts_used"
-        ? words.partLong
-        : field === "note"
-          ? words.noteLong
-          : words.otherLong;
+      return field === "note" ? words.noteLong : words.otherLong;
     case "entry_unknown":
       return words.entryGone;
-    case "part_name_blank":
-      return words.partBlank;
-    case "quantity":
-      return words.quantity;
-    case "too_many_parts":
-      return words.tooManyParts;
     default:
       return words.otherBlank;
   }

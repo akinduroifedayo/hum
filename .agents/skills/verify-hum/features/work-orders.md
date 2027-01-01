@@ -74,6 +74,7 @@ Use an assigned, in-progress Corrective job with no parts on a throwaway site. H
 30. Choose the saved Note and your Cause. Lose the successful save reply. Type a new Note before Check again and repeat while its read waits. Try both an exact match and a later staff edit to Cause. Keep the new text, selection and focus, ask again only about the changed Cause, and send nothing until the next deliberate save.
 31. Keep the saved parts after staff add two identical rings. After a direct save, a matching check and a partial check, edit one quantity, rename and remove one row, and add another. Read back every stored occurrence. Repeat the comparison. Check newer unsaved edits are distinguished from the earlier receipt on Save, Complete and Confirm all.
 32. In a comparison, verify the muted cleared component inside its trigger, the muted cleared Note, summary link order and the dark instruction. Check “Check again first.” at blocked actions. At 390px verify the part name, quantity and remove button share a line. At narrower widths verify reflow.
+33. With a saved Insert ×1, add Ring ×4 while staff add Ring ×7. After the refusal, change Insert to 0 or 1.23456, choose the guest list and accept both rings. Save for later and Confirm all should explain the quantity without sending, losing choices or showing Check again. Correct the quantity and verify both rings save. Also try keeping the saved list with an invalid guest quantity and a valid note.
 
 
 ## Gotchas

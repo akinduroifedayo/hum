@@ -22,6 +22,8 @@ import {
   type WorkOrdersView,
   withWorkType,
 } from "@hum/session";
+import { closeOutCopy as copy } from "../src/close-out-copy.ts";
+import { unansweredSave } from "../src/close-out-model.ts";
 import { readinessRows } from "../src/readiness-model.ts";
 import {
   createWorkOrdersApi,
@@ -133,6 +135,38 @@ function event(over: Partial<WorkOrderEvent>): WorkOrderEvent {
 }
 
 const as = (role: Role) => (action: Action) => can(role, action);
+
+it("recognizes parts refusals instead of treating a 400 as an unanswered save", async () => {
+  const send = (status: number, body: unknown) =>
+    createWorkOrdersApi(async () =>
+      Response.json(body, { status }),
+    ).editCloseOut("job", { parts_used: [{ name: "Ring", quantity: 0 }] });
+  const uncertain = await send(500, {});
+  assert.ok(!uncertain.ok);
+  assert.equal(unansweredSave(uncertain.error), true);
+  for (const [problem, message] of [
+    ["quantity", copy.quantity],
+    ["part_name_blank", copy.partBlank],
+    ["too_many_parts", copy.tooManyParts],
+    ["too_long", copy.partLong],
+  ] as const) {
+    const body = { error: "invalid", field: "parts_used", problem };
+    const result = await send(400, body);
+    assert.ok(!result.ok);
+    const refusal = result.error;
+    assert.equal(unansweredSave(refusal), false);
+    assert.deepEqual(refusal, body);
+    assert.equal(refusalText(refusal, "WO-1042", null), message);
+  }
+  assert.equal(
+    parseWorkOrderError({
+      error: "invalid",
+      field: "parts_used",
+      problem: "unknown",
+    }),
+    null,
+  );
+});
 
 describe("the list and queue (144-13, 144-36)", () => {
   it("loads the Break-in markers with the same list used by local search", async () => {
