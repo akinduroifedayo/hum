@@ -13,6 +13,7 @@ import { freshDatabase } from "../src/testing.ts";
 // from any writer, and an install that had work before it.
 
 const FIXES = "0265_temporary_fixes.sql";
+const WORK_TIME = "0267_work_under_way_lock.sql";
 const SETUP = "system:test-setup";
 
 async function plant(pool: pg.Pool) {
@@ -230,46 +231,54 @@ describe("the table of temporary fixes (#1726)", () => {
   });
 });
 
-it("an install from before 0265 keeps its work and its history, and can say it of old work", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-fixes-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of fs.readdirSync(migrationsDir))
-    if (file < "0265_")
-      fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
-  const { pool, close } = await freshDatabase(dir);
-  t.after(close);
-  const { rows: last } = await pool.query(
-    "SELECT max(name) AS name FROM schema_migration",
-  );
-  assert.equal(last[0].name, "0261_pm_coverage_exceptions.sql");
-  const p = await plant(pool);
-  const [order, repair] = [await p.order(), await p.order()];
-  const held = async () =>
-    Object.fromEntries(
-      await Promise.all(
-        ["work_order", "work_order_event", "audit_entry", "sync_epoch"].map(
-          async (table) => [
-            table,
-            (
-              await pool.query(
-                `SELECT to_jsonb(r) AS row FROM ${table} r ORDER BY id::text`,
-              )
-            ).rows,
-          ],
-        ),
-      ),
+// Main had 0267 (#1705) before 0265, so an install can have either.
+for (const [name, had] of [
+  ["from before 0265", []],
+  ["with 0267 and not 0265", [WORK_TIME]],
+] as const)
+  it(`an install ${name} keeps its work and its history, and can say it of old work`, async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-fixes-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    for (const file of fs.readdirSync(migrationsDir))
+      if (file < FIXES || (had as readonly string[]).includes(file))
+        fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+    const { pool, close } = await freshDatabase(dir);
+    t.after(close);
+    const { rows: last } = await pool.query(
+      "SELECT max(name) AS name FROM schema_migration",
     );
-  const before = await held();
+    assert.equal(last[0].name, had[0] ?? "0261_pm_coverage_exceptions.sql");
+    const p = await plant(pool);
+    const [order, repair] = [await p.order(), await p.order()];
+    const held = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          ["work_order", "work_order_event", "audit_entry", "sync_epoch"].map(
+            async (table) => [
+              table,
+              (
+                await pool.query(
+                  `SELECT to_jsonb(r) AS row FROM ${table} r ORDER BY id::text`,
+                )
+              ).rows,
+            ],
+          ),
+        ),
+      );
+    const before = await held();
 
-  assert.deepEqual(await migrate(pool), [FIXES]);
-  assert.deepEqual(await migrate(pool), []);
-  assert.deepEqual(await held(), before);
-  assert.equal(
-    (await pool.query("SELECT 1 FROM temporary_fix_record")).rowCount,
-    0,
-    "nothing is guessed of old work",
-  );
-  const at = { site_id: p.site.site_id, work_order_id: order };
-  await say(pool, { ...at, kind: "mark" });
-  await say(pool, { ...at, kind: "link", repair_id: repair });
-});
+    assert.deepEqual(
+      await migrate(pool),
+      had.length ? [FIXES] : [FIXES, WORK_TIME],
+    );
+    assert.deepEqual(await migrate(pool), []);
+    assert.deepEqual(await held(), before);
+    assert.equal(
+      (await pool.query("SELECT 1 FROM temporary_fix_record")).rowCount,
+      0,
+      "nothing is guessed of old work",
+    );
+    const at = { site_id: p.site.site_id, work_order_id: order };
+    await say(pool, { ...at, kind: "mark" });
+    await say(pool, { ...at, kind: "link", repair_id: repair });
+  });
