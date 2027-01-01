@@ -573,9 +573,10 @@ export function compareMaintenanceCost(
   previous: MaintenanceCost,
   view: MaintenanceCostView,
 ): MaintenanceCostComparison {
+  const without = [current, previous].find((cost) => cost.excludes_labour);
   const seen = (cost: MaintenanceCost) => {
-    if (current.excludes_labour || previous.excludes_labour)
-      return withoutLabourCost(cost);
+    if (without)
+      return { ...withoutLabourCost(cost), definition: without.definition };
     return current.states_missing_rates && previous.states_missing_rates
       ? cost
       : withoutMissingRates(cost);

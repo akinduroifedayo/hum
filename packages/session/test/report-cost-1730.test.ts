@@ -347,6 +347,12 @@ describe("explaining a change in spend", () => {
     };
     assert.deepEqual(changes(withoutLabourCost(now), before), expected);
     assert.deepEqual(changes(now, withoutLabourCost(before)), expected);
+    const { current } = compareMaintenanceCost(
+      now,
+      { ...withoutLabourCost(before), definition: "Excluding labour" },
+      view("work_type"),
+    );
+    assert.equal(current.calculation, "Excluding labour");
   });
 
   it("never reveals a missing rate that only one side may state", () => {
