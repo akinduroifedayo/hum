@@ -21,6 +21,8 @@ import {
 import {
   type MaintenanceCost,
   maintenanceCostEvidence,
+  type OtherCurrency,
+  parseOtherCurrencies,
   projectMaintenanceCost,
 } from "./report-cost.ts";
 import {
@@ -106,7 +108,20 @@ export type SiteChange =
     }
   /** The period before isn't wholly recorded, which is not "no change". */
   | { state: "missing_history"; recorded_from: string | null }
-  | { state: "no_data" };
+  /**
+   * `before_other_currencies`: there is no change because either period's cost
+   * leaves out money in another currency. It holds what the earlier one does,
+   * which may be nothing; `money` holds the same for this one.
+   */
+  | { state: "no_data"; before_other_currencies?: OtherCurrency[] };
+
+/** Money in the site's own currency, and what it leaves out. */
+export interface SiteMoney {
+  currency: string;
+  excludes_labour: boolean;
+  /** Left out when every charge is in `currency`. */
+  other_currencies?: OtherCurrency[];
+}
 
 export interface ReadSiteFigure {
   id: SiteFigureId;
@@ -119,7 +134,7 @@ export interface ReadSiteFigure {
   left_out: number;
   definition: string[];
   /** On cost only. */
-  money: { currency: string; excludes_labour: boolean } | null;
+  money: SiteMoney | null;
 }
 
 export type SiteFigure = ReadSiteFigure | { id: SiteFigureId; state: "failed" };
@@ -128,6 +143,8 @@ export interface SiteGroup {
   key: string | null;
   label: string | null;
   values: Partial<Record<SiteFigureId, number | null>>;
+  /** On cost only: charges here in other currencies, which no value counts. */
+  other_currencies?: OtherCurrency[];
 }
 
 export interface SiteJob extends TitleBy {
@@ -404,6 +421,11 @@ export function reliabilitySiteReading(
   };
 }
 
+const otherCurrenciesIn = (
+  other_currencies: OtherCurrency[] | undefined,
+): { other_currencies?: OtherCurrency[] } =>
+  other_currencies && other_currencies.length > 0 ? { other_currencies } : {};
+
 const costChart = {
   measure: "cost_total",
   group: "kind",
@@ -450,7 +472,10 @@ export function costSiteReading({
     null,
   );
   const { target } = shown;
-  const unpriced = ({ gaps }: typeof shown) => gaps[0]?.count ?? 0;
+  const others =
+    shown.other_currencies.length > 0 || before.other_currencies.length > 0;
+  const leftOut = ({ unpriced, other_currencies }: typeof shown) =>
+    other_currencies.reduce((sum, { records }) => sum + records, unpriced);
   return {
     figures: [
       {
@@ -471,13 +496,18 @@ export function costSiteReading({
           recorded_from === null ||
           Date.parse(recorded_from) > Date.parse(previous.starts_at)
             ? { state: "missing_history", recorded_from }
-            : changeOf(
-                "cost",
-                shown.total.value,
-                before.total.value,
-                unpriced(before),
-              ),
-        left_out: unpriced(shown),
+            : others
+              ? {
+                  state: "no_data",
+                  before_other_currencies: before.other_currencies,
+                }
+              : changeOf(
+                  "cost",
+                  shown.total.value,
+                  before.total.value,
+                  leftOut(before),
+                ),
+        left_out: leftOut(shown),
         definition: sentences(
           shown.calculation,
           target === null ? null : targetDefinition,
@@ -485,13 +515,15 @@ export function costSiteReading({
         money: {
           currency: shown.currency,
           excludes_labour: shown.excludes_labour,
+          ...otherCurrenciesIn(shown.other_currencies),
         },
       },
     ],
-    groups: shown.groups.map(({ key, label, value }) => ({
+    groups: shown.groups.map(({ key, label, value }, index) => ({
       key,
       label,
       values: { cost: value },
+      ...otherCurrenciesIn(shown.group_coverage[index]?.other_currencies),
     })),
     orders: once(
       maintenanceCostEvidence(now, costChart).map(
@@ -609,19 +641,30 @@ function parseChange(value: unknown): SiteChange {
         recorded_from: orNull(str, given.recorded_from, "change.recorded_from"),
       };
     case "no_data":
-      return { state: "no_data" };
+      return {
+        state: "no_data",
+        ...(given.before_other_currencies !== undefined && {
+          before_other_currencies: parseOtherCurrencies(
+            given.before_other_currencies,
+          ),
+        }),
+      };
     default:
       return bad("change.state");
   }
 }
 
-function parseMoney(value: unknown): NonNullable<ReadSiteFigure["money"]> {
+const parseOthers = (value: unknown) =>
+  value === undefined ? {} : otherCurrenciesIn(parseOtherCurrencies(value));
+
+function parseMoney(value: unknown): SiteMoney {
   const given = object(value, "money");
   const currency = str(given.currency, "money.currency");
   if (!/^[A-Z]{3}$/.test(currency)) return bad("money.currency");
   return {
     currency,
     excludes_labour: bool(given.excludes_labour, "money.excludes_labour"),
+    ...parseOthers(given.other_currencies),
   };
 }
 
@@ -747,6 +790,7 @@ export function parseSiteBreakdown(body: unknown): SiteBreakdown {
           values: Object.fromEntries(
             ids.map((id) => [id, orNull(number, values[id], "group.values")]),
           ),
+          ...parseOthers(group.other_currencies),
         };
       },
       "groups",

@@ -33,6 +33,13 @@ import type {
   ReportChartChoice,
   ReportPick,
 } from "./report-connections.ts";
+import {
+  noFigureText,
+  type OtherCurrency,
+  otherCurrenciesBeforeText,
+  otherCurrenciesText,
+  parseOtherCurrencies,
+} from "./report-cost.ts";
 import { reportMeasureLabel } from "./report-draft.ts";
 import {
   type FormulaExpression,
@@ -101,7 +108,12 @@ export type ChartChange =
       before: FormulaFigure;
       change: FormulaFigure;
     }
-  | { state: "missing"; reason: MissingChange }
+  | {
+      state: "missing";
+      reason: MissingChange;
+      /** What the earlier cost leaves out in other currencies, if that is why. */
+      before_other_currencies?: OtherCurrency[];
+    }
   /** Carries nothing else, so nothing about the hidden data can show. */
   | { state: "restricted" };
 
@@ -204,7 +216,9 @@ const gapsIn = (gaps: readonly ReportGap[]) => ({
 });
 
 const NOT_COMPARED: ChartChange = { state: "not_compared" };
-const missing = (reason: MissingChange): ChartChange => ({
+const missing = (
+  reason: MissingChange,
+): Extract<ChartChange, { state: "missing" }> => ({
   state: "missing",
   reason,
 });
@@ -263,6 +277,8 @@ function periodFigure(
       : "missing";
   }
   const { total, gaps } = projectReportChart(result);
+  // Part of the money is in another currency, so the rest isn't the figure.
+  if (total.other_currencies) return "missing";
   if (total.value === null)
     return isWithheld(result) ? "restricted" : "missing";
   return gapsIn(gaps).missing.length > 0
@@ -296,8 +312,13 @@ function periodChange(result: PeriodResult): ChartChange {
     before === "missing" ||
     JSON.stringify(now.unit) !== JSON.stringify(before.unit) ||
     !sameStockUnit(result, previous)
-  )
-    return missing("incomplete_figure");
+  ) {
+    const { other_currencies } = projectReportChart(previous).total;
+    return {
+      ...missing("incomplete_figure"),
+      ...(other_currencies && { before_other_currencies: other_currencies }),
+    };
+  }
   return result.source === "part_usage"
     ? knownChange(
         dates.previous,
@@ -584,11 +605,19 @@ function shownFigures(result: ReportResult): ShownFigures | null {
  * chart's `result` there are no groups to compare.
  */
 export function chartObservation(
-  { measure, calculation, change, missing, restricted }: ChartExplanation,
+  {
+    measure,
+    calculation,
+    change,
+    missing,
+    restricted,
+    total,
+  }: ChartExplanation,
   result?: ReportResult,
 ): ChartObservation | null {
   if (
     missing.length > 0 ||
+    total.other_currencies !== undefined ||
     restricted.length > 0 ||
     change.state === "restricted" ||
     (calculation && calculation.outcome?.state !== "known")
@@ -726,6 +755,11 @@ function parseChange(value: unknown): ChartChange {
       return {
         state,
         reason: oneOf(value.reason, missingChangeReasons, "source"),
+        ...(value.before_other_currencies !== undefined && {
+          before_other_currencies: parseOtherCurrencies(
+            value.before_other_currencies,
+          ),
+        }),
       };
     default:
       return { state };
@@ -921,6 +955,9 @@ const unavailableWords: Record<ReportUnavailableReason, string> = perLanguage(
   }),
 );
 
+/** Why two figures aren't compared when either leaves something out. */
+export const incompleteChangeText = (): string => changeWords.incomplete_figure;
+
 const changeWords: Record<MissingChange, string> = perLanguage(() => ({
   before_history: t("session.chart-insight.change.beforeHistory"),
   incomplete_history: t("session.chart-insight.change.incompleteHistory"),
@@ -1011,7 +1048,12 @@ function changeText(explanation: ChartExplanation, locale?: string): string[] {
     case "restricted":
       return [t("session.chart-insight.change.restricted")];
     case "missing":
-      return [changeWords[change.reason]];
+      return [
+        changeWords[change.reason],
+        ...(change.before_other_currencies
+          ? [otherCurrenciesBeforeText(change.before_other_currencies, locale)]
+          : []),
+      ];
     case "known":
       return [
         t("session.chart-insight.change.known", {
@@ -1073,14 +1115,16 @@ export function chartExplanationFacts(
   timeZone: string,
   locale?: string,
 ): string[] {
-  const { measure, total, dates, definition } = explanation;
+  const { measure, total, dates, definition, currency } = explanation;
   return [
     ...calculationFacts(explanation, locale),
     t("session.chart-insight.figure", {
       measure: reportMeasureLabel(measure),
       amount:
         total.value === null
-          ? t("session.report-formula.unknown")
+          ? currency !== null && total.other_currencies
+            ? noFigureText(currency)
+            : t("session.report-formula.unknown")
           : amountText(explanation, total.value, locale),
     }),
     ...(total.counted === null || total.records === null
@@ -1091,6 +1135,9 @@ export function chartExplanationFacts(
             records: total.records,
           }),
         ]),
+    ...(total.other_currencies
+      ? [otherCurrenciesText(total.other_currencies, locale)]
+      : []),
     dates
       ? t("session.chart-insight.dates", { dates: daysText(dates) })
       : t("session.chart-insight.noDates"),

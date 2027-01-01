@@ -5,6 +5,7 @@ import { type BacklogPlace, backlogAssetText } from "./backlog.ts";
 import type { BacklogSort } from "./backlog-sort.ts";
 import { dayIn, tenThousandths } from "./labour-cost.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
+import { movementMoney } from "./part-issue.ts";
 import type { ReportFigure, ReportGroupFigure } from "./report-builder.ts";
 import { addDays, daysBetween, isDay } from "./schedule.ts";
 import { workTypeLabels } from "./work-orders.ts";
@@ -379,13 +380,23 @@ export type MaintenanceCostCompleteness =
   | "subtotal"
   | "not_stated";
 
-/** What a figure leaves out, and how complete it may be called. */
-export interface MaintenanceCostCoverage {
-  completeness: MaintenanceCostCompleteness;
+/** Charges a figure leaves out because they are in another currency. */
+export interface OtherCurrency {
+  currency: string;
+  value: number;
+  records: number;
+}
+
+/** What a figure leaves out. */
+export interface MaintenanceCostLeftOut {
   /** Charges with no rate or price, as far as this reader may know. */
   unpriced: number;
   /** Charges in other currencies, each totalled by itself. */
-  other_currencies: { currency: string; value: number; records: number }[];
+  other_currencies: OtherCurrency[];
+}
+/** What a figure leaves out, and how complete it may be called. */
+export interface MaintenanceCostCoverage extends MaintenanceCostLeftOut {
+  completeness: MaintenanceCostCompleteness;
 }
 export interface MaintenanceCostGroupCoverage extends MaintenanceCostCoverage {
   key: ReportGroupFigure["key"];
@@ -414,7 +425,10 @@ export interface MaintenanceCostProjection extends MaintenanceCostCoverage {
   /** Add this to the groups' rounded values to get the rounded total. */
   rounding: number;
   gaps: { kind: "no_cost"; count: number }[];
-  /** Null wherever this reader or this measure has no target to know about. */
+  /**
+   * Null wherever this reader or this measure has no target to know about, and
+   * where one is set but the total leaves out money in another currency.
+   */
   target: MaintenanceCostTarget | null;
 }
 
@@ -504,8 +518,8 @@ export function projectMaintenanceCost(
   const judged = (): MaintenanceCostTarget | null => {
     if (kind !== null || cost.excludes_labour) return null;
     if (scope === "subset") return { state: "whole_site_only" };
-    if (coverage.other_currencies.length > 0) return null;
     if (monthlyTarget === null) return { state: "no_target_set" };
+    if (coverage.other_currencies.length > 0) return null;
     const scaled = scaledTarget(monthlyTarget, cost.range, unit);
     return {
       state: sumOf(rows, unit) <= scaled ? "on_target" : "off_target",
@@ -577,18 +591,53 @@ export interface MaintenanceCostChange {
   /** Zero when the period has no charge here; null as in the projection. */
   current: number | null;
   previous: number | null;
+  /** Null when either side is, or leaves out money in another currency. */
   change: number | null;
+  /** What each side leaves out, so an incomplete change is never shown as whole. */
+  left_out: {
+    current: MaintenanceCostLeftOut;
+    previous: MaintenanceCostLeftOut;
+  };
 }
 
 /** Two periods as one reader may compare them, and what moved between them. */
 export interface MaintenanceCostComparison {
   current: MaintenanceCostProjection;
   previous: MaintenanceCostProjection;
-  /** Null when either figure is, or the two are in different currencies. */
+  /**
+   * Null when either figure is or leaves out money in another currency, or the
+   * two are in different ones. Each side's `other_currencies` says what.
+   */
   change: number | null;
-  /** The largest change first, up or down. */
+  /**
+   * The largest change first, up or down. One that leaves out a charge comes
+   * after every whole one, and one with no change to give comes last.
+   */
   groups: MaintenanceCostChange[];
 }
+
+const NOTHING_LEFT_OUT: MaintenanceCostLeftOut = {
+  unpriced: 0,
+  other_currencies: [],
+};
+const leftOutOf = ({
+  unpriced,
+  other_currencies,
+}: MaintenanceCostLeftOut): MaintenanceCostLeftOut => ({
+  unpriced,
+  other_currencies,
+});
+interface Side {
+  label: string | null;
+  value: number | null;
+  left_out: MaintenanceCostLeftOut;
+}
+/** A period with no charge here. */
+const NOTHING_THERE: Side = {
+  label: null,
+  value: 0,
+  left_out: NOTHING_LEFT_OUT,
+};
 
 /**
  * What changed in a view from an earlier period. Anything one answer
@@ -609,38 +658,95 @@ export function compareMaintenanceCost(
   };
   const now = projectMaintenanceCost(seen(current), view, null);
   const before = projectMaintenanceCost(seen(previous), view, null);
-  const changed = (to: number | null, from: number | null) =>
-    to === null || from === null || now.currency !== before.currency
+  const sideOf = (shown: MaintenanceCostProjection) =>
+    new Map(
+      shown.groups.map(
+        ({ key, label, value }, index): [string | null, Side] => [
+          key,
+          {
+            label,
+            value,
+            left_out: leftOutOf(
+              shown.group_coverage[index] ?? NOTHING_LEFT_OUT,
+            ),
+          },
+        ],
+      ),
+    );
+  const changed = (to: Side, from: Side) =>
+    to.value === null ||
+    from.value === null ||
+    now.currency !== before.currency ||
+    to.left_out.other_currencies.length > 0 ||
+    from.left_out.other_currencies.length > 0
       ? null
-      : asNumber(asUnits(to) - asUnits(from));
-  const found = new Map<string | null, Omit<MaintenanceCostChange, "change">>();
-  for (const { key, label, value } of now.groups)
-    found.set(key, { key, label, current: value, previous: 0 });
-  for (const { key, label, value } of before.groups)
-    found.set(key, {
+      : asNumber(asUnits(to.value) - asUnits(from.value));
+  const current_groups = sideOf(now);
+  const previous_groups = sideOf(before);
+  const groups = [
+    ...new Set([...current_groups.keys(), ...previous_groups.keys()]),
+  ].map((key): MaintenanceCostChange => {
+    const to = current_groups.get(key);
+    const from = previous_groups.get(key);
+    const current = to ?? NOTHING_THERE;
+    const previous = from ?? NOTHING_THERE;
+    return {
       key,
-      label,
-      current: 0,
-      ...found.get(key),
-      previous: value,
-    });
+      label: (to ?? from ?? NOTHING_THERE).label,
+      current: current.value,
+      previous: previous.value,
+      change: changed(current, previous),
+      left_out: { current: current.left_out, previous: previous.left_out },
+    };
+  });
+  const whole = ({ left_out: { current, previous } }: MaintenanceCostChange) =>
+    current.unpriced === 0 && previous.unpriced === 0;
   const size = ({ change }: MaintenanceCostChange) =>
     change === null ? null : Math.abs(change);
   return {
     current: now,
     previous: before,
-    change: changed(now.total.value, before.total.value),
-    groups: [...found.values()]
-      .map((group) => ({
-        ...group,
-        change: changed(group.current, group.previous),
-      }))
-      .sort(
-        (a, b) =>
-          compareRanks(size(a), size(b), -1) || compareRanks(a.key, b.key),
-      ),
+    change: changed(
+      { label: null, value: now.total.value, left_out: now },
+      { label: null, value: before.total.value, left_out: before },
+    ),
+    groups: groups.sort(
+      (a, b) =>
+        Number(a.change === null) - Number(b.change === null) ||
+        Number(whole(b)) - Number(whole(a)) ||
+        compareRanks(size(a), size(b), -1) ||
+        compareRanks(a.key, b.key),
+    ),
   };
 }
+
+/** What a figure leaves out in other currencies, each in its own amount. */
+export const otherCurrenciesText = (
+  left_out: readonly OtherCurrency[],
+  locale?: string,
+): string =>
+  t("session.report-cost.otherCurrencies", {
+    amounts: otherAmounts(left_out, locale),
+  });
+
+/** The same for the earlier period a figure is compared with. */
+export const otherCurrenciesBeforeText = (
+  left_out: readonly OtherCurrency[],
+  locale?: string,
+): string =>
+  t("session.report-cost.otherCurrenciesBefore", {
+    amounts: otherAmounts(left_out, locale),
+  });
+
+const otherAmounts = (left_out: readonly OtherCurrency[], locale?: string) =>
+  // The phone's Hermes has no Intl.ListFormat (#501).
+  left_out
+    .map(({ currency, value }) => movementMoney(currency, value, locale))
+    .join(" · ");
+
+/** In place of an amount when every charge is in another currency. Never zero. */
+export const noFigureText = (currency: string): string =>
+  t("session.report-cost.noFigure", { currency });
 
 function bad(what: string): never {
   throw new SessionViewError(`cost: ${what}`);
@@ -690,6 +796,27 @@ function currencyCode(value: unknown, path: string): string {
   const currency = str(value, path);
   return /^[A-Z]{3}$/.test(currency) ? currency : bad(path);
 }
+
+export const parseOtherCurrencies = (value: unknown): OtherCurrency[] =>
+  list(
+    value,
+    (item) => {
+      if (!isObject(item)) return bad("other_currencies");
+      const { value: amount, records } = item;
+      return typeof amount === "number" &&
+        Number.isFinite(amount) &&
+        typeof records === "number" &&
+        Number.isSafeInteger(records) &&
+        records >= 0
+        ? {
+            currency: currencyCode(item.currency, "other_currencies.currency"),
+            value: amount,
+            records,
+          }
+        : bad("other_currencies");
+    },
+    "other_currencies",
+  );
 
 const sources = Object.keys(SOURCE_KINDS) as MaintenanceCostSource[];
 

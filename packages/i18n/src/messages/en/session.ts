@@ -19,6 +19,11 @@ export const session = {
   "session.report-cost.kind.parts": "Parts",
   "session.report-cost.kind.services": "Services",
   "session.report-cost.kind.other": "Other",
+  "session.report-cost.noFigure": "No figure in {currency}",
+  "session.report-cost.otherCurrencies":
+    "Not included, in another currency: {amounts}",
+  "session.report-cost.otherCurrenciesBefore":
+    "Not included in the earlier period, in another currency: {amounts}",
   "session.report-cost.workType.direct": "Direct charges",
   "session.report-cost.workType.unknown": "Work type not recorded",
   "session.report-parts.definition":

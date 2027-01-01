@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isReportCostChart, newReportChart } from "../src/report-builder.ts";
+import {
+  chartExplanationFacts,
+  chartObservation,
+  explainReportChart,
+} from "../src/chart-insight.ts";
+import {
+  isReportCostChart,
+  newReportChart,
+  projectReportChart,
+  reportCostResult,
+} from "../src/report-builder.ts";
 import {
   compareMaintenanceCost,
   type MaintenanceCost,
@@ -15,6 +25,12 @@ import {
   withoutMissingRates,
 } from "../src/report-cost.ts";
 import { sharedReportResults } from "../src/report-schedule.ts";
+import {
+  costSiteReading,
+  parseSiteBreakdown,
+  siteExceptions,
+} from "../src/site-performance.ts";
+import type { WorkType } from "../src/work-types.ts";
 
 const PUMP = { id: "pump", code: "AST-1", name: "Example Pump" };
 const MOTOR = { id: "motor", code: "AST-2", name: "Example Motor" };
@@ -319,8 +335,272 @@ describe("money in more than one currency", () => {
     assert.deepEqual(readBack(mixed), mixed);
   });
 
-  it("judges no target against part of the money", () => {
-    assert.equal(projectMaintenanceCost(mixed, view(null), "50").target, null);
+  it("leaves nothing out when a charge in another currency is zero", () => {
+    const free = (id: string) => time(id, "0.00", { currency: "EUR" });
+    const { total, other_currencies, completeness } = shown(
+      cost([posting("new", "10.0000"), free("quick")]),
+    );
+    assert.deepEqual(total, { value: 10, records: 2, counted: 2 });
+    assert.deepEqual([other_currencies, completeness], [[], "complete"]);
+    assert.equal(shown(cost([free("quick")])).total.value, 0);
+  });
+
+  it("states the target in one order, whatever the money is in", () => {
+    const pump = { filters: { asset: "pump", location: null } };
+    const single = cost([posting("new", "10.0000")]);
+    const target = (
+      of: MaintenanceCost,
+      monthly: string | null,
+      over: Partial<MaintenanceCostView> = {},
+    ) => projectMaintenanceCost(of, view(null, over), monthly).target?.state;
+    for (const [what, spend, judged] of [
+      ["one currency", single, "on_target"],
+      ["two currencies", mixed, undefined],
+    ] as const) {
+      // No labour, or only part of the cost: this reader has no target.
+      for (const monthly of ["50", null]) {
+        for (const over of [{}, pump])
+          assert.equal(
+            target(withoutLabourCost(spend), monthly, over),
+            undefined,
+            what,
+          );
+        assert.equal(
+          target(spend, monthly, { measure: "cost_parts" }),
+          undefined,
+        );
+        assert.equal(target(spend, monthly, pump), "whole_site_only", what);
+      }
+      assert.equal(target(spend, null), "no_target_set", what);
+      assert.equal(target(spend, "50"), judged, what);
+    }
+  });
+
+  it("gives Home the target the report builder has", () => {
+    const chart = newReportChart("chart", "cost_total");
+    assert.ok(isReportCostChart(chart));
+    for (const spend of [mixed, cost([posting("new", "90.0000")])])
+      for (const monthly_target of ["50", null])
+        for (const seen of [
+          { ...spend, monthly_target },
+          withoutLabourCost(spend),
+        ]) {
+          const built = projectReportChart(reportCostResult(chart, seen));
+          const home = onHome(seen, monthly_target);
+          assert.equal(home.target?.state, built.target?.state);
+          assert.equal(home.value, built.total.value);
+          assert.deepEqual(
+            home.money?.other_currencies,
+            built.total.other_currencies,
+          );
+        }
+  });
+});
+
+const starts_at = "2026-02-01T06:00:00.000Z";
+/** The cost measure as Home reads it, over this fortnight and the last. */
+function homeCost(of: MaintenanceCost, monthlyTarget: string | null = null) {
+  const reading = costSiteReading({
+    cost: of,
+    periods: {
+      period: {
+        from: "2026-02-01",
+        to: "2026-02-15",
+        starts_at,
+        ends_at: "2026-02-16T06:00:00.000Z",
+        so_far: false,
+      },
+      previous: {
+        from: "2026-01-17",
+        to: "2026-01-31",
+        starts_at: "2026-01-17T06:00:00.000Z",
+        ends_at: starts_at,
+        so_far: false,
+      },
+    },
+    recorded_from: "2026-01-01T00:00:00.000Z",
+    monthlyTarget,
+  });
+  // What reaches a screen has been through JSON and the strict parser.
+  return parseSiteBreakdown(
+    JSON.parse(
+      JSON.stringify({
+        site_id: "site",
+        as_of: of.as_of,
+        range: { from: "2026-02-01", to: "2026-02-15" },
+        comparison: { from: "2026-01-17", to: "2026-01-31" },
+        measure: "cost",
+        figures: reading.figures,
+        groups: reading.groups,
+        jobs: [],
+      }),
+    ),
+  );
+}
+function onHome(of: MaintenanceCost, monthlyTarget: string | null = null) {
+  const [figure] = homeCost(of, monthlyTarget).figures;
+  assert.ok(figure);
+  return figure;
+}
+
+describe("money that one period leaves out", () => {
+  const LAST = { at: "2026-01-20T09:00:00.000Z" };
+  const EURO = { currency: "EUR" };
+  const dollars = posting("usd", "100.0000");
+  const euros = posting("eur", "900.0000", { ...EURO, work_order: SERVICE });
+  const dollarsBefore = posting("usd-0", "150.0000", LAST);
+  const eurosBefore = posting("eur-0", "70.0000", { ...EURO, ...LAST });
+  const left = (value: number) => [{ currency: "EUR", value, records: 1 }];
+
+  const cases = [
+    ["now", [dollars, euros], [dollarsBefore], 100, left(900), []],
+    [
+      "before",
+      [dollars],
+      [dollarsBefore, eurosBefore],
+      100,
+      undefined,
+      left(70),
+    ],
+    [
+      "in both",
+      [dollars, euros],
+      [dollarsBefore, eurosBefore],
+      100,
+      left(900),
+      left(70),
+    ],
+    ["as all there is now", [euros], [dollarsBefore], null, left(900), []],
+    ["as all there was", [dollars], [eurosBefore], 100, undefined, left(70)],
+  ] as const;
+
+  for (const [where, now, before, value, mine, theirs] of cases) {
+    it(`gives Home no change with another currency ${where}`, () => {
+      const shown = onHome(cost([...now, ...before]), "50");
+      assert.equal(shown.value, value);
+      assert.deepEqual(shown.change, {
+        state: "no_data",
+        before_other_currencies: theirs,
+      });
+      assert.deepEqual(shown.money?.other_currencies, mine);
+      assert.equal(shown.left_out, mine ? 1 : 0);
+      // Only part of the money can't be ranked among what misses a target.
+      assert.deepEqual(
+        siteExceptions([shown]).map(({ id }) => id),
+        mine ? [] : ["cost"],
+      );
+    });
+
+    it(`compares no total with another currency ${where}`, () => {
+      const compared = compareMaintenanceCost(
+        cost([...now]),
+        cost([...before]),
+        view("work_type"),
+      );
+      assert.equal(compared.change, null);
+      assert.deepEqual(compared.current.other_currencies, mine ?? []);
+      assert.deepEqual(compared.previous.other_currencies, theirs);
+      for (const { change, left_out } of compared.groups)
+        assert.equal(
+          change === null,
+          left_out.current.other_currencies.length > 0 ||
+            left_out.previous.other_currencies.length > 0,
+        );
+    });
+  }
+
+  it("still gives a change when neither period leaves one out", () => {
+    const shown = onHome(cost([dollars, dollarsBefore]));
+    assert.deepEqual(shown.change, {
+      state: "changed",
+      before: 150,
+      amount: -50,
+      before_left_out: 0,
+    });
+    assert.deepEqual(shown.money, { currency: "USD", excludes_labour: false });
+  });
+
+  it("names what each part of the cost leaves out", () => {
+    const { groups } = homeCost(
+      cost([dollars, { ...euros, kind: "other", source: "other_cost" }]),
+    );
+    assert.deepEqual(
+      groups.map(({ key, values, other_currencies }) => [
+        key,
+        values.cost,
+        other_currencies,
+      ]),
+      [
+        ["parts", 100, undefined],
+        ["other", null, left(900)],
+      ],
+    );
+  });
+
+  it("puts a change that leaves something out after every whole one", () => {
+    const at = (type: WorkType) => ({
+      work_order: { id: type, code: type, work_type: type },
+    });
+    const { groups } = compareMaintenanceCost(
+      cost([
+        posting("small", "5.0000", at("corrective")),
+        posting("rated", "500.0000", at("preventive")),
+        posting("free", "0.0000", { no_cost: true, ...at("preventive") }),
+        posting("new", "9000.0000", at("safety")),
+        posting("old", "1.0000", { ...EURO, ...at("safety") }),
+      ]),
+      cost([]),
+      view("work_type"),
+    );
+    assert.deepEqual(
+      groups.map(({ key, change }) => [key, change]),
+      [
+        ["corrective", 5],
+        ["preventive", 500],
+        ["safety", null],
+      ],
+    );
+    assert.equal(groups[1]?.left_out.current.unpriced, 1);
+  });
+
+  it("explains a chart without a change or a false zero", () => {
+    const chart = newReportChart("chart", "cost_total");
+    assert.ok(isReportCostChart(chart));
+    const compared = (now: MaintenanceCostPosting[]) =>
+      explainReportChart({
+        ...reportCostResult(chart, cost(now)),
+        period: {
+          dates: {
+            state: "dated",
+            current: { from: "2026-02-01", to: "2026-02-15" },
+            previous: { from: "2026-01-17", to: "2026-01-31" },
+          } as never,
+          previous: reportCostResult(chart, cost([dollarsBefore, eurosBefore])),
+        },
+      });
+    const mixed = compared([dollars, euros]);
+    assert.deepEqual(mixed.change, {
+      state: "missing",
+      reason: "incomplete_figure",
+      before_other_currencies: left(70),
+    });
+    assert.equal(chartObservation(mixed), null);
+    const words = chartExplanationFacts(mixed, "America/Chicago", "en-US");
+    assert.ok(words.includes("Not included, in another currency: €900.00"));
+    assert.ok(
+      words.includes(
+        "Not included in the earlier period, in another currency: €70.00",
+      ),
+    );
+    assert.ok(
+      words.includes("One of the figures to compare is missing information."),
+    );
+    const none = chartExplanationFacts(
+      compared([euros]),
+      "America/Chicago",
+      "en-US",
+    );
+    assert.ok(none[0]?.endsWith("No figure in USD."), none[0]);
   });
 });
 

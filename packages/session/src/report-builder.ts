@@ -64,15 +64,18 @@ import {
 import {
   MAINTENANCE_COST_MEASURES,
   type MaintenanceCost,
+  type MaintenanceCostLeftOut,
   type MaintenanceCostMeasure,
   type MaintenanceCostPosting,
   type MaintenanceCostTarget,
   maintenanceCostEvidence,
   maintenanceCostKindLabel,
   maintenanceCostPostingId,
+  type OtherCurrency,
   parseMaintenanceCost,
   parseMaintenanceCostPosting,
   parseMaintenanceCostTarget,
+  parseOtherCurrencies,
   projectMaintenanceCost,
 } from "./report-cost.ts";
 import {
@@ -1785,6 +1788,8 @@ export interface ReportFigure {
   counted: number | null;
   /** On parts quantities only: null when no single unit covers them all. */
   stock_unit?: string | null;
+  /** On cost only, and only when charges in other currencies are left out. */
+  other_currencies?: OtherCurrency[];
 }
 
 export interface ReportGroupFigure extends ReportFigure {
@@ -1920,6 +1925,13 @@ const partsFigure = (
   stock_unit: totals.units.length === 1 ? (totals.units[0] ?? null) : null,
 });
 
+const otherCurrenciesIn = (
+  coverage: MaintenanceCostLeftOut | undefined,
+): Pick<ReportFigure, "other_currencies"> =>
+  coverage && coverage.other_currencies.length > 0
+    ? { other_currencies: coverage.other_currencies }
+    : {};
+
 /** The numbers of a headline, bar or table, counted from every row. */
 export function projectReportChart(result: ReportResult): ReportProjection {
   if (result.source !== "unavailable" && result.page)
@@ -1958,8 +1970,11 @@ export function projectReportChart(result: ReportResult): ReportProjection {
     return {
       ...head,
       calculation: shown.calculation,
-      total: shown.total,
-      groups: shown.groups,
+      total: { ...shown.total, ...otherCurrenciesIn(shown) },
+      groups: shown.groups.map((group, index) => ({
+        ...group,
+        ...otherCurrenciesIn(shown.group_coverage[index]),
+      })),
       gaps: [...gaps, ...shown.gaps],
       ...(monthly_target !== undefined &&
         shown.target && { target: shown.target }),
@@ -2298,6 +2313,9 @@ export const parseReportFigure = (
       given.stock_unit === null
         ? null
         : str(given.stock_unit, "figure.stock_unit"),
+  }),
+  ...(given.other_currencies !== undefined && {
+    other_currencies: parseOtherCurrencies(given.other_currencies),
   }),
 });
 

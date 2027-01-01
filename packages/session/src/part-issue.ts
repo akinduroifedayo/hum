@@ -448,8 +448,12 @@ export function chargedAfterReturn(issue: PartIssueView, remaining: number) {
   return Number(total - credited) / 10000;
 }
 
-export function movementMoney(currency: string, value: number | string) {
-  return new Intl.NumberFormat(undefined, {
+export function movementMoney(
+  currency: string,
+  value: number | string,
+  locale?: string,
+) {
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     maximumFractionDigits: 4,
