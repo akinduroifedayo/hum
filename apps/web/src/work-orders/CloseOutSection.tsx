@@ -116,6 +116,9 @@ import { watchCheckResult } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
+  checkedDraft,
+  draftSays,
+  type LostDraft,
   newerEdits,
   readGuest,
   refreshGuest,
@@ -504,6 +507,8 @@ export function CloseOutEditor({
     text: string;
     saveOnly?: boolean;
     confirmed?: boolean;
+    /** It is about Hum's draft, whatever the guest has typed since. */
+    draft?: boolean;
     /** What the unanswered press sent. */
     sent?: CloseOutValues | undefined;
   } | null>(null);
@@ -518,10 +523,12 @@ export function CloseOutEditor({
       version: held?.version,
       revision: form.review?.revision ?? 0,
       text: (
-        receipt.confirmed
-          ? dirty && newer.current
-          : form.followUpEdit !== undefined ||
-            newerEdits(form, receipt.sent, editedSince.current)
+        receipt.draft
+          ? false
+          : receipt.confirmed
+            ? dirty && newer.current
+            : form.followUpEdit !== undefined ||
+              newerEdits(form, receipt.sent, editedSince.current)
       )
         ? t("web.guestChoice.newer", {
             result: receipt.saveOnly
@@ -554,7 +561,12 @@ export function CloseOutEditor({
   const startCheck = (automatic: boolean) => {
     missedReconnect.current = false;
     const button = document.getElementById?.(`${base}-check`);
-    setByProposal(!finalMove && review?.action?.press === "confirm_draft");
+    setByProposal(
+      !finalMove &&
+        (review?.lostDraft
+          ? review.lostDraft.press === "dismiss_draft"
+          : review?.action?.press === "confirm_draft"),
+    );
     setCheckHeight(button?.parentElement?.offsetHeight ?? 0);
     if (!automatic) asked.current = true;
     setLocalResult(null);
@@ -592,6 +604,15 @@ export function CloseOutEditor({
       return;
     }
     setProblem(null);
+    const lost = review.lostDraft;
+    if (lost) {
+      setForm((f) =>
+        checkedDraft(refreshGuest(f, latest.closeout, newId, edits, null)),
+      );
+      if (latest.work_order.status === "in_progress")
+        setReceipt({ text: draftSays(lost, latest, viewer.id), draft: true });
+      return;
+    }
     // The detail render has the current row edits. This callback
     // still has the edits from when Check again was pressed.
     if (
@@ -882,7 +903,8 @@ export function CloseOutEditor({
     });
   };
 
-  const fail = (failure: WorkOrdersFailure, retry = false) => {
+  const fail = (failure: WorkOrdersFailure, draft?: LostDraft["press"]) => {
+    const retry = draft === "retry_draft";
     // A proposal retry may finish beside a Save it does not own.
     if (!retry) {
       sending.current = false;
@@ -893,7 +915,26 @@ export function CloseOutEditor({
     if (failure.error === "work_order_closeout_incomplete") {
       onChecklistBlocked();
     }
-    if (guest && !retry) {
+    if (guest && draft && !retry && unansweredSave(failure)) {
+      const source = detail.closeout_draft?.source_media_id;
+      if (review) {
+        lock.current = true;
+        checkLock.current = true;
+      }
+      setForm((f) =>
+        f.review
+          ? {
+              ...f,
+              review: {
+                ...f.review,
+                check: true,
+                lostDraft: { press: draft, source },
+              },
+            }
+          : f,
+      );
+    }
+    if (guest && !draft) {
       if (
         failure.error === "work_order_closeout_changed" ||
         failure.error === "work_order_closeout_unconfirmed"
@@ -909,6 +950,7 @@ export function CloseOutEditor({
             ...(f.review ?? review),
             check: true,
             unanswered: { expected, edited: new Set() },
+            lostDraft: undefined,
             action: attempt.current,
           },
         }));
@@ -916,7 +958,9 @@ export function CloseOutEditor({
     }
     const message = refusalText(failure, codeOf(order), null, checklistFor);
     setProblem(
-      review && (refused.current || unansweredSave(failure)) ? null : message,
+      review && ((!draft && refused.current) || unansweredSave(failure))
+        ? null
+        : message,
     );
     if (
       failure.error.startsWith("work_order_closeout_draft_") &&
@@ -1217,7 +1261,7 @@ export function CloseOutEditor({
     const result = await works.confirmCloseOut(order.id, {
       kind: "dismiss_draft",
     });
-    if (!result.ok) return fail(result.error);
+    if (!result.ok) return fail(result.error, "dismiss_draft");
     setDraftBusy(null);
     setEdits({});
     notify(words.draft.dismissedToast, true);
@@ -1236,7 +1280,7 @@ export function CloseOutEditor({
     setDraftBusy("retry");
     setProblem(null);
     const result = await works.retryDraft(order.id);
-    if (!result.ok) return fail(result.error, true);
+    if (!result.ok) return fail(result.error, "retry_draft");
     setDraftBusy(null);
   };
 

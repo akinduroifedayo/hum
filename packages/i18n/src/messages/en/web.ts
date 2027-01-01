@@ -2185,6 +2185,7 @@ export const web = {
     "The work order is still in progress. Review your answers before you complete it.",
   "web.guestChoice.checkedDifferent":
     "The saved answers differ from what you sent. The work order is still in progress.",
+  "web.guestChoice.notDismissed": "The proposal wasn’t dismissed.",
   "web.guestChoice.moveUnanswered":
     "Hum didn’t answer. The work order may be complete.",
   "web.guestChoice.moveCheck":

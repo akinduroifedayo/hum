@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type CloseOut,
   type CloseOutValues,
@@ -11,6 +12,8 @@ import {
   seenMatches,
   type WorkOrderDetail,
 } from "@hum/session";
+import { closeOutCopy as words } from "../close-out-copy.ts";
+import { proposalView } from "../close-out-draft-model.ts";
 import {
   type CloseOutDraft,
   type CloseOutForm,
@@ -37,7 +40,14 @@ export interface Review {
   saved: CloseOutDraft;
   check: boolean;
   unanswered?: { expected: CloseOutValues; edited: ReadonlySet<Field> };
+  /** The unresolved check is for this press on Hum's draft, not for a save. */
+  lostDraft?: LostDraft | undefined;
   revision: number;
+}
+/** A press on Hum's draft that Hum never answered, and the draft's recording. */
+export interface LostDraft {
+  press: "dismiss_draft" | "retry_draft";
+  source: string | undefined;
 }
 
 export function reviewFields(review: Review) {
@@ -226,8 +236,42 @@ export function refreshGuest(
       revision: (old?.revision ?? 0) + Number(reopened),
       check: old?.check ?? false,
       ...(!action && old?.unanswered ? { unanswered: old.unanswered } : {}),
+      ...(old?.lostDraft ? { lostDraft: old.lostDraft } : {}),
     },
   };
+}
+
+/** A read answers a lost Dismiss or Try again. It says nothing about an
+ * older save, so every choice and answer stays as the read left it. */
+export function checkedDraft(form: CloseOutForm): CloseOutForm {
+  const { review } = form;
+  return review
+    ? { ...form, review: { ...review, check: false, lostDraft: undefined } }
+    : form;
+}
+
+/** What a read shows of Hum's draft. It can't show who changed it. */
+export function draftSays(
+  lost: LostDraft,
+  detail: Pick<WorkOrderDetail, "closeout_draft" | "media">,
+  viewerId: string,
+): string {
+  const draft = detail.closeout_draft ?? null;
+  if (draft?.state === "dismissed") return words.draft.dismissedToast;
+  if (draft?.state === "confirmed") return words.draft.confirmedToast;
+  const view = proposalView({
+    draft,
+    values: null,
+    edits: {},
+    media: detail.media,
+    viewerId,
+  });
+  if (!view) return t("web.guestChoice.checkedInProgress");
+  if (view.kind !== "ready") return view.line;
+  return lost.press === "dismiss_draft" &&
+    draft?.source_media_id === lost.source
+    ? t("web.guestChoice.notDismissed")
+    : words.draft.heading;
 }
 
 /** A read proves current contents, never the author of a write. Retire

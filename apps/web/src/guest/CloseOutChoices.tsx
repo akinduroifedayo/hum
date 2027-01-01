@@ -9,6 +9,7 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { keepArrowKeys, Radio, RadioGroup } from "@/radio.tsx";
+import { authCopy } from "../auth-copy.ts";
 import { closeOutCopy as words } from "../close-out-copy.ts";
 import type { CloseOutDraft } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -93,7 +94,12 @@ export function checkedMessage(press: Press, noteOnly?: boolean) {
 function message(review: Review, single: boolean, unsent: boolean) {
   const a = review.action;
   if (review.check)
-    return [t("web.guestChoice.unanswered"), t("web.guestChoice.checkBody")];
+    return [
+      review.lostDraft
+        ? authCopy.serverErrorTitle
+        : t("web.guestChoice.unanswered"),
+      t("web.guestChoice.checkBody"),
+    ];
   if (!a || review.unanswered) {
     const title = single
       ? t("web.guestChoice.passive")
@@ -158,8 +164,11 @@ export function choiceControls(
   const missing = outstanding(review, draft);
   const repeated = duplicates(draft);
   const omitted = omissions(saved.parts_used, draft);
+  // The warning belongs beside the press that went unanswered.
   const press =
-    review.action?.press === "confirm_draft" && hasProposal
+    (review.lostDraft
+      ? review.lostDraft.press === "dismiss_draft"
+      : review.action?.press === "confirm_draft") && hasProposal
       ? "confirm_draft"
       : !canSave || review.action?.press === "complete"
         ? "complete"

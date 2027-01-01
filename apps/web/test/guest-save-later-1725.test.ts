@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { t } from "@hum/i18n/web";
 import {
   type CloseOutValues,
   defaultCloseOutSetting,
@@ -28,6 +29,7 @@ Object.assign(globalThis, {
 const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
+const { authCopy } = await import("../src/auth-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
 const { createNotices } = await import("../src/guest/notices.ts");
@@ -49,6 +51,10 @@ const NOTE = "Seal weeps when hot";
 
 type Answer = { ok: boolean; value?: Props; error?: { error: string } };
 const DOWN: Answer = { ok: false, error: { error: "no_connection" } };
+const CHANGED: Answer = {
+  ok: false,
+  error: { error: "work_order_closeout_changed" },
+};
 const GONE: Answer = { ok: false, error: { error: "not_found" } };
 
 const entry = (kind: string, at: string) => ({
@@ -6935,6 +6941,69 @@ describe("guest recovery across visits", () => {
       assert.equal(guest.shows.note, NOTE);
       assert.equal(dismiss(), undefined);
     });
+
+    /** The result as it's read: words with a dot also have a spoken form. */
+    const resultOf = (guest: Guest) => {
+      const says = checkedResult(guest);
+      return says?.props ? says.props.children[0].props.children : says;
+    };
+    const silent = (guest: Guest) =>
+      guest
+        .rows()
+        .some((e) => [e.props.children].flat().includes(SERVER_SILENT));
+    const OTHER_SOURCE = "0190aaaa-0000-7000-8000-0000000000ff";
+    const DIFFERENT = t("web.guestChoice.checkedDifferent");
+    const SERVER_SILENT = authCopy.serverErrorTitle;
+
+    // The comparison belongs to the press before it. The check is Dismiss's.
+    for (const first of ["save", "confirm"] as const)
+      for (const [end, says, left] of [
+        ["dismissed", words.draft.dismissedToast, false],
+        ["never got it", t("web.guestChoice.notDismissed"), true],
+        ["confirmed by someone", words.draft.confirmedToast, false],
+        ["a different proposal", words.draft.heading, true],
+      ] as const)
+        it(`judges a lost Dismiss by the draft alone: ${end}, after ${first}`, async () => {
+          const { server, sent } = recorded();
+          const guest = await open(server);
+          guest.note(NOTE);
+          server.write({ note: "Staff" });
+          if (first === "save") guest.ask();
+          else {
+            server.fail.edit = CHANGED;
+            guest.draft("ConfirmAll");
+          }
+          await guest.settled();
+          sent.length = 0;
+          server.fail.confirm = DOWN;
+          find(guest, words.draft.dismiss)?.onClick();
+          await guest.settled();
+          assert.ok(find(guest, CHECK));
+          assert.ok(silent(guest), "the warning makes no claim about a save");
+          const draft = server.extra.closeout_draft;
+          if (end === "dismissed")
+            server.extra.closeout_draft = { ...draft, state: "dismissed" };
+          if (end === "confirmed by someone")
+            server.extra.closeout_draft = { ...draft, state: "confirmed" };
+          if (end === "a different proposal")
+            server.extra.closeout_draft = {
+              ...draft,
+              source_media_id: OTHER_SOURCE,
+            };
+          await guest.press(CHECK);
+          assert.equal(resultOf(guest), says);
+          assert.notEqual(resultOf(guest), DIFFERENT);
+          assert.equal(find(guest, CHECK), undefined);
+          assert.deepEqual(sent, ["dismiss_draft"]);
+          assert.equal(guest.shows.note, NOTE);
+          assert.equal(!!find(guest, words.draft.dismiss), left);
+          if (!left) return;
+          assert.equal(find(guest, words.draft.dismiss)?.disabled, false);
+          find(guest, words.draft.dismiss)?.onClick();
+          await guest.settled();
+          assert.deepEqual(sent, ["dismiss_draft", "dismiss_draft"]);
+          assert.equal(guest.shows.note, NOTE);
+        });
 
     it("refuses a write from the lost reply on, before the page redraws", async () => {
       const { server, sent } = recorded();
