@@ -86,18 +86,22 @@ export class HoldPlace extends Component<Props> {
     const region = this.props.region.current;
     const row = button.parentElement;
     const moved = () => topOf(button) - action;
+    const scroll = () => {
+      paneNow(button, pane).scrollTop += moved();
+    };
     if (region && "reserved" in region.dataset && moved() > 0)
       reserve(region, region.offsetHeight - moved());
-    pane.scrollTop += moved();
+    scroll();
     if (moved() < -1 && region) {
       // The space brings the page's own gap with it, so measure after.
       reserve(region, region.offsetHeight + 1);
       if (moved() < 0) reserve(region, region.offsetHeight - moved());
-      pane.scrollTop += moved();
+      scroll();
     }
-    if (moved() > 1 && row?.style) {
+    // On a page that doesn't fill the screen, the empty part fills up first.
+    for (let i = 0; i < 50 && moved() > 1 && row?.style; i++) {
       row.style.paddingBottom = `${Math.ceil(spaceIn(row) + moved())}px`;
-      pane.scrollTop += moved();
+      scroll();
     }
   }
 
@@ -123,6 +127,12 @@ function reserve(region: HTMLElement, height: number) {
   } else delete region.dataset.reserved;
 }
 
+/** Space can make a page scroll that was too short to before. */
+function paneNow(element: Element, pane: Element) {
+  const now = scrollParent(element);
+  return now === document.scrollingElement ? pane : now;
+}
+
 const spaceIn = (row: HTMLElement | null) =>
   Number.parseFloat(row?.style?.paddingBottom ?? "") || 0;
 
@@ -131,8 +141,9 @@ const spaceIn = (row: HTMLElement | null) =>
 function giveBack(row: HTMLElement | null, { pane, height }: Places) {
   const space = spaceIn(row);
   if (!row || !space) return;
-  const grown = pane.scrollHeight - space - height;
-  const below = pane.scrollHeight - pane.clientHeight - pane.scrollTop;
+  const area = paneNow(row, pane);
+  const grown = area.scrollHeight - space - height;
+  const below = area.scrollHeight - area.clientHeight - area.scrollTop;
   const spare = Math.floor(Math.min(space, grown, below));
   if (spare > 0) row.style.paddingBottom = `${space - spare}px`;
 }

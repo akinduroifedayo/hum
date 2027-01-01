@@ -8238,7 +8238,8 @@ describe("guest recovery across visits", () => {
       let real: Document | undefined;
       beforeEach(() => {
         real = globalThis.document;
-        Object.assign(globalThis, { document: {} });
+        const scrollingElement = { clientHeight: 750, scrollHeight: 750 };
+        Object.assign(globalThis, { document: { scrollingElement } });
       });
       afterEach(() => {
         if (real) Object.assign(globalThis, { document: real });
@@ -8427,6 +8428,15 @@ describe("guest recovery across visits", () => {
             }
           assert.ok(Math.max(...spaces) <= 190, spaces.join());
         });
+
+      it("keeps the actions when the page was too short to scroll until then", () => {
+        const p = page({ check: null, action: 300, scroll: 0, length: 600 });
+        const before = p.action();
+        p.step(grow(p, 95));
+        assert.equal(p.action(), before);
+        p.step(grow(p, -95));
+        assert.equal(p.action(), before);
+      });
 
       it("lets the guest's own edit move the page, and no later change", () => {
         const p = page({ check: null, action: 2000, scroll: 1500 });
