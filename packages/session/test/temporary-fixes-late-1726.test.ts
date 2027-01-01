@@ -145,6 +145,80 @@ describe("what a waiting statement does (#1726)", () => {
   });
 });
 
+describe("the history of a fix's answers (#1726)", () => {
+  const yes = keep(answer("yes"));
+  const read = (
+    records: TemporaryFixRecord[],
+    waiting: TemporaryFixCommand[] = [],
+    moves = FINISHED,
+  ) =>
+    temporaryFixes({
+      records: [keep(mark(pipe)), keep(link), ...records],
+      events: moves,
+      waiting: waiting.map((command) => ({
+        review_id: `r-${command.id}`,
+        command,
+        said_by: { id: id(31), name: "Dana" },
+      })),
+    })[0]?.history;
+  const report = (said: TemporaryFixCommand, waiting: boolean) => ({
+    id: said.id,
+    said: said.kind === "answer" ? said.answer : said.kind,
+    at: AT,
+    by: waiting ? id(31) : id(30),
+    by_name: waiting ? "Dana" : "Luis",
+    awaiting_review: waiting,
+    review_id: waiting ? `r-${said.id}` : null,
+  });
+
+  it("keeps a Yes with every report against it, waiting or recorded", () => {
+    assert.deepEqual(read([yes]), [{ answer: yes, counts: true, against: [] }]);
+    for (const said of [
+      mark(repaired, 201),
+      answer("no", 204),
+      answer("unsure", 205),
+    ]) {
+      assert.deepEqual(read([yes], [said]), [
+        { answer: yes, counts: false, against: [report(said, true)] },
+      ]);
+      assert.deepEqual(read([yes, keep(said)])?.[0], {
+        answer: yes,
+        counts: false,
+        against: [report(said, false)],
+      });
+    }
+  });
+
+  it("names nothing said of another round, fix or repair, nor an answer replaced since", () => {
+    for (const said of [
+      mark({ work_order_id: REPAIR, round: 1 }, 202),
+      mark({ work_order_id: id(21), round: 0 }, 203),
+      answer("no", 207, 1),
+    ])
+      assert.deepEqual(read([yes], [said])?.[0]?.against, []);
+    const no = answer("no", 90);
+    const now = keep({ ...answer("yes"), replaces: [no.id] } as typeof no);
+    assert.deepEqual(read([keep(no), now]), [
+      { answer: keep(no), counts: false, against: [] },
+      { answer: now, counts: true, against: [] },
+    ]);
+  });
+
+  it("keeps the Yes of a round that was reopened, and a report about it", () => {
+    const said = mark(repaired, 201);
+    const back = [
+      ...FINISHED,
+      ...events(["closed", "in_progress"]).map((e) => ({
+        ...e,
+        sync_seq: "9",
+      })),
+    ];
+    assert.deepEqual(read([yes], [said], back), [
+      { answer: yes, counts: false, against: [report(said, true)] },
+    ]);
+  });
+});
+
 describe("an accepted late statement (#1726)", () => {
   const decide = (
     command: TemporaryFixCommand,

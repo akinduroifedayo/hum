@@ -423,6 +423,11 @@ describe("late evidence that waits (#1726)", () => {
       { review_id: waits.review, repair_id: open.repair },
     ]);
     assert.equal((await of(to.app, pending.order))?.doubts.length, 1);
+    const [said] = (await of(to.app, open.order))?.history ?? [];
+    assert.deepEqual(
+      [said?.answer.by_name, said?.counts, said?.against[0]?.review_id],
+      ["Luis", false, waits.review],
+    );
 
     let skew = 0;
     const there = createSyncService({

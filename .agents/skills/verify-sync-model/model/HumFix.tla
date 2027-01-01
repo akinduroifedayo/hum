@@ -119,7 +119,8 @@ EntryOpensAgain(s) == Decide(s, {"accepted", "rejected"}, "waiting")
 HumFinalizesAccept(s) ==
   /\ entry[s] = "accepted" /\ entry' = [entry EXCEPT ![s] = "recorded"]
   /\ reviewed' = reviewed \cup {s}
-  /\ records' = records \cup {<<s, IF Mutant = "accept_for_now" THEN round ELSE names[s]>>}
+  /\ records' = {p \in records : ~(Mutant = "accept_erases_yes" /\ s = "mark" /\ p[1] = "yes")}
+                 \cup {<<s, IF Mutant = "accept_for_now" THEN round ELSE names[s]>>}
   /\ copies' = [copies EXCEPT ![s] = @ + 1]
   /\ IF Mutant = "accept_reopens" /\ status = "closed" /\ round < MaxRound
      THEN Move("open", "supervisor") /\ round' = round + 1
@@ -181,11 +182,14 @@ SupervisorStands == bySupervisor => Resolved
 \* Accepting never changes status or finish: nor the round, nor any event, so nor who and when.
 AcceptKeepsWork == [][(\E s \in Said : entry[s] = "accepted" /\ entry'[s] = "recorded")
                       => UNCHANGED work]_vars
+\* What was recorded stays readable (TemporaryFix.history), also a Yes that no longer counts.
+RecordsStay == [][records \subseteq records']_vars
 
 (* --- Witnesses: each must be broken, or the rules above hold vacuously --- *)
 NeverDoubted == ~(WaitsNow("mark") /\ Finished /\ Recorded("yes", round) /\ ~bySupervisor)
 NeverDoubtedByNo == ~(WaitsNow("no") /\ Finished /\ Recorded("yes", round))
 NeverAcceptedWhenClosed == ~("mark" \in reviewed /\ status = "closed" /\ names["mark"] = round)
+NeverYesKeptUnderMark == ~("mark" \in reviewed /\ Recorded("mark", round) /\ Recorded("yes", round))
 NeverAcceptedAfterReopen == ~\E s \in reviewed : names[s] < round
 NeverEarlierRoundWaits == ~(status = "open" /\ \E s \in Said : entry[s] = "waiting" /\ names[s] < round)
 NeverLateYesCounted == ~(ByRepair /\ "yes" \in reviewed)

@@ -148,6 +148,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `WaitingNoBlocks` | So does a waiting No, which stands for "unsure" too. This is the cautious reading of #1726, not yet ruled on. | `ignore_waiting_no` |
 | `LateYesWaits` | A late Yes resolves nothing until its accept is final. | `count_waiting_yes` |
 | `AcceptKeepsWork` | Accepting never changes status or finish: the repair's status, round and events, so who finished it and when, stay as they were. | `accept_reopens`, `accept_finishes_again` |
+| `RecordsStay` | What was recorded stays readable: an earlier Yes is still there under an accepted report that takes its support away. | `accept_erases_yes` |
 | `LateIsReviewed` | A late statement is recorded only by an accept. | `late_recorded` |
 | `RecordedOnce` | A statement is one record, however often and by whatever route it is sent. | `no_statement_id` |
 | `KeepsItsRound` | A record is for the round its author named, also when the repair came back before the accept. | `accept_for_now` |
@@ -271,7 +272,7 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. The sync, media and PM 
 | `SupervisorResolves` | `applyTemporaryFix` with a `resolve` |
 | `ReviewerAccepts`, `ReviewerRejects`, `EntryOpensAgain` | `review`, `undoReview`, and `applyDecision` when it no longer applies |
 | `HumFinalizesAccept`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor` with `acceptEffect`'s `attach`, then `applyTemporaryFix` with `late`; `hum_temporary_fix_record_rules` (`0265`) has no status rule to pass |
-| `Against`, `Resolved` | `waitsAgainst` and `temporaryFixes`, on what `evidenceOf` reads in one statement: the records, the events and the entries not final |
+| `records`, `Against`, `Resolved` | `history`, `waitsAgainst` and `temporaryFixes`, on what `evidenceOf` reads in one statement: the records, the events and the entries not final |
 
 `HumPm.tla` describes the PM engine, `packages/session/src/pm-schedule.ts`, and the order in which `settlePmMeter` (`packages/session/src/pm-meter.ts`) and `apps/server/src/pms.ts` chain its steps. Each action is one transaction on the PM's current day. When the server reaches a step on a later day, `advanceTo` evaluates every day between first, which is `Tick`s and then the step. A late reading is the one exception: `settlePmMeter` corrects on the day the PM stands at and then advances to today, which is `Correct` and then `Tick`s. On a meter PM the server settles to the last confirmed reading before every other step (`settleWith` in `pms.ts`); the model does the same (`Settled`). When one reading jumps past several due points, its step makes the order for the first, and the next settle records the others.
 

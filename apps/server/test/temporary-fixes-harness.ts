@@ -256,6 +256,15 @@ export async function startPlant(
     return rows[0]?.n ?? 0;
   }
 
+  /** Until this many sessions wait for a lock. */
+  async function waits(count: number) {
+    const until = Date.now() + 10_000;
+    while ((await waiting()) < count) {
+      assert.ok(Date.now() < until, `${count} never waited`);
+      await new Promise((done) => setTimeout(done, 5));
+    }
+  }
+
   /**
    * Runs `acts` on connections of their own at the same time, and decides who
    * goes first: each is waiting for the row before the next one starts.
@@ -274,11 +283,7 @@ export async function startPlant(
         const one = act();
         one.catch(() => {});
         going.push(one);
-        const until = Date.now() + 10_000;
-        while ((await waiting()) < going.length) {
-          assert.ok(Date.now() < until, `act ${going.length} never waited`);
-          await new Promise((done) => setTimeout(done, 5));
-        }
+        await waits(going.length);
       }
     } finally {
       await gate.query("COMMIT");
@@ -333,6 +338,7 @@ export async function startPlant(
     send,
     linked,
     stored,
+    waits,
     inTurn,
     directly,
     setRoles,

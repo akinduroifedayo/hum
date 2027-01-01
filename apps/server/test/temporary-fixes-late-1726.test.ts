@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import type { AuditEntryView, FixRef, TemporaryFixCommand } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
+import { lockOpening } from "../src/ready-alternatives.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { temporaryFixesAt, temporaryFixesOn } from "../src/temporary-fixes.ts";
 import { closeOutRuleAt } from "./sync-harness.ts";
@@ -627,6 +628,125 @@ describe("a late report that a repair was temporary (#1726)", () => {
   });
 });
 
+describe("an earlier Yes stays in the history (#1726)", () => {
+  /** The one Yes on a fix as `who` reads it, and what is shown against it. */
+  const yesOf = async (fix: FixRef, who = "Vera") => {
+    const { history } = (await on(fix.work_order_id, who)).fixes[0] ?? {};
+    const yes = history?.filter((h) => h.answer.answer === "yes") ?? [];
+    assert.equal(yes.length, 1);
+    return yes[0] as NonNullable<(typeof yes)[0]>;
+  };
+
+  it("with who said it and when, in doubt, and after the report is accepted or rejected", async () => {
+    for (const decided of [accepted, rejected]) {
+      const { fix, repaired } = await resolvedFix();
+      const was = await yesOf(fix);
+      assert.deepEqual([was.counts, was.against], [true, []]);
+      assert.equal(was.answer.by, p.person("Luis"));
+      assert.equal(was.answer.by_name, "Luis");
+      assert.ok(Date.parse(was.answer.at) > 0);
+
+      const said = mark(repaired);
+      const review = late(await phone("Luis", said));
+      const doubted = await yesOf(fix, "Priya");
+      assert.deepEqual(doubted.answer, was.answer);
+      assert.equal(doubted.counts, false);
+      const [report, ...more] = doubted.against;
+      assert.ok(report);
+      assert.deepEqual(more, []);
+      assert.deepEqual(
+        { ...report, at: Date.parse(report.at) },
+        {
+          id: said.id,
+          said: "mark",
+          at: Date.parse(said.at),
+          by: p.person("Luis"),
+          by_name: "Luis",
+          awaiting_review: true,
+          review_id: review,
+        },
+      );
+      const all = await temporaryFixesAt(
+        p.h.appPool,
+        p.person("Priya"),
+        p.site,
+      );
+      assert.ok("fixes" in all);
+      assert.deepEqual(
+        all.fixes.find((f) => f.fix.work_order_id === fix.work_order_id)
+          ?.history,
+        [doubted],
+      );
+
+      await decided(review);
+      const after = await yesOf(fix);
+      assert.deepEqual(after.answer, was.answer);
+      if (decided === rejected)
+        assert.deepEqual([after.counts, after.against], [true, []]);
+      else {
+        assert.equal(after.counts, false);
+        assert.deepEqual(
+          after.against.map((r) => [
+            r.id,
+            r.by_name,
+            r.awaiting_review,
+            r.review_id,
+          ]),
+          [[said.id, "Luis", false, null]],
+        );
+      }
+    }
+  });
+
+  it("beside a late No or unsure, and beside a supervisor's own resolution", async () => {
+    for (const said of ["no", "unsure"] as const) {
+      const { fix, repair } = await resolvedFix();
+      kept(await p.send("Priya", resolve(fix)));
+      const was = await yesOf(fix);
+      const review = late(
+        await phone(
+          "Luis",
+          answer(fix, repair, { answer: said, replaces: [was.answer.id] }),
+        ),
+      );
+      const doubted = await yesOf(fix);
+      assert.deepEqual(doubted.answer, was.answer);
+      assert.deepEqual(
+        doubted.against.map((r) => [r.said, r.awaiting_review]),
+        [[said, true]],
+      );
+      assert.equal((await fixOf(fix)).outstanding, false);
+      await accepted(review);
+      const after = await yesOf(fix);
+      assert.deepEqual(after.answer, was.answer);
+      assert.deepEqual(
+        after.against.map((r) => [r.said, r.awaiting_review]),
+        [[said, false]],
+      );
+    }
+  });
+
+  it("tells who sent a waiting report only to its author and who may settle it", async () => {
+    const { fix, repaired } = await resolvedFix();
+    const review = late(await phone("Luis", mark(repaired)));
+    for (const [who, told] of [
+      ["Luis", true],
+      ["Priya", true],
+      ["Ada", true],
+      ["Dana", false],
+      ["Paul", false],
+      ["Vera", false],
+    ] as const) {
+      const { against } = await yesOf(fix, who);
+      assert.deepEqual(
+        against.map((r) => [r.review_id, r.by, r.by_name]),
+        [[review, told ? p.person("Luis") : null, told ? "Luis" : null]],
+        who,
+      );
+    }
+  });
+});
+
 describe("a late answer (#1726)", () => {
   it("of Yes resolves nothing until accepted, and then only its own fix", async () => {
     const { fix, repair } = await p.linked();
@@ -883,6 +1003,113 @@ describe("who decides, and what they race (#1726)", () => {
     }
   });
 
+  it("an accept holds the job without writing it, beside a start, a reopening and an opening being filled", async () => {
+    // Accepting locks the fix's job and the repair by id. A start or a reopening
+    // holds its job, then waits for its people's time while a confirmation has
+    // it (0267). The accept asks for neither, so no wait can come back to it.
+    const deadlocks = async () =>
+      (
+        await p.h.pool.query(
+          "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+        )
+      ).rows[0].deadlocks;
+    /** The version of the row: a lock leaves it, any write moves it. */
+    const written = async (...orders: string[]) =>
+      (
+        await p.h.pool.query(
+          "SELECT id, xmin::text, ctid::text FROM work_order WHERE id = ANY ($1) ORDER BY id",
+          [orders],
+        )
+      ).rows;
+    const was = await deadlocks();
+    for (const first of ["accept", "start"])
+      for (const final of [false, true]) {
+        const { fix, repair } = await unanswered();
+        const opened = await p.job("Luis", "Grease bearing");
+        const review = late(await phone("Luis", answer(fix, repair)));
+        if (final) {
+          const before = await written(fix.work_order_id, repair);
+          applied(await accept(review));
+          skew += REVIEW_UNDO_GRACE_MS + 1;
+          assert.deepEqual(await written(fix.work_order_id, repair), before);
+        }
+        const deciding = async () =>
+          final ? p.h.sync.finalizeDue() : applied(await accept(review));
+        const confirm = await p.h.appPool.connect();
+        try {
+          await confirm.query("BEGIN");
+          await lockOpening(
+            { client: confirm, actor: p.person("Paul") },
+            p.site,
+            opened,
+            {
+              day: "2027-01-04",
+              shift_id: randomUUID(),
+              scheduled_start_time: "08:00",
+              crew_id: null,
+              lead_id: p.person("Luis"),
+            },
+          );
+          // Held by the opening, the accept still goes through alone.
+          if (first === "accept") {
+            const before = await written(fix.work_order_id, repair);
+            await deciding();
+            assert.deepEqual(await written(fix.work_order_id, repair), before);
+          }
+          // Under way again: it holds the repair and waits for Luis's time.
+          const back = p.reopen(repair);
+          back.catch(() => {});
+          await p.waits(1);
+          const after = first === "start" ? deciding() : undefined;
+          after?.catch(() => {});
+          if (after) await p.waits(2);
+          // What a confirmation goes on to lock: its own job again.
+          await confirm.query(
+            "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+            [opened],
+          );
+          await confirm.query("COMMIT");
+          await back;
+          await after;
+        } finally {
+          await confirm.query("ROLLBACK");
+          confirm.release();
+        }
+        await pastUndo();
+        const job = await jobOf(repair);
+        assert.equal(job.job.status, "in_progress");
+        assert.equal((await entryOf(review)).resolution, "accepted");
+        assert.equal((await p.stored(fix.work_order_id)).records.length, 3);
+      }
+    assert.equal(await deadlocks(), was);
+  });
+
+  it("an accept and its author's access being changed both finish, in either order", async () => {
+    // The accept holds the jobs when it asks for the author's row. Whoever
+    // changes their access holds that row and asks for no job.
+    const both = ["Technician", "Supervisor"] as const;
+    for (const [author, acceptFirst] of [
+      ["Ines", true],
+      ["Omar", false],
+    ] as const) {
+      const { fix, repair, repaired } = await resolvedFix();
+      const who = await p.member(author, [...both]);
+      const review = late(await phone(who, mark(repaired)));
+      const acts = [
+        () => accept(review),
+        () => p.setRoles(who, ["Technician"], [...both]),
+      ] as const;
+      const ended = await p.inTurn<unknown[]>(
+        "person",
+        p.person(who),
+        ...(acceptFirst ? acts : ([acts[1], acts[0]] as const)),
+      );
+      assert.equal(ended.length, 2);
+      assert.equal((await jobOf(repair)).job.status, "closed");
+      assert.equal((await fixOf(fix)).outstanding, true);
+    }
+  });
+
   it("only someone who may settle late entries when they decide", async () => {
     const { fix, repaired } = await resolvedFix();
     const review = late(await phone("Luis", mark(repaired)));
@@ -1034,6 +1261,7 @@ describe("late evidence on work a person can't open (#1726)", () => {
     assert.equal(seen.outstanding, true);
     assert.deepEqual(seen.doubts, []);
     assert.equal(seen.doubt_out_of_sight, true);
+    assert.deepEqual(seen.history, []);
     assert.equal(seen.resolved_out_of_sight, false);
     for (const secret of [repair, review, p.person("Luis"), "Luis"])
       assert.ok(!JSON.stringify(seen).includes(secret), secret);

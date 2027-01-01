@@ -259,6 +259,11 @@ const MUTANTS = {
     mutant: "accept_finishes_again",
     breaks: ["AcceptKeepsWork"],
   },
+  fix_accept_erases_yes: {
+    instance: "fix",
+    mutant: "accept_erases_yes",
+    breaks: ["RecordsStay"],
+  },
   fix_accept_for_now: {
     instance: "fix",
     mutant: "accept_for_now",
@@ -630,6 +635,7 @@ const WITNESSES = {
   NeverDoubted: "fix",
   NeverDoubtedByNo: "fix",
   NeverAcceptedWhenClosed: "fix",
+  NeverYesKeptUnderMark: "fix",
   NeverAcceptedAfterReopen: "fix",
   NeverEarlierRoundWaits: "fix",
   NeverLateYesCounted: "fix",

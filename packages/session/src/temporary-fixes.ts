@@ -117,6 +117,8 @@ export interface WaitingTemporaryFix {
   /** Its entry in the review queue, which has its own rules on who reads it. */
   review_id: string;
   command: TemporaryFixCommand;
+  /** Who said it, where that is known. Not everyone who reads the fix may be told. */
+  said_by?: { id: string; name: string };
 }
 
 export interface TemporaryFixEvidence {
@@ -131,6 +133,30 @@ export interface TemporaryFixEvidence {
 export interface TemporaryFixDoubt {
   review_id: string;
   repair_id: string;
+}
+
+/** A report that speaks against a repair's Yes: recorded, or waiting for review. */
+export interface TemporaryFixReport {
+  /** The statement's own id, which stays the same once it is accepted. */
+  id: string;
+  /** "mark": the repair was itself temporary. Otherwise it didn't resolve this fix. */
+  said: "mark" | "no" | "unsure";
+  at: string;
+  /** Null when the reader may not be told who. */
+  by: string | null;
+  by_name: string | null;
+  awaiting_review: boolean;
+  /** Its entry, while it waits. */
+  review_id: string | null;
+}
+
+/** One answer ever recorded about a fix, whatever became of it. */
+export interface TemporaryFixHistory {
+  answer: RecordOf<"answer">;
+  /** Whether it is part of what resolves the fix now. */
+  counts: boolean;
+  /** What speaks against a Yes, in the repair's round it was said of. */
+  against: TemporaryFixReport[];
 }
 
 export interface TemporaryFix {
@@ -149,6 +175,11 @@ export interface TemporaryFix {
    * resolve the fix.
    */
   doubts: TemporaryFixDoubt[];
+  /**
+   * Every answer given, as it was said, oldest first. An earlier Yes stays
+   * here when a report, a later answer or a reopening stops it counting.
+   */
+  history: TemporaryFixHistory[];
   /** True while nothing resolves it. */
   outstanding: boolean;
 }
@@ -253,19 +284,84 @@ function answersOn(
  * Whether a waiting statement speaks against a repair's Yes for a fix: the
  * repair was itself temporary in that round, or it didn't resolve this fix.
  * Counting a waiting No or "unsure" is the cautious reading, until the product
- * owner rules on it (#1726): drop the second case to let the Yes stand.
+ * owner rules on it (#1726): keep only "mark" to let the Yes stand.
  */
 const waitsAgainst = (
   said: TemporaryFixCommand,
   fix: FixRef,
   repair: FixRef,
-): boolean =>
-  (said.kind === "mark" && sameFix(said.fix, repair)) ||
-  (said.kind === "answer" &&
+): boolean => {
+  const against = saidAgainst(said, fix, repair);
+  return against === "mark" || against === "no" || against === "unsure";
+};
+
+/** What a statement says against a repair's Yes, or null when it says nothing. */
+function saidAgainst(
+  said: TemporaryFixCommand,
+  fix: FixRef,
+  repair: FixRef,
+): TemporaryFixReport["said"] | null {
+  if (said.kind === "mark") return sameFix(said.fix, repair) ? "mark" : null;
+  return said.kind === "answer" &&
     said.answer !== "yes" &&
     sameFix(said.fix, fix) &&
     said.repair_id === repair.work_order_id &&
-    said.repair_round === repair.round);
+    said.repair_round === repair.round
+    ? said.answer
+    : null;
+}
+
+/** A fix's answers as they were said, each Yes with what speaks against it. */
+function historyOf(
+  fix: FixRef,
+  support: TemporaryFix["support"],
+  records: readonly TemporaryFixRecord[],
+  waiting: readonly WaitingTemporaryFix[],
+): TemporaryFixHistory[] {
+  const given = records
+    .filter(ofKind("answer"))
+    .filter((r) => sameFix(r.fix, fix))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || byId(a, b));
+  const replaced = new Set(given.flatMap((r) => r.replaces));
+  const reports = [
+    ...records
+      .filter((r) => !replaced.has(r.id))
+      .sort(byId)
+      .map((r) => ({
+        command: r as TemporaryFixCommand,
+        said_by: { id: r.by, name: r.by_name },
+        review_id: null,
+      })),
+    ...waiting,
+  ];
+  return given.map((answer) => {
+    const { repair_id, repair_round } = answer;
+    const repair = { work_order_id: repair_id, round: repair_round };
+    return {
+      answer,
+      counts: support.includes(answer),
+      against:
+        answer.answer !== "yes"
+          ? []
+          : reports.flatMap(({ command, said_by, review_id }) => {
+              const said = saidAgainst(command, fix, repair);
+              return said === null
+                ? []
+                : [
+                    {
+                      id: command.id,
+                      said,
+                      at: command.at,
+                      by: said_by?.id ?? null,
+                      by_name: said_by?.name ?? null,
+                      awaiting_review: review_id !== null,
+                      review_id,
+                    },
+                  ];
+            }),
+    };
+  });
+}
 
 /** Every fix marked, resolved or not, in the order of its work order and round. */
 export function temporaryFixes({
@@ -322,6 +418,7 @@ export function temporaryFixes({
         repair_ids: repairIds,
         support,
         doubts,
+        history: historyOf(fix, support, records, waiting),
         outstanding: support.length === 0,
       };
     })

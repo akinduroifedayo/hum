@@ -146,7 +146,12 @@ async function evidenceOf(
   const { rows } = await db.query<{
     records: RecordRow[];
     events: unknown[];
-    waiting: { review_id: string; change: Change }[];
+    waiting: {
+      review_id: string;
+      by: string;
+      by_name: string | null;
+      change: Change;
+    }[];
     open: string[];
     here: string[];
   }>(
@@ -165,7 +170,9 @@ async function evidenceOf(
           AND (r.repair_id IS NULL OR r.repair_id IN (SELECT id FROM live))) AS records,
        (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.sync_seq), '[]') FROM work_order_event e
         WHERE e.work_order_id IN (SELECT id FROM live)) AS events,
-       (SELECT coalesce(jsonb_agg(jsonb_build_object('review_id', c.id, 'change', ch.payload)
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('review_id', c.id, 'by', c.client_person_id,
+           'by_name', (SELECT p.name FROM person p WHERE p.id::text = c.client_person_id),
+           'change', ch.payload)
                                   ORDER BY c.sync_seq), '[]')
         FROM ${WAITING}
           AND lower(ch.payload -> 'fields' ->> 'work_order_id') IN (SELECT id::text FROM live)) AS waiting,
@@ -183,12 +190,12 @@ async function evidenceOf(
         throw new Error("work_order_event row does not read as an event");
       return event;
     }),
-    waiting: found.waiting.map(({ review_id, change }) => {
+    waiting: found.waiting.map(({ review_id, by, by_name, change }) => {
       // Only one that read was routed to review.
       const command = temporaryFixOf(change);
       if (!command)
         throw new Error("waiting temporary fix does not read as a statement");
-      return { review_id, command };
+      return { review_id, command, said_by: { id: by, name: by_name ?? "" } };
     }),
     open: new Set(found.open),
     here: new Set(found.here),
@@ -527,27 +534,50 @@ export interface SeenTemporaryFix extends TemporaryFix {
   doubt_out_of_sight: boolean;
 }
 
+/** What one reader may be told: the work they can open, and about late entries. */
+interface Reader {
+  id: string;
+  open: ReadonlySet<string>;
+  /** Who sent a waiting entry is for its author and who may settle it, as in the inbox. */
+  settles: boolean;
+}
+
 /** Takes out the repairs this reader can't open, with who and what they said. */
-export function asSeen(
+function asSeen(
   fix: TemporaryFix,
-  open: ReadonlySet<string>,
+  { id, open, settles }: Reader,
 ): SeenTemporaryFix {
   const support = fix.support.filter(
     (r) => r.kind === "resolve" || open.has(r.repair_id),
   );
   return {
     ...fix,
-    repair_ids: fix.repair_ids.filter((id) => open.has(id)),
+    repair_ids: fix.repair_ids.filter((repair) => open.has(repair)),
     support,
     doubts: fix.doubts.filter((d) => open.has(d.repair_id)),
+    history: fix.history
+      .filter(({ answer }) => open.has(answer.repair_id))
+      .map((said) => ({
+        ...said,
+        against: said.against.map((report) =>
+          !report.awaiting_review || settles || report.by === id
+            ? report
+            : { ...report, by: null, by_name: null },
+        ),
+      })),
     resolved_out_of_sight: !fix.outstanding && support.length === 0,
     doubt_out_of_sight:
       fix.outstanding && fix.doubts.some((d) => !open.has(d.repair_id)),
   };
 }
 
-const mayRead = async (db: Db, personId: string, siteId: string) =>
-  mayDo(await rolesAt(db, personId, siteId), "readSiteRecords");
+/** What they may read here, or null when that is nothing. */
+async function readerAt(db: Db, personId: string, siteId: string) {
+  const held = await rolesAt(db, personId, siteId);
+  return mayDo(held, "readSiteRecords")
+    ? { id: personId, settles: mayDo(held, "settleAnyConflict") }
+    : null;
+}
 
 /** Every temporary fix at a site on work this person can open, resolved or not. */
 export async function temporaryFixesAt(
@@ -555,12 +585,13 @@ export async function temporaryFixesAt(
   personId: string,
   siteId: string,
 ): Promise<{ fixes: SeenTemporaryFix[] } | { error: "not_found" }> {
-  if (!(await mayRead(db, personId, siteId))) return { error: "not_found" };
+  const reader = await readerAt(db, personId, siteId);
+  if (!reader) return { error: "not_found" };
   const { open, ...evidence } = await evidenceOf(db, personId, siteId, null);
   return {
     fixes: temporaryFixes(evidence)
       .filter(({ fix }) => open.has(fix.work_order_id))
-      .map((fix) => asSeen(fix, open)),
+      .map((fix) => asSeen(fix, { ...reader, open })),
   };
 }
 
@@ -574,7 +605,8 @@ export async function temporaryFixesOn(
   | { fixes: SeenTemporaryFix[]; asked: ReturnType<typeof fixesAskedOn> }
   | { error: "not_found" }
 > {
-  if (!(await mayRead(db, personId, siteId))) return { error: "not_found" };
+  const reader = await readerAt(db, personId, siteId);
+  if (!reader) return { error: "not_found" };
   const { open, here, ...evidence } = await evidenceOf(
     db,
     personId,
@@ -585,7 +617,7 @@ export async function temporaryFixesOn(
   return {
     fixes: temporaryFixes(evidence)
       .filter(({ fix }) => fix.work_order_id === workOrderId)
-      .map((fix) => asSeen(fix, open)),
+      .map((fix) => asSeen(fix, { ...reader, open })),
     asked: fixesAskedOn(workOrderId, evidence).filter(({ fix }) =>
       open.has(fix.work_order_id),
     ),
