@@ -26,9 +26,15 @@ const PLAIN = { closest: () => null };
 
 let page = new EventTarget();
 let stop = () => {};
+/** What waits until the browser has done all it is doing. */
+let tasks: (() => void)[] = [];
+const nextTask = () => {
+  for (const task of tasks.splice(0)) task();
+};
 beforeEach(() => {
   page = new EventTarget();
-  stop = watchPresses(page);
+  tasks = [];
+  stop = watchPresses(page, null, (then) => tasks.push(then));
 });
 afterEach(() => stop());
 
@@ -93,8 +99,8 @@ describe("A press an answer lands in the middle of (#1707)", () => {
       down(finished);
       change();
       assert.equal(click(finished), false);
-      // As for a part that presses itself when it hears of no click.
-      assert.equal(click(finished, -1, 0), false);
+      // That press is over: a script's or a screen reader's is none of it.
+      assert.ok(click(finished, -1, 0));
       down(finished);
       assert.ok(click(finished));
     });
@@ -183,6 +189,105 @@ describe("A press an answer lands in the middle of (#1707)", () => {
       });
   });
 
+  describe("that never became a click, and then a script's or a screen reader's", () => {
+    const up = (on: unknown, more = {}) => {
+      hears("pointerup", on, { pointerId: 1, pointerType: "mouse", ...more });
+      nextTask();
+    };
+    const ends: [string, () => void][] = [
+      [
+        "let go elsewhere",
+        () => {
+          down(finished);
+          up(returned);
+        },
+      ],
+      [
+        "let go elsewhere by a finger",
+        () => {
+          down(finished, 7, { pointerType: "touch" });
+          up(finished, { pointerId: 7, pointerType: "touch" });
+        },
+      ],
+      [
+        "by the right button",
+        () => {
+          down(finished, 1, { button: 2 });
+          hears("contextmenu", finished);
+          up(finished, { button: 2 });
+        },
+      ],
+      [
+        "by the middle button",
+        () => {
+          down(finished, 1, { button: 1 });
+          up(finished, { button: 1 });
+        },
+      ],
+      [
+        "that opened a menu",
+        () => {
+          down(finished);
+          hears("contextmenu", finished);
+        },
+      ],
+      [
+        "that dragged",
+        () => {
+          down(finished);
+          hears("dragstart", finished);
+        },
+      ],
+      [
+        "called off",
+        () => {
+          down(finished);
+          hears("pointercancel", finished);
+        },
+      ],
+      [
+        "as they went to another window",
+        () => {
+          down(finished);
+          key(finished, "Space");
+          hears("blur", page);
+        },
+      ],
+      [
+        "of Space that came up elsewhere",
+        () => {
+          key(finished, "Space");
+          keyUp(returned, "Space");
+          nextTask();
+        },
+      ],
+    ];
+    for (const [what, end] of ends)
+      it(`counts, after one ${what}`, () => {
+        end();
+        change();
+        assert.ok(click(finished, -1, 0));
+        assert.ok(click(finished, -1, 1));
+        const isFinger = what.includes("finger");
+        if (!isFinger) assert.ok(click(finished, undefined, 1));
+      });
+    it("still hears a finger's click that comes late", () => {
+      down(finished, 7, { pointerType: "touch" });
+      up(finished, { pointerId: 7, pointerType: "touch" });
+      change();
+      assert.equal(click(finished, 7), false);
+    });
+    it("counts where the reader's own pointer was somewhere else", () => {
+      const at = { pointerType: "mouse", width: 0, height: 0 };
+      down(returned, 1, at);
+      assert.ok(click(finished, 1));
+    });
+  });
+
+  it("leaves a key that says no name, as when a browser fills a field", () => {
+    assert.ok(hears("keydown", finished));
+    assert.ok(hears("keyup", finished));
+  });
   it("hears nothing once the page has gone", () => {
     stop();
     down(finished);
@@ -344,6 +449,22 @@ describe("A press from before a change, heard after it (#1786)", () => {
     assert.ok(press(row, between), "it is back where they saw it");
     assert.equal(press(row, before), false);
   });
+  it("still knows a change once the next ones show too", () => {
+    const row = week();
+    const still = new Placed("Filter", 20, null);
+    on = [still];
+    const before = performance.now();
+    update(() => on.push(row));
+    for (let n = 0; n < 5; n++) {
+      paint();
+      update(() => {});
+    }
+    paint();
+    // A browser can keep a touch until after more than one frame.
+    assert.equal(press(row, before), false);
+    assert.ok(press(still, before));
+    assert.ok(press(row, performance.now()));
+  });
   it("takes one change for one, in two parts of the page", () => {
     const row = week();
     on = [row];
@@ -360,8 +481,17 @@ describe("A press from before a change, heard after it (#1786)", () => {
     const row = week();
     on = [row];
     const began = performance.now();
-    changes.after();
+    changes.isNew();
     assert.equal(press(row, began), false);
+  });
+  it("takes a time that can't be from before now for now", () => {
+    const day = new Placed("30 Dec", 100);
+    update(() => {
+      on = [day];
+    });
+    paint();
+    for (const at of [0, -5, performance.now() + 1e6, Date.now()])
+      assert.ok(press(day, at));
   });
   it("leaves the rest of Hum alone, and a press with no beginning", () => {
     const menu = new Placed("Reports", 100, null);

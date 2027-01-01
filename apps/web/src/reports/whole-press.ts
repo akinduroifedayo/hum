@@ -1,4 +1,10 @@
-import { Component, type ReactNode, useLayoutEffect, useState } from "react";
+import {
+  Component,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 // An answer can change the page while a person is pressing it. A finger that
 // lifts presses whatever is under it by then, a held Enter presses whatever has
@@ -38,6 +44,12 @@ const drop = (event: Event) => {
 /** A control on the page, and where it was before and after a change. */
 type Was = { meant: string; before: DOMRect; after?: DOMRect };
 type Change = { controls: Map<Element, Was>; shownAt: number };
+/**
+ * Changes remembered once they show. A browser can hold a touch back while
+ * several are painted, and nothing tells when it has none left. This is only so
+ * that a page left open doesn't keep them all.
+ */
+const KEPT = 20;
 
 /**
  * What the page changed, and when that was painted: until then a person sees,
@@ -71,20 +83,28 @@ export class PageChanges {
       });
   }
 
-  /** Once it is made. With nothing from before, all on the page is new. */
+  /** Once it is made, and Hum has put the page where it should be. */
   after() {
-    this.parts = Math.max(0, this.parts - 1);
+    if (this.parts === 0) return;
+    this.parts -= 1;
     if (this.parts > 0) return;
     const controls = this.started ?? new Map<Element, Was>();
     this.started = null;
     for (const [control, was] of controls)
       if (control.isConnected) was.after = control.getBoundingClientRect();
+    this.note(controls);
+  }
+
+  /** The page itself is new, and all that is on it. */
+  isNew() {
+    this.note(new Map());
+  }
+
+  private note(controls: Change["controls"]) {
     const change: Change = { controls, shownAt: Number.POSITIVE_INFINITY };
-    this.changes.push(change);
+    this.changes = [...this.changes, change].slice(-KEPT);
     this.painted(() => {
       change.shownAt = performance.now();
-      // A press from before an earlier one has been told of by now.
-      this.changes = this.changes.slice(this.changes.indexOf(change));
     });
   }
 
@@ -117,27 +137,42 @@ export class PageChanges {
   }
 }
 
-/** The frame is painted right after its callbacks, before any other task. */
-function oncePainted(then: () => void) {
-  requestAnimationFrame(() => {
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = () => {
-      port1.close();
-      then();
-    };
-    port2.postMessage(null);
-  });
-}
+/**
+ * A screen reader's press can come with a pointer that touches nothing, and
+ * with the wrong place or even the wrong control (WebKit 222627, 223202).
+ */
+const byReader = ({ width, height }: PointerEvent) =>
+  width === 0 && height === 0;
 
-/** Tells `of` of every change to what it holds. */
+/** Once all that the browser is doing now is done. */
+function afterThis(then: () => void) {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    then();
+  };
+  port2.postMessage(null);
+}
+/** The frame is painted right after its callbacks, before any other task. */
+const oncePainted = (then: () => void) =>
+  requestAnimationFrame(() => afterThis(then));
+
+/**
+ * When a press began. An event keeps the time of the finger, the mouse or the
+ * key, on the page's own clock. One that can't be from before now has another.
+ */
+const beganAt = ({ timeStamp }: Event) => {
+  const now = performance.now();
+  return timeStamp > 0 && timeStamp <= now ? timeStamp : now;
+};
+
+/** Tells `of` of a page, and of every change to it. It goes around the page. */
 export class Changing extends Component<{
   of: PageChanges;
-  /** Its page is new with it, rather than a part of one that is there. */
-  isPage?: boolean;
   children: ReactNode;
 }> {
   override componentDidMount() {
-    if (this.props.isPage) this.props.of.after();
+    this.props.of.isNew();
   }
   // Only a class hears of a change before it is made.
   override getSnapshotBeforeUpdate() {
@@ -153,35 +188,77 @@ export class Changing extends Component<{
 }
 
 /**
+ * For a part of the page that also changes by itself, and then scrolls. It goes
+ * in that part, with `usePartChanged` after the part's own layout effects.
+ */
+export class PartChanging extends Component<{ of: PageChanges }> {
+  override getSnapshotBeforeUpdate() {
+    this.props.of.before();
+    return null;
+  }
+  override componentDidUpdate() {}
+  override render() {
+    return null;
+  }
+}
+export function usePartChanged(changes: PageChanges) {
+  const isNew = useRef(true);
+  useLayoutEffect(() => {
+    if (!isNew.current) changes.after();
+    isNew.current = false;
+  });
+}
+
+/**
  * A press does what it meant where it began, or nothing. Hears mouse, touch,
  * pen and keys before any control does. A press with no beginning, as from a
- * screen reader, always counts. One that began before a change in `changes` was
- * painted, but is heard after it, meant what was there before.
+ * screen reader or a script, always counts. One that began before a change in
+ * `changes` was painted, but is heard after it, meant what was there before.
  */
 export function watchPresses(
   on: EventTarget,
   changes: PageChanges | null = null,
+  after: (then: () => void) => void = afterThis,
 ): () => void {
-  let press: (Began & { pointer: number }) | null = null;
-  let key: (Began & { code: string; up: boolean }) | null = null;
+  let press: (Began & { pointer: number; over: boolean }) | null = null;
+  let key: (Began & { code: string }) | null = null;
+
+  const callOff = () => {
+    press = null;
+  };
 
   const hear: Record<string, (event: never) => void> = {
     pointerdown(event: PointerEvent) {
-      const { target, pointerId, isPrimary, timeStamp } = event;
+      const { target, pointerId, isPrimary, button } = event;
       // A second finger has no click of its own.
       if (isPrimary === false) return;
-      press = { ...begin(target), pointer: pointerId };
-      key = null;
+      press = key = null;
+      // Nor has any button but the first.
+      if (button > 0 || byReader(event)) return;
+      press = { ...begin(target), pointer: pointerId, over: false };
       const { control } = press;
       const point = { x: event.clientX, y: event.clientY };
-      if (!control || !changes || changes.meant(control, timeStamp, point))
+      if (!control || !changes || changes.meant(control, beganAt(event), point))
         return;
       press.control = null;
       // Some parts press as it goes down.
       drop(event);
     },
-    pointercancel() {
-      press = null;
+    pointerup({ pointerType }: PointerEvent) {
+      const ended = press;
+      // A finger's click can come later than this. It says whose it is.
+      if (ended && pointerType !== "touch")
+        after(() => {
+          ended.over = true;
+        });
+    },
+    pointercancel: callOff,
+    // It turned into a menu, or into dragging something.
+    contextmenu: callOff,
+    dragstart: callOff,
+    blur({ target }: FocusEvent) {
+      // To another window, which hears how it ends.
+      if (target === on) press = key = null;
     },
     // A finger's comes once it lifts, and would take focus to what is there.
     mousedown(event: MouseEvent) {
@@ -195,11 +272,11 @@ export function watchPresses(
       const control = controlOf(target);
       if (!repeat) {
         press = null;
-        key = { ...begin(target), code, up: false };
+        key = { ...begin(target), code };
         if (
           !control ||
           !changes ||
-          changes.meant(control, event.timeStamp, null)
+          changes.meant(control, beganAt(event), null)
         )
           return;
         key.control = null;
@@ -207,28 +284,40 @@ export function watchPresses(
       } else if (control && !(key?.code === code && same(key, control)))
         drop(event);
     },
-    keyup({ code }: KeyboardEvent) {
-      if (key?.code !== code) return;
+    keyup(event: KeyboardEvent) {
+      const ended = key;
+      if (!ended || ended.code !== event.code) return;
+      if (ended.code !== "Space") {
+        key = null;
+        return;
+      }
       // Space presses as it comes up, just after this.
-      if (code === "Space") key.up = true;
-      else key = null;
+      if (!ended.control) drop(event);
+      after(() => {
+        if (key === ended) key = null;
+      });
     },
     click(event: PointerEvent) {
       const control = controlOf(event.target);
       if (!control) return;
-      const byPointer =
-        event.detail !== 0 &&
-        (event.pointerId === undefined || event.pointerId === press?.pointer);
-      if (byPointer) {
-        if (press && !same(press, control)) return drop(event);
+      // A mouse's comes as it lets go. An older browser doesn't say whose it is.
+      const itsOwn =
+        press?.over === false &&
+        (event.pointerId === undefined || event.pointerId === press.pointer);
+      if (press && itsOwn && event.detail !== 0) {
+        if (!same(press, control)) {
+          drop(event);
+          // A part that hears of no click would press itself a moment later.
+          if (typeof PointerEvent !== "undefined")
+            control.dispatchEvent(
+              new PointerEvent("pointercancel", {
+                bubbles: true,
+                pointerId: press.pointer,
+              }),
+            );
+        }
         press = null;
-        return;
-      }
-      // By a key, or by a part that presses itself for a finger.
-      const began = key ?? press;
-      if (began?.control === control && !same(began, control))
-        return drop(event);
-      if (key?.up) key = null;
+      } else if (key?.control === control && !same(key, control)) drop(event);
     },
   };
   const all = Object.entries(hear) as [string, EventListener][];

@@ -195,7 +195,7 @@ export function WorkReportPage({
 
   if (!report.may)
     return (
-      <Changing of={changes} isPage>
+      <Changing of={changes}>
         <main className="shell-sheet pmc-sheet is-washed wkr" ref={page}>
           {head()}
           <EmptyView
@@ -230,7 +230,7 @@ export function WorkReportPage({
     ) : null;
 
   return (
-    <Changing of={changes} isPage>
+    <Changing of={changes}>
       <main
         className="shell-sheet pmc-sheet is-washed wkr"
         aria-busy={busy}
