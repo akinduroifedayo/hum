@@ -9,7 +9,12 @@ import {
 const closed: ReportsScreen = {
   page: null,
   view: "overview",
-  loaded: { overview: false, backlog: false, "pm-compliance": false },
+  loaded: {
+    overview: false,
+    backlog: false,
+    cost: false,
+    "pm-compliance": false,
+  },
   report: null,
   run: null,
   snapshot: null,
@@ -69,7 +74,12 @@ describe("A report the first Admin opened (#1493)", () => {
   it("is never the builder, nor a saved report behind another page", () => {
     const behind = {
       ...closed,
-      loaded: { overview: true, backlog: true, "pm-compliance": true },
+      loaded: {
+        overview: true,
+        backlog: true,
+        cost: true,
+        "pm-compliance": true,
+      },
       report: { id: "r1", ready: true },
     };
     assert.equal(reportOnScreen({ ...behind, page: "builder" }), null);

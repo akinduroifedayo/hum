@@ -905,7 +905,8 @@ function Reading({
   );
 }
 
-function Choice({
+/** One quiet choice in a report's filter row. */
+export function Choice({
   label,
   value,
   field,

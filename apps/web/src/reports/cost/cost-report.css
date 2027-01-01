@@ -1,0 +1,901 @@
+/* The Cost page (#1730, DESIGN.md "Cost"). Column widths come from
+   cost-layout.ts; nothing here sets one. */
+.cost {
+  font-variant-numeric: tabular-nums;
+}
+.cost-body {
+  gap: 16px;
+}
+.cost-card {
+  min-width: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  /* clip, not hidden: a hidden box would scroll to a focused row's overlay. */
+  overflow: clip;
+}
+.cost-card p,
+.cost-card h2,
+.cost-card h3,
+.cost-card ul,
+.cost-card ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cost-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 24px;
+  padding: 22px 24px 0;
+}
+.cost-head > :first-child {
+  flex: 1 1 auto;
+}
+.cost-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.cost-head p {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.cost-opening {
+  display: grid;
+  align-items: end;
+  min-height: 208px;
+  padding: 4px 24px 0;
+}
+.cost-headline {
+  box-sizing: border-box;
+  align-self: start;
+  padding: 16px 16px 16px 0;
+}
+.cost-total {
+  font-size: 44px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 46px;
+  overflow-wrap: anywhere;
+}
+.cost-total[data-words] {
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  line-height: 30px;
+}
+.cost-card .cost-change {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.cost-note,
+.cost-missing {
+  font-size: 13px;
+  line-height: 18px;
+}
+.cost-note {
+  color: var(--text-secondary);
+}
+.cost-card .cost-note,
+.cost-card .cost-missing {
+  margin-top: 18px;
+}
+.cost-card .cost-note + .cost-note {
+  margin-top: 6px;
+}
+.cost-missing {
+  display: flex;
+  gap: 6px;
+}
+.cost-missing > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--signal-amber-text);
+}
+.cost-link,
+.cost-code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+.cost-link.is-strong {
+  font-weight: 600;
+}
+.cost-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+span.cost-code {
+  color: inherit;
+  cursor: auto;
+}
+.cost-link:hover,
+button.cost-code:hover {
+  text-decoration: underline;
+}
+.cost-card button:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* The charts. Square ends, no value labels, nothing moves. */
+.cost-chart {
+  display: flex;
+}
+.cost-plot {
+  position: relative;
+  flex: none;
+  height: 200px;
+}
+.cost-plot-columns {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+.cost-plot-column {
+  position: relative;
+}
+.cost-gridline {
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--border-hairline);
+}
+.cost-gridline.is-zero {
+  z-index: 1;
+  background: var(--border-strong);
+}
+.cost-gridline > span {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.cost-block {
+  position: absolute;
+  box-sizing: border-box;
+}
+.cost-plot .cost-block {
+  right: 0;
+  width: 38px;
+}
+.is-lead {
+  background: var(--data-series-1);
+}
+.is-rest {
+  background: var(--data-last-period);
+}
+.is-less {
+  border: 1.5px solid var(--data-series-1);
+  background: var(--bg-sheet);
+}
+.cost-connector {
+  position: absolute;
+  left: 100%;
+  height: 1px;
+  background: var(--border-strong);
+}
+.cost-key {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.cost-card .cost-chart > .cost-key {
+  padding: 20px 0 0 24px;
+}
+.cost-key li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cost-key li[data-open] {
+  font-weight: 600;
+}
+.cost-swatch {
+  box-sizing: border-box;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+}
+.cost-key.is-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.cost-head > .cost-key {
+  align-self: center;
+}
+
+/* The table, edge to edge, so an opened row is filled across the card. */
+.cost-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.cost-table caption,
+.cost-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.cost-table :is(th, td) {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: end;
+  vertical-align: middle;
+}
+.cost-table tr > :first-child {
+  padding-inline-start: 24px;
+  text-align: start;
+}
+.cost-table tr > :last-child {
+  padding-inline-end: 24px;
+}
+.cost-table tr {
+  position: relative;
+}
+/* Lines stop at the card's padding, which a cell's border can't. */
+.cost-table :is(.cost-row, .cost-charge) + :is(.cost-row, .cost-charge)::before,
+.cost-table .cost-group + .cost-charge::before,
+.cost-table .cost-charge + .cost-row::before,
+.cost-table thead > tr::before,
+.cost-table .cost-section::after,
+.cost-table .cost-all::after {
+  content: "";
+  position: absolute;
+  inset: 0 24px auto;
+  height: 1px;
+  background: var(--border-hairline);
+  pointer-events: none;
+}
+.cost-table thead > tr:first-child::before {
+  background: var(--border-control);
+}
+.cost-table .cost-section::after,
+.cost-table .cost-all::after {
+  inset: auto 24px 0;
+  background: var(--header-rule);
+}
+.cost-table thead > .cost-all::before,
+.cost-table.is-change thead > tr::before {
+  content: none;
+}
+.cost-table thead > tr:first-child > * {
+  height: 34px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.cost-table thead > tr:first-child > .cost-kind {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.cost-table .cost-all > * {
+  height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.cost-table .cost-section > * {
+  height: 30px;
+  padding-top: 20px;
+  font-weight: 600;
+}
+.cost-table.is-change thead > .cost-section > * {
+  height: 30px;
+  padding-top: 20px;
+  font-size: 12.5px;
+}
+.cost-table.is-change thead > .cost-section > :first-child {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.cost-table .cost-row > * {
+  height: 54px;
+}
+.cost-table .cost-row > th {
+  padding-inline-end: 12px;
+  font-weight: 500;
+}
+.cost-table .cost-row > th .cost-row-button {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cost-table .cost-quiet {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+.cost-table .cost-none {
+  color: var(--text-secondary);
+}
+.cost-table .cost-strong,
+.cost-strong {
+  font-weight: 600;
+}
+.cost-detail {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cost-withheld {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.cost-row-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+/* The whole row opens it. */
+.cost-row-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.cost-card .cost-row-button:focus-visible {
+  outline: none;
+}
+.cost-row-button:focus-visible::after {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.cost-go {
+  color: var(--text-secondary);
+}
+.cost-go > svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+[data-open] > .cost-go,
+[data-open] > svg,
+[data-open] .cost-bar-words > svg {
+  color: var(--link-fg);
+}
+[data-open] > .cost-go > svg,
+[data-open] > svg,
+[data-open] .cost-bar-words > svg,
+.cost-step-name[aria-expanded="true"] > svg {
+  transform: scaleY(-1);
+}
+.cost-card [data-open]:is(tr, .cost-list-row, .cost-step-row) {
+  background: var(--signal-focus-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cost-row:not([data-open]):hover,
+  .cost-charge:has(.cost-row-button):hover,
+  .cost-panel li:has(.cost-row-button):hover {
+    background: var(--bg-elevated);
+  }
+}
+
+/* Opened charges, in the table's own columns. */
+.cost-table .cost-group > * {
+  height: 32px;
+  padding-top: 12px;
+}
+.cost-group-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+}
+.cost-group-name b {
+  font-weight: 600;
+}
+.cost-table .cost-charge > * {
+  height: 34px;
+}
+.cost-charge-name {
+  display: flex;
+  padding-inline-end: 12px;
+}
+.cost-charge-date {
+  flex: none;
+  width: 60px;
+  color: var(--text-secondary);
+}
+.cost-charge-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cost-card [data-excluded],
+.cost-card [data-excluded] * {
+  color: var(--text-secondary);
+}
+.cost-table .cost-more > * {
+  height: 44px;
+  text-align: start;
+}
+
+.cost-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-top: 20px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  font-size: 13px;
+  line-height: 18px;
+}
+.cost-foot > p {
+  color: var(--text-secondary);
+}
+.cost-withheld-change {
+  padding: 32px 24px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.cost-card .cost-withheld-change {
+  padding: 16px 24px 32px;
+}
+.cost-head ~ .cost-headline {
+  padding: 16px 24px;
+}
+
+/* What changed. */
+.cost-steps {
+  position: relative;
+  display: grid;
+  min-height: 96px;
+  box-sizing: border-box;
+  margin-inline: 24px;
+  padding-block: 8px;
+  border-top: 1px solid var(--border-control);
+  border-bottom: 1px solid var(--header-rule);
+}
+.cost-steps-name {
+  display: grid;
+  align-content: start;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.cost-steps-name b {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.cost-steps ol {
+  display: grid;
+}
+.cost-steps li {
+  display: grid;
+  align-content: start;
+  justify-items: end;
+  min-width: 0;
+  padding-inline-start: 8px;
+  font-size: 12.5px;
+  line-height: 18px;
+  text-align: end;
+}
+.cost-steps li > b {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.cost-steps li > span:last-child:not(.cost-step-name) {
+  color: var(--text-secondary);
+}
+.cost-step-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+button.cost-step-name {
+  position: relative;
+  cursor: pointer;
+}
+/* A target worth aiming at: the name, its amount and its range. */
+button.cost-step-name::after {
+  content: "";
+  position: absolute;
+  inset: -4px -4px -48px;
+}
+.cost-step-name > svg {
+  display: inline-block;
+  margin-inline-end: 4px;
+  color: var(--text-secondary);
+  vertical-align: -2px;
+}
+.cost-step-name[aria-expanded="true"] {
+  box-shadow: 0 2px 0 var(--link-fg);
+}
+.cost-step-name[aria-expanded="true"] > svg {
+  color: var(--link-fg);
+}
+.cost-table .cost-change-cell {
+  position: relative;
+}
+.cost-zero {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--border-strong);
+}
+.cost-change-bar {
+  position: absolute;
+  top: 50%;
+  box-sizing: border-box;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--data-series-1);
+}
+.cost-change-bar.is-less {
+  border: 1.5px solid var(--data-series-1);
+  background: var(--bg-sheet);
+}
+.cost-table .cost-panel-row > td {
+  padding: 0;
+  text-align: start;
+}
+
+/* Charges under a band that names them. */
+.cost-panel {
+  border-bottom: 1px solid var(--header-rule);
+}
+.cost-foot + .cost-panel {
+  border-bottom: 0;
+}
+.cost-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 4px 24px;
+  background: var(--signal-focus-bg);
+  font-size: 13px;
+  line-height: 18px;
+}
+.cost-band h3 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.cost-band-total {
+  margin-inline-start: auto;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cost-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.cost-panel-group {
+  padding-top: 12px;
+}
+.cost-panel-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  align-items: center;
+  padding-inline: 24px 48px;
+  font-size: 14px;
+}
+.cost-panel li {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    60px minmax(0, 238fr) minmax(0, 432fr)
+    minmax(96px, 144fr) minmax(0, 144fr) 24px;
+  align-items: center;
+  min-height: 34px;
+  padding-inline: 24px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.cost-panel li::before {
+  content: "";
+  position: absolute;
+  inset: 0 24px auto;
+  height: 1px;
+  background: var(--border-hairline);
+}
+.cost-charge-kind,
+.cost-charge-note,
+.cost-charge-meta {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.cost-charge-meta {
+  display: none;
+}
+.cost-charge-note,
+.cost-charge-amount,
+.cost-panel .cost-go {
+  text-align: end;
+}
+.cost-card .cost-panel-more {
+  padding: 12px 24px;
+  font-size: 13px;
+}
+
+/* The phone's lists, wherever the table doesn't fit. */
+.cost-card[data-narrow] {
+  border-radius: 18px;
+}
+.cost-card[data-narrow] .cost-head {
+  padding: 16px 16px 0;
+}
+.cost-card[data-narrow] .cost-head h2 {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+.cost-card[data-narrow] .cost-headline {
+  padding: 8px 16px 20px;
+}
+.cost-card[data-narrow] .cost-total:not([data-words]) {
+  font-size: 40px;
+}
+.cost-card[data-narrow] .cost-change {
+  font-size: 16px;
+  line-height: 22px;
+}
+.cost-card[data-narrow] :is(.cost-note, .cost-missing) {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.cost-bars {
+  display: grid;
+  gap: 16px;
+}
+.cost-card .cost-bars,
+.cost-card[data-narrow] > .cost-key,
+.cost-card .cost-step-list,
+.cost-list > h3 {
+  padding-inline: 16px;
+}
+.cost-card[data-narrow] > .cost-key {
+  padding-top: 12px;
+  font-size: 13px;
+}
+.cost-bars li {
+  display: grid;
+  gap: 6px;
+}
+.cost-bar-words {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 16px;
+  line-height: 22px;
+}
+.cost-bar-words > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cost-bar-words b {
+  font-weight: 600;
+}
+.cost-bar-words small {
+  margin-inline-start: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.cost-bar-words > svg {
+  align-self: center;
+  flex: none;
+  color: var(--text-secondary);
+}
+.cost-bar {
+  position: relative;
+  display: block;
+  height: 12px;
+}
+.cost-bar > .cost-block {
+  inset-block: 0;
+  min-width: 2px;
+}
+.cost-bar > .is-after {
+  border-inline-start: 2px solid var(--bg-sheet);
+}
+.cost-list > h3 {
+  box-sizing: border-box;
+  min-height: 34px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.cost-card .cost-list {
+  padding-top: 28px;
+}
+.cost-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 14px;
+  line-height: 18px;
+}
+.cost-list-row > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+.cost-list-name {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cost-list-name > .cost-row-button {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.cost-list-name > span,
+.cost-list-figures > span {
+  color: var(--text-secondary);
+}
+.cost-list-figures {
+  display: grid;
+  flex: none;
+  max-width: 55%;
+  text-align: end;
+}
+.cost-list-figures b {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.cost-list > .cost-link {
+  min-height: 44px;
+  padding-inline: 16px;
+}
+.cost-step-row {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-height: 58px;
+  box-sizing: border-box;
+  margin-inline: -16px;
+  padding: 8px 16px;
+}
+.cost-step-list > .cost-list-panel {
+  margin-inline: -16px;
+}
+.cost-card[data-narrow] .cost-foot {
+  padding-inline: 16px;
+}
+.cost-card[data-narrow] .cost-foot .cost-link {
+  min-height: 44px;
+  font-size: 15px;
+}
+.cost-card[data-narrow] .cost-withheld-change {
+  padding-inline: 16px;
+}
+.cost-card[data-narrow] .cost-band {
+  padding-inline: 16px;
+}
+.cost-card[data-narrow] .cost-panel-head {
+  padding-inline: 16px 40px;
+}
+.cost-card[data-narrow] .cost-panel li {
+  grid-template-columns: minmax(0, 1fr) auto 24px;
+  min-height: 58px;
+  padding: 8px 16px;
+}
+.cost-card[data-narrow] .cost-panel li::before {
+  inset-inline: 16px;
+}
+.cost-card[data-narrow] .cost-panel .cost-charge-text {
+  grid-area: 1 / 1;
+  font-size: 15px;
+}
+.cost-card[data-narrow] .cost-panel .cost-charge-meta {
+  display: block;
+  grid-area: 2 / 1;
+}
+.cost-card[data-narrow] .cost-panel .cost-charge-amount {
+  grid-area: 1 / 2 / 3;
+  font-size: 15px;
+}
+.cost-card[data-narrow] .cost-panel .cost-go {
+  grid-area: 1 / 3 / 3;
+}
+.cost-card[data-narrow]
+  .cost-panel
+  :is(.cost-charge-date, .cost-charge-kind, .cost-charge-note) {
+  display: none;
+}
+@media (pointer: coarse) {
+  .cost-close {
+    width: 44px;
+    height: 44px;
+  }
+  .cost-band .cost-link,
+  .cost-foot .cost-link,
+  .cost-more .cost-link {
+    min-height: 44px;
+  }
+}
+
+.cost-card.is-loading {
+  min-height: 560px;
+}
+.cost-skeleton-opening {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  height: 208px;
+  box-sizing: border-box;
+  padding: 20px 24px 0;
+}
+.cost-skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  margin-inline: 24px;
+  border-top: 1px solid var(--border-hairline);
+}

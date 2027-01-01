@@ -965,6 +965,13 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground"],
     ),
   ],
+  "reports/cost/CostReport.tsx": [
+    own(
+      "Cost page, in its card at its final size",
+      [cssPaint("reports/cost/cost-report.css", ".cost-card", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
   "reports/delivery/ReportDelivery.tsx": [
     own(
       "Report file sheet",

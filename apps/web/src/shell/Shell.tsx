@@ -28,6 +28,7 @@ import {
   type Site,
   type WebhookInstall,
 } from "@hum/session";
+import type { CostPlace, CostTarget } from "@hum/session/cost-page";
 import type { SiteApproval } from "@hum/session/site-home";
 import {
   type ContextType,
@@ -86,7 +87,7 @@ import {
   AuditContext,
   type AuditContextValue,
 } from "../audit/RecordActivity.tsx";
-import { useAuditExport } from "../audit/useAuditExport.ts";
+import { saveFile, useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
@@ -224,7 +225,7 @@ import {
 } from "../notifications-model.ts";
 import { createOffSinceApi } from "../off-since-restore-api.ts";
 import type { RestoreLanding } from "../off-since-restore-model.ts";
-import { clearAddress } from "../order-address.ts";
+import { clearAddress, setAddress } from "../order-address.ts";
 import { PartsPage } from "../parts/PartsPage.tsx";
 import {
   AssetSparePartsSection,
@@ -253,6 +254,9 @@ import { createReportOpenings, reportOnScreen } from "../report-opened.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import type { ReportLeaveGuard } from "../reports/builder/useReportLeave.ts";
+import { CostReport } from "../reports/cost/CostReport.tsx";
+import { costReportLink } from "../reports/cost/cost-place.ts";
+import { useCostReport } from "../reports/cost/useCostReport.ts";
 import type { HandoverRecordsPlace } from "../reports/delivery/handover-records.ts";
 import {
   HandoverRecordsSheet,
@@ -544,7 +548,13 @@ export function Shell({
   );
   // The role preview has no work orders, so it has no Home to open.
   const firstPage: ShellPage = workOrders ? "home" : "assets";
-  const [page, setPageState] = useState<ShellPage>(firstPage);
+  /** A link to the Cost page this tab loaded at (#1730). */
+  const [costLink] = useState(() =>
+    workOrders ? costReportLink(window.location.search) : null,
+  );
+  const [page, setPageState] = useState<ShellPage>(
+    costLink ? "reports" : firstPage,
+  );
   const mayPurchase = mayHere(session, "readPurchases");
   const [purchaseInitial, setPurchaseInitial] = useState<{
     siteId: string;
@@ -612,7 +622,15 @@ export function Shell({
   >(null);
   const fromAsset =
     assetWorkSource?.siteId === site.id ? assetWorkSource : null;
-  const [reportView, setReportView] = useState<ReportView>("overview");
+  const [reportView, setReportView] = useState<ReportView>(
+    costLink ? "cost" : "overview",
+  );
+  /** The report Cost was opened from, for the browser's Back. */
+  const costFrom = useRef<ReportView>("overview");
+  const costElsewhere =
+    costLink !== null &&
+    !session.sites.some(({ id }) => id === costLink.siteId);
+  const [costRefused, setCostRefused] = useState(costElsewhere);
   /** What Home opened, by the name the tab's history gives it. */
   const [homeSource, setHomeSource] = useState<{
     siteId: string;
@@ -641,6 +659,7 @@ export function Shell({
       } & (
         | { view: "overview" }
         | { view: "backlog" }
+        | { view: "cost"; stamped: boolean }
         | { view: "custom"; place: ReportPlacePage; label: string }
         | {
             view: "pm-compliance";
@@ -1590,6 +1609,17 @@ export function Shell({
         });
       }
     : undefined;
+  const showsCost =
+    settings === "reports" && !reportPage && reportView === "cost";
+  const costReport = useCostReport({
+    may: pms.may.read && !costRefused,
+    siteId: site.id,
+    accessKey: visitKey,
+    active: showsCost,
+    online: sites.online,
+    opening: costLink?.place ?? null,
+    onSignedOut: sites.onSitesChanged,
+  });
   const reportDelivery = useReportDelivery({
     site: site.id,
     access: visitKey,
@@ -1606,7 +1636,8 @@ export function Shell({
     settings === "reports" &&
     pms.may.read &&
     !reportPage &&
-    reportView !== "overview"
+    reportView !== "overview" &&
+    reportView !== "cost"
       ? reportView
       : null;
   const { reader: handoverRecords } = reportDelivery.records;
@@ -1740,9 +1771,11 @@ export function Shell({
           : reportPage.kind === "run"
             ? runDeliverable(openRun)
             : null
-        : reportView === "backlog"
-          ? backlogScreenReport(backlog.view)
-          : complianceReport({ range: reportRange, filters: reportFilters }),
+        : reportView === "cost"
+          ? null
+          : reportView === "backlog"
+            ? backlogScreenReport(backlog.view)
+            : complianceReport({ range: reportRange, filters: reportFilters }),
     [
       reportPage,
       openReport,
@@ -2113,7 +2146,15 @@ export function Shell({
       const link = workOrderLink(window.location.search);
       if (link && link.siteId !== site.id) return openLinkedOrder(link);
       const screen = screenOf(shows);
-      if (shows === "part-activity") {
+      if (shows === "cost-report") {
+        const cost = costReportLink(window.location.search);
+        if (cost) costReport.arrive(cost.place);
+        setPage("reports");
+        setReportView("cost");
+      } else if (shows === "reports") {
+        setPage("reports");
+        setReportView((view) => (view === "cost" ? costFrom.current : view));
+      } else if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
         else setPage("parts");
       } else if (shows === "conflicts" && approvalVisit.seen()) {
@@ -2175,7 +2216,9 @@ export function Shell({
             ? "part-activity"
             : page === "automation-rules" && ruleOpening.rule
               ? `automation_rule:${ruleOpening.rule}`
-              : page,
+              : showsCost
+                ? "cost-report"
+                : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
     order:
@@ -2187,6 +2230,88 @@ export function Shell({
         : null,
   });
   const { opened: openedFromActivity, openedScreens } = activityHistory;
+
+  // What the Cost page shows is the tab's address while it shows (#1730). A
+  // new choice replaces it, so Back leaves the page.
+  const costAddress = showsCost && !costRefused ? costReport.address : null;
+  /** The link names another site of theirs, which is still to be opened. */
+  const [costSite, setCostSite] = useState(
+    costElsewhere || costLink?.siteId === site.id
+      ? null
+      : (costLink?.siteId ?? null),
+  );
+  const landingElsewhere = costSite !== null && costSite !== site.id;
+  useEffect(() => {
+    if (landingElsewhere) return;
+    if (costAddress) {
+      if (window.location.pathname + window.location.search !== costAddress)
+        setAddress(costAddress);
+    } else if (!showsCost && costReportLink(window.location.search))
+      setAddress("/");
+  });
+  const openCost = () => {
+    costFrom.current = reportView;
+    activityHistory.openedScreens("reports", "cost-report");
+    setCostRefused(false);
+    setReportView("cost");
+  };
+  const openCostRecord = (to: CostTarget) => {
+    const source = costReport.address;
+    if (to.record === "asset") {
+      activityHistory.openedScreens("cost-report", `asset:${to.id}`, {
+        source,
+        destination: "/",
+      });
+      return reopenAsset(to.id);
+    }
+    const stamped = activityHistory.openedScreens(
+      "cost-report",
+      `work_order:${to.id}`,
+      { source, destination: workOrderAddress(site.id, to.id) },
+    );
+    openWorkOrder(to.id);
+    setReportSource({
+      siteId: site.id,
+      orderId: to.id,
+      view: "cost",
+      stamped,
+      fromHome: fromHome !== null,
+    });
+  };
+  useEffect(() => {
+    if (!showsCost) setCostRefused(false);
+  }, [showsCost]);
+  const switchSite = useRef(sites.onSwitchSite);
+  switchSite.current = sites.onSwitchSite;
+  useEffect(() => {
+    if (costSite === site.id) setCostSite(null);
+    else if (costSite) switchSite.current(costSite);
+  }, [costSite, site.id]);
+  // An entry from before a reload has no stamp of this visit's to read.
+  const popCost = useRef<(link: CostPlace | null) => void>(() => {});
+  popCost.current = (place) => {
+    if (place) {
+      if (showsCost) costReport.arrive(place);
+      else
+        guard(() =>
+          leavePage(() => {
+            costReport.arrive(place);
+            setPage("reports");
+            setReportView("cost");
+          }),
+        );
+    } else if (showsCost) setReportView(costFrom.current);
+  };
+  const { stamped: isStamped } = activityHistory;
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      if (isStamped(event.state)) return;
+      const link = costReportLink(window.location.search);
+      popCost.current(link?.place ?? null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [isStamped]);
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
   const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
@@ -2312,6 +2437,7 @@ export function Shell({
           loaded: {
             overview: reportsOverview.backlog !== null,
             backlog: backlog.backlog !== null,
+            cost: costReport.shown !== null,
             "pm-compliance": pmCompliance.report !== null,
           },
           report:
@@ -2384,7 +2510,9 @@ export function Shell({
   const reportViews = (
     <ReportViews
       view={reportView}
-      onView={(view) => guard(() => setReportView(view))}
+      onView={(view) =>
+        guard(() => (view === "cost" ? openCost() : setReportView(view)))
+      }
       onHome={fromHome?.opened === "reports" ? returnHome : undefined}
     />
   );
@@ -4105,12 +4233,19 @@ export function Shell({
                             ? backlogCopy.title
                             : reportSource.view === "overview"
                               ? t("web.reports-overview.title")
-                              : reportSource.sheet
-                                ? pmComplianceSheetTitle(reportSource.sheet)
-                                : reportSource.records || reportSource.row
-                                  ? t("web.pm-compliance.title")
-                                  : t("web.pm-recovery.title"),
-                      onBack: () =>
+                              : reportSource.view === "cost"
+                                ? sessionText("session.cost-page.name")
+                                : reportSource.sheet
+                                  ? pmComplianceSheetTitle(reportSource.sheet)
+                                  : reportSource.records || reportSource.row
+                                    ? t("web.pm-compliance.title")
+                                    : t("web.pm-recovery.title"),
+                      onBack: () => {
+                        if (
+                          reportSource.view === "cost" &&
+                          reportSource.stamped
+                        )
+                          return history.back();
                         guard(() =>
                           leavePage(() => {
                             if (reportSource.view === "custom") {
@@ -4135,7 +4270,8 @@ export function Shell({
                                 reportSource.records,
                               );
                           }),
-                        ),
+                        );
+                      },
                     }
                   : activePartActivitySource
                     ? {
@@ -4420,6 +4556,21 @@ export function Shell({
               }
               onOpenOrder={openBacklogOrder}
               onAsk={ask.enabled ? () => ask.open(ask.context) : undefined}
+            />
+          ) : settings === "reports" && reportView === "cost" ? (
+            <CostReport
+              key={site.id}
+              report={costReport}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              views={reportViews}
+              onExport={(file) => {
+                saveFile(file);
+                notify(sessionText("session.cost-page.exported"), true);
+              }}
+              onOpen={
+                workOrders ? (to) => guard(() => openCostRecord(to)) : undefined
+              }
             />
           ) : settings === "reports" && reportView === "overview" ? (
             <ReportsOverviewPage

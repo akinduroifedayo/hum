@@ -450,6 +450,35 @@ function scaleOf(
     }
 }
 
+/** Where a value stands between a scale's ends, 0 to 1. */
+export const costAt = (value: number, { top, bottom }: CostScale): number =>
+  (value - bottom) / (top - bottom);
+
+/** A column's two blocks from zero outwards: what was spent up, a credit down. */
+export function costStack(
+  { lead, rest }: { lead: number; rest: number },
+  scale: CostScale,
+): { who: "lead" | "rest"; from: number; to: number; on: boolean }[] {
+  const ends = { up: 0, down: 0 };
+  return (["lead", "rest"] as const).flatMap((who) => {
+    const value = who === "lead" ? lead : rest;
+    if (value === 0) return [];
+    const way = value > 0 ? "up" : "down";
+    const start = ends[way];
+    ends[way] += value;
+    const [low, high] = value > 0 ? [start, ends[way]] : [ends[way], start];
+    return [
+      {
+        who,
+        from: costAt(low, scale),
+        to: costAt(high, scale),
+        /** It stands on another block, so a gap sets them apart. */
+        on: start !== 0,
+      },
+    ];
+  });
+}
+
 interface Reading {
   /** Every charge in the filters, in the order they were made. */
   all: MaintenanceCostPosting[];

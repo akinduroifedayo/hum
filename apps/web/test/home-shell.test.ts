@@ -25,7 +25,7 @@ describe("Home as the first page", () => {
   it("opens first, and the preview without work orders keeps Assets", () => {
     assert.match(
       shell,
-      /firstPage: ShellPage = workOrders \? "home" : "assets";\s+const \[page, setPageState\] = useState<ShellPage>\(firstPage\);/,
+      /firstPage: ShellPage = workOrders \? "home" : "assets";\s+(?:\/\*\*.*\*\/\s+const \[costLink\][^;]*;\s+)const \[page, setPageState\] = useState<ShellPage>\(\s+costLink \? "reports" : firstPage,\s+\);/,
     );
     assert.match(
       shell,
@@ -176,8 +176,8 @@ describe("coming back to Home", () => {
   });
 
   it("still offers Home after a work order opened from that report", () => {
-    // From the overview, Backlog, PM compliance, a custom report and a handover's records.
-    assert.equal(shell.match(/fromHome: fromHome !== null,/g)?.length, 5);
+    // From the overview, Backlog, PM compliance, Cost, a custom report and a handover's records.
+    assert.equal(shell.match(/fromHome: fromHome !== null,/g)?.length, 6);
     assert.doesNotMatch(
       shell,
       /showReportPlace\(reportSource\.place\);\s+return;/,

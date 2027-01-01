@@ -88,6 +88,8 @@ export interface ActivityHistory {
   ) => boolean;
   /** The crumb or S5 `Back` on a request this history opened: traverse to its source. */
   back: () => boolean;
+  /** Whether this visit stamped an entry, so its Back is handled here. */
+  stamped: (state: unknown) => boolean;
 }
 
 export function useActivityHistory(shell: {
@@ -392,5 +394,11 @@ export function useActivityHistory(shell: {
     return true;
   }, [nav]);
 
-  return { shows, returning, returned, opened, openedScreens, back };
+  const stamped = useCallback(
+    (state: unknown) =>
+      readStamp(state, token.current, latest.current.siteId) !== null,
+    [],
+  );
+
+  return { shows, returning, returned, opened, openedScreens, back, stamped };
 }

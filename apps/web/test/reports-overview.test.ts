@@ -1278,12 +1278,15 @@ describe("the Shell", () => {
   const page = shell.slice(start, shell.indexOf("<PmComplianceReport", start));
 
   it("opens Reports on the overview, and asks before a draft is lost", () => {
-    assert.match(shell, /useState<ReportView>\("overview"\)/);
+    assert.match(
+      shell,
+      /useState<ReportView>\(\s*costLink \? "cost" : "overview",\s*\)/,
+    );
     assert.match(page, /key=\{site\.id\}/);
     assert.match(page, /onDirty=\{dirtyFor\.reports\}/);
     assert.match(
       shell,
-      /onView=\{\(view\) => guard\(\(\) => setReportView\(view\)\)\}/,
+      /onView=\{\(view\) =>\s+guard\(\(\) => \(view === "cost" \? openCost\(\) : setReportView\(view\)\)\)\s+\}/,
     );
     for (const way of ["onOpenBacklog", "onOpenPmCompliance", "onOpenOrder"])
       assert.match(page, new RegExp(`${way}=\\{[^}]*?guard\\(`), way);

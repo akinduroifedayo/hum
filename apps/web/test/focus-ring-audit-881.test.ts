@@ -61,6 +61,8 @@ const AUDITED: Record<string, number> = {
   "register.css": 1,
   // .req-photo-remove: the ring moves to ::before.
   "requests.css": 1,
+  // .cost-row-button: the ring moves to ::after, round the whole row.
+  "reports/cost/cost-report.css": 1,
   // Switcher search field: a 2px ring on its own edge so it never clips.
   // .sites-row-button: the whole row rings, as in locations.css.
   "sites.css": 2,

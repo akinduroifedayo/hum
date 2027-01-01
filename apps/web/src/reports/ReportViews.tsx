@@ -1,3 +1,4 @@
+import { t as sessionText } from "@hum/i18n/session";
 import { t } from "@hum/i18n/web";
 import { backlogCopy } from "@hum/session";
 import {
@@ -7,7 +8,7 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-export type ReportView = "overview" | "pm-compliance" | "backlog";
+export type ReportView = "overview" | "pm-compliance" | "backlog" | "cost";
 
 export function ReportViews({
   view,
@@ -43,6 +44,9 @@ export function ReportViews({
         </SegmentedControlItem>
         <SegmentedControlItem id="backlog" fitLabel>
           {backlogCopy.title}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="cost" fitLabel>
+          {sessionText("session.cost-page.name")}
         </SegmentedControlItem>
       </SegmentedControl>
     </>

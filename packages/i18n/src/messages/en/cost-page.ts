@@ -173,6 +173,7 @@ export const costPage = {
   "session.cost-page.chartChange":
     "How spend moved between the two periods. The figures below say each step.",
   "session.cost-page.file": "Cost {from} to {to}.csv",
+  "session.cost-page.exported": "Cost exported",
   "session.cost-page.fileFigure": "Figure",
   "session.cost-page.fileValue": "Value",
   "session.cost-page.fileList": "List",
