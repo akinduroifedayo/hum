@@ -1,5 +1,27 @@
 import { scrollParent } from "../activity-return-dom.ts";
 
+/** The part of the page on screen, from top to bottom. */
+function viewOf(element: Element): [Element, number, number] {
+  const pane = scrollParent(element);
+  const top =
+    pane === document.scrollingElement ? 0 : pane.getBoundingClientRect().top;
+  return [pane, top, top + pane.clientHeight];
+}
+
+/** Scrolls only as far as it takes to see all of `element`. A message takes
+ * the place of the button pressed for it, so this leaves the message under
+ * the finger. Scrolling further would put another button there. */
+export function reveal(element: Element | null | undefined) {
+  if (!element?.parentElement) return;
+  const [pane, top, bottom] = viewOf(element);
+  const box = element.getBoundingClientRect();
+  // Room for the focus ring.
+  const above = box.top - 4 - top;
+  const below = box.bottom + 4 - bottom;
+  if (below > 0) pane.scrollTop += Math.max(0, Math.min(above, below));
+  else if (above < 0) pane.scrollTop += Math.max(above, below);
+}
+
 /** Earlier sections (including Similar past fixes) may finish loading after
  * the check. Reveal only a clipped result, only while it owns focus, and
  * never by moving an action that is on screen. */

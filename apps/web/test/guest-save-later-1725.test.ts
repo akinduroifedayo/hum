@@ -29,7 +29,9 @@ Object.assign(globalThis, {
 const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
-const { watchCheckResult } = await import("../src/guest/check-result.ts");
+const { reveal, watchCheckResult } = await import(
+  "../src/guest/check-result.ts"
+);
 const { authCopy } = await import("../src/auth-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
@@ -8454,6 +8456,35 @@ describe("guest recovery across visits", () => {
         assert.equal(p.at.scroll, 1500);
       });
 
+      it("keeps a message under the finger that pressed for it", () => {
+        page({ check: null, action: 500, scroll: 0 });
+        const view = { top: 58, height: 463 };
+        for (const height of [106, 300, 600])
+          for (let top = view.top; top < view.top + view.height; top += 7) {
+            const pane = {
+              clientHeight: view.height,
+              scrollHeight: 9000,
+              scrollTop: 1000,
+              getBoundingClientRect: () => ({ top: view.top }),
+            };
+            const at = () => top - (pane.scrollTop - 1000);
+            reveal({
+              parentElement: pane,
+              getBoundingClientRect: () => ({
+                top: at(),
+                bottom: at() + height,
+              }),
+            } as unknown as Element);
+            // The button was where the message is now, and all on screen.
+            const spot = Math.min(top + 22, view.top + view.height - 5);
+            assert.ok(
+              spot >= at() && spot <= at() + height,
+              `${height} ${top}`,
+            );
+            assert.ok(at() + height <= view.top + view.height || height > 400);
+          }
+      });
+
       it("moves no action on screen to reveal a result", () => {
         const p = page({ check: 900, action: 2000, scroll: 1500 });
         const pane = { top: VIEW.top, scroll: 1500 };
@@ -10608,7 +10639,11 @@ describe("guest recovery across visits", () => {
       const body = {};
       const button = {
         id: guest.control(words.saveForLater).id,
-        focus: () => Object.assign(document, { activeElement: button }),
+        focus: (options?: FocusOptions) => {
+          // A scroll could put Cancel under a finger still on the button.
+          assert.equal(options?.preventScroll, true);
+          Object.assign(document, { activeElement: button });
+        },
       };
       const elsewhere = {};
       Object.assign(document, { body, activeElement: button });

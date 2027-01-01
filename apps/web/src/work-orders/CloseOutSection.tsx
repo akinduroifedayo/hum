@@ -115,7 +115,7 @@ import {
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
-import { watchCheckResult } from "../guest/check-result.ts";
+import { reveal, watchCheckResult } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
@@ -501,8 +501,12 @@ export function CloseOutEditor({
     if (busy) return;
     const control = pressedControl.current;
     pressedControl.current = null;
-    if (control && problem && document.activeElement === document.body)
-      (control as HTMLElement).focus();
+    if (!control || !problem || document.activeElement !== document.body)
+      return;
+    (control as HTMLElement).focus({ preventScroll: true });
+    // A finger may still be over the spot. A keyboard's has a visible ring.
+    reveal(document.getElementById?.(problemId)?.parentElement);
+    if (control.matches?.(":focus-visible")) reveal(control);
   }, [busy, problem]);
   const [checking, setChecking] = useState(false);
   const checkMove = useRef<HTMLButtonElement>(null);
@@ -847,8 +851,11 @@ export function CloseOutEditor({
       !document.activeElement?.matches?.(
         'input, textarea, select, [role="option"], [role="listbox"], [aria-haspopup="listbox"]',
       )
-    )
-      document.getElementById?.(`${base}-review`)?.focus();
+    ) {
+      const summary = document.getElementById?.(`${base}-review`);
+      summary?.focus({ preventScroll: true });
+      reveal(summary);
+    }
   }, [base, review?.revision, review?.check]);
 
   // Part names typed earlier at the site (Q11), for the row being typed.
