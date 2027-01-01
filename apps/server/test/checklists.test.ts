@@ -208,10 +208,18 @@ test("only a Planner builds the checklist; everyone on the site reads it", async
     build: false,
     record: false,
     sign: false,
+    recheck: false,
+    waive: false,
   });
   assert.equal(viewer.body.state?.total, 1);
   const dana = await s.call("Dana", "GET", `/api/work-orders/${wo}/checklist`);
-  assert.deepEqual(dana.body.may, { build: false, record: true, sign: false });
+  assert.deepEqual(dana.body.may, {
+    build: false,
+    record: true,
+    sign: false,
+    recheck: true,
+    waive: false,
+  });
 });
 
 test("steps change freely before the first result and freeze after it; new steps still go on the end", async (t) => {
