@@ -1160,6 +1160,12 @@ export const mobile = {
     "This stop is already on a work order.",
   "mobile.stops.refused.changed":
     "Someone changed this stop first. Open it and correct it again.",
+  "mobile.stops.refused.already_answered":
+    "This stop already has a different answer, and that one stays. If it’s wrong, ask a Supervisor to correct it.",
+  "mobile.stops.refused.reason_invalid":
+    "That reason isn’t on this site’s list. Tell a Supervisor why the machine stopped.",
+  "mobile.stops.refused.component_invalid":
+    "That part isn’t on this machine or the site’s list. Tell a Supervisor which part failed.",
   "mobile.stops.refused.link": "This stop can’t be linked to that work order.",
   "mobile.stops.title": "Downtime",
   "mobile.stops.now": "Downtime now",

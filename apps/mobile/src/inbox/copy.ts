@@ -585,7 +585,7 @@ export function stopEntered(
   return rows;
 }
 
-/** Why Hum refused a stop, its restart, a correction or a link (#1734). */
+/** Why Hum refused a stop, its restart, an answer, a correction or a link (#1734, #1736). */
 function stopRefusal({
   reason,
   detail,
@@ -606,6 +606,12 @@ function stopRefusal({
       return t("mobile.stops.refused.already_linked");
     case "downtime_changed":
       return t("mobile.stops.refused.changed");
+    case "downtime_already_answered":
+      return t("mobile.stops.refused.already_answered");
+    case "downtime_reason_invalid":
+      return t("mobile.stops.refused.reason_invalid");
+    case "downtime_component_invalid":
+      return t("mobile.stops.refused.component_invalid");
   }
   if (change.fields.kind === "downtime_link" && reason !== "not_a_member")
     return t("mobile.stops.refused.link");

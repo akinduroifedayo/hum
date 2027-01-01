@@ -395,6 +395,23 @@ describe("a stop Hum refused", () => {
     );
   });
 
+  it("says what became of an answer Hum couldn't take, and what to do next (#1736)", () => {
+    const answer = { kind: "downtime_classify" };
+    const said = [
+      ["downtime_already_answered", /already has a different answer/],
+      ["downtime_reason_invalid", /reason isn’t on this site’s list/],
+      ["downtime_component_invalid", /part isn’t on this machine/],
+    ] as const;
+    // On an answer of its own, and on a stop recorded with one.
+    for (const [detail, what] of said)
+      for (const fields of [answer, {}]) {
+        const words = why("invalid", detail, fields);
+        assert.match(words, what);
+        assert.match(words, /Supervisor/, "and who can put it right");
+        assert.doesNotMatch(words, /downtime_|column|field/);
+      }
+  });
+
   it("gives back what the person entered in the form's words, never a column's", () => {
     const show = (value: unknown) => String(value);
     assert.deepEqual(
