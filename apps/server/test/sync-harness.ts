@@ -82,6 +82,7 @@ import { createPurchasingService } from "../src/purchasing.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
+import { createRepeatBreakdownsService } from "../src/repeat-breakdowns.ts";
 import { createReportBuilderService } from "../src/report-builder.ts";
 import { createReportExports } from "../src/report-exports.ts";
 import { createReportFormulasService } from "../src/report-formulas.ts";
@@ -363,6 +364,7 @@ export function services(
     pmCompliance,
     pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     pmCoverage: createPmCoverageService({ pool, now }),
+    repeatBreakdowns: createRepeatBreakdownsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

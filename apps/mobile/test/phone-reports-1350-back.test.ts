@@ -178,8 +178,11 @@ describe("back from a record", () => {
         [
           "Range: Last 30 days",
           "Last 7 days",
-          "Crew",
+          "Crew and PM",
+          "Crew, All",
           "Packaging crew",
+          note("the page"),
+          "Cycles in range",
           "Timeline",
           note("the figures"),
           "Due cycles, 3",
@@ -189,6 +192,8 @@ describe("back from a record", () => {
           note("under the PM"),
           back,
           note("the PMs again"),
+          "Back to Cycles in range",
+          note("the figures again"),
           "Back to PM compliance",
         ],
         look,
@@ -200,15 +205,17 @@ describe("back from a record", () => {
       // Neither page goes away under the PM, so each keeps its place.
       for (const drawn of [seen["under the PM"] as Drawn, again])
         assert.deepEqual(scrollers(drawn), scrollers(list));
-      assert.equal(scrollers(list).length, 2);
-      const figures = heard(page.drawn);
+      assert.equal(scrollers(list).length, 3);
+      const figures = heard(seen["the figures again"] as Drawn);
       assert.deepEqual(figures, heard(seen["the figures"] as Drawn));
+      assert.ok(figures.includes("[Timeline] chosen"));
+      const now = heard(page.drawn);
+      assert.deepEqual(now, heard(seen["the page"] as Drawn));
       for (const line of [
-        "[Range: Last 7 days, 16 Dec to 22 Dec 2026]",
-        "[Crew, Packaging crew] chosen",
-        "[Timeline] chosen",
+        "[Crew and PM, Crew: Packaging crew]",
+        "[Range: Last 7 days, 16 Dec to 22 Dec]",
       ])
-        assert.ok(figures.includes(line), `${line} in:\n${figures.join("\n")}`);
+        assert.ok(now.includes(line), `${line} in:\n${now.join("\n")}`);
       assert.equal(scrolls.length, from, "no page is sent anywhere");
     });
 
@@ -226,7 +233,10 @@ describe("back from a record", () => {
       assert.ok(
         lines[0]?.some((line) => line.startsWith("[Range: Last 90 days")),
       );
-      assert.ok(lines[0]?.includes("[Crew, Packaging crew] chosen"));
+      assert.ok(
+        lines[0]?.includes("[Crew and PM, Crew: Packaging crew]"),
+        lines[0]?.join("\n"),
+      );
     });
 
     it(`${platform}: a report keeps its page, its period and its filter`, async () => {
@@ -431,8 +441,11 @@ describe("the way back, before Hum answers", () => {
   };
   for (const [name, way] of Object.entries({
     "PM compliance": [],
-    "PM compliance, the PMs behind a figure": ["Due cycles, "],
-    "PM recovery": ["PM work needing attention"],
+    "PM compliance, the PMs behind a figure": [
+      "Cycles in range",
+      "Due cycles, ",
+    ],
+    "PM recovery": ["More", "PM work needing attention"],
   }))
     pages[name] = (look, steps) =>
       walk(

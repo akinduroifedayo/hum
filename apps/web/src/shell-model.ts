@@ -74,6 +74,8 @@ export type IconId =
   | "kind-boolean"
   | "arrow-up"
   | "arrow-down"
+  | "minus"
+  | "late-open"
   | "table"
   | "flag"
   | "filter"

@@ -25,6 +25,7 @@ import {
   notificationSettingsCopy,
   pickableAssetTypes,
   pmCapabilities,
+  pmCoverageExceptionRole,
   type Role,
   readScannedLabel,
   roles,
@@ -211,6 +212,8 @@ import { manageableSites, newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { complianceApi } from "./pm-compliance/api.ts";
+import { coverageApi } from "./pm-compliance/coverage-api.ts";
+import { coverageAt } from "./pm-compliance/coverage-store.ts";
 import { PM_COMPLIANCE_START } from "./pm-compliance/model.ts";
 import { recoveryPlanApi } from "./pm-compliance/recovery-plan-api.ts";
 import { phoneCompliance } from "./pm-compliance/storage.ts";
@@ -986,6 +989,29 @@ export function SignedIn({
     [server, token, personId, siteId, backlogFor],
   );
   useEffect(() => () => compliance?.close(), [compliance]);
+  const readsCoverage = backlogFor !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another person's stores share nothing with these
+  const coverageHere = useMemo(
+    () =>
+      siteId && readsCoverage
+        ? coverageAt({
+            api: coverageApi(server, token, siteId),
+            onLost: callbacks.current.onLost,
+          })
+        : null,
+    [server, token, personId, siteId, readsCoverage],
+  );
+  const mayExceptPm =
+    pmCoverageExceptionRole([
+      ...held,
+      ...(session?.companyRole ? [session.companyRole] : []),
+    ]) !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: other roles read coverage again, in a store of their own
+  const pmCoverage = useMemo(
+    () => coverageHere?.(mayExceptPm) ?? null,
+    [coverageHere, mayExceptPm, backlogFor],
+  );
+  useEffect(() => () => pmCoverage?.close(), [pmCoverage]);
   const recoveryPlan = useMemo(
     () =>
       siteId && backlogFor ? recoveryPlanApi(server, token, siteId) : null,
@@ -3136,6 +3162,7 @@ export function SignedIn({
             flags={flags}
             syncedAt={profile.syncedAt}
             compliance={compliance}
+            pmCoverage={pmCoverage}
             recoveryPlan={recoveryPlan}
             backlog={backlog}
             backlogChange={backlogChange}
