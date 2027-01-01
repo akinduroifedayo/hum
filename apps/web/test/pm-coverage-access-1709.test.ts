@@ -405,6 +405,11 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
     return {
       ...live,
       said,
+      /** Access is back: no button asks for it, the page's own reads do. */
+      returns: async () => {
+        await live.change({ online: false });
+        await live.change({ online: true });
+      },
       leave: () => {
         page = undefined;
         report?.unmount();
@@ -413,6 +418,7 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
       open,
       words: () => field()?.value,
       form: () => part("PmExceptionDialog") !== undefined,
+      failed: () => part("LoadFailed"),
       cover: () => part("PmMachinesNow") !== undefined,
       due: () => part("PmDueWork") !== undefined,
     };
@@ -432,7 +438,7 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
         const page = await draft();
         await page.read(denied);
         assert.equal(page.form(), false);
-        if (order !== "away") await page.retry();
+        if (order !== "away") await page.returns();
         if (order === "after") await page.read(fresh);
         await page.save(answer);
         if (order === "before") await page.read(fresh);
@@ -482,6 +488,39 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
     assert.equal(page.said.length, 1);
   });
 
+  it("says who can help when coverage alone is refused, not to try again", async () => {
+    for (const [error, status] of [
+      ["role_refused", 403],
+      ["not_found", 404],
+    ] as const) {
+      const page = await draft();
+      await page.read(no(error, status));
+      assert.equal(page.due(), true, "due work is still there");
+      const card = page.failed();
+      assert.equal(card?.title, "Couldn’t load coverage");
+      assert.equal(
+        card?.body,
+        "Ask an Admin for a role that reads site records.",
+      );
+      assert.equal(card?.onRetry, undefined);
+      await page.returns();
+      await page.read(fresh);
+      assert.deepEqual([page.cover(), page.failed()], [true, undefined]);
+      unmountAll();
+      held = [];
+    }
+  });
+
+  it("still offers to try again when coverage only failed", async () => {
+    const page = await draft();
+    await page.read(down);
+    assert.match(page.failed()?.body, /Try again in a moment/);
+    page.failed()?.onRetry();
+    await page.settle();
+    await page.read(fresh);
+    assert.equal(page.cover(), true);
+  });
+
   it("closes when the denial comes after the save", async () => {
     const page = await draft();
     await page.save(landed);
@@ -494,7 +533,7 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
     const page = await draft();
     await page.read(denied);
     await page.save(conflict);
-    await page.retry();
+    await page.returns();
     await page.read(fresh);
     await page.open();
     await page.change({ online: false });
@@ -507,7 +546,7 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
   it("keeps a new form that was opened before the old one is answered", async () => {
     const page = await draft();
     await page.read(denied);
-    await page.retry();
+    await page.returns();
     await page.read(fresh);
     await page.open();
     await page.save(landed);

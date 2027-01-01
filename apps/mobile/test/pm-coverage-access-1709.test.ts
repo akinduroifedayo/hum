@@ -271,6 +271,8 @@ describe("coverage that was lost under a save (#1709)", () => {
   });
 });
 
+const ADVICE = "Ask an Admin for a role that reads site records.";
+
 for (const platform of platforms)
   describe(`the phone's page when coverage is lost under a save (${platform})`, () => {
     /** The page with a draft written offline, its save and a read both out. */
@@ -322,7 +324,14 @@ for (const platform of platforms)
       (page: Held): Step =>
       () =>
         void page.save(said);
-    const retry = () => "Try again" as Step;
+    /** How coverage is asked for again once access is back: no button is. */
+    const returns = [
+      () => goOffline,
+      (): Step =>
+        ({ props }) => {
+          props.online = true;
+        },
+    ];
 
     it("starts from a draft with both answers out", async () => {
       const page = await draft();
@@ -337,15 +346,16 @@ for (const platform of platforms)
         const denied = no("role_refused");
         for (const steps of [
           [reads(denied), saves(said)],
-          [reads(denied), retry, reads(ok(view)), saves(said)],
-          [reads(denied), retry, saves(said), reads(ok(view))],
+          [reads(denied), ...returns, reads(ok(view)), saves(said)],
+          [reads(denied), ...returns, saves(said), reads(ok(view))],
         ]) {
           const page = await draft(...steps);
           const back = steps.length > 2;
           assert.equal(page.form, false, name);
           assert.deepEqual(page.messages, [], name);
           assert.equal(page.cover, back);
-          assert.equal(page.again, !back);
+          assert.equal(page.again, false);
+          assert.equal(page.lines.includes(ADVICE), !back);
           assert.equal(page.due, true);
           assert.equal(page.reads(), 0);
         }
@@ -376,6 +386,38 @@ for (const platform of platforms)
       }
     });
 
+    it("says who can help when coverage alone is refused, not to try again", async () => {
+      for (const error of ["role_refused", "not_found"]) {
+        const { lines, due } = await draft(reads(no(error)));
+        assert.equal(due, true, "due work is still there");
+        assert.ok(lines.includes("# Couldn’t load coverage"));
+        assert.ok(lines.includes(ADVICE));
+        for (const line of lines) assert.doesNotMatch(line, /try again/i);
+        // Nor that this person can't see the report they are looking at.
+        for (const line of lines) assert.doesNotMatch(line, /can’t see/);
+      }
+      const back = await draft(
+        reads(no("role_refused")),
+        ...returns,
+        reads(ok(view)),
+      );
+      assert.equal(back.cover, true);
+      assert.equal(back.lines.includes(ADVICE), false);
+    });
+
+    it("still offers to try again when coverage only failed", async () => {
+      const down = await draft(reads(no("server_error")));
+      assert.equal(down.again, true);
+      assert.ok(down.lines.some((line) => /Try again in a moment/.test(line)));
+      assert.equal(down.lines.includes(ADVICE), false);
+      const back = await draft(
+        reads(no("server_error")),
+        () => "Try again",
+        reads(ok(view)),
+      );
+      assert.equal(back.cover, true);
+    });
+
     it("closes when the denial comes after the save", async () => {
       const page = await draft(saves(ok(landed)), reads(no("role_refused")));
       assert.deepEqual(
@@ -390,14 +432,10 @@ for (const platform of platforms)
       const page = await draft(
         reads(no("role_refused")),
         saves(conflict),
-        retry,
+        ...returns,
         reads(ok(view)),
         () => "Document exception for Palletizer PZ-2",
-        () => goOffline,
-        () =>
-          ({ props }) => {
-            props.online = true;
-          },
+        ...returns,
         reads(ok(view)),
       );
       assert.deepEqual([page.form, page.cover], [true, true]);
@@ -406,7 +444,7 @@ for (const platform of platforms)
     it("keeps a new form that was opened before the old one is answered", async () => {
       const page = await draft(
         reads(no("role_refused")),
-        retry,
+        ...returns,
         reads(ok(view)),
         () => "Document exception for Palletizer PZ-2",
         saves(ok(landed)),

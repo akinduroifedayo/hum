@@ -256,16 +256,19 @@ export function OfflineLines({
 /**
  * What didn't load: `Load failed`, what Hum kept and `Try again`. With no
  * `onRetry` there is no connection: the offline glyph and what comes back,
- * since trying again could only fail (#722).
+ * since trying again could only fail (#722). `refused` is as final, but it
+ * isn't the connection: `body` says who can help.
  */
 export function LoadFailed({
   inside = false,
+  refused = false,
   title,
   body,
   onRetry,
 }: {
   /** It stands in its section's card, under the section's name. */
   inside?: boolean;
+  refused?: boolean;
   title: string;
   body: string;
   onRetry?: () => void;
@@ -283,7 +286,7 @@ export function LoadFailed({
             ]
       }
     >
-      {onRetry ? (
+      {onRetry || refused ? (
         <View style={styles.failedLine}>
           <Icon name="alert" size={iconSize.small} color={colors.redlineText} />
           <HumText type="body" text={type.rowMeta} color={colors.redlineText}>
@@ -1000,8 +1003,15 @@ function ReportPage({
                   }
                 />
               </>
-            ) : coverage?.status() === "failed" ||
-              coverage?.status() === "gone" ? (
+            ) : coverage?.status() === "gone" ? (
+              <View style={pad}>
+                <LoadFailed
+                  refused
+                  title={pmPageText.coverFailed()}
+                  body={complianceCopy.accessBody}
+                />
+              </View>
+            ) : coverage?.status() === "failed" ? (
               <View style={pad}>
                 <LoadFailed
                   title={pmPageText.coverFailed()}

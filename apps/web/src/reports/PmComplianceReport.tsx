@@ -318,9 +318,13 @@ export function PmComplianceReport({
         <LoadFailed
           className="pmp-failed"
           title={pmPageText.coverFailed()}
-          body={pmPageText.coverFailedBody()}
-          onRetry={coverage.reload}
-          busy={coverage.busy}
+          {...(pmComplianceRefused(coverage.failed)
+            ? { body: t("web.pm-compliance.accessBody") }
+            : {
+                body: pmPageText.coverFailedBody(),
+                onRetry: coverage.reload,
+                busy: coverage.busy,
+              })}
         />
       </section>
     ) : (
