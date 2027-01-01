@@ -463,10 +463,15 @@ export function projectMaintenanceCost(
     of: readonly MaintenanceCostPosting[],
   ): ReportFigure & MaintenanceCostCoverage => {
     const priced = of.filter(({ no_cost }) => !no_cost);
-    const own = priced.filter(({ currency }) => currency === undefined);
+    const own: MaintenanceCostPosting[] = [];
     const foreign = new Map<string, MaintenanceCostPosting[]>();
     for (const row of priced) {
-      if (row.currency === undefined) continue;
+      // Nothing in another currency is nothing left out. Saying so would
+      // also tell a reader which time had no rate.
+      if (row.currency === undefined || tenThousandths(row.amount) === 0n) {
+        own.push(row);
+        continue;
+      }
       const known = foreign.get(row.currency);
       if (known) known.push(row);
       else foreign.set(row.currency, [row]);

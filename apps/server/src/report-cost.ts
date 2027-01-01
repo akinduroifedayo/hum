@@ -120,12 +120,21 @@ async function placesAt({ db, siteId }: Reading) {
   });
 }
 
+interface CurrencyHistory {
+  changed: boolean;
+  at: (instant: string) => string;
+}
+
 /**
  * The site's currency at an instant. An Admin may change it, and time and
  * other cost name no currency of their own: each stays in the one the site
- * had when Hum recorded it, as `part_movement` keeps its own.
+ * had when its money was set, whenever it reached Hum.
  */
-async function currencyHistory({ db, siteId, site }: Reading) {
+async function currencyHistory({
+  db,
+  siteId,
+  site,
+}: Reading): Promise<CurrencyHistory> {
   const { rows } = await db.query<{
     at: Date;
     before: string | null;
@@ -139,22 +148,58 @@ async function currencyHistory({ db, siteId, site }: Reading) {
      ORDER BY id`,
     [siteId],
   );
-  return (at: string): string => {
-    const last = rows.findLast((row) => row.at.getTime() <= Date.parse(at));
-    return last?.after ?? rows[0]?.before ?? site.currency;
+  return {
+    changed: rows.length > 0,
+    at: (instant) => {
+      const when = Date.parse(instant);
+      const last = rows.findLast((row) => row.at.getTime() <= when);
+      return last?.after ?? rows[0]?.before ?? site.currency;
+    },
   };
 }
 
-/** When an other cost's amount reached Hum: a correction that keeps it isn't. */
-function amountMadeAt(
-  { amount, corrections }: OtherCostLine,
-  added: string,
-): string {
+/**
+ * When each start's or hand-added stretch's rate was set: the work itself
+ * picks it, but a rate set later the same day prices that morning too, in the
+ * currency it was typed in. The choice matches `hum_labour_rate_at`.
+ */
+async function ratesSetAt(
+  { db, site }: Reading,
+  orders: readonly string[],
+): Promise<Map<string, string>> {
+  const { rows } = await db.query<{ time_id: string; at: Date }>(
+    `SELECT c.time_id, greatest(c.worked_at, r.created_at) AS at
+     FROM work_order_time_cost c
+     LEFT JOIN LATERAL (
+       SELECT l.created_at FROM labour_rate l
+       WHERE l.site_id = c.site_id
+         AND CASE WHEN c.rate_source IN ('person', 'guest')
+               THEN l.kind = 'person' AND l.person_id = c.person_id
+               ELSE l.kind = c.rate_source END
+         AND l.effective_from <= (c.worked_at AT TIME ZONE $2::text)::date
+         AND l.created_at <= c.created_at
+       ORDER BY l.effective_from DESC, l.sync_seq DESC LIMIT 1) r ON true
+     WHERE c.work_order_id = ANY($1::uuid[])
+       AND c.kind = 'recorded' AND c.rate_source IS NOT NULL`,
+    [orders, site.time_zone],
+  );
+  return new Map(rows.map((row) => [row.time_id, row.at.toISOString()]));
+}
+
+/**
+ * When an other cost's amount was typed: when it was spent, or when a
+ * correction changed it. One that keeps the amount keeps its currency.
+ */
+function amountTypedAt({
+  amount,
+  corrections,
+  recorded_at,
+}: OtherCostLine): string {
   const typed = corrections.findLast(
     ({ was }, index) =>
       was.amount !== (corrections[index + 1]?.was.amount ?? amount),
   );
-  return typed?.at ?? added;
+  return typed?.at ?? recorded_at;
 }
 
 /** The currency each receipt's purchase was priced in. */
@@ -217,14 +262,18 @@ async function ordersWithin(
 }
 
 async function labourPostings(
-  { db, site, setting, access }: Reading,
+  reading: Reading,
   charges: ReadonlyMap<string, Charge>,
-  currencyAt: (at: string) => string,
+  currency: CurrencyHistory,
   inCurrency: InCurrency,
   now: string,
 ): Promise<MaintenanceCostPosting[]> {
+  const { db, site, setting, access } = reading;
   if (!access.cost) return [];
   const ids = [...charges.keys()];
+  const priced = currency.changed
+    ? await ratesSetAt(reading, ids)
+    : new Map<string, string>();
   const timeRows = await timeOf(db, ids);
   const times = byOrder(timeRows);
   const holds = byOrder(await holdsOf(db, ids));
@@ -237,12 +286,7 @@ async function labourPostings(
   return [...charges].flatMap(([id, charge]) => {
     const sheet = timeSheet(times.get(id) ?? [], holds.get(id) ?? [], now);
     const own = costs.get(id) ?? [];
-    // A stretch is priced by its start, so that is when its money was fixed.
-    const fixed = new Map(
-      own
-        .filter(({ kind }) => kind === "recorded")
-        .map((row) => [row.time_id, row.created_at]),
-    );
+    // A stretch is priced by its start, whichever mark that is now.
     const startOf = new Map(
       sheet.people.flatMap(({ person_id, intervals }) =>
         intervals.map(({ started_at, start_id }) => [
@@ -270,7 +314,7 @@ async function labourPostings(
           at: line.started_at,
           amount: line.cost ?? "0.00",
           ...inCurrency(
-            currencyAt((start && fixed.get(start)) ?? line.started_at),
+            currency.at((start && priced.get(start)) ?? line.started_at),
           ),
           no_cost: line.cost == null || line.no_rate === true,
           name: line.person_name,
@@ -311,8 +355,7 @@ async function postingsWithin(
   const ids = [...charges.keys()];
   const purchases = await directPurchaseCostRows(db, ids);
   const otherRows = await otherCostRows(db, ids);
-  const added = new Map(otherRows.map((row) => [row.id, row.created_at]));
-  const currencyAt = await currencyHistory(reading);
+  const history = await currencyHistory(reading);
   const inCurrency: InCurrency = (currency) =>
     currency === site.currency ? {} : { currency };
   const priced = await receiptCurrencies(
@@ -324,7 +367,7 @@ async function postingsWithin(
     return day >= range.from && day <= range.to;
   };
   return [
-    ...(await labourPostings(reading, charges, currencyAt, inCurrency, now)),
+    ...(await labourPostings(reading, charges, history, inCurrency, now)),
     ...purchases.map(
       (line): MaintenanceCostPosting => ({
         ...chargeOf(line.work_order_id),
@@ -346,11 +389,7 @@ async function postingsWithin(
         kind: "other",
         at: line.recorded_at,
         amount: line.amount,
-        ...inCurrency(
-          currencyAt(
-            amountMadeAt(line, added.get(line.id) ?? line.recorded_at),
-          ),
-        ),
+        ...inCurrency(history.at(amountTypedAt(line))),
         no_cost: false,
         name: line.description,
       }),

@@ -531,6 +531,7 @@ export async function startSyncHarness(
       members: string[],
       memberRoles: readonly Role[] = ["Viewer"],
       timeZone = "Europe/Berlin",
+      currency = "EUR",
     ): Promise<Site> {
       return withActor(db.pool, admin, async (tx) => {
         const site = await createRecord<Site>(tx, "site", {
@@ -538,7 +539,7 @@ export async function startSyncHarness(
           name,
           code: `S${++siteCodes}`,
           time_zone: timeZone,
-          currency: "EUR",
+          currency,
         });
         for (const person of members)
           await createRecord(tx, "site_member", {

@@ -113,6 +113,7 @@ async function plant(
     [people.admin],
     ["Admin"],
     zone,
+    currency,
   );
   const roles: [string, Role[]][] = [
     [people.manager, ["Manager", "Planner"]],
@@ -157,7 +158,6 @@ async function plant(
   const at = `/api/sites/${site.id}`;
   const useCurrency = (to: string) =>
     api("admin", "PATCH", at, { currency: to });
-  if (currency) await useCurrency(currency);
 
   const { location: hall } = await api<{ location: { id: string } }>(
     "admin",
@@ -912,6 +912,119 @@ test("charges from before the site changed its currency stay in their own", asyn
     projectMaintenanceCost(back, viewOf(null), null).other_currencies,
     [{ currency: "USD", value: 116, records: 3 }],
   );
+});
+
+test("time and other cost stay in the currency their money was set in", async (t) => {
+  const p = await plant(t); // EUR
+  const at = todayAt();
+  const pump = await p.asset("Example Pump");
+  const job = await p.job(pump, "corrective");
+  const byHand = (from: string, to: string, made_at = to) =>
+    p.offline("work_order_time", made_at, {
+      work_order_id: job,
+      person_id: p.people.worker,
+      kind: "manual",
+      started_at: from,
+      ended_at: to,
+      category: "normal",
+    });
+  const mark = (kind: "start" | "stop", when: string, work_order_id = job) =>
+    p.offline("work_order_time", when, {
+      work_order_id,
+      person_id: p.people.worker,
+      kind,
+      ...(kind === "start" ? { started_at: when } : { ended_at: when }),
+    });
+  const hired = (recorded_at: string, amount: string) =>
+    p.offline("work_order_other_cost", recorded_at, {
+      work_order_id: job,
+      description: "Example hire",
+      amount,
+      category_key: "equipment_hire",
+      recorded_at,
+    });
+  /** Each charge as it reads on a job: its amount and its own currency. */
+  const charged = async (source: string) =>
+    (await p.read("admin")).postings
+      .filter((line) => line.source === source)
+      .map((line) => [line.at, line.amount, line.currency ?? "USD"])
+      .sort();
+
+  await p.rate("30.00"); // EUR 30 an hour
+  await p.useCurrency("USD");
+
+  const offline = await byHand(at(1), at(2));
+  await t.test("time worked before the change and sent after it", async () => {
+    assert.deepEqual(await charged("time"), [[at(1), "30.00", "EUR"]]);
+    const shown = projectMaintenanceCost(
+      await p.read("admin"),
+      viewOf("work_type"),
+      null,
+    );
+    assert.deepEqual(shown.other_currencies, [
+      { currency: "EUR", value: 30, records: 1 },
+    ]);
+  });
+
+  await t.test("a category corrected after the change", async () => {
+    await p.api(
+      "supervisor",
+      "POST",
+      `/api/work-order-time/${offline.id}/category`,
+      {
+        replaces: (
+          await p.h.pool.query<{ id: string }>(
+            "SELECT id FROM work_order_time_cost WHERE time_id = $1",
+            [offline.id],
+          )
+        ).rows[0]?.id,
+        category: "overtime",
+        reason: "Example correction",
+      },
+    );
+    assert.deepEqual(await charged("time"), [[at(1), "45.00", "EUR"]]);
+  });
+
+  await t.test(
+    "a start or an end that moves as late marks arrive",
+    async () => {
+      await mark("start", at(5));
+      await mark("stop", at(8));
+      const first = [at(1), "45.00", "EUR"];
+      assert.deepEqual(await charged("time"), [first, [at(5), "90.00", "EUR"]]);
+      await mark("start", at(4));
+      assert.deepEqual(await charged("time"), [
+        first,
+        [at(4), "120.00", "EUR"],
+      ]);
+      // Started before the change and stopped after it: its start prices it.
+      const other = await p.job(pump, "preventive");
+      const started = at(11);
+      await mark("start", started, other);
+      await mark("stop", new Date().toISOString(), other);
+      const [when, , currency] = (await charged("time"))[2] ?? [];
+      assert.deepEqual([when, currency], [started, "EUR"]);
+    },
+  );
+
+  await t.test(
+    "a rate set after the change also prices that morning",
+    async () => {
+      await p.rate("40.00"); // USD 40 an hour, from today
+      await byHand(at(2), at(3));
+      assert.deepEqual((await charged("time"))[1], [at(2), "40.00", "USD"]);
+    },
+  );
+
+  await t.test("other cost is in the currency it was typed in", async () => {
+    await hired(at(1), "900.00"); // typed while the site used EUR
+    await hired(new Date().toISOString(), "100.00");
+    const spent = (await charged("other_cost")).map(([, ...rest]) => rest);
+    assert.deepEqual(spent, [
+      ["900.00", "EUR"],
+      ["100.00", "USD"],
+    ]);
+  });
 });
 
 test("an answer kept before work types still reads for its reader", async (t) => {
