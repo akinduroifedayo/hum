@@ -394,7 +394,10 @@ export interface CostPageView {
   /** The same with the currency, where nothing under it names one. */
   titleIn: string;
   posted: string;
-  /** The dates chosen, with their year unless it is this one. */
+  /**
+   * The dates chosen, with their year unless it is this one. `compared` is
+   * null unless the two are compared, so the page never claims it.
+   */
   asked: { dates: string; compared: string | null };
   dates: string;
   compared: string | null;
@@ -956,7 +959,7 @@ export function costPage(
       dates: asked.dates,
       currency: inCurrency,
     }),
-    asked,
+    asked: { ...asked, compared: given && asked.compared },
     dates,
     compared,
     currency,
@@ -1304,6 +1307,29 @@ export interface CostCharges {
   count: number;
   none: string | null;
 }
+
+/** The first charges of a long list, by group. */
+export function costFirstCharges(
+  groups: readonly CostChargeGroup[],
+  most = COST_CHARGES,
+): CostChargeGroup[] {
+  let left = most;
+  return groups.flatMap((group) => {
+    if (left <= 0) return [];
+    const charges = group.charges.slice(0, left);
+    left -= charges.length;
+    return [{ ...group, charges }];
+  });
+}
+
+/** A group's asset and work type, without the one that was opened. */
+export const costGroupText = (
+  { asset, workType }: CostChargeGroup,
+  by: CostOpen["by"],
+): string =>
+  [by === "asset" ? null : asset, by === "work_type" && asset ? null : workType]
+    .filter(Boolean)
+    .join(", ");
 
 function chargeOf(
   row: MaintenanceCostPosting,

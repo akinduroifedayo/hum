@@ -239,6 +239,8 @@ import {
 import { usePushRegistration, usePushTap } from "./push/phone";
 import { phoneArrangement } from "./reports/arrangement-storage.ts";
 import { combinedReportSource } from "./reports/combined-report-api.ts";
+import { costReportApi } from "./reports/cost-api.ts";
+import { costStore } from "./reports/cost-store.ts";
 import { customReportApi } from "./reports/custom-report-api.ts";
 import { customReportStore } from "./reports/custom-report-store.ts";
 import { exportStore } from "./reports/export-store.ts";
@@ -1112,6 +1114,11 @@ export function SignedIn({
         onLost: lost,
       }),
       combined: combinedReportSource(server, token, siteId, lost),
+      cost: costStore({
+        api: costReportApi(server, token, siteId),
+        now: Date.now,
+        onLost: lost,
+      }),
       onLost: lost,
     };
   }, [server, token, personId, siteId, backlogFor]);
@@ -1120,6 +1127,7 @@ export function SignedIn({
       reportsOverview?.overview.close();
       reportsOverview?.exporter.close();
       reportsOverview?.reader.close();
+      reportsOverview?.cost.close();
     },
     [reportsOverview],
   );

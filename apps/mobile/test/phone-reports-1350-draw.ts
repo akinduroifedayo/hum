@@ -21,6 +21,7 @@ import { reasonProblemText } from "../src/pms/state-controls.ts";
 import { buttonLook, choiceLook, switchLook } from "../src/primitives.ts";
 import * as insightModel from "../src/reports/chart-insight-model.ts";
 import * as combinedModel from "../src/reports/combined-report-model.ts";
+import * as costWords from "../src/reports/cost-copy.ts";
 import * as customModel from "../src/reports/custom-report-model.ts";
 import * as customStore from "../src/reports/custom-report-store.ts";
 import * as exporting from "../src/reports/export-report.ts";
@@ -192,6 +193,7 @@ const base = {
   ...viewsModel,
   ...insightModel,
   ...combinedModel,
+  ...costWords,
   ...customModel,
   ...customStore,
   ...complianceText,

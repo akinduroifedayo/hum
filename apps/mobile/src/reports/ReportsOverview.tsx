@@ -94,6 +94,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { Panel } from "../work-orders/blocks";
 import { codeOf } from "../work-orders/model.ts";
 import { ArrangeSheet } from "./ArrangeSheet";
+import { costCopy } from "./cost-copy.ts";
 import { exportsPms, overviewReport } from "./export-report.ts";
 import type { ExportStore } from "./export-store.ts";
 import type { ReportLibraryApi } from "./library-api.ts";
@@ -175,6 +176,8 @@ export interface ReportsOverviewProps {
   onOpenOrder: (id: string) => void;
   onOpenBacklog: () => void;
   onOpenCompliance: () => void;
+  /** The Cost page, for a phone that reads it. */
+  onOpenCost?: () => void;
   onOpenComplianceView: ViewsSheetProps["onOpenCompliance"];
   onHomeChanged: () => void;
   onOpenPm: ((id: string) => void) | null;
@@ -382,6 +385,7 @@ function Report({
   onOpenOrder,
   onOpenBacklog,
   onOpenCompliance,
+  onOpenCost,
   onOpenComplianceView,
   onHomeChanged,
   onOpenPm,
@@ -766,6 +770,15 @@ function Report({
         .map((id) => (
           <Fragment key={id}>{sections[id]()}</Fragment>
         ))}
+      {onOpenCost ? (
+        <Section>
+          <InfoRow
+            label={costCopy.name}
+            detail={costCopy.about}
+            onPress={onOpenCost}
+          />
+        </Section>
+      ) : null}
       {compliance && pm && apart.length > 0 ? (
         <Section title={unfollowedText(apart)} foot={pmMeasure.dates}>
           <PmMeasure

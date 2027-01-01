@@ -11,6 +11,7 @@
     "./report-reliability": "./src/report-reliability.ts",
     "./report-cost": "./src/report-cost.ts",
     "./cost-page": "./src/cost-page.ts",
+    "./csv-text": "./src/csv-text.ts",
     "./report-parts": "./src/report-parts.ts",
     "./work-movement": "./src/work-movement.ts",
     "./site-home": "./src/site-home.ts",

@@ -75,6 +75,17 @@ describe("the report a person has in front of them (#1517)", () => {
       assert.deepEqual(told({ page, backlog: slot("failed", true) }), own);
     });
 
+  it("counts Cost once its figures are on the screen", () => {
+    const cost = (shown: object | null) =>
+      ({ state: () => ({ shown }) }) as unknown as ReportsInFront["cost"];
+    assert.equal(told({ page: "cost" }), null);
+    assert.equal(told({ page: "cost", cost: cost(null) }), null);
+    assert.deepEqual(told({ page: "cost", cost: cost({}) }), {
+      key: "cost",
+      report: null,
+    });
+  });
+
   it("counts nothing under another page, nor off Reports", () => {
     for (const page of ["overview", "backlog", "compliance", "custom"] as const)
       assert.equal(told({ page, covered: true }), null, page);

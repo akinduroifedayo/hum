@@ -7,6 +7,8 @@ import {
   type CostCharges,
   type CostOpen,
   type CostTarget,
+  costFirstCharges,
+  costGroupText,
   costShowAllText,
 } from "@hum/session/cost-page";
 import { Fragment, type Ref, useState } from "react";
@@ -14,24 +16,10 @@ import { Icon } from "../../shell/Icon.tsx";
 
 export type OpenRecord = (to: CostTarget, from: string) => void;
 
-/** The first charges of a long list, by group, and how many there are. */
-export function firstCharges(
-  groups: readonly CostChargeGroup[],
-  most: number,
-): CostChargeGroup[] {
-  let left = most;
-  return groups.flatMap((group) => {
-    if (left <= 0) return [];
-    const charges = group.charges.slice(0, left);
-    left -= charges.length;
-    return [{ ...group, charges }];
-  });
-}
-
 export function useFirstCharges({ groups, count }: CostCharges) {
   const [all, setAll] = useState(false);
   return {
-    groups: all ? groups : firstCharges(groups, COST_CHARGES),
+    groups: all ? groups : costFirstCharges(groups),
     more:
       !all && count > COST_CHARGES ? { count, show: () => setAll(true) } : null,
   };
@@ -87,13 +75,9 @@ function GroupTitle({
   by: CostOpen["by"];
 }) {
   const { job } = group;
-  const names = [
-    by === "asset" ? null : group.asset,
-    by === "work_type" && group.asset ? null : group.workType,
-  ].filter(Boolean);
   return (
     <span className="crp-group-name">
-      <b>{names.join(", ")}</b>
+      <b>{costGroupText(group, by)}</b>
       {job?.title ? <span>{job.title}</span> : null}
       {job ? (
         onOpen ? (

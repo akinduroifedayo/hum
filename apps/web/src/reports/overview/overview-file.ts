@@ -9,32 +9,14 @@ import {
   type PmComplianceCycle,
   pmComplianceCycleLine,
 } from "@hum/session";
+import { csvText } from "@hum/session/csv-text";
 import type { AuditFile } from "../../audit-api.ts";
 import { pmComplianceStatusText } from "../../pm-compliance-copy.ts";
 import { codeOf } from "../../work-orders-model.ts";
 import { overviewDueText, overviewOpenedDayText } from "./overview-copy.ts";
 import type { OverviewExport, OverviewOpenedLookup } from "./overview-model.ts";
 
-const FORMULA = /^(?:[\t\r\n]|\s*[=+\-@])/;
-
-/** Always quoted, and never read as a formula by a spreadsheet, as the server's `csvCell`. */
-const cell = (text: string): string =>
-  exactCell(FORMULA.test(text) ? `'${text}` : text);
-const exactCell = (text: string): string => `"${text.replace(/"/g, '""')}"`;
-
-/** `exact` cells are written as they are, for a file that goes back to Hum. */
-export const overviewCsv = (
-  rows: readonly (readonly string[])[],
-  exact?: (row: number, column: number) => boolean,
-): string =>
-  `\uFEFF${rows
-    .map(
-      (row, r) =>
-        `${row
-          .map((text, c) => (exact?.(r, c) ? exactCell(text) : cell(text)))
-          .join(",")}\r\n`,
-    )
-    .join("")}`;
+export const overviewCsv = csvText;
 
 function orderRows(
   orders: readonly BacklogOrder[],

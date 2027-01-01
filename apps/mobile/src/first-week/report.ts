@@ -1,12 +1,13 @@
 import type { Backlog, PmComplianceFilters } from "@hum/session";
 import type { PmComplianceRange } from "../pm-compliance/model.ts";
 import type { ComplianceStore, Slot } from "../pm-compliance/store.ts";
+import type { CostStore } from "../reports/cost-store.ts";
 import type { ReaderState } from "../reports/custom-report-store.ts";
 
 /** What Reports holds, and which page of it is on top. */
 export interface ReportsInFront {
   /** Null anywhere but Reports and the reports opened from it or Home. */
-  page: "overview" | "backlog" | "compliance" | "custom" | null;
+  page: "overview" | "backlog" | "compliance" | "custom" | "cost" | null;
   /** Something else is over that page. */
   covered: boolean;
   /** Hum refused the overview. */
@@ -20,6 +21,7 @@ export interface ReportsInFront {
     filters: PmComplianceFilters;
   } | null;
   custom: ReaderState | undefined;
+  cost?: Pick<CostStore, "state"> | null;
 }
 
 export interface ReportOpening {
@@ -43,6 +45,7 @@ export function reportInFront({
   backlog,
   compliance,
   custom,
+  cost = null,
 }: ReportsInFront): ReportOpening | null {
   if (page === null || covered) return null;
   if (page === "custom")
@@ -55,6 +58,7 @@ export function reportInFront({
   const ready = {
     overview: () => !gone && holds(backlog),
     backlog: () => holds(backlog),
+    cost: () => cost !== null && cost.state().shown !== null,
     compliance: () =>
       compliance !== null &&
       compliance.range !== null &&

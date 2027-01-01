@@ -224,8 +224,11 @@ import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
+import { CostScreen } from "../reports/CostScreen";
 import { CustomReportScreen } from "../reports/CustomReportScreen";
 import type { CombinedReportSource } from "../reports/combined-report-api.ts";
+import { costCopy } from "../reports/cost-copy.ts";
+import type { CostStore } from "../reports/cost-store.ts";
 import type {
   CustomReportStore,
   PinnedChart,
@@ -235,6 +238,7 @@ import {
   ReportsOverview,
   type ReportsOverviewProps,
 } from "../reports/ReportsOverview";
+import { shareReportCsv } from "../reports/share-report-csv.ts";
 import {
   type ChosenRequestFilter,
   requestFilterOf,
@@ -1315,6 +1319,7 @@ export interface PhoneShellProps {
         /** The published custom report the person has open. */
         reader: CustomReportStore;
         combined: CombinedReportSource;
+        cost: CostStore;
       })
     | null;
   purchaseOrder?: PhonePurchases;
@@ -1481,6 +1486,9 @@ function Frame({
   // Held by its store, so another site, role or sign-in closes the page.
   const [customIn, setCustomIn] = useState<CustomReportStore | null>(null);
   const customOpen = reader !== null && customIn === reader;
+  const costReport = reportsOverview?.cost ?? null;
+  const [costIn, setCostIn] = useState<CostStore | null>(null);
+  const costOpen = costReport !== null && costIn === costReport;
   const [askedChart, setAskedChart] = useState<AskedChart | null>(null);
   const backlogBefore = useBacklogBefore(phoneHome);
   const homeMonitor = useHomeMonitor(phoneHome);
@@ -1508,8 +1516,8 @@ function Frame({
     siteId: string;
     id: string;
     back: string;
-    /** PM compliance opened it, over this tab and left like this. */
-    report?: { tab: TabId; place: PmPagePlace };
+    /** PM compliance, left like this, or Cost opened it, over this tab. */
+    report?: { tab: TabId; place: PmPagePlace | "cost" };
   } | null>(null);
 
   const site = currentSite(session);
@@ -1742,7 +1750,7 @@ function Frame({
     backlog?.leave();
     backlogChange?.compareNow();
   }, [backlogOpen, backlog, backlogChange]);
-  const reportOpen = complianceOpen || backlogOpen || customOpen;
+  const reportOpen = complianceOpen || backlogOpen || customOpen || costOpen;
   const linksOrders = reportOpen || insightJobs !== null || tab === "reports";
   const orders = workOrders?.orders;
   const reportOrders = useMemo(
@@ -2062,10 +2070,23 @@ function Frame({
       report: { tab, place },
     });
   };
+  /** A charge with no job is on its machine, which opens the same way. */
+  const openCostAsset = (id: string) => {
+    setCostIn(null);
+    assets.openAsset(id);
+    selectTab("assets");
+    setLinkedAsset({
+      siteId: site.id,
+      id,
+      back: costCopy.name,
+      report: { tab, place: "cost" },
+    });
+  };
   const backToReport = () => {
     if (!linkedAsset?.report) return;
     const { tab: from, place } = linkedAsset.report;
     selectTab(from);
+    if (place === "cost") return setCostIn(costReport);
     setCompliancePlace(place);
     setComplianceFilters(place.filters);
     setComplianceSite(site.id);
@@ -2352,6 +2373,7 @@ function Frame({
     setMyRequestsSite(null);
     setComplianceSite(null);
     setBacklogSite(null);
+    setCostIn(null);
     if (customOpen) reader?.leave();
     setCustomIn(null);
     setFirstWeekIn(null);
@@ -2484,6 +2506,7 @@ function Frame({
   const showCustomReport = () => {
     setComplianceSite(null);
     setBacklogSite(null);
+    setCostIn(null);
     setPmTrailIn(null);
     setCustomIn(reader);
   };
@@ -2607,11 +2630,12 @@ function Frame({
       : reportOpen || tab === "reports"
         ? "reports"
         : null,
-    filters: customOpen
-      ? undefined
-      : complianceOpen
-        ? askPmFilters(complianceFilters)
-        : backlog?.view().filters,
+    filters:
+      customOpen || costOpen
+        ? undefined
+        : complianceOpen
+          ? askPmFilters(complianceFilters)
+          : backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
   const askHere =
@@ -2632,6 +2656,7 @@ function Frame({
       requestOpen,
       complianceOpen,
       customOpen,
+      costOpen,
       workOrderOpen?.kind ?? null,
       pmTrail.length,
       pmShown,
@@ -2666,18 +2691,20 @@ function Frame({
       ? (shownPm?.code ?? pmCopy.title)
       : customOpen
         ? customName
-        : complianceOpen
-          ? complianceCopy.title
-          : backlogOpen
-            ? backlogCopy.title
-            : firstWeekOpen
-              ? t("mobile.firstWeek.title")
-              : insightJobs
-                ? t("mobile.home.m5.insight.title")
-                : visibleMyRequests
-                  ? myRequestsTitle
-                  : ((tab === "assets" ? assets.asset?.code : null) ??
-                    tabLabels[tab]);
+        : costOpen
+          ? costCopy.name
+          : complianceOpen
+            ? complianceCopy.title
+            : backlogOpen
+              ? backlogCopy.title
+              : firstWeekOpen
+                ? t("mobile.firstWeek.title")
+                : insightJobs
+                  ? t("mobile.home.m5.insight.title")
+                  : visibleMyRequests
+                    ? myRequestsTitle
+                    : ((tab === "assets" ? assets.asset?.code : null) ??
+                      tabLabels[tab]);
   // Over another order, Back still goes where that order's Back went.
   const openCited = (id: string) =>
     setWorkOrderOpen(
@@ -2809,6 +2836,7 @@ function Frame({
     covered:
       complianceOpen ||
       customOpen ||
+      costOpen ||
       pmTrail.length > 0 ||
       workOrderOpen !== null,
     openable: reportOrders,
@@ -3508,13 +3536,15 @@ function Frame({
   const reportOpening = reportInFront({
     page: customOpen
       ? "custom"
-      : complianceOpen
-        ? "compliance"
-        : backlogOpen
-          ? "backlog"
-          : tab === "reports" && reportsOverview && !rootCovered
-            ? "overview"
-            : null,
+      : costOpen
+        ? "cost"
+        : complianceOpen
+          ? "compliance"
+          : backlogOpen
+            ? "backlog"
+            : tab === "reports" && reportsOverview && !rootCovered
+              ? "overview"
+              : null,
     covered:
       overReports || !!screen || accessibilityHidden || ask?.place === "sheet",
     gone: reportsOverview?.overview.gone() ?? false,
@@ -3525,6 +3555,7 @@ function Frame({
       filters: complianceFilters,
     },
     custom: reader?.state(),
+    cost: costReport,
   });
   const reportOpened = useRef(reportOpening);
   reportOpened.current = reportOpening;
@@ -4254,6 +4285,7 @@ function Frame({
                       onOpenOrder={backlogView.onOpenOrder}
                       onOpenBacklog={() => setBacklogSite(site.id)}
                       onOpenCompliance={() => setComplianceSite(site.id)}
+                      onOpenCost={() => setCostIn(costReport)}
                       onOpenComplianceView={(settings) => {
                         setComplianceView(settings);
                         setComplianceSite(site.id);
@@ -4656,6 +4688,35 @@ function Frame({
                   }))
               : null
           }
+        />
+      ) : null}
+      {costOpen && reportsOverview ? (
+        <CostScreen
+          store={costReport}
+          ask={askParts}
+          siteName={site.name}
+          timeZone={site.time_zone}
+          online={status.connection === "online"}
+          covered={pmTrail.length > 0 || workOrderOpen !== null}
+          backLabel={tabLabels[tab]}
+          holds={({ record, id }) =>
+            record === "work_order"
+              ? (reportOrders?.has(id) ?? false)
+              : reaches(layout, "assets") &&
+                assets.assetTree.get(id) !== undefined
+          }
+          onOpen={({ record, id }) =>
+            record === "work_order"
+              ? setWorkOrderOpen({
+                  kind: "page",
+                  id,
+                  returnLabel: costCopy.name,
+                })
+              : openCostAsset(id)
+          }
+          share={shareReportCsv}
+          onMessage={showMessage}
+          onClose={() => setCostIn(null)}
         />
       ) : null}
       {customOpen ? (

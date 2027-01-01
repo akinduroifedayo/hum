@@ -826,3 +826,12 @@ it("names a year once, and again only for dates in another", () => {
   answer.dates.current = period("2027-01-01", "2027-01-28");
   assert.equal(costPage(answer, place()).columns.earlier, "3 to 30 Nov 2026");
 });
+
+it("the dates line claims a comparison only when there is one", () => {
+  const compared = (answer: CostPageAnswer, over = {}) =>
+    costPage(answer, place(over)).asked.compared;
+  assert.equal(compared(answerOf()), "3 to 30 Nov");
+  assert.equal(compared(withoutLabour()), null);
+  assert.equal(compared(answerOf(unrated())), null);
+  assert.equal(compared(answerOf(december(), null)), null);
+});
