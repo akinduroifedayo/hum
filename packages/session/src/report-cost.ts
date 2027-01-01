@@ -73,6 +73,11 @@ export interface MaintenanceCostPosting {
   currency?: string;
   /** Costed at zero because Hum had no price or rate for it. */
   no_cost: boolean;
+  /**
+   * How long the work took. Only on labour, only when the Cost page asks, and
+   * only for a reader who may know which time had no rate.
+   */
+  worked_ms?: number;
   /** The part, the service, what was bought, or who worked. */
   name: string;
   /** Null for a charge made or moved straight to an asset or cost centre. */
@@ -140,6 +145,11 @@ export interface MaintenanceCostView
   readonly group: MaintenanceCostGrouping | null;
 }
 
+const withoutHours = ({
+  worked_ms: _,
+  ...posting
+}: MaintenanceCostPosting): MaintenanceCostPosting => posting;
+
 /** The same cost for someone who may not see labour. */
 export const withoutLabourCost = ({
   monthly_target: _,
@@ -148,7 +158,9 @@ export const withoutLabourCost = ({
 }: MaintenanceCost): MaintenanceCost => ({
   ...cost,
   excludes_labour: true,
-  postings: cost.postings.filter(({ kind }) => kind !== "labour"),
+  postings: cost.postings
+    .filter(({ kind }) => kind !== "labour")
+    .map(withoutHours),
 });
 
 /** The same cost for someone who sees labour but not which time had no rate. */
@@ -158,7 +170,9 @@ export const withoutMissingRates = ({
 }: MaintenanceCost): MaintenanceCost => ({
   ...cost,
   postings: cost.postings.map((posting) =>
-    posting.kind === "labour" ? { ...posting, no_cost: false } : posting,
+    posting.kind === "labour"
+      ? { ...withoutHours(posting), no_cost: false }
+      : posting,
   ),
 });
 
@@ -662,11 +676,18 @@ const NOTHING_THERE: Side = {
 /**
  * What changed in a view from an earlier period. Anything one answer
  * withholds leaves both, so a difference never reveals it.
+ *
+ * `own_currency_only` is for the Cost page alone: it compares the money in the
+ * answer's own currency even where a period leaves other money out. Whoever
+ * asks must name the currency and what `left_out` holds beside the change. A
+ * period with money only in other currencies still has no change; a group
+ * inside one that has a total counts as zero of this currency.
  */
 export function compareMaintenanceCost(
   current: MaintenanceCost,
   previous: MaintenanceCost,
   view: MaintenanceCostView,
+  { own_currency_only = false }: { own_currency_only?: boolean } = {},
 ): MaintenanceCostComparison {
   const without = [current, previous].find((cost) => cost.excludes_labour);
   const seen = (cost: MaintenanceCost) => {
@@ -697,10 +718,13 @@ export function compareMaintenanceCost(
     to.value === null ||
     from.value === null ||
     now.currency !== before.currency ||
-    to.left_out.other_currencies.length > 0 ||
-    from.left_out.other_currencies.length > 0
+    (!own_currency_only &&
+      (to.left_out.other_currencies.length > 0 ||
+        from.left_out.other_currencies.length > 0))
       ? null
       : asNumber(asUnits(to.value) - asUnits(from.value));
+  const ownPart = (side: Side): Side =>
+    own_currency_only ? { ...side, value: side.value ?? 0 } : side;
   const current_groups = sideOf(now);
   const previous_groups = sideOf(before);
   const groups = [
@@ -715,7 +739,7 @@ export function compareMaintenanceCost(
       label: (to ?? from ?? NOTHING_THERE).label,
       current: current.value,
       previous: previous.value,
-      change: changed(current, previous),
+      change: changed(ownPart(current), ownPart(previous)),
       left_out: { current: current.left_out, previous: previous.left_out },
     };
   });
@@ -921,6 +945,15 @@ export function parseMaintenanceCostPosting(
       currency: currencyCode(value.currency, "posting.currency"),
     }),
     no_cost: bool(value.no_cost, "posting.no_cost"),
+    ...(value.worked_ms !== undefined && {
+      worked_ms:
+        value.kind === "labour" &&
+        typeof value.worked_ms === "number" &&
+        Number.isSafeInteger(value.worked_ms) &&
+        value.worked_ms >= 0
+          ? value.worked_ms
+          : bad("posting.worked_ms"),
+    }),
     name: str(value.name, "posting.name"),
     work_order: workOrder(value.work_order),
     assets: list(value.assets, place, "posting.assets"),
@@ -987,6 +1020,11 @@ export function parseMaintenanceCost(body: unknown): MaintenanceCost {
     (states_missing_rates !== true || excludes_labour)
   )
     return bad("states_missing_rates");
+  if (
+    !states_missing_rates &&
+    postings.some(({ worked_ms }) => worked_ms !== undefined)
+  )
+    return bad("posting.worked_ms");
   if (new Set(postings.map(maintenanceCostPostingId)).size !== postings.length)
     return bad("postings.repeated");
   return {
