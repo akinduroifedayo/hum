@@ -81,6 +81,7 @@ const SERVICES = [
   "webhookSetup",
   "push",
   "agentProposals",
+  "outsideWritePreview",
 ] as const;
 
 /** Fails the test if a refused call reaches any service but the key check. */
