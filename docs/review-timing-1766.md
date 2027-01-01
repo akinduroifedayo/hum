@@ -87,4 +87,4 @@ UI thread stalls still require the full visible interval. Intersection and
 frame callbacks alone cannot prove when the review reached the display.
 
 The separate iPhone exception covers the same freeze and requires both
-normal and slowed native checks to pass. Both are pending. Android has no exception.
+normal and slowed native checks to pass. Android has no exception.
