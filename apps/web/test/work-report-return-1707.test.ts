@@ -611,6 +611,7 @@ function open(reader = "a", siteId = SITE) {
     });
     return drawn;
   };
+  let hadAllDates = false;
   // Rows are on the page before its effects run, as in a browser.
   const commit = (element: Drawn) => {
     if (element.type === "section") {
@@ -642,13 +643,16 @@ function open(reader = "a", siteId = SITE) {
       const there = (name: string) =>
         all.some((each) => String(each.props.className).includes(name));
       nodes.more.isConnected = there("wkr-more");
-      nodes.allDates.isConnected = there("wkr-plain");
+      // A test can put focus on it in a list of all dates too.
+      const went = hadAllDates && !there("wkr-plain");
+      hadAllDates = there("wkr-plain");
+      nodes.allDates.isConnected = !went;
       nodes.refresh.isConnected = there("wkr-changed");
       nodes.retry.isConnected = there("wkr-list-failed");
       if (
         (focus instanceof Row && !drawnRows.includes(focus.key)) ||
         (focus === nodes.more && !there("wkr-more")) ||
-        (focus === nodes.allDates && !there("wkr-plain")) ||
+        (focus === nodes.allDates && went) ||
         (focus === nodes.refresh && !there("wkr-changed")) ||
         (focus === nodes.retry && !there("wkr-list-failed"))
       )
