@@ -8,10 +8,11 @@ import {
   type ReasonProblem,
   type WorkOrderStatus,
 } from "./work-order-lifecycle.ts";
-import type {
-  WorkOrder,
-  WorkOrderEvent,
-  WorkOrderRefusal,
+import {
+  type WorkOrder,
+  type WorkOrderEvent,
+  type WorkOrderRefusal,
+  workOrderEventOf,
 } from "./work-orders.ts";
 
 // Temporary fixes (#1726, Hum M6.5 section B). A remedy marked temporary stays
@@ -73,7 +74,40 @@ type RecordOf<K extends TemporaryFixRecord["kind"]> = Extract<
 export type TemporaryFixEvent = Pick<
   WorkOrderEvent,
   "work_order_id" | "from_status" | "to_status" | "made_at" | "created_at"
->;
+> & {
+  /**
+   * `work_order_event.sync_seq`, the one order Hum keeps: taken while the work
+   * order's row is locked, and never changed since, by a restore either. Text,
+   * as the database driver gives it. `created_at` can tie or step back.
+   */
+  sync_seq: string | null;
+  /** For a move this phone hasn't sent, its place in the phone's own queue. */
+  queued: number | null;
+};
+
+/**
+ * An event from a `work_order_event` row, as the database, a pull or a phone's
+ * own copy holds it. A `WorkOrderEvent` has lost its `sync_seq`.
+ */
+export function temporaryFixEventOf(row: unknown): TemporaryFixEvent | null {
+  const event = workOrderEventOf(row);
+  if (!event) return null;
+  const { work_order_id, from_status, to_status, made_at, created_at } = event;
+  const seq = isObject(row) ? row.sync_seq : null;
+  return {
+    work_order_id,
+    from_status,
+    to_status,
+    made_at,
+    created_at,
+    sync_seq:
+      (typeof seq === "number" && Number.isSafeInteger(seq)) ||
+      (typeof seq === "string" && /^\d+$/.test(seq))
+        ? String(seq)
+        : null,
+    queued: null,
+  };
+}
 
 export interface TemporaryFixEvidence {
   records: readonly TemporaryFixRecord[];
@@ -84,7 +118,9 @@ export interface TemporaryFixEvidence {
 export interface TemporaryFix {
   fix: FixRef;
   marked: RecordOf<"mark">;
-  /** When the temporary repair was finished; null while it isn't. */
+  /** Whether the temporary repair was ever finished. */
+  finished: boolean;
+  /** When; null while it isn't, or when the order of its events is lost. */
   finished_at: string | null;
   /** The linked repairs, whatever became of them. */
   repair_ids: string[];
@@ -115,23 +151,49 @@ const firstOf = <R extends TemporaryFixRecord>(
     .filter((r, n, all) => all.findIndex((o) => same(o, r)) === n);
 
 /**
+ * One work order's events, oldest first: Hum's by `sync_seq`, then this
+ * phone's unsent ones as it queued them. Null when one has neither, or two
+ * have the same, since no clock on them is an order.
+ */
+function inOrder(
+  events: readonly TemporaryFixEvent[],
+): readonly TemporaryFixEvent[] | null {
+  const sent = events.filter((e) => e.sync_seq !== null);
+  const unsent = events.filter((e) => e.sync_seq === null);
+  const place = (e: TemporaryFixEvent) => BigInt(e.sync_seq ?? e.queued ?? 0);
+  if (
+    unsent.some((e) => e.queued === null) ||
+    [sent, unsent].some((own) => new Set(own.map(place)).size < own.length)
+  )
+    return null;
+  const byPlace = (a: TemporaryFixEvent, b: TemporaryFixEvent) =>
+    place(a) < place(b) ? -1 : 1;
+  return [...sent.sort(byPlace), ...unsent.sort(byPlace)];
+}
+
+/**
  * The round a work order is on, and when each finished round ended. Complete
  * and then Closed is one completion; Reopen and Move back both start a round.
+ * How many there were needs no order. Which ended when does, so without one
+ * each time of several is null.
  */
 export function roundOf(
   workOrderId: string,
   events: readonly TemporaryFixEvent[],
-): { round: number; finished: string[] } {
+): { round: number; finished: (string | null)[] } {
   const own = events.filter((e) => e.work_order_id === workOrderId);
+  const isFinish = (e: TemporaryFixEvent) =>
+    isDone(e.to_status) && !isDone(e.from_status);
+  const finishes = own.filter(isFinish);
+  const ordered = finishes.length > 1 ? inOrder(own) : own;
   return {
     // A change of priority has no status, and starts or ends nothing.
     round: own.filter(
       (e) => isDone(e.from_status) && e.to_status && !isDone(e.to_status),
     ).length,
-    finished: own
-      .filter((e) => isDone(e.to_status) && !isDone(e.from_status))
-      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
-      .map((e) => e.made_at ?? e.created_at),
+    finished: ordered
+      ? ordered.filter(isFinish).map((e) => e.made_at ?? e.created_at)
+      : finishes.map(() => null),
   };
 }
 
@@ -198,11 +260,12 @@ export function temporaryFixes({
           .filter((r) => sameFix(r.fix, fix))
           .sort(byId),
       ];
+      const { finished } = roundOf(fix.work_order_id, events);
       return {
         fix,
         marked,
-        finished_at:
-          roundOf(fix.work_order_id, events).finished[fix.round] ?? null,
+        finished: finished.length > fix.round,
+        finished_at: finished[fix.round] ?? null,
         repair_ids: repairIds,
         support,
         outstanding: support.length === 0,
@@ -319,9 +382,10 @@ export function decideTemporaryFix(
     const { decision } = receipt;
     return "record" in decision ? { ...decision, write: false } : decision;
   }
-  const refusal = refusalOf(command, context);
-  if (refusal) return refusal;
-  // The same mark or link from another device is the one there is.
+  const hidden = temporaryFixAccess(command, context);
+  if (hidden) return hidden;
+  // The same mark or link from another device is the one there is, whatever
+  // became of the work orders since. Only someone who could make it is told.
   const same = records.find(
     (r) =>
       r.kind === command.kind &&
@@ -332,6 +396,8 @@ export function decideTemporaryFix(
           r.repair_id === command.repair_id)),
   );
   if (same) return { record: same, write: false };
+  const refusal = refusalOf(command, context);
+  if (refusal) return refusal;
   return {
     record: {
       ...command,
@@ -348,48 +414,66 @@ export function decideTemporaryFix(
   };
 }
 
+/** The work order at the command's site, if this person can read it now. */
+const openOrder = (
+  id: string,
+  { site_id, orders }: Pick<TemporaryFixContext, "site_id" | "orders">,
+) =>
+  orders.find(
+    (w) => w.id === id && w.site_id === site_id && w.may("readSiteRecords"),
+  );
+
+/**
+ * Whether the person may send such a command now: what they can see, their
+ * role and whose work it is. It says nothing of what was recorded before. The
+ * server asks it before it repeats a stored answer.
+ */
+export function temporaryFixAccess(
+  command: TemporaryFixCommand,
+  context: Pick<TemporaryFixContext, "site_id" | "orders">,
+): TemporaryFixRefusal | null {
+  const source = openOrder(command.fix.work_order_id, context);
+  if (!source) return { error: "not_found" };
+  if (command.kind === "mark") return workRefusal(source);
+  // The authority that closes work: Supervisor, Manager or Admin.
+  if (command.kind === "resolve")
+    return source.may("closeWorkOrders") ? null : { error: "role_refused" };
+  const repair = openOrder(command.repair_id, context);
+  if (!repair) return { error: "not_found" };
+  return command.kind === "answer"
+    ? workRefusal(repair)
+    : source.may("planWorkOrders")
+      ? null
+      : workRefusal(source);
+}
+
+/** Why a new record can't be made, for someone `temporaryFixAccess` lets. */
 function refusalOf(
   command: TemporaryFixCommand,
-  { site_id, orders, records, events }: TemporaryFixContext,
+  context: TemporaryFixContext,
 ): TemporaryFixRefusal | null {
   const { fix } = command;
-  const open = (id: string) =>
-    orders.find(
-      (w) => w.id === id && w.site_id === site_id && w.may("readSiteRecords"),
-    );
-  const source = open(fix.work_order_id);
+  const { records, events } = context;
+  const source = openOrder(fix.work_order_id, context);
   if (!source) return { error: "not_found" };
-  if (command.kind === "mark") {
-    const refused = workRefusal(source);
-    if (refused) return refused;
+  if (command.kind === "mark")
     // The work types that ask which component failed are the ones that ask this.
     return componentOffered(source.work_type)
       ? roundRefusal(source, fix.round, events)
       : { error: "work_order_closeout_entry_invalid" };
-  }
 
-  const missing: TemporaryFixRefusal | null =
-    remedyOutcome(fix, records) === "temporary"
-      ? null
-      : { error: "temporary_fix_missing" };
-  if (command.kind === "resolve") {
-    // The authority that closes work: Supervisor, Manager or Admin.
-    if (!source.may("closeWorkOrders")) return { error: "role_refused" };
-    const problem = moveReasonProblem(command.reason);
-    return problem ? { error: "invalid", field: "reason", problem } : missing;
-  }
-  const repair = open(command.repair_id);
+  const problem =
+    command.kind === "resolve" ? moveReasonProblem(command.reason) : null;
+  if (problem) return { error: "invalid", field: "reason", problem };
+  if (remedyOutcome(fix, records) !== "temporary")
+    return { error: "temporary_fix_missing" };
+  if (command.kind === "resolve") return null;
+  const repair = openOrder(command.repair_id, context);
   if (!repair) return { error: "not_found" };
-  if (command.kind === "link") {
-    const refused =
-      (source.may("planWorkOrders") ? null : workRefusal(source)) ?? missing;
-    if (refused) return refused;
+  if (command.kind === "link")
     return repair.id === source.id || !mayLinkTo(repair.status)
       ? { error: "temporary_fix_repair_unlinkable" }
       : null;
-  }
-  const refused = workRefusal(repair) ?? missing;
-  if (refused) return refused;
   const linked = records.some(
     (r) =>
       r.kind === "link" && sameFix(r.fix, fix) && r.repair_id === repair.id,

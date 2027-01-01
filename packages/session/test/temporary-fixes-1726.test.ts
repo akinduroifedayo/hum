@@ -51,6 +51,7 @@ const supervisor: Viewer = { roles: ["Supervisor"] };
 /** A small Hum: work orders with their events, the records, and the receipts. */
 class Plant {
   #minute = 0;
+  #seq = 0;
   #commands = 100;
   orders = new Map<
     string,
@@ -97,6 +98,8 @@ class Plant {
       to_status: to,
       made_at,
       created_at: this.now(),
+      sync_seq: String(++this.#seq),
+      queued: null,
     });
     row.status = to;
   }
@@ -906,5 +909,249 @@ describe("7. an inspection's recheck is independent", () => {
     // Even if a recheck's row reached this evidence by mistake.
     plant.records.push({ ...response, kind: "recheck" } as never);
     assert.deepEqual(plant.outstanding(), [PIPE]);
+  });
+});
+
+describe("8. the same mark or link from a second device (#1726)", () => {
+  const locked = ["complete", "closed"] as const;
+  /** Everyone who couldn't make it now, with the answer a first try gets. */
+  const without = [
+    ["the fix's job hidden", { hidden: [PIPE] }, technician, "not_found"],
+    ["no access at the site", {}, { roles: [] }, "not_found"],
+    ["a role that only reads", {}, { roles: ["Storekeeper"] }, "role_refused"],
+    [
+      "the work no longer theirs",
+      { works_on: false },
+      technician,
+      "work_order_not_assigned",
+    ],
+  ] as const;
+
+  for (const status of locked)
+    it(`returns the link there is once its repair is ${status}`, () => {
+      const plant = clamped();
+      const kept = plant.records.find((r) => r.kind === "link");
+      plant.move(REPAIR, "complete");
+      if (status === "closed") plant.move(REPAIR, "closed");
+      for (const [person, viewer] of [
+        [dana, technician],
+        [luis, technician],
+        [priya, supervisor],
+      ] as const)
+        assert.deepEqual(plant.ask(plant.link(pipe), person, viewer), {
+          record: kept,
+          write: false,
+        });
+    });
+
+  it("returns the link there is once its repair is cancelled, and refuses a new one", () => {
+    for (const over of [["cancelled"], ["complete", "closed"]] as const) {
+      const plant = clamped();
+      for (const to of over) {
+        plant.move(REPAIR, to);
+        plant.move(REPAIR_B, to);
+      }
+      assert.ok("record" in plant.ask(plant.link(pipe)));
+      assert.deepEqual(plant.ask(plant.link(pipe, REPAIR_B)), {
+        error: "temporary_fix_repair_unlinkable",
+      });
+      assert.deepEqual(plant.ask(plant.link(pipe, PIPE)), {
+        error: "temporary_fix_repair_unlinkable",
+      });
+    }
+  });
+
+  for (const status of locked)
+    for (const [who, over, viewer, error] of without)
+      it(`says nothing of the link to someone with ${who}, its repair ${status}`, () => {
+        const plant = clamped();
+        plant.move(REPAIR, "complete");
+        if (status === "closed") plant.move(REPAIR, "closed");
+        const again = plant.ask(plant.link(pipe), luis, viewer, over);
+        assert.deepEqual(again, { error });
+        // Word for word what a link that was never made gets.
+        assert.deepEqual(
+          plant.ask(plant.link(pipe, REPAIR_B), luis, viewer, over),
+          again,
+        );
+      });
+
+  it("says nothing of a link to a hidden repair", () => {
+    const plant = clamped();
+    for (const to of locked) {
+      plant.move(REPAIR, to);
+      const hidden = plant.ask(plant.link(pipe), luis, technician, {
+        hidden: [REPAIR],
+      });
+      assert.deepEqual(hidden, { error: "not_found" });
+      assert.deepEqual(hidden, plant.ask(plant.link(pipe, UNKNOWN_ORDER)));
+    }
+  });
+
+  it("returns the mark there is once its job is closed, cancelled, on a later round or of another type", () => {
+    const moves: [string, (plant: Plant) => void][] = [
+      ["complete", () => {}],
+      ["closed", (p) => p.move(PIPE, "closed")],
+      ["reopened", (p) => p.move(PIPE, "in_progress")],
+      [
+        "cancelled",
+        (p) => {
+          p.move(PIPE, "in_progress");
+          p.move(PIPE, "cancelled");
+        },
+      ],
+      ["retyped", (p) => p.set(PIPE, { work_type: "inspection" })],
+    ];
+    for (const [now, move] of moves) {
+      const plant = new Plant();
+      const kept = plant.ok(plant.mark(pipe));
+      plant.move(PIPE, "complete");
+      move(plant);
+      assert.deepEqual(
+        plant.ask(plant.mark(pipe), luis),
+        { record: kept, write: false },
+        now,
+      );
+      for (const [who, over, viewer, error] of without)
+        assert.deepEqual(
+          plant.ask(plant.mark(pipe), luis, viewer, over),
+          { error },
+          `${now}, ${who}`,
+        );
+    }
+  });
+
+  it("still refuses a first mark that comes too late", () => {
+    const plant = new Plant();
+    plant.move(PIPE, "complete");
+    plant.move(PIPE, "in_progress");
+    assert.deepEqual(plant.ask(plant.mark(pipe)), {
+      error: "work_order_status_changed",
+    });
+  });
+
+  it("answers a stored receipt by its id, whatever the person may do now", () => {
+    const plant = clamped();
+    const link = plant.link(guard);
+    plant.ok(plant.mark(guard));
+    const kept = plant.ok(link);
+    plant.move(REPAIR, "complete");
+    plant.move(REPAIR, "closed");
+    // As the sync route does, which answers from `sync_change` before it asks
+    // what the person may do. The online service asks first (`temporaryFixAccess`).
+    assert.deepEqual(plant.ask(link, dana, { roles: [] }), {
+      record: kept,
+      write: false,
+    });
+    // Another id gets no answer from that receipt.
+    assert.deepEqual(plant.ask(plant.link(guard), dana, { roles: [] }), {
+      error: "not_found",
+    });
+  });
+});
+
+describe("9. finish times come from Hum's own order (#1726)", () => {
+  const at = "2026-12-30T08:00:00.123";
+  const event = (
+    from_status: WorkOrderStatus,
+    to_status: WorkOrderStatus,
+    made_at: string | null,
+    over: Partial<TemporaryFixEvent> = {},
+  ): TemporaryFixEvent => ({
+    work_order_id: PIPE,
+    from_status,
+    to_status,
+    made_at,
+    created_at: `${at}Z`,
+    sync_seq: null,
+    queued: null,
+    ...over,
+  });
+  const first = "2026-12-30T07:10:00.000Z";
+  const second = "2026-12-30T07:55:00.000Z";
+  /** Every order three or four events can arrive in. */
+  const orders = <T>(items: readonly T[]): T[][] =>
+    items.length < 2
+      ? [[...items]]
+      : items.flatMap((item, n) =>
+          orders(items.filter((_, m) => m !== n)).map((rest) => [
+            item,
+            ...rest,
+          ]),
+        );
+  const twice = (stamp: (n: number) => Partial<TemporaryFixEvent>) => [
+    event("in_progress", "complete", first, stamp(0)),
+    event("complete", "in_progress", null, stamp(1)),
+    event("in_progress", "complete", second, stamp(2)),
+  ];
+
+  for (const [name, stamp] of [
+    [
+      "in one millisecond",
+      (n: number) => ({
+        created_at: `${at}${["101", "102", "103"][n]}+00:00`,
+        sync_seq: String(9 + n),
+      }),
+    ],
+    [
+      "at the very same time",
+      (n: number) => ({
+        created_at: `${at}456+00:00`,
+        sync_seq: String(9 + n),
+      }),
+    ],
+    [
+      "with Hum's clock set back between them",
+      (n: number) => ({
+        created_at: `2026-12-30T0${9 - n}:00:00Z`,
+        sync_seq: String(9 + n),
+      }),
+    ],
+  ] as const)
+    it(`keeps two completions ${name} apart, in any input order`, () => {
+      for (const events of orders(twice(stamp)))
+        assert.deepEqual(roundOf(PIPE, events), {
+          round: 1,
+          finished: [first, second],
+        });
+    });
+
+  it("puts a phone's own unsent moves after Hum's, in the order it made them", () => {
+    const third = "2026-12-30T06:00:00.000Z";
+    const events = [
+      event("in_progress", "complete", first, { sync_seq: "9" }),
+      // Its clock is behind, and is not asked.
+      event("complete", "in_progress", third, { queued: 0, created_at: third }),
+      event("in_progress", "complete", third, { queued: 1, created_at: third }),
+    ];
+    for (const turned of orders(events))
+      assert.deepEqual(roundOf(PIPE, turned).finished, [first, third]);
+  });
+
+  it("says a finish time is unknown, never guesses it, when the order is lost", () => {
+    for (const events of [
+      twice(() => ({})),
+      twice((n) => (n === 2 ? {} : { sync_seq: String(n + 1) })),
+      twice(() => ({ sync_seq: "7" })),
+    ])
+      for (const turned of orders(events)) {
+        assert.deepEqual(roundOf(PIPE, turned), {
+          round: 1,
+          finished: [null, null],
+        });
+        const plant = new Plant();
+        plant.ok(plant.mark(pipe));
+        const [fix] = temporaryFixes({
+          records: plant.records,
+          events: turned,
+        });
+        assert.equal(fix?.finished, true);
+        assert.equal(fix?.finished_at, null);
+      }
+    // One completion needs no order.
+    assert.deepEqual(
+      roundOf(PIPE, [event("in_progress", "complete", first)]).finished,
+      [first],
+    );
   });
 });
