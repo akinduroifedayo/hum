@@ -394,7 +394,7 @@ A third line appears only when there is something to say: the first unmet check 
 
 Draw a chart only when its shape tells the reader something the number can't: a trend, a comparison or a limit. This section sets how every chart looks. Home's charts take these marks from the parts they share with Reports; *Home* sets the rest. What a number means, who sees a target and when a state shows stay as the older sections say.
 
-Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, block grids or segmented pills. A report author keeps every chart type the builder has (*Chart types an author chooses*, below).
+Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, block grids or segmented pills. There is one exception, and it is not a pattern to copy: the doughnut of due cycles at the top of the PM compliance page, on web and phone, with exactly two slices, on time and not on time (Ife, 2026-12-31, [#1709](https://github.com/akinduroifedayo/hum/issues/1709)). No other page, number, widget or split may use it, and a third slice needs a new approval. A report author keeps every chart type the builder has (*Chart types an author chooses*, below).
 
 **Marks**
 
@@ -442,7 +442,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 - `so far` is on the unfinished row. Nothing due and missing readings are in words, never `0`.
 - Bars that print their exact count need no second table.
 
-**PM compliance history.** On time is `--signal-clear-text`. Not on time is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. Nothing else is hatched. These colours are the status the chart is about. They, a limit, and an over capacity part with its figure do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Not on time`, `Due` and `Rate`. `Not on time` is due minus on time, so it includes work done early or late. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
+**PM compliance history.** On time is `--signal-clear-text`. Not on time is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. The `Not on time` slice of that page's doughnut and its key have the same hatch. Nothing else is hatched. These colours are the status the chart is about. They, a limit, and an over capacity part with its figure do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Not on time`, `Due` and `Rate`. `Not on time` is due minus on time, so it includes work done early or late. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
 
 **Sizes.** The plot is `240px` high, `360px` when set to tall and `160px` beside a record and on Home. The PM compliance comparison is `200px`. In a panel under `560px` wide a standard plot is `220px` and a tall one `320px`.
 
@@ -451,7 +451,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 - A chart is the full width of its card and about `184` high. Dates are the first, the middle and the last, with top, middle and zero on the scale. At the largest text sizes, show only the first and last dates, and only the top and zero.
 - `Earlier` and `Later` buttons move through the readings, so nobody has to hit a thin mark. They are `44` on iPhone and `48` on Android.
 - Exact figures are rows under the chart, with the date on the left and the figures on the right. At the largest text sizes the figures go under the date.
-- PM compliance keeps its two charts. The history is the one above: `On time` and the hatched `Not on time` in one column for every period in the range, and four periods or fewer stay a list. The comparison with the period before is two lines, and only it draws the target line, for the whole site. The rows give `On time`, `Not on time`, `Due` and `Rate`.
+- PM compliance keeps its two charts under `Cycles in range`. The history is the one above: `On time` and the hatched `Not on time` in one column for every period in the range, and four periods or fewer stay a list. The comparison with the period before is two lines, and only it draws the target line, for the whole site. The rows give `On time`, `Not on time`, `Due` and `Rate`.
 - Open work by age is thin square bars with the count beside each.
 - Types an author chose keep today's phone form: lines `160` high, and rows with a name, a figure and a bar.
 
@@ -490,7 +490,7 @@ Then the figures, in panels with `1px` lines between them, each `24/32` 600 with
 
 Every figure in that report follows every active filter. `Priority 1` and the priority bars are the ways to choose a priority, so they follow the others. PM compliance can follow only an asset or a location, so with a priority or a person chosen it leaves the report and goes last, under a heading that names what it does not follow: `Not filtered by priority`. A subset shows no site target.
 
-**PM compliance.** The order in *PM compliance (#523)* stands. The history stays beside its number, and the comparison with the period before follows the counted list. A saved view that leads with either still puts it first. The number below its target keeps its amber word and icon. Its card has the panel's `1px` line and no shadow.
+**PM compliance.** Two facts that are never added into one score, side by side: due work done on time, for the dates, and machines with no active PM, now. Then the machines, then the due work, with everything else under `More on due work`. *PM compliance (#523)* has the whole page. Below its target the number has its amber word and icon. Cards have the panel's `1px` line and no shadow.
 
 **Backlog and a report people built.** The measure, its figure and how it is counted come first. Filters are one row of controls that wraps, not a stacked card, with `Clear filters` at its end. Then the bars, then the records with the columns the person chose. The primary action, if there is one, is the only filled button.
 
@@ -500,9 +500,9 @@ Every figure in that report follows every active filter. `Priority 1` and the pr
 
 | Width | Overview, PM compliance, Backlog | Library | Builder and `Edit report` |
 |---|---|---|---|
-| 1280 and up | The two panels side by side, up to four figures across. Trend beside breakdown, about 2 to 1. PM compliance as drawn | Table, `880px` | Panel beside the canvas: `320px` for the builder, `288px` for the overview |
-| 1200 to 1279 | The same. PM compliance is one column | Table, `880px` | The same |
-| 768 to 1199 | The same, or the panels stacked when the report is under `760px`. The charts then stack, trend first. PM compliance is one column | Table. `Tags` goes under `Name` when it does not fit | A drawer on the right for the overview. The builder stacks its panel under the canvas |
+| 1280 and up | The two panels side by side, up to four figures across. Trend beside breakdown, about 2 to 1. PM compliance as its section says | Table, `880px` | Panel beside the canvas: `320px` for the builder, `288px` for the overview |
+| 1200 to 1279 | The same | Table, `880px` | The same |
+| 768 to 1199 | The same, or the panels stacked when the report is under `760px`. The charts then stack, trend first. The two PM compliance cards stack when they are under `440px` each | Table. `Tags` goes under `Name` when it does not fit | A drawer on the right for the overview. The builder stacks its panel under the canvas |
 | Below 768 | One column, `16px` sides. Two by two figures. Tables become rows with the name first and the figures beneath | Full screen, one row for each report: name, then owner and folder | Full screen for the overview. The builder keeps one block to a row |
 
 `By crew` on PM compliance is a wide table of records, not a chart's exact figures, so from 768 it may still scroll inside its panel with the crew fixed. The page itself never scrolls sideways.
@@ -521,7 +521,7 @@ Every figure in that report follows every active filter. `Priority 1` and the pr
 | No connection | The last figures stay, with when they loaded. Controls that are hidden or disabled without a connection today stay that way |
 | Long names | Wrap in a table, cut on an axis with the full name in the figures |
 
-**Phones.** Reports, PM compliance and Backlog keep today's order and way in. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
+**Phones.** Reports and Backlog keep today's order and way in. PM compliance keeps its way in and has the order in its own section. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
 
 ### Pages and panels
 
@@ -3983,13 +3983,9 @@ Running follows the work order rules (#144), so this table adds no permission. W
 
 ### PM compliance (#523)
 
-Build spec for [#523](https://github.com/akinduroifedayo/hum/issues/523): the PM compliance report on web and phone, the cycles behind its numbers, and the number on `Home`. Ife approved it on 2026-12-13 with report B, the counted list ([decision on #523](https://github.com/akinduroifedayo/hum/issues/523#issuecomment-7673541629)). Web and phone `Home` both show the number (*Home*). Sources: [PM rules 1, 5, 7, 8 and 9](specs/hum-v1.md#preventive-maintenance-rules), [Metric target rules 3 to 9, 13 and 18](specs/hum-v1.md#metric-target-rules) and `PM compliance` in `GLOSSARY.md`. Boards: Paper · [Hum — M3 PM compliance](https://app.paper.design/file/01M9PYDY9TDZKGV2VKGYC5P4Y1) (light) and [its dark copy](https://app.paper.design/file/01M9Q161PJP3P0TF2Z528NEEZC), exports in `Shared/hum/design/m3-pm/523-pm-compliance/`: web `1440` (`report-b-counted-list-picked`, `late-cycles-side-sheet`, `states`), web `390` (`report`) and iPhone (`manager-home`, `manager-home-no-target`, `report`, `late-cycles`, `states`), each in light and dark. Not specs: `report-a-stacked-bar` and `manager-home-proposal-waits-on-ife`. Fixtures are invented. Where a board and this text differ, this text wins. It differs from the boards in six places:
-- Every outcome icon is neutral ink, `On time` included (the boards draw its check green). Amber appears only with `Below target`.
-- The phone `Home` boards draw all six Manager numbers. The others and `Approvals` follow *Home* and *Phone Today by role (#861)*.
-- `By crew` starts with the lowest PM compliance on every surface (the web board draws another order).
-- The range menu, the sheets behind numbers other than `Late` and the full list of assets are text only (*Range*, *Cycles behind a number*, *By asset*).
-- So are `By asset` and `PMs switched off in range` at web `390`, the layout from `768` to `1279px`, and Android.
-- The words for `Paused` in the counted list also cover a late cycle skipped later (the web board draws `The PM was paused when the cycle fell due`).
+The PM compliance page on web and phone, the cycles behind its numbers, and the number on `Home`. Ife approved the page on 2026-12-31 ([#1709](https://github.com/akinduroifedayo/hum/issues/1709)). Web and phone `Home` both show the number (*Home*). Sources: [PM rules 1, 5, 7, 8 and 9](specs/hum-v1.md#preventive-maintenance-rules), [Metric target rules 3 to 9, 13 and 18](specs/hum-v1.md#metric-target-rules) and `PM compliance` in `GLOSSARY.md`. Figures here are invented.
+
+**Two facts, never one score.** `Due work done on time` is about the dates chosen. `Machines with no active PM` is about now: a machine nothing looks after never misses a cycle, so 100% on time can't show it. Nothing on the page adds, averages or ranks the two together. Hum records no past coverage, so the page never draws, dates or compares it.
 
 **One calculation.** Every number, share and outcome comes from `pmCompliance` in `@hum/session`, through one API that also returns the definition text. `Home` and the report read that API, so for the same site and range they always agree. No screen works out a share, a state or an outcome.
 
@@ -4000,15 +3996,37 @@ Build spec for [#523](https://github.com/akinduroifedayo/hum/issues/523): the PM
 - Each share is rounded on its own to a whole percent, halves up, so the shares may add to 101%. No decimals.
 - A late open work order keeps counting as late when its asset is then taken out of service or put in storage. If the planner skips it because the asset is not in service, its cycle shows as `Paused` instead of `Late` and leaves the number. The cycle is counted once ([Ife, 2026-12-13](https://github.com/akinduroifedayo/hum/issues/523#issuecomment-7674603194)).
 
-**Where it lives.** Web: `Reports › PM compliance`, with the back link `‹ Reports`. Phones: from `Reports`, and from `Open report` on `Home`, with a back link that names where the person came from (`‹ Home`). Labour and cost are never on it.
+**Where it lives.** Web: `Reports › PM compliance`. Phones: from `Reports`, and from `Open report` on `Home`, with a back link that names where the person came from (`‹ Home`). Labour and cost are never on it.
 
-**Report (web, B).** From top to bottom:
-- **Head.** `PM compliance`, then `Dallas Plant 02 · Whole site · 13 Nov to 12 Dec 2026`, and the range button at the right. The page has no filled button.
-- **The number’s panel.** `PM compliance · whole site · last 30 days`, `91%`, `target at least 95%`, the amber triangle and `Below target`, then `109 of 120 due cycles were done on time.` With `Below target` only, it adds `5 more on-time cycles would have met the target.` The panel is plain in every state. Only the icon and words are amber, and only when the number is below its target.
-- **`How this is counted`** under it, folded until it is opened: `PM compliance is the share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused and switched-off cycles are left out.` Then `Target: at least 95%. A route checkpoint counts against the asset it checks, not against the route.`
-- **`Cycles in range`,** noted `128 cycles · each row opens its cycles`: the counted list below.
-- **`PMs switched off in range`,** noted `2 PMs · 3 cycles`: each PM’s name and ID, its asset, its cycles left out, who switched it off with their role and when, and the reason as a quote: `Palletizer PZ-1 · 2 cycles · Sam Kim, Supervisor · 30 Nov 2026, 14:10`. A copy of a type’s default PM that nobody has switched on has no cycles and is not listed ([#527](#pm-setup-asset-type-defaults-527)). With none, the panel is not shown.
-- **`By crew`** and **`By asset`,** below.
+**What each control narrows.** The page says so beside them.
+
+| Control | Due work | Machines now |
+|---|---|---|
+| `Assets`, `Locations` | Yes | Yes: every figure, bar, count and `Not counted` |
+| `Crew and PM`, dates | Yes. They sit inside its card | No |
+| `Search machines` | The rows only, by name or code | The rows only |
+
+Search never changes a headline figure. Every count is the number of rows behind it.
+
+**Web, top to bottom.** `24px` at the sides, `16px` between panels.
+
+- **Head.** `PM compliance` and, in quiet text, `Assets and locations filter both`. At the right `Search machines` at `232px`, a divider, `Assets All`, `Locations All` and a `More` icon button, all `32px`. `More` holds `Views`, `Export CSV` and `PM work needing attention`, which opens its panel under the page's last one.
+- **Two cards, equal width.** Each has a `62px` header with its name in `15/20` 600 and what it covers under it in `12.5`, a body with `20px` sides, and a `42px` `--bg-elevated` foot.
+- **`Due work done on time`.** `Due 30 Nov to 29 Dec` under the name, `Crew and PM` and the dates at the right. On the left the doughnut, `160px` with an `18px` ring: on time clockwise from the top in `--signal-clear-text`, then not on time in hatched `--signal-amber-text`, a `2.2px` panel-coloured gap between them and the count of due cycles in the middle in `28/30` 600. Beside it `95%` in `44/46` 600 and `on time`, then the state's icon and word with `Target at least 95%`, then a `34px` row for each slice with its key and count. The foot gives the misses, `2 still open · 3 done late · 1 skipped`, with early and overdue when there are any, and `Show the 6 missed`.
+- **`Machines with no active PM`.** `Now, 29 Dec 07:02` under the name and `Live coverage` at the right. `10` in `44/46` 600 and `of 48 in service`, then `3 at criticality A` in amber with its icon when there are any. Beside it a bar for each of `Criticality A`, `B`, `C` and `Not scored`, `14px` thick in `--data-series-1` from one axis line, `36px` a row, with the count at its end. `D` has a row when the plant has such a machine. The foot gives `34 covered · 4 exceptions` and `Show the 10`.
+- **`Machines now`.** A `48px` header with the tabs `No active PM`, `Exceptions`, `Covered` and `All`, each with its count, and `Not counted: 1 in storage, 1 out of service` at the right. Columns: `Machine`, `Code`, `Criticality`, `Location` and why. `A` is 600 in amber text. Rows are `40px`, critical first.
+- **`Due work`.** The tabs `Missed`, `On time`, `Left out` and `All`, the dates, and `By date` or `By week`. By date has `Machine`, `Code`, `Due`, `PM`, `Outcome` and `Work order`, latest due first.
+- **`More on due work`** is the last row of that panel: `How this is counted`, `Cycles in range`, `By crew`, `By asset` and `PMs switched off`. Each opens its panel under it, one at a time, and moves focus there. `Cycles in range` holds the counted list, the history, the comparison with the period before and their `Show first` choice. `By asset` holds the lists by location and by PM too. A saved view that leads with the history or the comparison opens `Cycles in range` with it first.
+
+**A miss, in icon, words and colour.** `Late · still open` is a filled circle-exclamation with its words and its due date in 600, all in `--signal-redline-text`. `Late · done 27 Dec` is the clock in quiet ink. `Skipped` is a cross with its reason. `Early` and `Overdue` keep their own icon and word. `Overdue` is redline too, because nobody has done it. Everywhere else on the page an outcome icon is neutral ink. The amber slice, `Criticality A` and the state below target each say their own fact, so here they don't count towards *One amber emphasis per view*.
+
+**Why a machine has no active PM.** An icon and words for what its plans say: `Imported PM not switched on`, `PM switched off`, `Default PM not switched on`, `PM ended`, `PM paused` or `No PM, not on a route`. With several plans, the one nearest to running speaks, and the rest are counted beside it. Nothing is switched on from here. The row opens the machine.
+
+**`Show the N`** opens the tab that lists them, clears the search, shows all of them, scrolls to the first, puts focus on it and marks the rows with `--signal-focus-bg` for two seconds. With reduced motion the mark comes and goes at once. With none, there is no such link.
+
+**Exceptions.** For a machine that needs no PM, a Supervisor writes down why. Nobody else sees the action. `Document exception` opens a form with the machine, one required reason of up to 500 characters and the sentence `This only writes down why. It never starts, changes or switches on a PM.` An exception's row shows the reason, who gave it and when, with `Edit` and `Withdraw`. A refusal says what happened in words, names the person and time when someone else came first, and keeps what was typed. An exception left on a machine that is covered again says so on its row and can be withdrawn.
+
+**By week.** One row for each machine with work in the open tab, and its marks under the week their due date falls in, by the plant's calendar. Weeks start on Monday. A column names the days it really covers, so the first and last are cut to the dates chosen, and a week with today in it says `so far` behind a dashed line. Every mark is its own control with its outcome and due date, and several in one week stack. The last row, `All machines, on time`, gives `28 of 31` for each week and never follows the tab or the search. When the weeks don't fit, they scroll sideways inside the panel with the machine fixed. Work governed by a meter has no due date, so it sits in the week its cycle ended, and says its reading.
 
 **Counted list.** Two bands. Each row has a neutral icon, the outcome, its description, its share of due cycles and its count, and opens its cycles. A row with a zero stays, muted, and opens nothing.
 
@@ -4020,9 +4038,9 @@ Build spec for [#523](https://github.com/akinduroifedayo/hum/issues/523): the PM
 | | `Overdue` | `Fell due while the previous work order was still open` | `2%` · `2` |
 | | `Skipped` | `Skipped with a reason` | `2%` · `2` |
 | `Left out` · `8 cycles, not in the 120` | `Paused` | `The PM was paused because its asset was not in service` | `5` |
-| | `Switched off` | `The PM was switched off; listed on the right` | `3` |
+| | `Switched off` | `The PM was switched off; listed below` | `3` |
 
-Left-out rows have no share. Where the switched-off panel is not on the right, the last description reads `The PM was switched off; listed below`.
+Left-out rows have no share.
 
 **By crew.** Noted `The PM’s default crew when the cycle fell due · every number opens its cycles`. Columns: `Crew`, `Due`, `On time`, `Early`, `Late`, `Overdue`, `Skipped`, `Paused`, `Switched off`, `PM compliance`, with a `Site total` row last. Lowest PM compliance first; zeros are muted. Cycles with no default crew go in a `No crew` row (text only), so the rows add up to the site total. The foot reads `Crew rows show no target or state. Targets apply to the whole site.` and `Site total: target at least 95%`. Say crew, never team.
 
@@ -4034,7 +4052,7 @@ Left-out rows have no share. Where the switched-off panel is not on the right, t
 - **Skipped, paused and switched-off rows** (text only) give who, when and the reason, as the cycle’s row on the PM page does. A crew’s or asset’s sheet names it in place of `whole site`, and its `PM compliance` number lists every due cycle with its outcome.
 - **Foot.** `Each row opens its cycle on the PM.` and `Close`.
 
-**Range.** `Last 30 days` to start, ending today and including today. The button opens a menu (text only): `Last 7 days`, `Last 30 days`, `Last 90 days` and `Choose dates`, which takes a first and a last day, neither later than today. One range governs the whole report and the cycles it opens. Dates are in the site’s calendar.
+**Dates.** `Last 30 days` to start, ending today and including today. The button opens a menu: `Last 7 days`, `Last 30 days`, `Last 90 days` and `Choose dates`, which takes a first and a last day, neither later than today. They govern due work and the cycles it opens. Dates are in the site’s calendar.
 
 **Target and state.** An Admin sets the target in the site’s settings (Metric target rule 9); that screen is not part of this section. The whole-site number shows one state:
 
@@ -4052,43 +4070,34 @@ A crew, an asset, or a reader’s part of the site never shows a target or a sta
 - **On target or no target.** The same card: `109 of 120 due cycles on time`, `91%`, then `target at least 95%` and `On target`, or `No target set`. It opens the report.
 - `5 more on-time cycles…` is never on `Home`. A person who reads only part of the site gets the card with `Targets apply to the whole site`.
 
-**Report (phones).** One column: the range selector, which is the only place the period shows (`Last 30 days`, `13 Nov to 12 Dec 2026`); the number’s card; `How this is counted`, folded; the counted list without descriptions; `By crew`; `By asset`; `PMs switched off`.
-- **Crew row:** `Packaging crew`, `23 of 28 on time · 6 left out`, `82%`, under `The PM’s default crew at the due point. Targets apply to the whole site.` It opens that crew’s counted list, with its cycles one step further.
-- **Asset row:** the asset, `5 of 8 on time` and its share, noted `Lowest first · 4 of 31 assets`, then `Show all 31 assets`. It opens the same way.
-- **Switched-off row:** the PM’s name, `PM-0133 · Palletizer PZ-1 · 2 cycles`, the quoted reason and `Sam Kim, Supervisor · 30 Nov 2026, 14:10`, noted `2 PMs · 3 cycles left out`. PM IDs are plain text on phones.
+**Phone page.** One column of cards: search and `Scope`, which holds `Assets` and `Locations`, with a line that says what is chosen and `applies to both sections`; due work; machines with no active PM; `Machines now`; `Due work`; `More on due work`. Cards follow *Phones*.
 
-**Who sees what.** Read only for every role that can read PMs; Requester has none. Numbers cover only what the reader may read, and a reader of part of the site is told so (*States*). The number on `Home` follows *Home* and #861. Nothing on these screens changes a PM.
+- **The two cards** hold what the web's do. The doughnut is `136` with a `16` ring, the figure `38/42` 700, the bars `28` a row. `Crew and PM` and the dates are two `44` buttons inside the due work card.
+- **`Machines now`** has one button that names the choice and its count and opens the web's four in a sheet. The machines are grouped by criticality, and each group folds. `A` starts open. A row is the name, the code and why, with `Document exception` as its own `44` row under it.
+- **`Due work`** has the same kind of button beside `By date` and `By week`. A row is the machine, then the PM with its outcome, and the due date at the right.
+- **By week** has icon-only marks with a legend under them. Each machine's row opens its marks in words, and its spoken name lists every one with its outcome and due date. It shows five weeks at a time, with `Earlier` and `Later`. At the largest text sizes there is no grid: due work is always the list by date.
+- **`More on due work`** is five `48` rows, each a pushed page. `PM work needing attention` and `Save this view` are in the page's `More`.
+
+**Who sees what.** Every role that can read PMs reads the whole page; Requester has none. Numbers cover only what the reader may read. Exceptions are for Supervisors. Nothing on these screens changes a PM.
 
 **States.** The same words on web and phones.
-- **Nothing fell due.** `No PM cycles fell due`, `No PM cycle reached its due point in this range, so there is no share to show. 2 cycles were left out because their PMs were paused.`, the target without a state, and `Change range`. On phones the sentence names the dates: `between 6 Dec and 12 Dec 2026`. The second sentence shows only when cycles were left out. Never `0%`.
-- **No target set.** `91%` and `No target set`, with no amber or green, and no target line in `How this is counted`.
-- **Part of the site.** `PM compliance · assets you can read · last 30 days`, `85%`, `Targets apply to the whole site`, `22 of 26 due cycles were done on time. This covers 6 of the site’s 31 assets. Cycles on the other assets are not counted or listed here.` Not built yet: access always covers a whole site. Build this with the first feature that lets a person read only part of one.
-- **Loading.** A static skeleton in the shape of the report. A change of range keeps the old numbers until the new ones arrive.
-- **Error.** `Load failed` with its icon in `--signal-redline-text`, `Couldn’t load PM compliance`, `Nothing was changed. The range stays at Last 30 days.` and `Try again`. A failed sheet says so inside the sheet.
-- **Offline.** `No connection · loaded 12 Dec 2026, 09:12` (two lines on phones). The last numbers, target and state stay, and the state keeps its icon, words and colour. The `5 more…` sentence is left out because the numbers are not fresh, and the range control is hidden. Cycles not loaded before show the shared offline load state.
+
+- **Nothing fell due.** No doughnut and never `0%`: `No PM cycles fell due`, why some were left out, the target without a state, and the dates button. Coverage stays.
+- **No machine without one.** `0 of 48 in service`, a check and `Every machine has an active PM or a documented exception`, with no bars.
+- **No target set.** The percentage and `No target set`, with no amber or green, and no target line in `How this is counted`.
+- **Filtered.** The due work card says `Targets apply to the whole site` in place of the target and state.
+- **Loading.** A still skeleton in the shape of each panel. A change of dates keeps the old numbers until the new ones arrive.
+- **Error.** The panel that failed says `Couldn’t load` and `Try again`. The other one works.
+- **No connection, or coverage didn't refresh.** Coverage goes entirely, figures, bars and rows, with one line that it needs a connection. Nobody can document an exception. Due work already loaded stays with the time it was saved.
 - **Long text.** Names and reasons wrap; nothing is cut.
 
-**Responsive (web).** Standard text size.
-- **≥1280px.** As drawn at `1440`: the card with `How this is counted` folded under it, the counted list beside the switched-off panel, then the two tables.
-- **768–1279px.** Not drawn. One column in the phone’s order. The `By crew` table keeps its columns and scrolls inside its panel, with the crew column fixed.
-- **Below 768px (drawn at `390`).** The phone’s order and rows, with `‹ Reports` and a full-width range selector. `By asset` and `PMs switched off` follow `By crew`, as on the phone. The side sheet fills the screen. The header menu button, avatar, back link, range selector and every row have `44px` targets (#706).
+**Responsive (web).** From `768px` the page is as above, and its two cards stack when each would be under `440px`. Below `768px`, and at zoom that gives that width, the tables become rows with the machine first, there is no `By week`, and the side sheet fills the screen. Every control and row has a `44px` target there (#706).
 
-**Accessibility.** The number is read with its target and state as one sentence. Both tables are real tables with header cells, and each linked number is named in full: `4 late cycles, Packaging crew`. The sheet takes focus on its title, holds it, closes with Escape and returns it to the number that opened it. A new range is announced once, with the new number. Numbers change at `0ms`. Targets are `44pt` on iOS, the back link included, and `48dp` on Android.
+**Accessibility.** The doughnut and the bars are hidden from screen readers, which get the same counts as words. Tables are real tables with header cells. Each number, mark and link is named in full. The sheet takes focus on its title, holds it, closes with Escape and returns it to what opened it. New dates are announced once, with the new number. Numbers change at `0ms`. Targets are `44pt` on iOS and `48dp` on Android.
 
-**Android.** Not drawn. It follows the iPhone boards with the platform’s back arrow and Material controls.
+**Android.** It follows the iPhone page with the platform’s back arrow and Material controls.
 
-**Dark.** The dark boards change colours only. Four colours on these boards were drawn under board names; build them with the tokens Hum already has. No new token is needed.
-
-| On the boards | Build with | Light | Dark |
-| --- | --- | --- | --- |
-| `clear-fill` | `--signal-clear` | `#067D51` | `#5ED99E` |
-| `amber-fill` | `--signal-amber` | `#8F5000` | `#FEB674` |
-| `red-fill` | `--signal-redline` | `#D73431` | `#FEA69C` |
-| `scrim` | `--scrim` | `rgba(20, 22, 28, 0.36)` | `rgba(0, 0, 0, 0.56)` |
-
-The light boards draw `amber-fill` as `#FEA247`; the token wins. The history and comparison charts take their colours from *Charts*.
-
-**Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the report below target, on target and with no target; every outcome’s cycles, with a late one still open on a fixed and on a floating PM, a late one skipped because its asset is not in service, and a route checkpoint; a range with nothing due; a reader of part of the site; a PM switched off in range; and the loading, error, offline and long text states. Phone `Home` and the report show the same number, target and state for the same site and range. Put every string in the web and phone catalogs.
+**Dark.** The same tokens in their dark values. No new token is needed.
 
 ### AI PM drafts and suggestions (#525, #526)
 
@@ -7017,7 +7026,7 @@ These rules follow real maintenance work across the existing screens. *Hum's loo
 
 ### Field review · PM compliance history
 
-Show the denominator, target state and missing cycles beside a breakdown of the same due work by date. Count by the existing report day for each cycle or route checkpoint. A blank day has no cycle due. Never draw it as zero percent. Keep the original outcome breakdown, exact definition, exclusion reasons and drill paths. Sparse periods can use dated rows instead of a chart; four or fewer periods with a cycle due always do.
+Show the denominator, target state and missing cycles beside a breakdown of the same due work by date. On the PM compliance page it is under `Cycles in range`. Count by the existing report day for each cycle or route checkpoint. A blank day has no cycle due. Never draw it as zero percent. Keep the original outcome breakdown, exact definition, exclusion reasons and drill paths. Sparse periods can use dated rows instead of a chart; four or fewer periods with a cycle due always do.
 
 Selecting an interval opens only its due cycles. The parent range, filters and current position survive the visit. Give a keyboard or screen reader the same counts and actions, and offer adjacent periods on phones without requiring a precise tap on a bar. Keep the report usable from the existing offline cache, including records saved before the optional period totals arrived.
 
