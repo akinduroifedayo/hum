@@ -2438,6 +2438,8 @@ export class DeviceStore {
              AND json_extract(change, '$.op') = 'create'
              AND json_extract(receipt, '$.downtime_id') IS NOT NULL`,
         )
+        // One that is a stop of its own by now shows as itself (#1736).
+        .filter((row) => !this.serverRecord("asset_downtime", row.record_id))
         .map(({ record_id, ...shared }) => [record_id, shared]),
     );
   }
@@ -3105,7 +3107,8 @@ export class DeviceStore {
       );
     }
     // A stop filed under another is held once that one is here. This person's
-    // report of it stays while the stop runs: it is what lets them end it.
+    // report of it stays while the stop runs: it is what lets them end it. One
+    // that became a stop of its own shows as Hum holds it (#1736).
     const shared =
       (change.table === "asset_downtime" &&
         receipt?.outcome === "applied" &&
@@ -3115,6 +3118,7 @@ export class DeviceStore {
     if (
       shared &&
       change.op === "create" &&
+      !this.serverRecord(change.table, change.record_id) &&
       (this.serverRecord(change.table, shared)?.row.restarted_at == null ||
         // What names the machine of an answer that waits or was refused.
         this.entries(change.table, change.record_id).some(
