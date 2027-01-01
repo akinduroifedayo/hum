@@ -19,7 +19,14 @@ import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { complianceCopy, nothingDueText, rateText, stateText } from "./copy.ts";
 import { look } from "./model.ts";
-import { PmCard, PmCardFoot, PmIconLine, PmLink, PmQuiet } from "./PmPageParts";
+import {
+  PmCard,
+  PmCardFoot,
+  PmIconLine,
+  PmLink,
+  PmQuiet,
+  pmLayoutKey,
+} from "./PmPageParts";
 
 /** The hatch of work not done on time. */
 function PmHatch({ id }: { id: string }) {
@@ -238,7 +245,10 @@ export function PmDueCard({
           ]}
         >
           <PmDoughnutRing facts={facts} />
-          <View style={fontScale >= largeTextScale ? null : styles.fill}>
+          <View
+            key={pmLayoutKey(fontScale >= largeTextScale)}
+            style={fontScale >= largeTextScale ? null : styles.fill}
+          >
             <View
               accessible
               accessibilityLabel={spokenText(
@@ -352,6 +362,7 @@ export function PmCoverCard({
                 {pmLevelText(level)}
               </HumText>
               <View
+                key={pmLayoutKey(large)}
                 style={[
                   large ? styles.axisStacked : styles.axis,
                   {

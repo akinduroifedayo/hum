@@ -58,6 +58,7 @@ import {
   PmOpenRow,
   PmPicker,
   PmQuiet,
+  pmLayoutKey,
 } from "./PmPageParts";
 import {
   type PhonePmPage,
@@ -533,7 +534,10 @@ export function PmDueWorkCard({
                 spoken={spokenText(pmMarkName(cycle, today))}
                 onPress={() => onOpen([cycle])}
               >
-                <View style={[styles.cycle, narrow && styles.stacked]}>
+                <View
+                  key={pmLayoutKey(narrow)}
+                  style={[styles.cycle, narrow && styles.stacked]}
+                >
                   <View style={narrow ? styles.words : styles.main}>
                     <PmMachineName
                       name={cycle.asset.name}

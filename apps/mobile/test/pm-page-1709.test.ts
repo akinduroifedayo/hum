@@ -399,8 +399,8 @@ async function page(
       useShell: () => ({
         platform: "ios",
         scheme: "light",
-        fontScale: 1,
         ...look,
+        fontScale: look.live?.fontScale ?? look.fontScale ?? 1,
         reduceMotion,
         motion: { pressScale: 0.97 },
         colors: humTheme.light,
@@ -1409,5 +1409,149 @@ for (const platform of platforms)
       assert.ok(
         failed.lines.some((line) => line.endsWith(" = Standby boiler only")),
       );
+    });
+  });
+
+type Style = Record<string, unknown>;
+/** The size a style starts from before it grows, where it names one itself. */
+const basisOf = ({ flexBasis, flex }: Style) =>
+  flexBasis !== undefined && flexBasis !== "auto"
+    ? flexBasis
+    : Number(flex) > 0
+      ? 0
+      : null;
+/**
+ * The views a change of text size reuses though their own basis changed. Yoga
+ * keeps the basis it worked out until the view is marked dirty from inside, and
+ * React Native's new style doesn't (Node::setDirty, computeFlexBasisForChild),
+ * so on a phone the view would keep its old width. This harness lays every draw
+ * out afresh and can't show that, so it names the views instead.
+ */
+function stale(was: Drawn, now: Drawn): string[] {
+  const hosts = ({ parts }: Drawn) => {
+    const views = parts.filter(({ type }) => typeof type === "string");
+    const holder = new Map(
+      views.flatMap((part) => part.kids.map((kid) => [kid, part] as const)),
+    );
+    return new Map(
+      views.map((part) => {
+        const basis = basisOf(styleOf(part));
+        const along = styleOf(holder.get(part.node)).flexDirection ?? "column";
+        return [part.path, basis === null ? "none" : `${basis} in a ${along}`];
+      }),
+    );
+  };
+  const before = hosts(was);
+  return [...hosts(now)].flatMap(([path, basis]) => {
+    const old = before.get(path);
+    return old === undefined || old === basis
+      ? []
+      : [`${path.split(">").at(-1)}: ${old}, then ${basis}`];
+  });
+}
+/** Every host drawn, with its place and size. */
+const layoutOf = ({ parts }: Drawn) =>
+  parts
+    .filter(({ type }) => typeof type === "string")
+    .map((part) => {
+      const { left, top, width, height } = part.node.getComputedLayout();
+      return [part.type, left, top, width, height].join(" ");
+    });
+
+for (const platform of platforms)
+  describe(`text size changed with the report open (${platform})`, () => {
+    const [NORMAL, LARGEST] = [1, 3.1];
+    const states: [string, Partial<PmSite>, Step[], number[]][] = [
+      ["by date", {}, [], [NORMAL, LARGEST]],
+      [
+        "a search and every row shown",
+        { cycles: many, cover: coverageOf(fleet) },
+        ["Show all 40 machines", "Show all 30", type("Search machines", "1")],
+        [NORMAL, LARGEST],
+      ],
+      ["another tab", {}, ["Due work, ", "On time"], [NORMAL, LARGEST]],
+      ["an opened group", {}, ["Criticality D, "], [NORMAL, LARGEST]],
+      ["by week", {}, ["By week"], [NORMAL]],
+      [
+        "a draft",
+        {},
+        [
+          "Document exception for Palletizer PZ-2",
+          type("Reason (required)", "Standby boiler only"),
+        ],
+        [NORMAL, LARGEST],
+      ],
+      ["a jump", {}, ["Show the 4 missed"], [NORMAL, LARGEST]],
+    ];
+    for (const [name, over, steps, froms] of states)
+      for (const from of froms)
+        it(`draws ${name} as if opened at each size, from ${from}`, async () => {
+          const other = from === NORMAL ? LARGEST : NORMAL;
+          const live = { fontScale: from };
+          const shown = await page(over, steps, { platform, live });
+          const { focused } = shown;
+          const still = focused.length;
+          let was = shown.drawn;
+          const first = layoutOf(was);
+          for (const fontScale of [other, from]) {
+            live.fontScale = fontScale;
+            const at = scrolls.length;
+            const now = await shown.show();
+            assert.equal(scrolls.length, at, "the page moves nothing itself");
+            assert.equal(focused.length, still, "nor the focus");
+            assert.deepEqual(stale(was, now), [], `to ${fontScale}`);
+            if (fontScale === from) assert.deepEqual(layoutOf(now), first);
+            else if (name !== "by week") {
+              const fresh = await page(over, steps, { platform, fontScale });
+              assert.deepEqual(layoutOf(now), layoutOf(fresh.drawn));
+              assert.deepEqual(heard(now), fresh.lines);
+            }
+            was = now;
+          }
+          assert.deepEqual(heard(was), shown.lines, "everything is as it was");
+        });
+
+    it("shows the due date and its heading again at normal size", async () => {
+      const live = { fontScale: LARGEST };
+      const shown = await page({}, [], { platform, live });
+      live.fontScale = NORMAL;
+      const now = await shown.show();
+      const card = now.parts.find(
+        ({ type }) =>
+          typeof type === "function" && type.name === "PmDueWorkCard",
+      );
+      assert.ok(card);
+      const heading = textOf(now, "Due", card);
+      const date = textOf(now, /^\d+ (Nov|Dec)$/, card);
+      for (const part of [heading, date]) {
+        const { x, right } = box(part);
+        assert.ok(x > 0 && right <= 390, `${x} to ${right}`);
+      }
+    });
+
+    it("keeps the typed reason's own field through both changes", async () => {
+      const live = { fontScale: NORMAL };
+      const shown = await page(
+        {},
+        [
+          type("Search machines", "P"),
+          "Document exception for Palletizer PZ-2",
+          type("Reason (required)", "Standby boiler only"),
+        ],
+        { platform, live },
+      );
+      const fields = ({ parts }: Drawn) =>
+        parts
+          .filter((part) => typeof part.props.onChangeText === "function")
+          .map(({ path, props }) => [path, props.value]);
+      const before = fields(shown.drawn);
+      assert.deepEqual([...new Set(before.map(([, value]) => value))].sort(), [
+        "P",
+        "Standby boiler only",
+      ]);
+      for (const fontScale of [LARGEST, NORMAL]) {
+        live.fontScale = fontScale;
+        assert.deepEqual(fields(await shown.show()), before);
+      }
     });
   });

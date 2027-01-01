@@ -35,6 +35,16 @@ export function PmQuiet({
   );
 }
 
+/**
+ * For a view that takes its row's spare width at one text size and not at
+ * another. Yoga works out `flex: 1`'s basis once and keeps it, and a new style
+ * doesn't clear it (React Native 0.88), so the view would stay as wide as it
+ * was. The key gives it a new view. Nothing in it may hold focus or words.
+ */
+export function pmLayoutKey(large: boolean) {
+  return large ? "stacked" : "row";
+}
+
 /** A label and its count, the count under it when both don't fit. */
 export function PmCounted({
   label,
@@ -387,7 +397,9 @@ const styles = StyleSheet.create({
   },
   footText: { flexShrink: 1, paddingVertical: spacing.sm },
   whole: { width: "100%" },
-  half: { flexGrow: 1, flexBasis: 0, justifyContent: "center" },
+  // `width`, not `flexBasis`: Yoga keeps a basis when the text size changes
+  // (`pmLayoutKey`), and a new button would lose a screen reader's focus.
+  half: { width: 0, flexGrow: 1, justifyContent: "center" },
   row: {
     flexDirection: "row",
     alignItems: "center",

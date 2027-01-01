@@ -873,7 +873,7 @@ function ReportPage({
           <>
             <View style={[pad, styles.section]}>
               <View style={large ? styles.section : styles.inline}>
-                <View style={large ? null : styles.fill}>
+                <View style={styles.field}>
                   <SearchField
                     label={pmPageText.search()}
                     value={page.query}
@@ -2530,6 +2530,9 @@ const styles = StyleSheet.create({
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   shrink: { flexShrink: 1 },
   section: { gap: spacing.sm },
+  // The same at every text size, and no `flex: 1`: Yoga would keep its basis
+  // from the other size (`pmLayoutKey`), and a new field would drop its words.
+  field: { flexGrow: 1, flexShrink: 1 },
   whole: { width: "100%" },
   moreRow: {
     flexDirection: "row",
