@@ -6395,6 +6395,8 @@ describe("guest recovery across visits", () => {
     "replace",
     "parts",
     "follow-up",
+    "combined",
+    "combined denied",
     "reopen",
     "denied",
   ]) {
@@ -6452,18 +6454,33 @@ describe("guest recovery across visits", () => {
                 ? { ...edits, parts_used: null }
                 : { ...edits, remedy: change === "replace" ? newer : null },
           );
+      const combined = change.startsWith("combined");
+      if (combined)
+        guest.proposal().onEdits({
+          ...guest.proposal().edits,
+          follow_up: { title: "Check guard fit." },
+        });
+      const warnings = () =>
+        guest
+          .rows()
+          .filter(
+            (row) =>
+              row.type === "p" &&
+              String(row.props.children).includes("Check guard fit."),
+          ).length;
       server.hold = false;
       if (change === "reopen") {
         await guest.settled();
         guest.leave();
         await guest.reopen();
       }
-      server.waiting.shift()?.(change === "denied" ? GONE : undefined);
+      server.waiting.shift()?.(change.endsWith("denied") ? GONE : undefined);
       await guest.settled();
       assert.equal(calls, 1);
       assert.equal(server.patches.length, 1);
       assert.deepEqual(server.stored?.remedy, replaced);
-      if (change === "denied") {
+      if (change.endsWith("denied")) {
+        assert.equal(warnings(), 0);
         assert.ok(guest.parts.includes("Retry"));
         assert.ok(!guest.parts.includes("CloseOutEditor"));
         return;
@@ -6482,6 +6499,17 @@ describe("guest recovery across visits", () => {
         guest.leave();
         await guest.reopen();
         assert.match(String(guest.alert()), /Check guard fit/);
+        return;
+      }
+      assert.equal(warnings(), combined ? 1 : 0);
+      if (combined) {
+        assert.equal(guest.choice("remedy").checked, false);
+        guest.choice("remedy").onChange();
+        await guest.settled();
+        assert.equal(warnings(), 1);
+        assert.equal(calls, 1);
+        assert.equal(server.patches.length, 1);
+        assert.deepEqual(server.stored?.remedy, replaced);
         return;
       }
       const field = change === "parts" ? "parts_used" : "remedy";

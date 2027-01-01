@@ -403,13 +403,15 @@ export function CloseOutEditor({
         : undefined,
     );
   }, [memory, pendingSave, form, saving, dirty, edits, proposalKey]);
-  const inline =
-    problem ??
-    (form.followUpEdit !== undefined
+  // The comparison explains the refusal, but has no row for a follow-up.
+  const followUpWarning =
+    form.followUpEdit !== undefined
       ? t("web.guestChoice.followUpUnsent", {
           value: form.followUpEdit?.title ?? words.draft.leftOut,
         })
-      : null) ??
+      : null;
+  const inline =
+    problem ??
     (failed ? refusalText(failed, codeOf(order), null, checklistFor) : null);
   const [savingLater, setSavingLater] = useState(false);
   const savingGuest = (!!submitted && !finalMove) || savingLater;
@@ -1430,6 +1432,12 @@ export function CloseOutEditor({
         {errors.note ? <p className="co-error">{errors.note}</p> : null}
       </div>
 
+      {!finalMove && followUpWarning ? (
+        <div className="wo-note is-redline" role="alert">
+          <Icon id="alert" size={16} />
+          <p>{followUpWarning}</p>
+        </div>
+      ) : null}
       {!finalMove && inline && (!review || (!choices?.locked && problem)) ? (
         <div className="wo-note is-redline" role="alert">
           <Icon id="alert" size={16} />
