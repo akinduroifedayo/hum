@@ -32,7 +32,9 @@ ALTER TABLE machine_event
 
 -- What happened in a window, whenever it came.
 CREATE INDEX machine_event_observed_idx ON machine_event (feed_id, observed_at);
--- The newest valid reading of each mapping.
+-- The newest valid reading of each mapping, which takes the place of 0259's index
+-- of accepted ones.
+DROP INDEX machine_event_good_idx;
 CREATE INDEX machine_event_valid_idx ON machine_event
   ((coalesce(evidence_mapping_id, mapping_id)), observed_at DESC, event_id COLLATE "C" DESC)
   WHERE evidence IN ('live', 'late') OR (evidence IS NULL AND result = 'accepted');
