@@ -6,9 +6,9 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type AnsweredDowntime,
   type AnswerStamp,
   type AnswerStamps,
-  type AssetDowntime,
   type AssetStop,
   answerFields,
   answerOpen,
@@ -758,7 +758,7 @@ export async function applyDowntimeCommand(
 async function asAnswer(
   tx: ActorTx,
   result: { row: DowntimeRow } | DowntimeError,
-): Promise<AssetDowntime | DowntimeError> {
+): Promise<AnsweredDowntime | DowntimeError> {
   if ("error" in result) return result;
   const { row } = result;
   const { rows } = await tx.client.query<{ open: string | null }>(
@@ -782,7 +782,7 @@ export function createDowntimeService(pool: Pool) {
       site: string,
       id: string,
       input: NewAssetDowntime,
-    ): Promise<AssetDowntime | DowntimeError> {
+    ): Promise<AnsweredDowntime | DowntimeError> {
       return withActor(pool, person, async (tx) =>
         asAnswer(tx, await insertAssetDowntime(tx, person, site, id, input)),
       );
@@ -791,7 +791,7 @@ export function createDowntimeService(pool: Pool) {
       person: string,
       id: string,
       command: DowntimeCommand,
-    ): Promise<AssetDowntime | DowntimeError> {
+    ): Promise<AnsweredDowntime | DowntimeError> {
       return withActor(pool, person, async (tx) =>
         asAnswer(tx, await applyDowntimeCommand(tx, person, id, command)),
       );

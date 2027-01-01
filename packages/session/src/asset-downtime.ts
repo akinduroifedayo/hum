@@ -37,15 +37,16 @@ export interface AssetDowntime extends NewAssetDowntime {
   id: string;
   site_id: string;
   version: number;
-  /** Who gave each answer. Left out by a server from before #1736. */
+}
+
+/** A stop with who gave each answer, as its writes and the asset's history give it. */
+export interface AnsweredDowntime extends AssetDowntime {
+  /** Left out by a server from before #1736. */
   answered?: AnswerStamps;
 }
 
-/** A stop as an asset's own read gives it. Who answered is in its history. */
-export type CurrentStop = Omit<AssetDowntime, "answered">;
-
 /** A stop with a work order its reader can open. */
-export type LinkedDowntime = CurrentStop & { work_order_id: string };
+export type LinkedDowntime = AssetDowntime & { work_order_id: string };
 
 export type DowntimeCommand =
   | { kind: "downtime_restart"; restarted_at: string }
@@ -62,7 +63,7 @@ export type DowntimeCommand =
   | { kind: "downtime_unlink"; reason: string; from_version: number };
 
 /** One stop as the asset's history shows it. */
-export interface AssetStop extends AssetDowntime {
+export interface AssetStop extends AnsweredDowntime {
   /** Null when this reader can open none: the page then says nothing about it. */
   work_order: { id: string; code: string | null; title: string } | null;
   recorded_by: string | null;
@@ -179,7 +180,7 @@ export function assetStopOf(value: unknown): AssetStop | null {
   };
 }
 
-export function assetDowntimeOf(value: unknown): AssetDowntime | null {
+export function assetDowntimeOf(value: unknown): AnsweredDowntime | null {
   if (!isObject(value)) return null;
   const id = uuid(value.id);
   const site_id = uuid(value.site_id);

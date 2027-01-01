@@ -51326,7 +51326,7 @@
         "type": "null"
        },
        {
-        "$ref": "#/components/schemas/CurrentStop"
+        "$ref": "#/components/schemas/AssetDowntime"
        }
       ]
      },
@@ -51479,6 +51479,134 @@
      "count",
      "powers",
      "max_file_bytes"
+    ]
+   },
+   "AssetDowntime": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "asset_id": {
+      "type": "string"
+     },
+     "work_order_id": {
+      "description": "Null for a stop with no work order, or with one this reader can't open.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "stopped_at": {
+      "type": "string"
+     },
+     "restarted_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "planned": {
+      "type": "string",
+      "enum": [
+       "planned",
+       "unknown",
+       "unplanned"
+      ]
+     },
+     "start_uncertain": {
+      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
+      "type": "boolean"
+     },
+     "stop_reason": {
+      "description": "The site's reason with its words as they were given; null for none recorded.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PickValue"
+       }
+      ]
+     },
+     "failed": {
+      "description": "Whether this machine failed. Unknown until someone answers.",
+      "type": "string",
+      "enum": [
+       "no",
+       "unknown",
+       "yes"
+      ]
+     },
+     "component": {
+      "description": "The part affected, when known. A name from the site's list makes no asset.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "asset"
+          ]
+         },
+         "asset_id": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "asset_id",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "entry"
+          ]
+         },
+         "key": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "key",
+         "text"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "version",
+     "asset_id",
+     "work_order_id",
+     "stopped_at",
+     "restarted_at",
+     "planned",
+     "start_uncertain"
     ]
    },
    "AssetEvent": {
@@ -51884,7 +52012,7 @@
         "type": "null"
        },
        {
-        "$ref": "#/components/schemas/CurrentStop"
+        "$ref": "#/components/schemas/AssetDowntime"
        }
       ]
      },
@@ -56208,135 +56336,6 @@
      "kind",
      "id",
      "name"
-    ]
-   },
-   "CurrentStop": {
-    "description": "A stop as an asset's own read gives it. Who answered is in its history.",
-    "type": "object",
-    "properties": {
-     "id": {
-      "type": "string"
-     },
-     "work_order_id": {
-      "description": "Null for a stop with no work order, or with one this reader can't open.",
-      "type": [
-       "null",
-       "string"
-      ]
-     },
-     "asset_id": {
-      "type": "string"
-     },
-     "planned": {
-      "type": "string",
-      "enum": [
-       "planned",
-       "unknown",
-       "unplanned"
-      ]
-     },
-     "site_id": {
-      "type": "string"
-     },
-     "stopped_at": {
-      "type": "string"
-     },
-     "restarted_at": {
-      "type": [
-       "null",
-       "string"
-      ]
-     },
-     "version": {
-      "type": "number"
-     },
-     "stop_reason": {
-      "description": "The site's reason with its words as they were given; null for none recorded.",
-      "anyOf": [
-       {
-        "type": "null"
-       },
-       {
-        "$ref": "#/components/schemas/PickValue"
-       }
-      ]
-     },
-     "failed": {
-      "description": "Whether this machine failed. Unknown until someone answers.",
-      "type": "string",
-      "enum": [
-       "no",
-       "unknown",
-       "yes"
-      ]
-     },
-     "component": {
-      "description": "The part affected, when known. A name from the site's list makes no asset.",
-      "anyOf": [
-       {
-        "type": "null"
-       },
-       {
-        "type": "object",
-        "properties": {
-         "kind": {
-          "type": "string",
-          "enum": [
-           "asset"
-          ]
-         },
-         "asset_id": {
-          "type": "string"
-         },
-         "text": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "kind",
-         "asset_id",
-         "text"
-        ]
-       },
-       {
-        "type": "object",
-        "properties": {
-         "kind": {
-          "type": "string",
-          "enum": [
-           "entry"
-          ]
-         },
-         "key": {
-          "type": "string"
-         },
-         "text": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "kind",
-         "key",
-         "text"
-        ]
-       }
-      ]
-     },
-     "start_uncertain": {
-      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "id",
-     "work_order_id",
-     "asset_id",
-     "planned",
-     "site_id",
-     "stopped_at",
-     "restarted_at",
-     "version",
-     "start_uncertain"
     ]
    },
    "Decision": {
@@ -60784,22 +60783,17 @@
      "id": {
       "type": "string"
      },
-     "work_order_id": {
-      "description": "Null for a stop with no work order, or with one this reader can't open.",
+     "site_id": {
       "type": "string"
+     },
+     "version": {
+      "type": "number"
      },
      "asset_id": {
       "type": "string"
      },
-     "planned": {
-      "type": "string",
-      "enum": [
-       "planned",
-       "unknown",
-       "unplanned"
-      ]
-     },
-     "site_id": {
+     "work_order_id": {
+      "description": "Null for a stop with no work order, or with one this reader can't open.",
       "type": "string"
      },
      "stopped_at": {
@@ -60811,8 +60805,17 @@
        "string"
       ]
      },
-     "version": {
-      "type": "number"
+     "planned": {
+      "type": "string",
+      "enum": [
+       "planned",
+       "unknown",
+       "unplanned"
+      ]
+     },
+     "start_uncertain": {
+      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
+      "type": "boolean"
      },
      "stop_reason": {
       "description": "The site's reason with its words as they were given; null for none recorded.",
@@ -60885,21 +60888,17 @@
         ]
        }
       ]
-     },
-     "start_uncertain": {
-      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
-      "type": "boolean"
      }
     },
     "required": [
      "id",
-     "work_order_id",
-     "asset_id",
-     "planned",
      "site_id",
+     "version",
+     "asset_id",
+     "work_order_id",
      "stopped_at",
      "restarted_at",
-     "version",
+     "planned",
      "start_uncertain"
     ]
    },

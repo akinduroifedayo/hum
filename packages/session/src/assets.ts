@@ -9,7 +9,6 @@ import {
 import {
   type AssetDowntime,
   assetDowntimeOf,
-  type CurrentStop,
   type LinkedDowntime,
   linkedDowntimeOf,
 } from "./asset-downtime.ts";
@@ -108,7 +107,7 @@ export interface AssetRow extends TreeAsset {
    */
   downtime?: LinkedDowntime | null;
   /** The latest stop of all, a running one first, with or without a work order (#1734). */
-  latest_stop?: CurrentStop | null;
+  latest_stop?: AssetDowntime | null;
   /** The photo a person picked (#298); null shows the type's icon. Left out by older servers. */
   main_photo?: MainPhoto | null;
   /** At least one reading on this asset is waiting to be checked. */
