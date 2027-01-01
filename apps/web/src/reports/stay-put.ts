@@ -95,6 +95,41 @@ export function inSight(section: HTMLElement | null, el: Element | null) {
   return shown(section, area, box) >= box.height / 2;
 }
 
+/** Whether what had focus has gone from the page, and nothing has it now. */
+export const focusIsLost = () =>
+  document.activeElement === null || document.activeElement === document.body;
+
+/**
+ * Focus once access was refused and what had it has gone: the list's heading,
+ * or the page's if only that shows. With neither in view the page moves by the
+ * least that shows all of the list's heading and its ring. Focus that is on
+ * anything else, such as a sign-in form, is never taken.
+ */
+export function focusAfterRefusal(
+  section: HTMLElement | null,
+  /** The list's heading, where it is still on the page. */
+  list: HTMLElement | null,
+  /** The page's, unless the list lies over it. */
+  page: HTMLElement | null,
+) {
+  if (!focusIsLost()) return;
+  const still = list && inSight(section, list);
+  const to = list && (still || !inSight(section, page)) ? list : page;
+  to?.focus({ preventScroll: true });
+  const area = areaOf(section);
+  if (!area || !to || to !== list || still) return;
+  const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(to);
+  const ring =
+    outlineStyle === "none"
+      ? 0
+      : Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset);
+  const { top, height, across } = boxOf(to);
+  const { from, to: end } = sight(section, area, across);
+  const [over, under] = [top - ring - from, top + height + ring - end];
+  const by = over < 0 ? over : Math.max(0, Math.min(over, under));
+  area.scrollBy({ top: by, behavior: "instant" });
+}
+
 /** What has focus on the page now, or null for nothing on it. */
 export function focusNow(section: HTMLElement | null): Focus | null {
   const area = areaOf(section);

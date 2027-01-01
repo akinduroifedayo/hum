@@ -325,6 +325,10 @@ beforeEach(() => {
     HTMLElement: class {},
     getComputedStyle: (el: { sticks?: boolean }) => ({
       position: el.sticks ? "sticky" : "static",
+      // The ring Hum's headings show.
+      outlineStyle: "solid",
+      outlineWidth: "2px",
+      outlineOffset: "3px",
     }),
     window: Object.assign(new EventTarget(), {
       onscrollend: null,
@@ -430,8 +434,17 @@ function open(reader = "a", siteId = SITE) {
       });
     }) as never,
     given,
-    ({ type }) =>
-      type === "h1" ? nodes.page : type === "main" ? reportNode : null,
+    (element) => {
+      if (element.type !== "main")
+        return element.type === "h1" ? nodes.page : null;
+      // Jobs that went with the figures are off the page before its effects run.
+      const names = elements(element).map(nameOf);
+      if (!names.includes("WorkJobs") && !names.includes("Drawer")) {
+        drawnRows = [];
+        if (focus instanceof Row) focus = BODY;
+      }
+      return reportNode;
+    },
   );
   let list: ReturnType<typeof mount> | null = null;
   const section = {
@@ -2636,35 +2649,93 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         },
       ],
     ];
-    /** Once the jobs are cleared the page is short, and ends this far down. */
-    const headings = async (page: number, jobs: number, act: () => unknown) => {
-      const was = [nodes.page, nodes.jobs].map(
-        (node) => node.getBoundingClientRect,
-      );
-      const at = (top: number) => () => ({ top, bottom: top + 30 });
-      nodes.page.getBoundingClientRect = at(page);
-      nodes.jobs.getBoundingClientRect = at(jobs);
-      try {
-        await act();
-      } finally {
-        const [page, jobs] = was;
-        if (page) nodes.page.getBoundingClientRect = page;
-        if (jobs) nodes.jobs.getBoundingClientRect = jobs;
-      }
+    const real = new Map(
+      [nodes.page, nodes.jobs].map((node) => [
+        node,
+        node.getBoundingClientRect,
+      ]),
+    );
+    afterEach(() => {
+      for (const [node, rect] of real) node.getBoundingClientRect = rect;
+    });
+    /**
+     * Where the two headings are once the jobs are cleared, from the top of
+     * what shows. The figures beside them keep the page as long as they are,
+     * so it can stay far down. Measured in Chromium.
+     */
+    const headings = (page: number, jobs: number) => {
+      const y = scroll;
+      under = Math.max(under, y + view);
+      const at = (top: number, height: number) => () => ({
+        top: top - (scroll - y),
+        bottom: top + height - (scroll - y),
+      });
+      nodes.page.getBoundingClientRect = at(page, 32);
+      nodes.jobs.getBoundingClientRect = at(jobs, 26);
+      return y;
     };
     for (const [what, said] of lost)
       for (const [how, move] of moves) {
-        it(`goes to the jobs' heading when only that shows, ${what}, after ${how}`, () =>
-          headings(-108, 13, async () => {
-            const { from, letIn } = await loading(3);
+        it(`goes to the jobs' heading when only that shows, ${what}, after ${how}`, async () => {
+          const { from, letIn } = await loading(3);
+          move(from);
+          const y = headings(-160, 13);
+          instead = () => said;
+          await letIn();
+          assert.deepEqual(drawnRows, []);
+          assert.equal(focusName(), "jobs heading");
+          assert.equal(scroll, y, "the page stays where it is");
+        });
+        it(`goes to the page's heading when only that shows, ${what}, after ${how}`, async () => {
+          const { from, letIn } = await loading(3);
+          move(from);
+          const y = headings(20, 900);
+          instead = () => said;
+          await letIn();
+          assert.equal(focusName(), "page heading");
+          assert.equal(scroll, y, "the page stays where it is");
+        });
+        // What shows is the window less the bar over it.
+        for (const [size, tall, page, jobs] of [
+          ["1440 by 800, 30 days", 748, -138, -17],
+          ["1440 by 780, 30 days", 728, -158, -37],
+          ["1440 by 600, 30 days", 570, -316, -195],
+          ["1440 by 900, this year", 848, -299, -178],
+        ] as const)
+          for (const holds of [false, true])
+            it(`brings the jobs' heading just into view at ${size}, ${what}, after ${how}${holds ? ", rows held" : ""}`, async () => {
+              const { from, letIn } = await loading(3);
+              if (holds) {
+                wheelUp();
+                scroll = from - 60;
+                heard();
+              }
+              move(from);
+              view = tall;
+              const y = headings(page, jobs);
+              instead = () => said;
+              globalThis.requestAnimationFrame = () => 0;
+              await letIn();
+              assert.deepEqual(drawnRows, []);
+              assert.equal(focusName(), "jobs heading");
+              assert.equal(nodes.jobs.getBoundingClientRect().top, 5);
+              assert.equal(scroll, y + jobs - 5, "by the least that shows it");
+            });
+        for (const [size, tall] of [
+          ["200% zoom", 450],
+          ["1024", 743],
+          ["390", 743],
+        ] as const)
+          it(`stays on the jobs' heading in the drawer at ${size}, ${what}, after ${how}`, async () => {
+            const { from, letIn } = await loading(3, { wide: false });
             move(from);
-            const y = scroll;
+            view = tall;
+            const y = headings(-400, 20);
             instead = () => said;
             await letIn();
-            assert.deepEqual(drawnRows, []);
             assert.equal(focusName(), "jobs heading");
-            assert.equal(scroll, y, "the page stays where it is");
-          }));
+            assert.equal(scroll, y);
+          });
         it(`goes to the page's heading when the figures are ${what}, after ${how}`, async () => {
           const { from, letIn } = await loading(3);
           move(from);
@@ -2674,6 +2745,94 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
           assert.equal(focusName(), "page heading");
         });
       }
+    for (const [what, said] of lost) {
+      for (const on of [
+        "a figure",
+        "Export CSV",
+        "a filter",
+        "the dates",
+        "an end of the chart",
+        "Back",
+        "a menu",
+        "a dialog",
+        "something outside the report",
+        "the sign-in form",
+      ])
+        it(`leaves focus on ${on}, and the page where it is, ${what}`, async () => {
+          const { from, letIn } = await loading(3);
+          wheelUp();
+          scroll = from - 12;
+          heard();
+          named(on).focus();
+          const y = headings(-299, -178);
+          instead = () => said;
+          await letIn();
+          assert.deepEqual(drawnRows, []);
+          assert.equal(focusName(), on);
+          assert.equal(scroll, y);
+        });
+      it(`brings the heading into view for a scroll not heard of, ${what}`, async () => {
+        const { from, letIn } = await loading(3, { row: "job024:0" });
+        scroll = from - 300;
+        const y = headings(-299, -178);
+        instead = () => said;
+        await letIn();
+        assert.equal(focusName(), "jobs heading");
+        assert.equal(scroll, y - 183);
+      });
+      it(`does so for Show more outside a return, ${what}`, async () => {
+        work = run("job", 250);
+        const at = open();
+        await at.settle();
+        await at.more();
+        scroll = 2000;
+        nodes.more.focus();
+        const y = headings(-299, -178);
+        instead = () => said;
+        await at.more();
+        assert.deepEqual(drawnRows, []);
+        assert.equal(focusName(), "jobs heading");
+        assert.equal(scroll, y - 183);
+      });
+      for (const first of ["jobs", "figures"])
+        it(`never takes focus from what replaced the page, ${what}, the ${first} first`, async () => {
+          const { at, from, letIn } = await loading(3);
+          wheelUp();
+          scroll = from - 12;
+          heard();
+          headings(-299, -178);
+          let letGo = () => {};
+          if (first === "jobs") instead = () => said;
+          else figuresSay = said;
+          await letIn();
+          figuresHeld = new Promise((done) => {
+            letGo = done;
+          });
+          at.control.reload();
+          await at.settle();
+          unmountAll();
+          named("Email").focus();
+          const y = scroll;
+          figuresSay = said;
+          letGo();
+          for (let n = 0; n < 20; n++)
+            await new Promise((done) => setImmediate(done));
+          assert.equal(focusName(), "Email");
+          assert.equal(scroll, y);
+        });
+    }
+    it("moves nothing for a read that only failed", async () => {
+      const { from, letIn } = await loading(3);
+      wheelUp();
+      scroll = from - 12;
+      heard();
+      const y = headings(-299, -178);
+      instead = () => refusal(500, "server");
+      await letIn();
+      assert.ok(drawnRows.length > 0);
+      assert.equal(focusName(), "job012:0");
+      assert.equal(scroll, y);
+    });
     it("still starts at the page's heading for someone who hasn't moved", async () => {
       for (const [, said] of lost) {
         const { letIn } = await loading(3);

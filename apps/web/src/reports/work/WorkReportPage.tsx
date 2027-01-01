@@ -20,6 +20,7 @@ import {
   type ReactNode,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -30,12 +31,12 @@ import { Icon } from "../../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../../shell/States.tsx";
 import { overviewCsv } from "../overview/overview-file.ts";
 import { openerPlace, returnToOpener } from "../record-place.ts";
-import { scrollbarPressed } from "../stay-put.ts";
+import { focusAfterRefusal, scrollbarPressed } from "../stay-put.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
 import { WorkAnswer, WorkRightNow, WorkTable } from "./WorkFigures.tsx";
-import { focusIsLost, WorkJobs } from "./WorkJobs.tsx";
+import { WorkJobs } from "./WorkJobs.tsx";
 import type { WorkPlace } from "./work-place.ts";
 import { readSignedOut } from "./work-read.ts";
 import type { WorkReturn } from "./work-return.ts";
@@ -103,14 +104,13 @@ export function WorkReportPage({
   });
   useEffect(() => start(), []);
   const lost = !report.may || (failed !== null && readSignedOut(failed));
-  useEffect(() => {
-    // The row or drawer a person was in went with their access.
-    if (!lost) return;
-    const frame = requestAnimationFrame(() => {
-      if (focusIsLost()) heading.current?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [lost]);
+  // The jobs went with the figures, so their heading isn't here to go to.
+  const afterRefusal = useEffectEvent(() => {
+    if (lost) focusAfterRefusal(page.current, null, heading.current);
+  });
+  useLayoutEffect(() => afterRefusal(), [lost]);
+  // A drawer that went keeps focus off the page until its own effects end.
+  useEffect(() => afterRefusal(), [lost]);
   useEffect(() => {
     if (beside) setDrawer(false);
   }, [beside, setDrawer]);

@@ -47,6 +47,8 @@ import {
 import {
   type Edge,
   type Focus,
+  focusAfterRefusal,
+  focusIsLost,
   focusNow,
   focusRecord,
   hasMoved,
@@ -120,10 +122,6 @@ function withRows(
   return [...all, ...shown.filter((row) => !there.has(moveKey(row)))];
 }
 
-/** What had focus has gone from the page. */
-export const focusIsLost = () =>
-  !document.activeElement || document.activeElement === document.body;
-
 /** The jobs behind the figures: what moved leads, and today's status says Now. */
 export function WorkJobs({
   report,
@@ -162,6 +160,8 @@ export function WorkJobs({
   // Back from a job: the list as it was left, until it has been read again.
   const [left, setLeft] = useState(() => report.recordPlace.current);
   const [endedLeft] = useState(moves.ended);
+  /** The refusals this page has settled focus for. */
+  const settled = useRef(moves.refusals);
   const readSince = moves.ended !== endedLeft;
   /** What stays still on screen, once their row has been put back. */
   const stay = useRef<Stay | null>(null);
@@ -291,6 +291,15 @@ export function WorkJobs({
   }, [swap]);
   useLayoutEffect(() => {
     had.current = drawn;
+    if (settled.current !== moves.refusals) {
+      settled.current = moves.refusals;
+      const over = close ? null : pageHeading.current;
+      byHum.current = true;
+      if (!left || moved.current)
+        focusAfterRefusal(section.current, name.current, over);
+      else if (focusIsLost()) startAt(over ?? name.current);
+      byHum.current = false;
+    }
     if (!left) return;
     const forget = () => {
       report.recordPlace.current = null;
@@ -304,12 +313,7 @@ export function WorkJobs({
     // Another choice has its own list, which starts where the person is.
     if (report.where !== left.where) return forget();
     // A refusal took the place away, and the rows with it.
-    if (!report.recordPlace.current && !readSince) {
-      const to = (close ? name : pageHeading).current;
-      const jobs = inSight(section.current, name.current) && name.current;
-      if (focusIsLost()) moved.current ? focusHeading(jobs || to) : startAt(to);
-      return forget();
-    }
+    if (!report.recordPlace.current && !readSince) return forget();
     look.current();
     if (moved.current && !stay.current) {
       // The page is theirs. Focus can still have gone with a row.

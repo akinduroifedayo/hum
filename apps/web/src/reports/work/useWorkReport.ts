@@ -467,6 +467,8 @@ function useMoves({
   const [attempt, setAttempt] = useState(0);
   /** How many times a reading has ended, so a kept list is known from a new one. */
   const [ended, setEnded] = useState(0);
+  /** How many times access was refused, each clearing the jobs. */
+  const [refusals, setRefusals] = useState(0);
   // Each new reading takes the next number, so an older answer is let go.
   const turn = useRef(0);
   /** Whether this selection has had its one new reading without being asked. */
@@ -514,12 +516,15 @@ function useMoves({
   /** Access has gone, so the jobs do at once. What is still read goes on. */
   const lose = useCallback(
     (error: string) => {
+      // A scroll not heard of yet counts, and can't be seen once rows have gone.
+      lookAtPage.current();
       keepsRows.current = false;
       setList(null);
+      setRefusals((n) => n + 1);
       latest.current.onRefused();
       if (readSignedOut(error)) latest.current.onSignedOut();
     },
-    [keepsRows],
+    [keepsRows, lookAtPage],
   );
 
   const refused = useCallback(
@@ -672,6 +677,7 @@ function useMoves({
     /** These rows stay because the person scrolled them. Newer ones are in. */
     differs: differs && keepsRows.current,
     ended,
+    refusals,
     notice,
     foundByMore,
     busy,
