@@ -4167,7 +4167,7 @@ Someone who can’t build PMs sees no `New PM`, no `Draft with Hum` and no line 
 | Confirmed | Plain field, `Confirmed by you. Drafted by Hum from page 42.` | `Undo` |
 | Edited | Plain field, `Edited by you. Hum drafted “Check drive belt tension” from page 44.` | `Undo` |
 | Cleared | The value struck through, with no field around it, `Cleared by you. Not in the PM. Hum drafted it from page 47.` | `Undo` |
-| `No support found` | Neutral words, dashed empty input `Type it yourself, or leave it empty`, `The manual gives no time for this job. Hum doesn’t guess.` | None; typing makes it a plain field |
+| `No support found` | Neutral words, dashed empty input `Type it yourself, or leave it empty`, `The manual gives no time for this job. Hum doesn’t guess.` For the interval, which Hum also leaves empty when the source doesn’t clearly support it: `Hum couldn’t verify an interval for this job. Check the manual and enter the interval. Hum doesn’t guess.` | None; typing makes it a plain field |
 
 - **Source link:** `Page 42 · Maintenance schedule`, ink and underlined, always. Two fields from the same page each have their own link.
 - **Why** quotes the document’s own words, and says so when Hum changed the unit: `Why: the manual says “every 3 months or 2,000 running hours, whichever comes first”. Hum wrote 3 months as 90 days.` One month is written as 30 days.
@@ -4181,7 +4181,7 @@ Someone who can’t build PMs sees no `New PM`, no `Draft with Hum` and no line 
 **From typed words.** The same page, with these changes:
 - Subtitle `Air Compressor AC-2 · drafted from your description`; banner `Hum drafted 7 fields from your description` and `They’re a proposal, marked AI. Check each against your words and fix any that’s wrong. Nothing is a PM until you approve.`
 - Each field cites `From your description` as plain text, not a link, with its why: `Why: you wrote “every month”. Hum wrote 1 month as 30 days.` The decided notes read `Confirmed by you. Drafted by Hum from your description.` and `Edited by you. Hum drafted “Check the drive belt” from your description.`
-- Anything the words don’t cover is `No support found`: `Your description gives no time for this job. Hum doesn’t guess.` Hum adds nothing of its own.
+- Anything the words don’t cover is `No support found`: `Your description gives no time for this job. Hum doesn’t guess.` For the interval: `Hum couldn’t verify an interval for this job. Check your description and enter the interval. Hum doesn’t guess.` Hum adds nothing of its own.
 - The source panel is `Your description`, `Typed by you on New PM · showing the words for Interval`, with the words marked, then `The marked words are what Hum read for Interval. Pick another field and its words are marked here.`
 - No procedure is linked: `No procedure is linked. Your description names no lockout or isolation, and Hum never writes a safety step. Pick one of your approved procedures if this job needs one.` When the words do name one, the second sentence is left out; Hum still links none (text only).
 

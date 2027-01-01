@@ -246,6 +246,12 @@ export function parsePmDraftAnswer(
     return null;
   const answers = body.fields;
   const safety = new Set<number>();
+  const title = isObject(answers.title) ? answers.title : {};
+  // The interval has to be this job's, whether or not its title is kept.
+  const job = {
+    title: shortText(title.value, MAX_QUOTE) ?? "",
+    quote: citedOf(title, evidence)?.source.quote,
+  };
   const fields = pmDraftPlanKeys.map((key): PmDraftProposalField => {
     const answer = answers[key];
     if (!isObject(answer)) return nothing(key);
@@ -259,6 +265,7 @@ export function parsePmDraftAnswer(
         Number(value),
         cited.source.quote,
         citedText(answer, evidence),
+        job,
       )
     )
       return nothing(key);

@@ -3543,8 +3543,8 @@ export const session = {
     "The manual gives no name for this job.",
   "session.pm-draft-review.gap.manual.mode":
     "The manual doesn’t say whether the schedule is fixed or floating.",
-  "session.pm-draft-review.gap.manual.interval_days":
-    "The manual gives no interval for this job.",
+  "session.pm-draft-review.gap.manual.interval_unverified":
+    "Hum couldn’t verify an interval for this job. Check the manual and enter the interval.",
   "session.pm-draft-review.gap.manual.lead_days":
     "The manual gives no lead time for this job.",
   "session.pm-draft-review.gap.manual.estimated_hours":
@@ -3555,8 +3555,8 @@ export const session = {
     "Your description gives no name for this job.",
   "session.pm-draft-review.gap.words.mode":
     "Your description doesn’t say whether the schedule is fixed or floating.",
-  "session.pm-draft-review.gap.words.interval_days":
-    "Your description gives no interval for this job.",
+  "session.pm-draft-review.gap.words.interval_unverified":
+    "Hum couldn’t verify an interval for this job. Check your description and enter the interval.",
   "session.pm-draft-review.gap.words.lead_days":
     "Your description gives no lead time for this job.",
   "session.pm-draft-review.gap.words.estimated_hours":

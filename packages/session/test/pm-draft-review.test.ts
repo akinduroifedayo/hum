@@ -319,6 +319,27 @@ describe("the review", () => {
     );
   });
 
+  test("an empty interval says what to do, and stays true when the source gives one", () => {
+    const note = (view: PmDraftView) =>
+      pmDraftSections(view, ME)
+        .flatMap((s) => s.rows)
+        .find((r) => r.key === "interval_days")?.note;
+    const fields = [field("interval_days", "no_support", null, null)];
+    assert.equal(
+      note(draft({ fields })),
+      "Hum couldn’t verify an interval for this job. Check the manual and enter the interval. Hum doesn’t guess.",
+    );
+    assert.equal(
+      note(
+        draft({
+          fields,
+          source: { kind: "description", text: "Check the drive belt." },
+        }),
+      ),
+      "Hum couldn’t verify an interval for this job. Check your description and enter the interval. Hum doesn’t guess.",
+    );
+  });
+
   test("a step or part nobody drafted or kept is left out, and places follow what shows", () => {
     const [, checklist, parts] = pmDraftSections(draft(), ME);
     assert.deepEqual(

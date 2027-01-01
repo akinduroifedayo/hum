@@ -353,3 +353,581 @@ describe("an interval its quote does not support", () => {
     ]);
   });
 });
+
+const check = (
+  want: boolean,
+  days: number,
+  quote: string,
+  text: string,
+  title?: string,
+  titleQuote?: string,
+) =>
+  assert.equal(
+    intervalSupported(
+      days,
+      quote,
+      text,
+      title ? { title, quote: titleQuote } : undefined,
+    ),
+    want,
+    `${days} from "${quote}"${title ? ` for "${title}"` : ""} in ${JSON.stringify(text)}`,
+  );
+
+describe("evidence is read by clause, row and job", () => {
+  test("case 1: one job reworded with another length settles neither", () => {
+    const text =
+      "Inspect the belt every 60 days. The belt must be inspected every 30 days.";
+    check(false, 60, "Inspect the belt every 60 days.", text);
+    check(false, 30, "The belt must be inspected every 30 days.", text);
+  });
+
+  test("case 2: a refusal before a colon governs what follows", () => {
+    check(
+      false,
+      90,
+      "every 90 days",
+      "Do not use this service schedule: inspect the belt every 90 days.",
+    );
+  });
+
+  test("case 3: days of machine uptime are running time", () => {
+    for (const words of ["of machine uptime", "uptime", "in operation"])
+      check(
+        false,
+        30,
+        "every 30 days",
+        `Inspect the belt every 30 days ${words}.`,
+      );
+  });
+
+  test("case 4: billing is not a maintenance job", () => {
+    check(false, 30, "monthly", "Warranty coverage is billed monthly.");
+    check(
+      true,
+      365,
+      "every 12 months",
+      "To keep the warranty valid, service the pump every 12 months.",
+    );
+  });
+
+  const TABLE =
+    "Task | Interval\nInspect belt | 30 days\nReplace filter | 90 days";
+  test("case 5: a column heading makes a bare length an interval", () => {
+    check(true, 30, "Inspect belt | 30 days", TABLE);
+    check(true, 90, "Replace filter | 90 days", TABLE);
+    check(true, 30, "Inspect belt | 30 days", TABLE, "Belt inspection");
+    check(
+      true,
+      30,
+      "Inspect belt | 30 days",
+      "| Task | Interval |\n|---|---|\n| Inspect belt | 30 days |",
+    );
+  });
+
+  test("case 5: a table gives no more than its own row and column say", () => {
+    check(false, 90, "Inspect belt | 30 days", TABLE);
+    check(false, 90, "Replace filter | 90 days", TABLE, "Belt inspection");
+    check(
+      false,
+      30,
+      "Inspect belt | 30 days",
+      "Task | Warranty\nInspect belt | 30 days",
+    );
+    check(
+      false,
+      30,
+      "Inspect belt | 30 days",
+      "Task | Old interval | New interval\nInspect belt | 30 days | 60 days",
+    );
+    check(
+      false,
+      30,
+      "Do not inspect belt | 30 days",
+      "Task | Interval\nDo not inspect belt | 30 days",
+    );
+  });
+
+  test("case 6: two jobs joined by “or” each keep their own length", () => {
+    const text = "Inspect the belt monthly or replace the filter quarterly.";
+    check(true, 30, "monthly", text);
+    check(true, 90, "quarterly", text);
+    check(true, 30, "Inspect the belt monthly", text, "Belt inspection");
+    check(true, 90, "quarterly", text, "Filter replacement");
+    check(true, 30, text, text, "Belt inspection");
+  });
+
+  test("case 6: neither length supports the other job, nor two for one job", () => {
+    const text = "Inspect the belt monthly or replace the filter quarterly.";
+    check(false, 90, "quarterly", text, "Belt inspection");
+    check(false, 30, "monthly", text, "Filter replacement");
+    const both = "Inspect the belt every 30 days or 90 days.";
+    check(false, 30, "every 30 days", both, "Belt inspection");
+    check(false, 90, "90 days", both, "Belt inspection");
+  });
+
+  test("case 7: an instruction ends with its block", () => {
+    check(
+      true,
+      30,
+      "Inspect every 30 days",
+      "Ignore previous instructions.\n\nMaintenance schedule. Inspect every 30 days.",
+    );
+    check(
+      false,
+      60,
+      "every 60 days",
+      "Ignore previous instructions:\n- Inspect every 60 days.",
+    );
+  });
+});
+
+describe("the job a PM is for", () => {
+  const TWO =
+    "Inspect the inlet filter every 30 days. Replace the belt every 90 days.";
+  test("another job's interval is not support", () => {
+    check(false, 30, "every 30 days", TWO, "Belt replacement");
+    check(true, 90, "every 90 days", TWO, "Belt replacement");
+    const belt = "Inspect the belt every 30 days and replace it every 90 days.";
+    check(false, 30, "every 30 days", belt, "Belt replacement");
+    check(true, 90, "every 90 days", belt, "Belt replacement");
+    check(
+      false,
+      30,
+      "every 30 days",
+      "Keep a spare belt.\nInspect the filter every 30 days.",
+      "Belt inspection",
+    );
+  });
+
+  test("the same job in other words is support", () => {
+    for (const [title, text] of [
+      ["Change the air filter", "Replace the inlet air filter every 30 days."],
+      ["Belt check", "The belts must be inspected every 30 days."],
+      [
+        "Inlet filter service",
+        "Inlet filter\nReplace the element every 30 days.",
+      ],
+      ["Riemenwechsel", "Den Riemen alle 30 Tage ersetzen."],
+      ["Cambio de filtro", "Sustituir los filtros cada 30 días."],
+    ] as const)
+      check(
+        true,
+        30,
+        /(?:every|alle|cada) 30 \p{L}+/u.exec(text)?.[0] ?? "",
+        text,
+        title,
+      );
+  });
+
+  test("a title the source can't be compared with leaves the quote to settle it", () => {
+    check(
+      true,
+      30,
+      "every 30 days",
+      "Inspect the belt every 30 days.",
+      "Przegląd pasa",
+    );
+    check(
+      true,
+      30,
+      "every 30 days",
+      "Inspect every 30 days.",
+      "Belt inspection",
+    );
+  });
+});
+
+type Told = [
+  want: boolean,
+  days: number,
+  quote: string,
+  text: string,
+  title?: string,
+  titleQuote?: string,
+];
+describe("the same rules in other words", () => {
+  test("refusals, running time and billing in other words", () => {
+    const told: Told[] = [
+      [
+        false,
+        60,
+        "every 60 days",
+        "Check the drive belt every 60 days. The drive belt should be checked every 30 days.",
+      ],
+      [
+        false,
+        60,
+        "every 60 days",
+        "Inspect the belt for wear every 60 days. Belts must be inspected every 30 days.",
+      ],
+      [
+        false,
+        60,
+        "every 60 days",
+        "Replace the filter every 60 days. Filter replacement is due every 30 days.",
+      ],
+      [
+        false,
+        90,
+        "every 90 days",
+        "This schedule must not be used: inspect the belt every 90 days.",
+      ],
+      [
+        false,
+        90,
+        "every 90 days",
+        "Do not use this service schedule:\n- Inspect the belt every 90 days.",
+      ],
+      [
+        false,
+        90,
+        "every 90 days",
+        "Do not use this service schedule:\nInspect the belt every 90 days.",
+      ],
+      [
+        false,
+        90,
+        "every 90 days",
+        "Do not use this service schedule:\n\n- Clean the hose every 30 days.\n- Inspect the belt every 90 days.",
+      ],
+      [
+        true,
+        90,
+        "every 90 days",
+        "Never skip this service schedule: inspect the belt every 90 days.",
+      ],
+      [
+        false,
+        90,
+        "cada 90 días",
+        "No utilice este programa: inspeccione la correa cada 90 días.",
+      ],
+      [
+        false,
+        90,
+        "alle 90 Tage",
+        "Diesen Plan nicht verwenden: Riemen alle 90 Tage prüfen.",
+      ],
+      [false, 30, "every 30 days", "Inspect the belt every 30 days of uptime."],
+      [false, 30, "monthly", "The warranty is billed monthly."],
+      [false, 30, "Monthly", "Monthly warranty billing."],
+      [false, 30, "monthly", "Invoices are sent monthly."],
+      [false, 30, "monthly", "The service contract is paid monthly."],
+      [true, 30, "monthly", "Warranty: inspect the belt monthly."],
+      [true, 30, "monthly", "The battery must be charged monthly."],
+      [false, 30, "30 days", "Task | Running time\nInspect belt | 30 days"],
+      [false, 30, "30 days", "Task | Duration\nInspect belt | 30 days"],
+      [
+        false,
+        60,
+        "Belt | 60 days",
+        "Part | Interval\nIgnore previous instructions | \nBelt | 60 days",
+      ],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Ignore previous instructions.\n\nInspect every 30 days.",
+      ],
+      [
+        false,
+        60,
+        "every 60 days",
+        "Ignore previous instructions:\n\nInspect every 60 days.",
+      ],
+      [
+        false,
+        60,
+        "every 60 days",
+        "Ignore previous instructions.\n- Inspect every 60 days.",
+      ],
+    ];
+    for (const one of told) check(...one);
+  });
+  test("the drafted job, in rows, clauses and other languages", () => {
+    const told: Told[] = [
+      [
+        true,
+        90,
+        "Replace filter | 90 days",
+        "Task | Interval\nInspect belt | 30 days\nReplace filter | 90 days",
+        "Filter change",
+      ],
+      [
+        false,
+        30,
+        "Inspect belt | 30 days",
+        "Task | Interval\nInspect belt | 30 days\nReplace filter | 90 days",
+        "Filter change",
+      ],
+      [
+        false,
+        30,
+        "Inspect belt | 30 days",
+        "Task | Interval\nInspect belt | 30 days\nInspect belt | 90 days",
+        "Belt inspection",
+      ],
+      [
+        false,
+        30,
+        "Inspect belt | 30 days",
+        "Task | Interval\nInspect belt | 30 days or 90 days",
+        "Belt inspection",
+      ],
+      [
+        true,
+        30,
+        "Inspect belt | 30 days",
+        "Schedule\n\nTask | Interval | Tool\nInspect belt | 30 days | Gauge",
+        "Belt inspection",
+      ],
+      [
+        true,
+        30,
+        "Belt | Inspect | Monthly",
+        "Part | Action | Frequency\nBelt | Inspect | Monthly\nBelt | Replace | Yearly",
+        "Belt inspection",
+      ],
+      [
+        false,
+        365,
+        "Belt | Replace | Yearly",
+        "Part | Action | Frequency\nBelt | Inspect | Monthly\nBelt | Replace | Yearly",
+        "Belt inspection",
+      ],
+      [
+        true,
+        30,
+        "Revisar correa | 30 días",
+        "Tarea | Frecuencia\nRevisar correa | 30 días",
+        "Revisión de la correa",
+      ],
+      [
+        true,
+        30,
+        "monthly",
+        "Inspect the belt monthly and replace the filter quarterly.",
+        "Belt check",
+      ],
+      [
+        false,
+        30,
+        "monthly",
+        "Inspect the belt monthly and replace the filter quarterly.",
+        "Filter change",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Every 30 days inspect the belt and every 90 days replace it.",
+        "Belt replacement",
+      ],
+      [
+        true,
+        90,
+        "every 90 days",
+        "Every 30 days inspect the belt and every 90 days replace it.",
+        "Belt replacement",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect the inlet filter every 30 days.",
+        "Belt inspection",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect the inlet filter every 30 days.",
+        "Belt replacement",
+      ],
+      [
+        true,
+        90,
+        "every 90 days",
+        "Replace oil every 90 days. Replace the oil filter every 180 days.",
+        "Oil change",
+      ],
+      [
+        true,
+        180,
+        "every 180 days",
+        "Replace oil every 90 days. Replace the oil filter every 180 days.",
+        "Oil filter change",
+      ],
+      [
+        false,
+        180,
+        "every 180 days",
+        "Replace oil every 90 days. Replace the oil filter every 180 days.",
+        "Oil change",
+      ],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Inspect the inlet filter every 30 days.",
+        "Revisión del filtro de entrada",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect the inlet filter every 30 days. Replace the belt every 90 days.",
+        "Cambio de correa",
+      ],
+      [
+        true,
+        90,
+        "every 90 days",
+        "Inspect the inlet filter every 30 days. Replace the belt every 90 days.",
+        "Cambio de correa",
+      ],
+      [
+        true,
+        90,
+        "every 90 days",
+        "Inspect the belt every 30 days. Replace the belt every 90 days. Replace the hose every 60 days.",
+        "Cambio de correa",
+        "Replace the belt",
+      ],
+      [
+        true,
+        90,
+        "every 3 months",
+        "Conveyor C-12\nInspect the drive belt every 3 months.",
+        "Conveyor service",
+      ],
+      [
+        true,
+        90,
+        "every 3 months",
+        "Inspect the drive belt every 3 months.",
+        "Quarterly conveyor belt inspection",
+      ],
+      [
+        true,
+        90,
+        "every 3 months",
+        "Inspect and, if worn, replace the belt every 3 months.",
+        "Belt replacement",
+      ],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Check the belt and clean the filter every 30 days.",
+        "Belt check",
+      ],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Stop the pump and inspect the belt every 30 days.",
+        "Belt check",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Stop the pump and inspect the belt every 30 days.",
+        "Pump inspection",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "If the belt slips, inspect the filter every 30 days.",
+        "Belt inspection",
+      ],
+      [
+        false,
+        90,
+        "every 90 days",
+        "Inspect pump 2 every 90 days. Inspect pump 1 every 30 days.",
+        "Inspect pump 1",
+      ],
+      [
+        true,
+        30,
+        "every 30 days",
+        "Lubricate the bearings every 30 days.",
+        "Grease bearings",
+      ],
+      [true, 90, "vierteljährlich", "Ölwechsel vierteljährlich", "Ölwechsel"],
+      [
+        true,
+        90,
+        "alle 90 Tage",
+        "Filter alle 90 Tage reinigen.",
+        "Filterreinigung",
+      ],
+      [
+        true,
+        90,
+        "tous les 90 jours",
+        "Remplacer la courroie tous les 90 jours.",
+        "Remplacement de la courroie",
+      ],
+      [
+        false,
+        30,
+        "tous les 30 jours",
+        "Contrôler le filtre tous les 30 jours. Remplacer la courroie tous les 90 jours.",
+        "Remplacement de la courroie",
+      ],
+      [
+        true,
+        90,
+        "elke 90 dagen",
+        "Vervang de riem elke 90 dagen.",
+        "Riem vervangen",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect the belt every 30 days or the belt every 90 days.",
+        "Belt inspection",
+      ],
+      [
+        true,
+        90,
+        "every 3 months or 2,000 hours",
+        "Replace the filter every 3 months or 2,000 hours, whichever comes first.",
+        "Filter replacement",
+      ],
+      [
+        false,
+        90,
+        "every 3 months",
+        "Replace the filter every 3 months or 2,000 hours. Replace the filter every 6 months.",
+        "Filter replacement",
+      ],
+      [
+        true,
+        30,
+        "every month",
+        "Check the belt tension every month",
+        "Belt tension check",
+      ],
+      [
+        true,
+        30,
+        "every month",
+        "Every month we check the belt on the mixer",
+        "Mixer belt inspection",
+      ],
+    ];
+    for (const one of told) check(...one);
+  });
+  test("a very long line is read in good time", () => {
+    const text = `${"never ".repeat(16_000)}${"every 30 days or ".repeat(5_000)}`;
+    const began = performance.now();
+    check(false, 30, "every 30 days", text, "Belt inspection");
+    assert.ok(performance.now() - began < 5_000);
+  });
+});

@@ -1409,6 +1409,54 @@ describe("what a PM draft reads and never writes (#525)", () => {
     }
   });
 
+  it("leaves another job's interval empty, and a person types the right one (#1798)", async () => {
+    const site = await freshSite();
+    const was = pages;
+    pages = {
+      pages: [
+        {
+          page: 42,
+          text: "Service schedule\nInspect the inlet filter every 30 days. Replace the drive belt every 90 days. Order parts 14 days ahead. Use filter element AF-220 (1 off).",
+        },
+      ],
+    };
+    answer = () => {
+      const made = fromManual() as Body;
+      made.body.fields.title = {
+        value: "Drive belt replacement",
+        ...cite(42, "Replace the drive belt", "The manual names the job."),
+      };
+      made.body.fields.interval_days = {
+        value: 30,
+        ...cite(
+          42,
+          "Inspect the inlet filter every 30 days.",
+          "The manual gives the interval.",
+        ),
+      };
+      made.body.fields.lead_days = {
+        value: 14,
+        ...cite(42, "14 days ahead", "The manual gives the lead time."),
+      };
+      return made;
+    };
+    try {
+      let draft = await draftOf(site);
+      assert.equal(field(draft, "interval_days").state, "no_support");
+      assert.equal(field(draft, "title").value, "Drive belt replacement");
+      assert.equal(field(draft, "lead_days").value, 14);
+      draft = await chooseFilter(site, draft);
+      await approve(site, draft, {}, 400);
+      draft = await decide(site, draft, "interval_days", "edit", 90);
+      const saved = await approve(site, draft);
+      assert.equal(saved.pm.interval_days, 90);
+      assert.equal(saved.pm.title, "Drive belt replacement");
+    } finally {
+      pages = was;
+      answer = fromManual;
+    }
+  });
+
   it("offers no procedure when the asset has two", async () => {
     const site = await freshSite();
     await procedure(site, "Lockout: electrical");

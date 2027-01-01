@@ -275,6 +275,61 @@ const decided = (
   decided_at: "2026-12-13T09:00:00.000Z",
 });
 
+test("case 8: another job's interval is left empty, and a person types it", () => {
+  const evidence: PmDraftEvidence = {
+    kind: "pages",
+    pages: [
+      {
+        page: 43,
+        text: "Service schedule\nInspect the inlet filter every 30 days. Replace the belt every 90 days. Order parts 5 days ahead. Belt replacement takes 2 hours. Use Belt B-12.\n- Check belt tension",
+      },
+    ],
+  };
+  const body = (value: number, quote: string) =>
+    answer({
+      fields: {
+        title: { value: "Belt replacement", ...cite("Belt replacement") },
+        interval_days: { value, ...cite(quote) },
+        lead_days: { value: 5, ...cite("5 days ahead") },
+        estimated_hours: { value: 2, ...cite("takes 2 hours") },
+      },
+      checklist: [step("Check belt tension", "Check belt tension")],
+      parts: [{ name: "Belt B-12", quantity: 1, ...cite("Belt B-12") }],
+    });
+  const proposal = proposalOf(
+    body(30, "Inspect the inlet filter every 30 days."),
+    evidence,
+  );
+  assert.deepEqual(fieldOf(proposal, "interval_days"), EMPTY_INTERVAL);
+  assert.deepEqual(
+    proposal.fields.filter((f) => f.value !== null).map((f) => f.key),
+    ["title", "lead_days", "estimated_hours", "checklist.1", "parts.1"],
+  );
+  assert.equal(
+    fieldOf(
+      proposalOf(body(90, "Replace the belt every 90 days."), evidence),
+      "interval_days",
+    )?.value,
+    90,
+  );
+
+  const typed = pmDraftDecision(
+    pmDraftFields(proposal, []),
+    "interval_days",
+    "edit",
+    90,
+  );
+  assert.deepEqual(typed, { decision: "edited", saved_value: 90 });
+  const fields = pmDraftFields(proposal, [
+    decided("interval_days", "edited", 90),
+  ]);
+  assert.equal(fields.find((f) => f.key === "interval_days")?.state, "added");
+  assert.equal(
+    (pmDraftInput(fields) as Record<string, unknown>).interval_days,
+    90,
+  );
+});
+
 test("decisions count, and the approved input is what stands", () => {
   const proposal = proposalOf(answer());
   const fields = pmDraftFields(proposal, [
