@@ -4,6 +4,7 @@ import {
   daysBetween,
   formatHours,
   homeReportPinFilters,
+  incompleteChangeText,
   type MonitorPin,
   type MonitorPinCard,
   type MonitorReportPin,
@@ -16,6 +17,7 @@ import {
   type ReportProjection,
   type ReportResult,
 } from "@hum/session";
+import { noFigureText, otherCurrenciesText } from "@hum/session/report-cost";
 import { type SiteHomeView, sharedSiteNotes } from "@hum/session/site-home";
 import {
   SITE_FIGURES,
@@ -24,6 +26,8 @@ import {
   type SiteFigure,
   type SiteFigureId,
   type SiteMeasure,
+  siteCurrencyNotes,
+  siteFigureLeftOut,
 } from "@hum/session/site-performance";
 import { figureWidth } from "../charts/plot.ts";
 import {
@@ -100,7 +104,9 @@ function changeText(
     case "missing_history":
       return t("mobile.home.m5.change.noHistory");
     case "no_data":
-      return t("mobile.home.m5.change.none");
+      return change.before_other_currencies
+        ? incompleteChangeText()
+        : t("mobile.home.m5.change.none");
     case "changed": {
       const before = show(change.before);
       if (change.amount === 0)
@@ -158,7 +164,10 @@ export function figureRow(figure: SiteFigure, fresh: boolean): FigureRow {
   return {
     id,
     label,
-    value: siteValue(id, figure.value, money?.currency ?? null),
+    value:
+      figure.value === null && money?.other_currencies
+        ? noFigureText(money.currency)
+        : siteValue(id, figure.value, money?.currency ?? null),
     read: figure.value !== null,
     target: limit
       ? limitText(SITE_FIGURES[id].direction, show(limit.applied))
@@ -171,9 +180,10 @@ export function figureRow(figure: SiteFigure, fresh: boolean): FigureRow {
     tone: verdict?.tone ?? null,
     change: changeText(figure.change, show),
     notes: present([
-      figure.left_out > 0
-        ? t("mobile.home.m5.gap.leftOut", { count: figure.left_out })
+      siteFigureLeftOut(figure) > 0
+        ? t("mobile.home.m5.gap.leftOut", { count: siteFigureLeftOut(figure) })
         : null,
+      ...siteCurrencyNotes(figure),
       money?.excludes_labour ? t("mobile.home.m5.gap.noLabour") : null,
     ]),
   };
@@ -260,15 +270,19 @@ export function breakdownRows({
   groups,
 }: Pick<SiteBreakdown, "figures" | "groups">): BreakdownRow[] {
   const currency = figures.find(({ money }) => money)?.money?.currency ?? null;
-  return groups.map(({ key, label, values }) => ({
+  return groups.map(({ key, label, values, other_currencies }) => ({
     key: key ?? "none",
     label: label ?? t("mobile.home.m5.notSet"),
-    values: figures
-      .flatMap(({ id }) => {
+    values: [
+      ...figures.flatMap(({ id }) => {
         const value = values[id];
-        return value === undefined ? [] : [siteValue(id, value, currency)];
-      })
-      .join(" · "),
+        if (value === undefined) return [];
+        return value === null && other_currencies && currency
+          ? [noFigureText(currency)]
+          : [siteValue(id, value, currency)];
+      }),
+      ...(other_currencies ? [otherCurrenciesText(other_currencies)] : []),
+    ].join(" · "),
   }));
 }
 
@@ -315,10 +329,12 @@ export interface WidgetFace {
 }
 
 function reportValue(
-  { value, stock_unit }: ReportFigure,
+  { value, stock_unit, other_currencies }: ReportFigure,
   unit: ReportProjection["unit"],
   currency: string | null,
 ): string {
+  if (value === null && currency && other_currencies)
+    return noFigureText(currency);
   if (value === null) return t("mobile.home.m5.noData");
   switch (unit) {
     case "percent":
@@ -485,7 +501,12 @@ function faceBody(card: Shown, fresh: boolean): FaceBody {
       figures.groups.length > shown.length
         ? { shown: shown.length, total: figures.groups.length }
         : null,
-    notes: figures.gaps.map(gapText),
+    notes: [
+      ...figures.gaps.map(gapText),
+      ...(figures.total.other_currencies
+        ? [otherCurrenciesText(figures.total.other_currencies)]
+        : []),
+    ],
     missed: figures.target?.state === "off_target",
   };
 }

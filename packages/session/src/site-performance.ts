@@ -22,6 +22,8 @@ import {
   type MaintenanceCost,
   maintenanceCostEvidence,
   type OtherCurrency,
+  otherCurrenciesBeforeText,
+  otherCurrenciesText,
   parseOtherCurrencies,
   projectMaintenanceCost,
 } from "./report-cost.ts";
@@ -532,6 +534,28 @@ export function costSiteReading({
     ),
   };
 }
+
+/** What a figure leaves out, in the money it is in. */
+export function siteCurrencyNotes({ money, change }: ReadSiteFigure): string[] {
+  const before =
+    change.state === "no_data" ? (change.before_other_currencies ?? []) : [];
+  return [
+    ...(money?.other_currencies
+      ? [otherCurrenciesText(money.other_currencies)]
+      : []),
+    ...(before.length > 0 ? [otherCurrenciesBeforeText(before)] : []),
+  ];
+}
+
+/** The records left out for want of a value; those in other currencies are named. */
+export const siteFigureLeftOut = ({
+  left_out,
+  money,
+}: ReadSiteFigure): number =>
+  (money?.other_currencies ?? []).reduce(
+    (left, { records }) => left - records,
+    left_out,
+  );
 
 interface Miss {
   figure: ReadSiteFigure;

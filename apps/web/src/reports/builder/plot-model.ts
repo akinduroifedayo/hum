@@ -365,10 +365,14 @@ function groupPlot(result: ReportResult): Plot {
   const before = previous && projectReportChart(previous).groups;
   const label = reportMeasureLabel(result.chart.measure);
   const { group } = result.chart;
-  const text: Plot["text"] = ({ values }, place) =>
+  const text: Plot["text"] = ({ key, values }, place) =>
     amountText(values[place] ?? null, unit, {
       currency: currencyOf(result),
       stock: groups[place]?.stock_unit ?? null,
+      others: (key === "previous"
+        ? before?.find((each) => each.key === groups[place]?.key)
+        : groups[place]
+      )?.other_currencies,
     });
   const one: PlotSeries = {
     key: "s0",
@@ -469,6 +473,7 @@ function groupTable(result: ReportResult): ChartPicture {
       amountText(each.value, unit, {
         currency: currencyOf(result),
         stock: each.stock_unit ?? null,
+        others: each.other_currencies,
       }),
       each.records === null ? "" : String(each.records),
     ]),
@@ -584,8 +589,12 @@ function recordTable(result: ReportResult, timeZone: string): ChartPicture {
           },
           location: ({ locations }) => backlogLocationText(locations),
           costCentre: ({ cost_centre }) => cost_centre ?? "",
-          amount: ({ amount, no_cost }) =>
-            amountText(no_cost ? null : Number(amount), "money", { currency }),
+          amount: (posting) =>
+            amountText(
+              posting.no_cost ? null : Number(posting.amount),
+              "money",
+              { currency: posting.currency ?? currency },
+            ),
         }),
       );
     }
@@ -656,6 +665,7 @@ export function headlineOf(result: ReportResult): {
     return amountText(total.value, REPORT_MEASURES[each.chart.measure].unit, {
       currency: currencyOf(each),
       stock: total.stock_unit ?? null,
+      others: total.other_currencies,
     });
   };
   const previous = previousReportResult(result);

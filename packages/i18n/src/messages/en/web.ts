@@ -9946,6 +9946,7 @@ export const web = {
   "web.home.breakdown.how": "How this is counted",
   "web.home.breakdown.group": "Group",
   "web.home.breakdown.noGroup": "Not set",
+  "web.home.breakdown.leftOut": "{group}: {note}",
   "web.home.breakdown.noJobs": "No jobs to show.",
   "web.home.site.title": "Site performance",
   "web.home.site.range":

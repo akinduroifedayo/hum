@@ -245,6 +245,7 @@ function OpenSnapshot({
           const chart = definition.charts.find((each) => each.id === id);
           return chart ? chartName(chart) : snapshot.name;
         }}
+        results={results}
         timeZone={timeZone}
         onOpenOrder={
           onOpenOrder &&

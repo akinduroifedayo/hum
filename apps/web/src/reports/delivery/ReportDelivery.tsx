@@ -621,6 +621,7 @@ export function HandoverRecordsSheet({
     <RecordsSheet
       records={records.reader}
       title={() => report.name}
+      results={null}
       timeZone={timeZone}
       onOpenOrder={
         onOpenOrder &&

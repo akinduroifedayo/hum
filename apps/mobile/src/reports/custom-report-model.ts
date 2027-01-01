@@ -31,6 +31,7 @@ import {
   type ReportChartUnit,
   type ReportDefinition,
   type ReportEvidencePage,
+  type ReportFigure,
   type ReportFilterField,
   type ReportHeatmap,
   type ReportMeasure,
@@ -51,6 +52,7 @@ import {
   stopRecordTime,
   workOrderStatusLabels,
 } from "@hum/session";
+import { noFigureText, type OtherCurrency } from "@hum/session/report-cost";
 import { outcomeText } from "../pm-compliance/copy.ts";
 import { codeOf } from "../work-orders/model.ts";
 
@@ -93,8 +95,19 @@ const formulaUnits: Record<
 export function amountText(
   value: number | null,
   unit: ReportChartUnit,
-  { currency, stock }: { currency: string | null; stock?: string | null },
+  {
+    currency,
+    stock,
+    others,
+  }: {
+    currency: string | null;
+    stock?: string | null;
+    /** What a cost figure leaves out, so a null one says it has none of its own. */
+    others?: readonly OtherCurrency[] | undefined;
+  },
 ): string {
+  if (value === null && currency !== null && others)
+    return noFigureText(currency);
   if (value === null)
     return formulaAmountText({ state: "missing", unit: { kind: "number" } });
   if (unit === "stock_units" || (unit === "money" && currency === null)) {
@@ -284,19 +297,23 @@ function groupPlot(result: ReportResult): Picture {
     key: string,
     label: string,
     before: boolean,
-    values: (number | null)[],
+    figures: (ReportFigure | undefined)[],
   ): PlotSeries => ({
     key,
     label,
     before,
     color: "iris",
     unit,
-    values,
-    texts: values.map((value, at) => {
-      if (value === null) return compliance && !before ? noneDue() : noData();
+    values: figures.map((figure) => figure?.value ?? null),
+    texts: figures.map((figure, at) => {
+      const value = figure?.value ?? null;
+      const others = figure?.other_currencies;
+      if (value === null && !others)
+        return compliance && !before ? noneDue() : noData();
       return amountText(value, unit, {
         currency: currencyOf(result),
         stock: groups[at]?.stock_unit ?? null,
+        others,
       });
     }),
   });
@@ -306,22 +323,14 @@ function groupPlot(result: ReportResult): Picture {
     places: groups.map(({ label }) => groupText(label)),
     unfinished: false,
     series: [
-      seriesOf(
-        "s0",
-        reportMeasureLabel(result.chart.measure),
-        false,
-        groups.map(({ value }) => value),
-      ),
+      seriesOf("s0", reportMeasureLabel(result.chart.measure), false, groups),
       ...(then
         ? [
             seriesOf(
               "previous",
               t("mobile.customReport.series.previous"),
               true,
-              groups.map(
-                ({ key }) =>
-                  then.find((each) => each.key === key)?.value ?? null,
-              ),
+              groups.map(({ key }) => then.find((each) => each.key === key)),
             ),
           ]
         : []),
@@ -360,6 +369,7 @@ function groupRows(result: ReportResult): FactRow[] {
         amountText(group.value, unit, {
           currency: currencyOf(result),
           stock: group.stock_unit ?? null,
+          others: group.other_currencies,
         }),
       ),
       ...(group.records === null
@@ -472,9 +482,9 @@ function recordFacts(result: ReportResult, timeZone: string): FactRow[] {
           },
           location: ({ locations }) => backlogLocationText(locations),
           costCentre: ({ cost_centre }) => cost_centre ?? "",
-          amount: ({ amount, no_cost }) =>
+          amount: ({ amount, currency, no_cost }) =>
             amountText(no_cost ? null : Number(amount), "money", {
-              currency: currencyOf(result),
+              currency: currency ?? currencyOf(result),
             }),
         },
       );
@@ -718,6 +728,7 @@ export function headlineOf(result: ReportResult): Headline {
     return amountText(total.value, REPORT_MEASURES[each.chart.measure].unit, {
       currency: currencyOf(each),
       stock: total.stock_unit ?? null,
+      others: total.other_currencies,
     });
   };
   const previous = previousReportResult(result);
@@ -856,7 +867,7 @@ export function recordRows(
         title: posting.name,
         facts: [
           amountText(posting.no_cost ? null : Number(posting.amount), "money", {
-            currency,
+            currency: posting.currency ?? currency,
           }),
           at(posting.at),
         ],

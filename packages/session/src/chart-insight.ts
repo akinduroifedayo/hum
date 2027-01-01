@@ -18,6 +18,7 @@ import {
   type ReportGroup,
   type ReportGroupFigure,
   type ReportMeasure,
+  type ReportProjection,
   type ReportResult,
   type ReportResultPeriod,
   type ReportUnavailableReason,
@@ -1029,6 +1030,18 @@ function gapText(gap: ReportGap, timeZone: string): string {
       return unavailableWords[gap.reason];
   }
 }
+
+/** What a cost figure withholds or leaves out, as its explanation says it. */
+export const costLeftOutText = (
+  { gaps, total }: Pick<ReportProjection, "gaps" | "total">,
+  locale?: string,
+): string[] => [
+  // No cost gap names a time, so the zone is never read.
+  ...gaps.map((gap) => gapText(gap, "UTC")),
+  ...(total.other_currencies
+    ? [otherCurrenciesText(total.other_currencies, locale)]
+    : []),
+];
 
 const comparedText = (
   explanation: ChartExplanation,

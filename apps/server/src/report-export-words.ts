@@ -11,6 +11,7 @@ import {
   type ReportPivotField,
   type ReportResult,
 } from "@hum/session";
+import { noFigureText } from "@hum/session/report-cost";
 import { csvCell } from "./csv.ts";
 
 export const reportExportWords = perLanguage(() => ({
@@ -160,9 +161,15 @@ export const reportShiftText = (
 /** An amount in its unit. `currency` is null for anything but money. */
 export function reportAmountText(
   unit: ReportChartUnit,
-  { value, stock_unit }: Pick<ReportFigure, "value" | "stock_unit">,
+  {
+    value,
+    stock_unit,
+    other_currencies,
+  }: Pick<ReportFigure, "value" | "stock_unit" | "other_currencies">,
   currency: string | null = null,
 ): string {
+  if (value === null && currency !== null && other_currencies)
+    return noFigureText(currency);
   if (value === null)
     return stock_unit === null
       ? t("server.report-export.mixedUnits")

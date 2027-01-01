@@ -299,6 +299,12 @@ function currentPick(
     : null;
 }
 
+/** A total cost whose reader has a target, even while none can judge it. */
+const knowsCostTarget = (result: ReportResult) =>
+  result.source === "maintenance_cost" &&
+  result.chart.measure === "cost_total" &&
+  result.cost.monthly_target !== undefined;
+
 /**
  * Each chart as the selection leaves it. A selection that arrived from another
  * report has no chart here, so it filters every chart that has its field.
@@ -328,7 +334,7 @@ export function connectReportCharts(
     const selected: ReportProjection = {
       ...projectReportChart(part),
       scope: "subset",
-      ...(whole.shown.target && {
+      ...((whole.shown.target || knowsCostTarget(result)) && {
         target: { state: "whole_site_only" as const },
       }),
     };

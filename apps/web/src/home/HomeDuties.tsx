@@ -7,6 +7,7 @@ import {
   dayWithYear,
   type HomeSummary,
   hoursText,
+  incompleteChangeText,
   mayHere,
   movementMoney,
   type PlannerCapacityCell,
@@ -24,6 +25,11 @@ import {
   shortageRowKeys,
 } from "@hum/session";
 import {
+  noFigureText,
+  type OtherCurrency,
+  otherCurrenciesText,
+} from "@hum/session/report-cost";
+import {
   createSiteHome,
   type SiteApproval,
   type SiteHomeView,
@@ -37,6 +43,8 @@ import {
   type SiteFigure,
   type SiteFigureId,
   type SiteMeasure,
+  siteCurrencyNotes,
+  siteFigureLeftOut,
 } from "@hum/session/site-performance";
 import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
 import { automaticFetch, writeSignal } from "../api-call.ts";
@@ -111,7 +119,10 @@ const noEarlierText = (since: string | null) =>
 /** A missing earlier period reads differently from one that didn't change. */
 export function changeText(figure: ReadSiteFigure): string {
   const { change } = figure;
-  if (change.state === "no_data") return t("web.home.change.noData");
+  if (change.state === "no_data")
+    return change.before_other_currencies
+      ? incompleteChangeText()
+      : t("web.home.change.noData");
   if (change.state === "missing_history")
     return noEarlierText(change.recorded_from);
   if (change.amount === 0) return t("web.home.change.same");
@@ -133,6 +144,13 @@ function targetText(figure: ReadSiteFigure): string | null {
     ? t("web.home.target.atLeast", { value })
     : t("web.home.target.atMost", { value });
 }
+
+/** In place of a value; cost only in other currencies isn't "no reading". */
+const noValueText = (
+  { money }: Pick<ReadSiteFigure, "money">,
+  others: OtherCurrency[] | undefined,
+) =>
+  money && others ? noFigureText(money.currency) : t("web.home.figure.none");
 
 type SharedNotes = ReturnType<typeof sharedSiteNotes>;
 
@@ -163,7 +181,7 @@ function Figure({
       <span>{figureName(figure.id)}</span>
       <strong data-empty={figure.value === null || undefined}>
         {figure.value === null
-          ? t("web.home.figure.none")
+          ? noValueText(figure, figure.money?.other_currencies)
           : figureValue(figure, figure.value)}
       </strong>
       {target ? (
@@ -178,11 +196,16 @@ function Figure({
       <span className={saidOnce ? "sr-only" : "home-sub"}>
         {changeText(figure)}
       </span>
-      {figure.left_out > 0 ? (
+      {siteFigureLeftOut(figure) > 0 ? (
         <span className="home-sub">
-          {t("web.home.figure.leftOut", { count: figure.left_out })}
+          {t("web.home.figure.leftOut", { count: siteFigureLeftOut(figure) })}
         </span>
       ) : null}
+      {siteCurrencyNotes(figure).map((note) => (
+        <span key={note} className="home-sub">
+          {note}
+        </span>
+      ))}
       {figure.money?.excludes_labour ? (
         <span className="home-sub">{t("web.home.figure.withoutLabour")}</span>
       ) : null}
@@ -261,7 +284,7 @@ export function Breakdown({
                             }
                           >
                             {none
-                              ? t("web.home.figure.none")
+                              ? noValueText(figure, group.other_currencies)
                               : figureValue(figure, each)}
                           </td>
                         );
@@ -272,6 +295,16 @@ export function Breakdown({
               </table>
             </div>
           ) : null}
+          {value.groups.map(({ key, label, other_currencies }) =>
+            other_currencies ? (
+              <p key={key ?? "none"} className="home-sub">
+                {t("web.home.breakdown.leftOut", {
+                  group: label ?? t("web.home.breakdown.noGroup"),
+                  note: otherCurrenciesText(other_currencies),
+                })}
+              </p>
+            ) : null,
+          )}
           {value.jobs.length > 0 ? (
             <ul className="home-rows">
               {value.jobs.map((job) => (

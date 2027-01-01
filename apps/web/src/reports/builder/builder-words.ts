@@ -13,6 +13,7 @@ import {
   reportChartProblemText,
   reportMeasureLabel,
 } from "@hum/session";
+import { noFigureText, type OtherCurrency } from "@hum/session/report-cost";
 import type { ReportDraftProblem } from "../../report-draft-session.ts";
 import type {
   BuilderView,
@@ -99,8 +100,19 @@ const formulaUnits: Record<
 export function amountText(
   value: number | null,
   unit: ReportChartUnit,
-  { currency, stock }: { currency: string | null; stock?: string | null },
+  {
+    currency,
+    stock,
+    others,
+  }: {
+    currency: string | null;
+    stock?: string | null;
+    /** What a cost figure leaves out, so a null one says it has none of its own. */
+    others?: readonly OtherCurrency[] | undefined;
+  },
 ): string {
+  if (value === null && currency !== null && others)
+    return noFigureText(currency);
   if (value === null)
     return formulaAmountText({ state: "missing", unit: { kind: "number" } });
   if (unit === "stock_units" || (unit === "money" && currency === null)) {

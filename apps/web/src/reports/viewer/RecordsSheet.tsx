@@ -1,10 +1,11 @@
 import { t } from "@hum/i18n/web";
-import { stopStart } from "@hum/session";
+import { type ReportResult, stopStart } from "@hum/session";
 import { useState, useSyncExternalStore } from "react";
 import { WordsBy } from "../../people/WordsBy.tsx";
 import { WeekSheet } from "../../planner/WeekSheet.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import { ReportedStop } from "../../work-orders/AssetStops.tsx";
+import { currencyOf } from "../builder/plot-model.ts";
 import { type RecordStop, recordRows } from "./record-rows.ts";
 import type { RecordsReader } from "./records-reader.ts";
 
@@ -12,12 +13,15 @@ import type { RecordsReader } from "./records-reader.ts";
 export function RecordsSheet({
   records,
   title,
+  results,
   timeZone,
   onOpenOrder,
 }: {
   records: RecordsReader;
   /** The chart's name, from its id. */
   title: (chart: string) => string;
+  /** The charts' results, for the currency of a cost's records. */
+  results: readonly ReportResult[] | null;
   timeZone: string;
   onOpenOrder?: (id: string) => void;
 }) {
@@ -30,7 +34,11 @@ export function RecordsSheet({
     null,
   );
   if (!state) return null;
-  const rows = state.pages.flatMap((page) => recordRows(page, timeZone));
+  const shown = results?.find(({ chart }) => chart.id === state.ask.chart);
+  const currency = shown ? currencyOf(shown) : null;
+  const rows = state.pages.flatMap((page) =>
+    recordRows(page, timeZone, currency),
+  );
   return (
     <WeekSheet
       labelledBy="report-records-title"

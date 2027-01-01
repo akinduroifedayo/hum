@@ -153,6 +153,7 @@ function OpenRunPage({
           const chart = definition.charts.find((each) => each.id === id);
           return chart ? chartName(chart) : run.name;
         }}
+        results={results}
         timeZone={timeZone}
         onOpenOrder={onOpenOrder}
       />

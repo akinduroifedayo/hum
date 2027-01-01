@@ -57,9 +57,15 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import {
+  chargeMoney,
+  isCounted,
+  isOtherCurrency,
   type MaintenanceCost,
   type MaintenanceCostPosting,
   maintenanceCostKindLabel,
+  maintenanceCostRounding,
+  noFigureText,
+  otherCurrenciesText,
   projectMaintenanceCost,
 } from "@hum/session/report-cost";
 import type { PartUsageReportMovement } from "@hum/session/report-parts";
@@ -211,6 +217,45 @@ function gapText(
     case "empty_period":
       return t("server.report-export.gap.empty_period");
   }
+}
+
+/** What a cost figure leaves out because it is in another currency. */
+const otherCurrencyNotes = ({ other_currencies }: ReportFigure): string[] =>
+  other_currencies ? [otherCurrenciesText(other_currencies)] : [];
+
+/** The same and more for a group, which has no gaps of its own. */
+function groupNotes(result: ReportResult, group: ReportFigure): string[] {
+  if (result.source !== "maintenance_cost") return [];
+  const { records, counted, other_currencies = [] } = group;
+  const elsewhere = other_currencies.reduce(
+    (sum, each) => sum + each.records,
+    0,
+  );
+  const unpriced = (records ?? 0) - (counted ?? 0) - elsewhere;
+  return [
+    ...otherCurrencyNotes(group),
+    ...(unpriced > 0
+      ? [t("server.report-export.gap.no_cost", { count: unpriced })]
+      : []),
+  ];
+}
+
+/** Why what is exported may not add up to the total to the last cent. */
+function roundingNotes(result: ReportResult): string[] {
+  if (result.source !== "maintenance_cost") return [];
+  const differing = maintenanceCostRounding(result.cost, result.chart);
+  return differing.flatMap(({ currency, records, groups }) => [
+    t("server.report-export.rounding.records", {
+      amount: movementMoney(currency, records),
+    }),
+    ...(groups === null
+      ? []
+      : [
+          t("server.report-export.rounding.groups", {
+            amount: movementMoney(currency, groups),
+          }),
+        ]),
+  ]);
 }
 
 const planText = ({ pm }: PmComplianceCycle) => `${pm.number} ${pm.name}`;
@@ -492,7 +537,11 @@ function chartFacts(
       result.source === "maintenance_cost" ? result.cost.currency : null,
     /** Labour's own chart, for someone who may not see labour cost. */
     withheld: withoutLabour && chart.measure === "cost_labour",
-    gaps: figures.gaps.map((gap) => gapText(gap, result.source, timeZone)),
+    gaps: [
+      ...figures.gaps.map((gap) => gapText(gap, result.source, timeZone)),
+      ...otherCurrencyNotes(figures.total),
+      ...roundingNotes(result),
+    ],
     ...(which === "previous" ? NO_TARGET : targetOf(result, figures, input)),
   };
 }
@@ -556,7 +605,9 @@ export function reportSummaryCsv(input: ReportExportInput): string {
     const row = (
       group: string,
       figure: ReportFigure,
-      [target, state, exclusions]: readonly [string, string, string],
+      target: string,
+      state: string,
+      exclusions: readonly string[],
     ): ReportCell[] => [
       ...source(facts.measure),
       group,
@@ -566,22 +617,30 @@ export function reportSummaryCsv(input: ReportExportInput): string {
       reportNumberCell(figure.counted),
       target,
       state,
-      exclusions,
+      // An empty value cell must not read as zero.
+      (figure.value === null && figure.other_currencies && facts.currency
+        ? [noFigureText(facts.currency), ...exclusions]
+        : exclusions
+      ).join("; "),
       figures.calculation ?? "",
       ...period,
     ];
     rows.push(
-      row(t("server.report-export.total"), figures.total, [
+      row(
+        t("server.report-export.total"),
+        figures.total,
         facts.target ?? "",
         facts.state ?? "",
-        facts.gaps.join("; "),
-      ]),
+        facts.gaps,
+      ),
       ...figures.groups.map((group) =>
-        row(reportGroupText(result.chart.group, group), group, [
+        row(
+          reportGroupText(result.chart.group, group),
+          group,
           facts.target === null ? "" : backlogReportCopy.targetSubset,
           "",
-          "",
-        ]),
+          groupNotes(result, group),
+        ),
       ),
       ...reportExportDetails(result, reading.shiftNames).figures.map(
         (each): ReportCell[] => [
@@ -890,9 +949,13 @@ const postingRow = (
   item: posting.name,
   costCentre: posting.cost_centre ?? "",
   amount: Number(posting.amount),
-  currency,
-  counted: yesNo(!posting.no_cost),
-  note: posting.no_cost ? t("server.report-export.noPrice") : "",
+  currency: posting.currency ?? currency,
+  counted: yesNo(isCounted(posting)),
+  note: posting.no_cost
+    ? t("server.report-export.noPrice")
+    : isOtherCurrency(posting)
+      ? t("server.report-export.otherCurrency", { currency })
+      : "",
 });
 
 const movementRow = (
@@ -1072,7 +1135,7 @@ function postingCell(
     case "amount":
       return posting.no_cost
         ? t("server.report-export.noPrice")
-        : movementMoney(currency, posting.amount);
+        : chargeMoney(posting, currency);
   }
 }
 
@@ -1185,12 +1248,14 @@ function recordTable(result: ReportResult, timeZone: string): ReportPdfBlock[] {
 }
 
 function groupBlocks(
-  { chart }: ReportResult,
+  result: ReportResult,
   { unit, groups }: ReportProjection,
   currency: string | null,
 ): ReportPdfBlock[] {
+  const { chart } = result;
   if (chart.presentation === "headline" || groups.length === 0) return [];
   const shown = groups.slice(0, REPORT_PAGE_ROWS).map((group) => ({
+    notes: groupNotes(result, group),
     label: reportGroupText(chart.group, group),
     value: reportAmountText(unit, group, currency),
     size: group.value ?? 0,
@@ -1228,6 +1293,12 @@ function groupBlocks(
           ],
           rows: shown.map(({ label, value }) => [label, value]),
         },
+    ...shown.flatMap(({ label, notes }) =>
+      notes.map((note) => ({
+        kind: "text" as const,
+        text: t("server.report-export.groupNote", { group: label, note }),
+      })),
+    ),
   ];
 }
 

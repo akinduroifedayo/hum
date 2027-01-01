@@ -1465,6 +1465,13 @@ export const server = {
   "server.report-export.quantity": "{value} {unit}",
   "server.report-export.mixedUnits": "Different units",
   "server.report-export.notShown": "Not shown",
+  "server.report-export.otherCurrency":
+    "In another currency, so it isn’t in the {currency} total",
+  "server.report-export.groupNote": "{group}: {note}",
+  "server.report-export.rounding.records":
+    "Before rounding, the records add up to {amount}",
+  "server.report-export.rounding.groups":
+    "Each rounded by itself, the groups add up to {amount}",
   "server.report-export.noPrice": "No price or rate, so it adds nothing",
   "server.report-export.stillStopped": "Still stopped",
   "server.report-export.movement.issue": "Issue",

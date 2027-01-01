@@ -528,6 +528,7 @@ function OpenReport({
       <RecordsSheet
         records={viewer.records}
         title={nameOf}
+        results={state.results}
         timeZone={timeZone}
         onOpenOrder={openOrder}
       />

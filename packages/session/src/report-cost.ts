@@ -330,6 +330,28 @@ function rounded(amount: bigint, parts: bigint, unit: bigint): bigint {
   return sign * ((2n * sign * amount + step) / (2n * step)) * unit;
 }
 
+/**
+ * Whether a charge is in another currency, so no figure in the answer's own
+ * counts it. Nothing in another currency is nothing left out, and saying
+ * otherwise would tell a reader which time had no rate.
+ */
+export const isOtherCurrency = ({
+  currency,
+  amount,
+}: Pick<MaintenanceCostPosting, "currency" | "amount">): boolean =>
+  currency !== undefined && tenThousandths(amount) !== 0n;
+
+/** Whether a charge is in its figure's value. */
+export const isCounted = (posting: MaintenanceCostPosting): boolean =>
+  !posting.no_cost && !isOtherCurrency(posting);
+
+/** A charge's amount in the currency it was made in. */
+export const chargeMoney = (
+  { currency, amount }: Pick<MaintenanceCostPosting, "currency" | "amount">,
+  own: string,
+  locale?: string,
+): string => movementMoney(currency ?? own, amount, locale);
+
 const sumOf = (postings: readonly MaintenanceCostPosting[], unit: bigint) =>
   rounded(
     postings.reduce((sum, { amount }) => sum + tenThousandths(amount), 0n),
@@ -480,9 +502,7 @@ export function projectMaintenanceCost(
     const own: MaintenanceCostPosting[] = [];
     const foreign = new Map<string, MaintenanceCostPosting[]>();
     for (const row of priced) {
-      // Nothing in another currency is nothing left out. Saying so would
-      // also tell a reader which time had no rate.
-      if (row.currency === undefined || tenThousandths(row.amount) === 0n) {
+      if (row.currency === undefined || !isOtherCurrency(row)) {
         own.push(row);
         continue;
       }
@@ -718,6 +738,68 @@ export function compareMaintenanceCost(
         compareRanks(a.key, b.key),
     ),
   };
+}
+
+/** One currency's figures where rounding keeps them from adding up. */
+export interface MaintenanceCostRounding {
+  currency: string;
+  /** What the charges add up to before rounding. */
+  records: string;
+  /** What the rounded groups add up to; null without groups. */
+  groups: number | null;
+}
+
+/**
+ * The currencies whose shown total isn't exactly what its charges, or its
+ * rounded groups, add up to. Empty for most charts.
+ */
+export function maintenanceCostRounding(
+  cost: MaintenanceCost,
+  chart: MaintenanceCostView,
+): MaintenanceCostRounding[] {
+  const shown = projectMaintenanceCost(cost, chart, null);
+  if (shown.total.records === null) return [];
+  const exact = new Map<string, bigint>();
+  for (const posting of maintenanceCostEvidence(cost, chart)) {
+    if (posting.no_cost) continue;
+    const currency = isOtherCurrency(posting)
+      ? (posting.currency ?? cost.currency)
+      : cost.currency;
+    exact.set(
+      currency,
+      (exact.get(currency) ?? 0n) + tenThousandths(posting.amount),
+    );
+  }
+  const inGroups = (currency: string) =>
+    shown.groups.reduce(
+      (sum, { value }, index) =>
+        sum +
+        asUnits(
+          currency === cost.currency
+            ? value
+            : (shown.group_coverage[index]?.other_currencies.find(
+                (other) => other.currency === currency,
+              )?.value ?? 0),
+        ),
+      0n,
+    );
+  return [
+    { currency: cost.currency, value: shown.total.value },
+    ...shown.other_currencies,
+  ].flatMap(({ currency, value }): MaintenanceCostRounding[] => {
+    const total = asUnits(value);
+    const records = exact.get(currency) ?? 0n;
+    const groups = chart.group === null ? total : inGroups(currency);
+    return total === records && total === groups
+      ? []
+      : [
+          {
+            currency,
+            records: String(asNumber(records)),
+            groups: chart.group === null ? null : asNumber(groups),
+          },
+        ];
+  });
 }
 
 /** What a figure leaves out in other currencies, each in its own amount. */

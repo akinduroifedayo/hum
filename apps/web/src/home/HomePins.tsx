@@ -5,6 +5,7 @@ import {
   backlogPinCard,
   backlogRefreshedText,
   backlogReportCopy,
+  costLeftOutText,
   daysBetween,
   type HomeChartColor,
   type HomeDefaultWidget,
@@ -44,6 +45,7 @@ import {
   resizeHomePin,
   setHomeWidget,
 } from "@hum/session";
+import { noFigureText } from "@hum/session/report-cost";
 import {
   type CSSProperties,
   type PointerEvent,
@@ -111,11 +113,14 @@ const colorText = (color: HomeChartColor): string =>
   })[color];
 
 function figureText(
-  { value, stock_unit }: ReportFigure,
+  { value, stock_unit, other_currencies }: ReportFigure,
   unit: ReportProjection["unit"],
   result: ReportResult,
 ): string {
-  if (value === null) return t("web.home.figure.none");
+  if (value === null)
+    return other_currencies && result.source === "maintenance_cost"
+      ? noFigureText(result.cost.currency)
+      : t("web.home.figure.none");
   switch (unit) {
     case "percent":
       return t("web.home.percent", { value });
@@ -180,6 +185,16 @@ function ChartTarget({ card: { figures, result } }: { card: ChartCard }) {
   }
 }
 
+/** What a cost figure leaves out, which nothing else on the card says. */
+function LeftOut({ card: { figures, result } }: { card: ChartCard }) {
+  if (result.source !== "maintenance_cost") return null;
+  return costLeftOutText(figures).map((note) => (
+    <p key={note} className="home-sub">
+      {note}
+    </p>
+  ));
+}
+
 function ChartFigures({ card, size }: { card: ChartCard; size: HomePinSize }) {
   const { figures, result, chart } = card;
   const groups = figures.groups.slice(
@@ -194,6 +209,7 @@ function ChartFigures({ card, size }: { card: ChartCard; size: HomePinSize }) {
         <span>{reportMeasureLabel(chart.measure)}</span>
       </p>
       <ChartTarget card={card} />
+      <LeftOut card={card} />
       {result.source === "unavailable" ? (
         <Quiet>{t("web.home.pins.noHistory")}</Quiet>
       ) : null}

@@ -81,6 +81,7 @@ function sourcesOf(result: ReportResult): object[] {
           item: posting.kind === "labour" ? null : posting.name,
           at: posting.at,
           amount: posting.amount,
+          currency: posting.currency ?? currency,
           no_cost: posting.no_cost,
           work_order: posting.work_order?.code ?? null,
           asset: posting.assets.at(-1)?.name ?? null,

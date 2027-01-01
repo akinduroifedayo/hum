@@ -11,9 +11,9 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import { dayLabel, momentText } from "../../audit-model.ts";
-import { formatMoney } from "../../cost-model.ts";
 import { outcomeText } from "../../pms-copy.ts";
 import { codeOf } from "../../work-orders-model.ts";
+import { amountText } from "../builder/builder-words.ts";
 
 export interface RecordRow {
   key: string;
@@ -43,6 +43,7 @@ const orderOf = (
 export function recordRows(
   page: ReportEvidencePage,
   timeZone: string,
+  currency: string | null = null,
 ): RecordRow[] {
   switch (page.source) {
     case "backlog":
@@ -104,7 +105,12 @@ export function recordRows(
       return page.rows.map((posting) => ({
         key: maintenanceCostPostingId(posting),
         title: posting.name,
-        facts: [formatMoney(posting.amount), dayLabel(posting.at, timeZone)],
+        facts: [
+          amountText(posting.no_cost ? null : Number(posting.amount), "money", {
+            currency: posting.currency ?? currency,
+          }),
+          dayLabel(posting.at, timeZone),
+        ],
         orders: orderOf(posting.work_order),
       }));
     case "part_usage":
