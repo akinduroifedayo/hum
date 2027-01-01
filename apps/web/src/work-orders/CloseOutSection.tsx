@@ -379,7 +379,13 @@ export function CloseOutEditor({
   }
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [issue, setIssue] = useState<{
+    text: string;
+    about?: "draft" | undefined;
+  } | null>(null);
+  const problem = issue?.text ?? null;
+  const setProblem = (text: string | null, about?: "draft") =>
+    setIssue(text === null ? null : { text, about });
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [typing, setTyping] = useState("");
 
@@ -720,6 +726,8 @@ export function CloseOutEditor({
   // Dismiss and Try again wait for this alone, never for a choice.
   const unresolvedCheck = !!review?.check || finalMove === "check";
   const checkLock = useRef(false);
+  const reviewNow = useRef(review);
+  reviewNow.current = review;
   checkLock.current = unresolvedCheck;
   const wrap = (key: keyof CloseOutValues, content: React.ReactNode) =>
     choices
@@ -915,9 +923,12 @@ export function CloseOutEditor({
     if (failure.error === "work_order_closeout_incomplete") {
       onChecklistBlocked();
     }
-    if (guest && draft && !retry && unansweredSave(failure)) {
+    // Try again can finish beside a Save, after the comparison it began in.
+    const compared = retry ? reviewNow.current : review;
+    // A lost save beside it keeps its own check, which reads the draft too.
+    if (guest && draft && unansweredSave(failure) && !compared?.check) {
       const source = detail.closeout_draft?.source_media_id;
-      if (review) {
+      if (compared) {
         lock.current = true;
         checkLock.current = true;
       }
@@ -958,9 +969,10 @@ export function CloseOutEditor({
     }
     const message = refusalText(failure, codeOf(order), null, checklistFor);
     setProblem(
-      review && ((!draft && refused.current) || unansweredSave(failure))
+      compared && ((!draft && refused.current) || unansweredSave(failure))
         ? null
         : message,
+      draft ? "draft" : undefined,
     );
     if (
       failure.error.startsWith("work_order_closeout_draft_") &&
@@ -1284,6 +1296,11 @@ export function CloseOutEditor({
     setDraftBusy(null);
   };
 
+  // A refused press on Hum's draft shows even while choices are due.
+  const inlineShown =
+    !finalMove &&
+    inline &&
+    (!review || (problem && (!choices?.locked || issue?.about === "draft")));
   const pickField = (which: PickList) => {
     const label = closeOutFieldLabels[which];
     const current = draft[which];
@@ -1717,7 +1734,7 @@ export function CloseOutEditor({
           </div>
         </div>
       ) : null}
-      {!finalMove && inline && (!review || (!choices?.locked && problem)) ? (
+      {inlineShown ? (
         <div className="wo-note is-redline" role="alert">
           <Icon id="alert" size={16} />
           <p>{inline}</p>

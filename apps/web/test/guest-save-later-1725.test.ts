@@ -7005,6 +7005,96 @@ describe("guest recovery across visits", () => {
           assert.equal(guest.shows.note, NOTE);
         });
 
+    for (const press of ["dismiss", "tryAgain"] as const)
+      it(`keeps the check while Hum can't be reached, and when the job is reopened: ${press}`, async () => {
+        const { server, sent } = recorded(
+          press === "dismiss" ? "ready" : "failed",
+        );
+        const guest = await compared(server);
+        if (press === "dismiss") server.fail.confirm = DOWN;
+        else Object.assign(server.works, { retryDraft: lostRetry(sent) });
+        find(guest, words.draft[press])?.onClick();
+        await guest.settled();
+        const before = [...sent];
+        server.fail.detail = DOWN;
+        await guest.press(CHECK);
+        assert.ok(find(guest, CHECK));
+        assert.deepEqual(open_(guest), []);
+        assert.equal(resultOf(guest), undefined);
+        assert.equal(guest.shows.note, NOTE);
+        server.fail.detail = undefined;
+        guest.leave();
+        await guest.reopen();
+        await guest.settled();
+        if (find(guest, CHECK)) await guest.press(CHECK);
+        assert.notEqual(resultOf(guest), DIFFERENT);
+        assert.equal(find(guest, words.draft[press])?.disabled, false);
+        assert.deepEqual(sent, before);
+        assert.equal(guest.shows.note, NOTE);
+      });
+
+    const lostRetry = (sent: string[]) => async () => {
+      sent.push("retryDraft");
+      return DOWN;
+    };
+    // Choices are still due, so no check is open and Try again can be pressed.
+    for (const [end, says] of [
+      ["redid it", words.draft.heading],
+      ["is drafting", words.draft.drafting(null, true)],
+      ["failed again or never got it", words.draft.failed(true)],
+    ] as const)
+      it(`shows a lost Try again and what became of it: Hum ${end}`, async () => {
+        const { server, sent } = recorded("failed");
+        const guest = await compared(server);
+        sent.length = 0;
+        Object.assign(server.works, { retryDraft: lostRetry(sent) });
+        const again = find(guest, words.draft.tryAgain);
+        assert.equal(again?.disabled, false);
+        again?.onClick();
+        await guest.settled();
+        assert.ok(find(guest, CHECK));
+        assert.ok(silent(guest));
+        assert.deepEqual(open_(guest), []);
+        const draft = server.extra.closeout_draft;
+        if (end === "redid it")
+          server.extra.closeout_draft = {
+            ...draft,
+            state: "ready",
+            failed_reason: null,
+          };
+        if (end === "is drafting")
+          server.extra.closeout_draft = {
+            ...draft,
+            state: "drafting",
+            failed_reason: null,
+          };
+        await guest.press(CHECK);
+        assert.equal(resultOf(guest), says);
+        assert.equal(find(guest, CHECK), undefined);
+        assert.deepEqual(sent, ["retryDraft"]);
+        assert.equal(guest.shows.note, NOTE);
+        assert.equal(
+          find(guest, words.draft.tryAgain)?.disabled,
+          end.startsWith("failed") ? false : undefined,
+        );
+      });
+
+    it("shows a refused Try again while choices are due", async () => {
+      const { server } = recorded("failed");
+      const guest = await compared(server);
+      const refused = { kind: "error", status: 409, error: "draft_not_failed" };
+      Object.assign(server.works, {
+        retryDraft: async () => ({ ok: false, error: refused }),
+      });
+      find(guest, words.draft.tryAgain)?.onClick();
+      await guest.settled();
+      const shown = guest
+        .rows()
+        .find((e) => e.props.className === "wo-note is-redline");
+      assert.ok(shown, "the refusal is on screen");
+      assert.equal(find(guest, CHECK), undefined);
+    });
+
     it("refuses a write from the lost reply on, before the page redraws", async () => {
       const { server, sent } = recorded();
       const guest = await compared(server);
