@@ -2,11 +2,13 @@ import { type ActorTx, withActor } from "@hum/db";
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import {
+  type AlternativeGap,
   buildPlannerWeek,
   draftPmPlacements,
   type HeldPm,
   isClock,
   isDay,
+  leadProblem,
   type Proposal,
   placementProblem,
   previewPlacement,
@@ -19,6 +21,14 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
+import {
+  type AlternativeChange,
+  alreadyPlaced,
+  alternativeRefusal,
+  isAlternativeToken,
+  isOpeningHours,
+  lockOpening,
+} from "./ready-alternatives.ts";
 import { crewsOf, shiftsOf } from "./schedule.ts";
 import { weekPmsAt } from "./week-pms.ts";
 import {
@@ -42,11 +52,21 @@ export interface ConfirmPlacement {
   /** The accountable Lead and `HH:MM` start; absent keeps the work order's. */
   lead_id?: string | null;
   scheduled_start_time?: string | null;
+  /**
+   * The opening it was offered for (#1705), as it was asked about: once that
+   * has begun, the placement starts later than it does. Then it is scheduled
+   * only while it is ready and nothing it was offered on has changed. Absent,
+   * readiness only warns, as it always has.
+   */
+  opening?: { start_time: string; hours: number; review_token: string };
 }
 
 export interface DraftRowRefusal {
   work_order_id: string;
   reason: string;
+  /** What changed since the opening was reviewed, and what the job lacks now (#1705). */
+  changed?: AlternativeChange[];
+  missing?: AlternativeGap[];
 }
 
 type Refused = { error: "not_found" } | { error: "role_refused" };
@@ -86,19 +106,12 @@ export const REFUSAL_WORDS: Partial<Record<string, string>> = perLanguage(
 const uuidOrNull = (v: unknown) =>
   v === null || (typeof v === "string" && UUID.test(v));
 
-/**
- * Why a new lead can't take the work order, by the plan trigger's rules
- * (`hum_work_order_plan_rules`): not one of the others, and a worker at the
- * site (`workers`, from `workersAmong`). A lead kept as it was is fine.
- */
-export function leadProblem(
-  lead: string | null | undefined,
-  order: WorkOrder,
-  workers: ReadonlySet<string>,
+/** `leadProblem` in words, for `workers` from `workersAmong`. */
+export function leadRefusal(
+  ...given: Parameters<typeof leadProblem>
 ): string | null {
-  if (!lead || lead === order.lead_id) return null;
-  if (order.assignee_ids.includes(lead)) return LEAD_WORDS.twice;
-  return workers.has(lead) ? null : LEAD_WORDS.notWorker;
+  const problem = leadProblem(...given);
+  return problem && LEAD_WORDS[problem];
 }
 
 /** Those of `people` who can be given work at the site (`hum_site_worker`). */
@@ -177,6 +190,16 @@ export async function schedulePlacements(
   }
 }
 
+function offeredFor(value: unknown): ConfirmPlacement["opening"] | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { start_time, hours, review_token } = value as Record<string, unknown>;
+  return isClock(start_time) &&
+    isOpeningHours(hours) &&
+    isAlternativeToken(review_token)
+    ? { start_time, hours, review_token }
+    : null;
+}
+
 /** The confirm body: every placement well formed and each work order once. */
 export function readDraftConfirm(body: unknown): ConfirmPlacement[] | null {
   if (typeof body !== "object" || body === null || Array.isArray(body))
@@ -194,6 +217,7 @@ export function readDraftConfirm(body: unknown): ConfirmPlacement[] | null {
       crew_id,
       lead_id,
       scheduled_start_time,
+      opening,
     } = row as Record<string, unknown>;
     if (
       typeof work_order_id !== "string" ||
@@ -210,6 +234,17 @@ export function readDraftConfirm(body: unknown): ConfirmPlacement[] | null {
         !isClock(scheduled_start_time))
     )
       return null;
+    const offered = opening === undefined ? undefined : offeredFor(opening);
+    // An offer names its start and its lead, and there is one for each opening.
+    if (
+      offered === null ||
+      (offered &&
+        (placements.length > 1 ||
+          !scheduled_start_time ||
+          lead_id === undefined ||
+          (!crew_id && !lead_id)))
+    )
+      return null;
     const lower = (v: unknown) => (v as string | null)?.toLowerCase() ?? null;
     out.push({
       work_order_id: work_order_id.toLowerCase(),
@@ -221,6 +256,7 @@ export function readDraftConfirm(body: unknown): ConfirmPlacement[] | null {
       ...(scheduled_start_time === undefined
         ? {}
         : { scheduled_start_time: scheduled_start_time as string | null }),
+      ...(offered && { opening: offered }),
     });
   }
   const ids = new Set(out.map((p) => p.work_order_id));
@@ -252,6 +288,41 @@ export function createWeekDrafts({
     const held = await rolesAt(pool, person, site);
     if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
     return { plans: mayDo(held, "planWorkOrders") };
+  }
+
+  /**
+   * Checks an offered job against its opening as both stand now (#1705):
+   * "placed" when this repeats a saved confirmation, the refusal when it can't
+   * go in, or null when it can.
+   */
+  async function answerOffer(
+    tx: ActorTx,
+    site: string,
+    p: ConfirmPlacement,
+  ): Promise<"placed" | DraftRowRefusal | null> {
+    const { work_order_id, day, shift_id, crew_id, scheduled_start_time } = p;
+    const lead_id = p.lead_id ?? null;
+    if (!p.opening || !scheduled_start_time) return null;
+    const placement = { day, shift_id, scheduled_start_time, crew_id, lead_id };
+    await lockOpening(tx, site, work_order_id, placement);
+    const placed = await alreadyPlaced(
+      tx,
+      site,
+      work_order_id,
+      p.version,
+      placement,
+    );
+    if (placed) return "placed";
+    const refused = await alternativeRefusal(
+      tx,
+      site,
+      work_order_id,
+      placement,
+      p.opening,
+      // Read once nothing it waits for can move the time on.
+      now(),
+    );
+    return refused && { work_order_id, ...refused };
   }
 
   return {
@@ -349,6 +420,11 @@ export function createWeekDrafts({
       const days = new Set(weekDaysOf(weekStart));
       try {
         return await withActor(pool, person, async (tx) => {
+          const [first] = placements;
+          const offered =
+            first?.opening && (await answerOffer(tx, site, first));
+          if (offered && offered !== "placed")
+            return { error: "draft_invalid" as const, rows: [offered] };
           await tx.client.query(
             `SELECT 1 FROM work_order WHERE site_id = $1 AND id = ANY($2::uuid[])
              ORDER BY id FOR NO KEY UPDATE`,
@@ -362,6 +438,16 @@ export function createWeekDrafts({
             site,
             placements.flatMap((p) => p.lead_id ?? []),
           );
+          const answer = (orders: WorkOrder[]) => ({
+            scheduled: placements.length,
+            left_in_backlog: buildPlannerWeek({
+              weekStart,
+              orders,
+              shifts,
+              crews,
+            }).backlogAll.length,
+          });
+          if (offered === "placed") return answer(orders);
           const rows = placements.flatMap((p): DraftRowRefusal[] => {
             const order = orders.find((o) => o.id === p.work_order_id);
             const reason = !order
@@ -384,22 +470,13 @@ export function createWeekDrafts({
                         orders,
                       }),
                       crews,
-                    ) ?? leadProblem(p.lead_id, order, workers));
+                    ) ?? leadRefusal(p.lead_id, order, workers));
             return reason ? [{ work_order_id: p.work_order_id, reason }] : [];
           });
           if (rows.length > 0) return { error: "draft_invalid" as const, rows };
 
           await schedulePlacements(tx, person, site, placements);
-          const week = buildPlannerWeek({
-            weekStart,
-            orders: await workOrdersAt(tx.client, site),
-            shifts,
-            crews,
-          });
-          return {
-            scheduled: placements.length,
-            left_in_backlog: week.backlogAll.length,
-          };
+          return answer(await workOrdersAt(tx.client, site));
         });
       } catch (err) {
         if (err instanceof DraftRefused)
