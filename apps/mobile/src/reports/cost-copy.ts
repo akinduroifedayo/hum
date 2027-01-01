@@ -9,7 +9,9 @@ export const costCopy = {
   about: t("session.cost-page.title"),
   view: t("session.cost-page.view"),
   views: [
+    // i18n-ignore: a view's key
     { value: "spend", label: t("session.cost-page.spend") },
+    // i18n-ignore: a view's key
     { value: "change", label: t("session.cost-page.change") },
   ] as readonly { value: CostView; label: string }[],
   byAsset: t("session.cost-page.byAsset"),
