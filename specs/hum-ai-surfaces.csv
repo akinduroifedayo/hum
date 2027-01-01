@@ -63,6 +63,7 @@ sync,checklist_result,create,OP-478,,,,startAndCompleteWork,web unknown | ios un
 sync,checkpoint_result,create,OP-477,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
 sync,checklist_signoff,create,OP-035,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
 sync,checklist_finding_response,create,OP-032,,,,startAndCompleteWork or planWorkOrders,web unknown | ios unknown | android unknown
+sync,temporary_fix_record,create,OP-673,,,,startAndCompleteWork or planWorkOrders or closeWorkOrders,web unverified: server push only and no screen yet | ios unverified: server push only and no screen yet | android unverified: server push only and no screen yet
 sync,work_order_other_cost,create,OP-087,,,,addOtherCost,web unknown | ios unknown | android unknown
 sync,comment,create,OP-135,,,,commentOnRecords,web unknown | ios unknown | android unknown
 sync,comment_version,create,OP-136 OP-138,,,,commentOnRecords,web unknown | ios unknown | android unknown
