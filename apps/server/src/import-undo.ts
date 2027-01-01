@@ -546,6 +546,14 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       ...ON_ASSET,
       links: "x.asset_id::text, x.component ->> 'asset_id'",
     },
+    // An answer a stop no longer shows can come back to it.
+    {
+      from: "stop_answer x JOIN asset a ON a.id = x.asset_id",
+      ...ON_ASSET,
+      id: "x.report_id",
+      links: "x.asset_id::text, x.component ->> 'asset_id'",
+      addOnly: true,
+    },
   ],
   comment: [
     {

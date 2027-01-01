@@ -47,7 +47,7 @@ const ORDERS = [
     widens: true,
   },
   {
-    // 0258, 0261 and 0262 use 0169's link check, and 0259 its guard.
+    // 0258, 0261, 0262 and 0268 use 0169's link check, and 0259 its guard.
     late: [
       "0169_import_undo.sql",
       ...LATE_IMPORT_SOURCES,
@@ -56,6 +56,7 @@ const ORDERS = [
       "0259_machine_feeds.sql",
       "0261_pm_coverage_exceptions.sql",
       "0262_stop_classification.sql",
+      "0268_stop_answer_reports.sql",
     ],
     adds: [],
     widens: false,

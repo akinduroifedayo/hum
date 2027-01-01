@@ -349,8 +349,14 @@ export function before0256(m: About, files: Map<string, Uint8Array>) {
 }
 const PART_FILL = "work_order_part_fill";
 
+/** An archive from before 0268 doesn't say which report each answer was given under. */
+export function before0268(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "stop_answer");
+}
+
 /** An archive from before 0262 says nothing of why a machine stopped or whether it failed. */
 export function before0262(m: About, files: Map<string, Uint8Array>) {
+  before0268(m, files);
   omitEmpty(m, files, "site_stop_reasons");
   without(m, files, "asset_downtime", [
     "stop_reason",

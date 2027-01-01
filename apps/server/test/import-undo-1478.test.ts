@@ -1525,6 +1525,28 @@ describe("undoing an import (#1478)", () => {
     );
   });
 
+  it("so does an answer that named one and no stop shows now (#1736)", async () => {
+    await run("location", HALLS);
+    const pumps = await run("asset", PUMPS);
+    const pump = idOf(pumps, "A2");
+    const yard = await make("location", { name: "Yard" });
+    const press = await make("asset", { name: "Press", location_id: yard });
+    const stop = await make("asset_downtime", {
+      asset_id: press,
+      stopped_at: "2026-12-03T14:05:00.000Z",
+      component: { kind: "asset", asset_id: pump, text: "Coil pump" },
+    });
+    await withActor(h.pool, "system:test-setup", (tx) =>
+      updateRecord(tx, "asset_downtime", stop, { component: null }),
+    );
+    const blocked = await look(pumps);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.map((d) => [d.kind, d.count, d.records[0]?.id]),
+      [["asset_downtime", 1, stop]],
+    );
+  });
+
   it("a PM draft on an imported asset stops it until someone decides", async () => {
     await run("location", HALLS);
     const pumps = await run("asset", PUMPS);

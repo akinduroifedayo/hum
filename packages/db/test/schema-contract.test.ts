@@ -214,6 +214,7 @@ describe("schema contract", () => {
         "site_shift",
         "site_stop_reasons",
         "site_webhook_setting",
+        "stop_answer",
         "stop_observation",
         "storeroom",
         "storeroom_bin",

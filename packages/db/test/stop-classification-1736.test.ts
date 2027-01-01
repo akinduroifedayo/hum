@@ -74,7 +74,10 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
     history: (await pool.query("SELECT * FROM audit_entry ORDER BY id")).rows,
   });
   const before = await held();
-  assert.deepEqual(await migrate(pool), ["0262_stop_classification.sql"]);
+  assert.deepEqual(await migrate(pool), [
+    "0262_stop_classification.sql",
+    "0268_stop_answer_reports.sql",
+  ]);
   const unanswered = {
     stop_reason: null,
     failed: "unknown",

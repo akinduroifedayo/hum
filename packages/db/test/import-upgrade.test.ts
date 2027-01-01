@@ -483,6 +483,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0260_checklist_first_answer.sql",
     "0261_pm_coverage_exceptions.sql",
     "0262_stop_classification.sql",
+    "0268_stop_answer_reports.sql",
   ]);
 });
 

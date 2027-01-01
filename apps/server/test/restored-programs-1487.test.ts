@@ -533,7 +533,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       if (omitted.size > 0) for (const n of WEBHOOK_MIGRATIONS) omitted.add(n);
       // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213, 0214, 0217
       // and 0228 extend 0171's row format, and 0224 replaces its link guard. No
-      // release from before 0171 has 0226, 0227, 0231, 0245, 0258 or 0262.
+      // release from before 0171 has 0226, 0227, 0231, 0245, 0258, 0262 or 0268.
       if (omitted.has(COMMENTS)) {
         omitted.add("0209_work_order_status_from_keys.sql");
         omitted.add("0210_requests_from_keys.sql");
@@ -558,6 +558,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0258_stop_without_work_order.sql");
         omitted.add("0260_checklist_first_answer.sql");
         omitted.add("0262_stop_classification.sql");
+        omitted.add("0268_stop_answer_reports.sql");
       }
       const has = (n: string) => !omitted.has(n);
       const old = join(dir, name);
@@ -642,6 +643,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         if (!stops) {
           await dropStopPermission(from.owner);
           back.push(without(EXPORT_RECORDS, "stop_observation"));
+          back.push(without(EXPORT_RECORDS, "stop_answer"));
           back.push(without(EXPORT_RECORDS, "site_stop_reasons"));
         }
         let path = join(dir, `${name}.zip`);

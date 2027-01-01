@@ -1374,6 +1374,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     ...[...MACHINE_TABLES].sort(),
     "pm_coverage_exception",
     "site_stop_reasons",
+    "stop_answer",
     "stop_observation",
     "work_order_part_fill",
   ]);
@@ -2194,6 +2195,7 @@ const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
 const STOPS = "stop_observation";
 const STOP_REASONS = "site_stop_reasons";
+const STOP_ANSWERS = "stop_answer";
 for (const [made, before, missing] of [
   [
     "before import proposals",
@@ -2207,35 +2209,64 @@ for (const [made, before, missing] of [
       ...MACHINE_TABLES,
       EXCEPTIONS,
       STOP_REASONS,
+      STOP_ANSWERS,
     ],
   ],
   [
     "before the failed component",
     "0245_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
+    [
+      FILLS,
+      FINDINGS,
+      STOPS,
+      ...MACHINE_TABLES,
+      EXCEPTIONS,
+      STOP_REASONS,
+      STOP_ANSWERS,
+    ],
   ],
   [
     "before the shortage fills",
     "0256_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
+    [
+      FILLS,
+      FINDINGS,
+      STOPS,
+      ...MACHINE_TABLES,
+      EXCEPTIONS,
+      STOP_REASONS,
+      STOP_ANSWERS,
+    ],
   ],
   [
     "before the inspection findings",
     "0257_",
-    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
+    [
+      FINDINGS,
+      STOPS,
+      ...MACHINE_TABLES,
+      EXCEPTIONS,
+      STOP_REASONS,
+      STOP_ANSWERS,
+    ],
   ],
   [
     "before the stops with no work order",
     "0258_",
-    [STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
+    [STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS, STOP_ANSWERS],
   ],
   [
     "before the machine feeds",
     "0259_",
-    [...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
+    [...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS, STOP_ANSWERS],
   ],
-  ["before the coverage exceptions", "0261_", [EXCEPTIONS, STOP_REASONS]],
-  ["before the stop answers", "0262_", [STOP_REASONS]],
+  [
+    "before the coverage exceptions",
+    "0261_",
+    [EXCEPTIONS, STOP_REASONS, STOP_ANSWERS],
+  ],
+  ["before the stop answers", "0262_", [STOP_REASONS, STOP_ANSWERS]],
+  ["before each answer named its report", "0268_", [STOP_ANSWERS]],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
@@ -2381,6 +2412,25 @@ for (const [made, before, missing] of [
       ).rows;
     const kept = await said(h.app);
     if (answers) assert.deepEqual(kept, await said(source.app));
+    // Which report each was given under comes with them, once. 0268 works it
+    // out for a package from before it, as it does for an upgrade.
+    const reported = async (pool: typeof h.app) =>
+      (
+        await pool.query<{ report_id: string; stamps: object; rows: string }>(
+          `SELECT report_id, jsonb_object_agg(f.key, f.value) AS stamps, count(DISTINCT a.id) AS rows
+           FROM stop_answer a, jsonb_each(a.answered) f GROUP BY 1 ORDER BY 1`,
+        )
+      ).rows;
+    assert.deepEqual(
+      await reported(h.app),
+      answers
+        ? kept.map(({ id, answered }) => ({
+            report_id: id,
+            stamps: answered,
+            rows: before > "0268_" ? "1" : "3",
+          }))
+        : [],
+    );
     for (const stop of kept) {
       assert.equal(stop.failed, answers ? "yes" : "unknown");
       assert.equal(

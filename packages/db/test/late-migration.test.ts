@@ -174,10 +174,13 @@ const FAILED_COMPONENT = "0245_failed_component.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
 // Adds to what 0245 and 0258 make, so an install without either lacks this too (#1736).
-const STOP_ANSWERS = "0262_stop_classification.sql";
+const STOP_ANSWERS = [
+  "0262_stop_classification.sql",
+  "0268_stop_answer_reports.sql",
+];
 const withStopAnswers = (missing: readonly string[]) =>
   missing.includes(STOPS) || missing.includes(FAILED_COMPONENT)
-    ? [...missing, STOP_ANSWERS].sort()
+    ? [...missing, ...STOP_ANSWERS].sort()
     : [...missing];
 // In the order they run: 0258 comes between the other two.
 const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();

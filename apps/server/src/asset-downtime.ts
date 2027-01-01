@@ -93,19 +93,22 @@ interface Observation extends RecordFields, StopFields, AnswerFields {
 
 /**
  * SQL: what others who reported stop `d` said, without the work order any of
- * them named. An account that became a stop of its own counts there instead.
+ * them named. An account that became a stop of its own counts there instead. What
+ * a person answered later, under their own report, is part of it (#1736).
  */
 export const ACCOUNTS =
   // i18n-ignore: SQL syntax
   `(SELECT coalesce(jsonb_agg(jsonb_build_object(
       'id', t.id, 'stopped_at', to_char(t.stopped_at AT TIME ZONE 'UTC', '${ISO}'),
       'planned', t.planned, 'start_uncertain', t.start_uncertain,
-      'stop_reason', t.stop_reason, 'failed', t.failed, 'component', t.component,
+      'stop_reason', said.v -> 'stop_reason', 'failed', said.v -> 'failed',
+      'component', said.v -> 'component',
       'recorded_by_id', t.created_by,
       'recorded_by', (SELECT tp.name FROM person tp WHERE tp.id::text = t.created_by),
       'reached_at', to_char(t.created_at AT TIME ZONE 'UTC', '${ISO}'))
       ORDER BY t.created_at, t.id), '[]')
-    FROM stop_observation t WHERE t.downtime_id = d.id AND t.deleted_at IS NULL
+    FROM stop_observation t CROSS JOIN LATERAL (SELECT hum_stop_shown(t.id) AS v) said
+    WHERE t.downtime_id = d.id AND t.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM asset_downtime o WHERE o.id = t.id))`;
 
 type OrderPlan = ReturnType<typeof workOrderPlanOf>;
@@ -307,13 +310,56 @@ function answerValues(
 const answersGiven = (planned: Planned): readonly (keyof AnswerStamps)[] =>
   planned === "unknown" ? answerFields : ["planned", ...answerFields];
 
-/** Of these answers, the ones this stop still has open. */
-function openAnswers(row: AnswerFields, answers: StopAnswers): StopAnswers {
-  return Object.fromEntries(
-    Object.entries(answers).filter(([field]) =>
-      answerOpen(row, field as keyof StopAnswers),
-    ),
+/** What these answers put on a stop that holds `row`: the ones that say something new. */
+const newAnswers = (row: AnswerFields, answers: StopAnswers) =>
+  answerFields.filter(
+    (field) =>
+      answers[field] !== undefined &&
+      answerOpen(row, field) &&
+      !(row.answered[field] && sameAnswer(row, answers, field)),
   );
+
+/** These answers as another row stores them, with the stamps they have there. */
+const answersFrom = (
+  row: AnswerFields,
+  fields: readonly (keyof StopAnswers)[],
+) => ({
+  ...Object.fromEntries(fields.map((field) => [field, row[field]])),
+  answered: Object.fromEntries(
+    fields.map((field) => [field, row.answered[field]]),
+  ),
+});
+
+/** What was said under this one ID, without the reports filed with it. */
+const shownOn = async (tx: ActorTx, id: string): Promise<AnswerFields> =>
+  (
+    await tx.client.query<{ shown: AnswerFields }>(
+      "SELECT hum_stop_shown($1, false) AS shown",
+      [id],
+    )
+  ).rows[0]?.shown as AnswerFields;
+
+/** Keeps answers under the report they were given under, which may not be the stop that shows them. */
+async function keepAnswers(
+  tx: ActorTx,
+  { site_id, asset_id }: { site_id: string; asset_id: string },
+  report: string,
+  answers: StopAnswers,
+  madeAt: Date | null,
+): Promise<AnswerFields> {
+  const values: Record<string, unknown> = {
+    site_id,
+    asset_id,
+    report_id: report,
+    ...answerValues(answers, madeAt),
+  };
+  const keys = Object.keys(values);
+  const { rows } = await tx.client.query<AnswerFields>(
+    `INSERT INTO stop_answer (${keys.join(", ")})
+     VALUES (${keys.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING *`,
+    Object.values(values),
+  );
+  return rows[0] as AnswerFields;
 }
 
 /**
@@ -338,7 +384,7 @@ export async function shareStop(
   }: NewAssetDowntime,
   madeAt: Date | null = null,
 ): Promise<DowntimeRow> {
-  await createRecord(tx, "stop_observation", {
+  const told = await createRecord<Observation>(tx, "stop_observation", {
     id,
     site_id: site,
     downtime_id: stop.id,
@@ -375,10 +421,7 @@ export async function shareStop(
         tx,
         "asset_downtime",
         stop.id,
-        answerValues(
-          Object.fromEntries(said.map((field) => [field, answers[field]])),
-          madeAt,
-        ),
+        answersFrom(told, said),
       )
     : linked;
 }
@@ -561,8 +604,9 @@ async function restart(
     return {
       row,
       right,
-      write: () =>
-        createRecord<DowntimeRow>(tx, "asset_downtime", {
+      write: async () => {
+        const { answered, ...said } = await shownOn(tx, id);
+        const own = await createRecord<DowntimeRow>(tx, "asset_downtime", {
           id,
           site_id: row.site_id,
           asset_id: row.asset_id,
@@ -571,11 +615,13 @@ async function restart(
           restarted_at,
           planned: told.planned,
           start_uncertain: told.start_uncertain,
-          stop_reason: told.stop_reason,
-          failed: told.failed,
-          component: told.component,
-          answered: told.answered,
-        }),
+          ...said,
+          answered: { ...told.answered, ...answered },
+        });
+        // What only this report said leaves the stop it was filed under.
+        await tx.client.query("SELECT hum_stop_report_left($1)", [row.id]);
+        return own;
+      },
     };
   return {
     error: row.restarted_at
@@ -640,35 +686,49 @@ export async function applyDowntimeCommand(
       );
       if ("error" in checked) return checked;
       const { answers } = checked;
-      const open = openAnswers(row, answers);
       // All of it or none, so a person never has half of what they sent kept.
       if (
         answerFields.some(
           (field) =>
             answers[field] !== undefined &&
-            open[field] === undefined &&
+            !answerOpen(row, field) &&
             !sameAnswer(row, answers, field),
         )
       )
         return { error: "downtime_already_answered" };
-      const given = Object.fromEntries(
-        answerFields
-          .filter(
-            (field) =>
-              open[field] !== undefined &&
-              !(row.answered[field] && sameAnswer(row, answers, field)),
-          )
-          .map((field) => [field, open[field]]),
+      // The answer belongs to this report, and to the stop while it is filed
+      // there. So one the stop already shows is kept too, if it is this
+      // report's first to say so.
+      const report = named.told?.id ?? row.id;
+      const given = newAnswers(row, answers);
+      const account = await shownOn(tx, report);
+      const own = answerFields.filter(
+        (field) =>
+          answers[field] !== undefined &&
+          !(account.answered[field] && sameAnswer(account, answers, field)),
       );
-      if (Object.keys(given).length === 0) return { row };
+      const said = answerFields.filter(
+        (field) => given.includes(field) || own.includes(field),
+      );
+      if (said.length === 0) return { row };
       await act(right);
+      const kept = await keepAnswers(
+        tx,
+        row,
+        report,
+        Object.fromEntries(said.map((field) => [field, answers[field]])),
+        madeAt,
+      );
       return {
-        row: await updateRecord<DowntimeRow>(
-          tx,
-          "asset_downtime",
-          row.id,
-          answerValues(given, madeAt),
-        ),
+        row:
+          given.length > 0
+            ? await updateRecord<DowntimeRow>(
+                tx,
+                "asset_downtime",
+                row.id,
+                answersFrom(kept, given),
+              )
+            : row,
       };
     }
     const ended = await restart(

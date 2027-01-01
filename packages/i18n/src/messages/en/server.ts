@@ -697,6 +697,7 @@ export const server = {
   "server.audit.actionOf.stopLinked": "Work order linked to downtime",
   "server.audit.actionOf.stopUnlinked": "Work order unlinked from downtime",
   "server.audit.actionOf.stopAnswered": "Downtime details added",
+  "server.audit.actionOf.stopAnswerLeft": "An answer moved to another stop",
   "server.audit.actionOf.stopReasons": "Stop reasons changed",
   "server.audit.stopReasonFields.name": "Stop reason",
   "server.stops.reasonList": "Stop reasons",

@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 993 user triggers on 182 public tables through migration 0261. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 1,014 user triggers on 184 public tables through migration 0268. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -42,6 +42,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0262 adds `hum_b_stop_answers` and `hum_b_stop_component` on `asset_downtime` and `stop_observation`. The first stamps an answer with the person writing it, so replaying it would name the restore. Keep each stop's reason, words, failure, component and `answered` as stored. The CHECKs on their shape stay on. The loader doesn't check the component's site again, as for a close-out. After handoff both judge new writes.
 
+0268 adds `stop_answer`, with the `hum_undone_link` guard of 0169, which keeps each answer under the report it was given under, and `hum_stop_first_answers` on `asset_downtime`, which copies a new stop's own answers there. Replaying that one would add each of them twice. Keep the answers, their stamps and the stop's own columns as stored. An older package without `stop_answer` goes through 0268 itself, which attributes what its history proves. It also changes the function behind `hum_b_stop_answers`. After handoff a stop can take back a stamp Hum kept for it, and nobody else's.
+
 0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
@@ -64,7 +66,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `agent_proposal` | Record, `hum_a_agent_proposal_rules`, `hum_agent_proposal_comment` | Key, agent, work-order site, meter and comment must agree. Past choices need no new author or initial state, and keep `confirm_reached_at`. Pending choices reopen for human review with no decision or confirm time. |
 | `approval_rule` | Record, `hum_a_approval_rule_site` | Keep the rule, its position and `site.approval_rules_on`. Recheck location and asset site and the single organisation for all people. The fixed-site update guard has no previous row to compare. |
 | `asset` | Record, `hum_a_asset_rules`, `hum_asset_nameplate_ai`, `hum_asset_tree_check`, `hum_b_asset_main_photo`, `hum_b_asset_place`, `hum_c_asset_code`, `hum_c_asset_criticality` | Check site, location, parent and acyclicity. Keep codes, nameplate results, photos and scores. An asset may since have retired or its fields changed. No new scoring or AI call runs. |
-| `asset_downtime` | Record, `hum_a_asset_downtime_rules`, `hum_b_stop_answers`, `hum_b_stop_component`, `hum_undone_component` | These facts describe earlier stops, with or without a work order (0258). A work order that was linked, unlinked or has gone, or an asset since retired, would fail the live checks. No new downtime is started. |
+| `asset_downtime` | Record, `hum_a_asset_downtime_rules`, `hum_b_stop_answers`, `hum_b_stop_component`, `hum_stop_first_answers`, `hum_undone_component` | These facts describe earlier stops, with or without a work order (0258). A work order that was linked, unlinked or has gone, or an asset since retired, would fail the live checks. No new downtime is started. |
 | `asset_event` | Append, `hum_a_asset_event_site` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
 | `asset_part` | Record, `hum_a_asset_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
 | `asset_type` | Record, `hum_a_asset_type_rules` | Keep the insert guard for field shapes and default PMs. Archive, starter and field removal rules compare successive edits. No edit takes place. |
@@ -211,6 +213,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `site_shift` | Record, `hum_a_site_shift_rules` | Keep the insert guard for weekly days and cycle shape. The site and archive state are replayed without an edit. |
 | `site_stop_reasons` | Record, `hum_a_site_stop_reasons_rules` | Keep the list, its order and its retired reasons as stored. The rule compares with a previous row, and a restore has none. |
 | `site_webhook_setting` | Record | Keep whether private addresses are allowed. Nothing is sent. |
+| `stop_answer` | Append, `hum_a_stop_answer_rules`, `hum_b_stop_answers`, `hum_b_stop_component`, `hum_stop_answer_audit`, `hum_undone_component`, `hum_undone_link` | Who gave each answer, when and under which report is fixed evidence. Its asset or component may have been removed since. |
 | `stop_observation` | Record, `hum_a_stop_observation_rules`, `hum_b_stop_answers`, `hum_b_stop_component`, `hum_undone_component`, `hum_undone_link`, `hum_undone_work_order` | A second person's account of a stop is fixed evidence. The stop it tells of may have been corrected, and its asset retired, since. |
 | `storeroom` | Record, `hum_a_storeroom_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `storeroom_bin` | Record, `hum_a_storeroom_bin_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |

@@ -799,6 +799,8 @@ const COVERED = {
   "asset_downtime.planned": "planned unknown unplanned",
   "asset_downtime.failed": "no unknown yes",
   "asset_downtime.(stop_reason IS NULL)": "false true",
+  "stop_answer.failed": "no unknown yes",
+  "stop_answer.(stop_reason IS NULL)": "false true",
   "stop_observation.failed": "no unknown yes",
   "stop_observation.(stop_reason IS NULL)": "false true",
   "stop_observation.start_uncertain": "true",

@@ -2008,6 +2008,19 @@ export const AUDIT_COLUMNS = perLanguage(
         start_uncertain: yesNo(t("server.stops.startUncertain")),
         ...stopAnswers(),
       },
+      stop_answer: {
+        ...hidden(
+          "id",
+          "site_id",
+          "asset_id",
+          "report_id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        ...stopAnswers(),
+      },
       pm_coverage_exception: {
         ...RECORD,
         // The entry says who and when itself.

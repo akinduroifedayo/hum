@@ -31,6 +31,7 @@ import {
   aiFeatureOn,
   aiFeatures,
   answerFields,
+  answerOpen,
   askedAgainOf,
   askedAgainText,
   assetTypeDrawings,
@@ -101,6 +102,7 @@ import {
   seesCommentHistory,
   sortProposalFields,
   statusProposalFields,
+  stopAnswersOf,
   targetText,
   urgencies,
   urgencyLabels,
@@ -255,6 +257,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "sync_conflict",
   "asset_downtime",
   "stop_observation",
+  "stop_answer",
   "pm_coverage_exception",
   "meter",
   "meter_reading",
@@ -418,7 +421,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'pm_ai_draft' THEN 'Work orders' WHEN 'pm_ai_field' THEN 'Work orders'
   WHEN 'pm_procedure' THEN 'Work orders' WHEN 'pm_interval_proposal' THEN 'Work orders'
   WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
-  WHEN 'asset_downtime' THEN 'Assets' WHEN 'stop_observation' THEN 'Assets' WHEN 'pm_coverage_exception' THEN 'Assets'
+  WHEN 'asset_downtime' THEN 'Assets' WHEN 'stop_observation' THEN 'Assets' WHEN 'stop_answer' THEN 'Assets' WHEN 'pm_coverage_exception' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
@@ -663,7 +666,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'work_order'
-           WHEN e.table_name IN ('asset_downtime','stop_observation','pm_coverage_exception','meter','meter_reading','meter_decision') THEN 'asset'
+           WHEN e.table_name IN ('asset_downtime','stop_observation','stop_answer','pm_coverage_exception','meter','meter_reading','meter_decision') THEN 'asset'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
@@ -720,7 +723,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
            WHEN on_record.id IS NOT NULL THEN on_record.id::text
            WHEN e.table_name = 'part_movement' THEN coalesce(e.after_value ->> 'work_order_id',
              e.after_value ->> 'asset_id', e.after_value ->> 'part_id')
-           WHEN e.table_name IN ('asset_downtime','stop_observation','pm_coverage_exception','meter') THEN e.after_value ->> 'asset_id'
+           WHEN e.table_name IN ('asset_downtime','stop_observation','stop_answer','pm_coverage_exception','meter') THEN e.after_value ->> 'asset_id'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN e.after_value ->> 'pm_id'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).id::text
            WHEN e.table_name IN ('meter_reading','meter_decision') THEN
@@ -808,6 +811,15 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                AND NOT EXISTS (SELECT 1 FROM work_order w
                  WHERE w.id = coalesce(e.after_value ->> 'work_order_id', e.before_value ->> 'work_order_id')::uuid
                    AND w.undone_at IS NULL AND w.deleted_at IS NULL))
+      -- An answer the stop took is told by the stop's own entry (issue 1736).
+      AND NOT (e.table_name = 'stop_answer' AND EXISTS (
+        SELECT 1 FROM audit_entry d
+        WHERE d.table_name = 'asset_downtime'
+          AND d.record_id IN (
+            (e.after_value ->> 'report_id')::uuid,
+            (SELECT o.downtime_id FROM stop_observation o
+             WHERE o.id = (e.after_value ->> 'report_id')::uuid))
+          AND d.after_value -> 'answered' @> (e.after_value -> 'answered')))
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
@@ -816,7 +828,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_stop_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
-                                 'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
+                                 'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'stop_observation', 'stop_answer', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
@@ -2834,7 +2846,34 @@ function holdReasonFields(row: Row): AuditField[] {
   return fields;
 }
 
-const STOP_TABLES = ["asset_downtime", "stop_observation"];
+const STOP_TABLES = ["asset_downtime", "stop_observation", "stop_answer"];
+
+/**
+ * A report filed with this stop became one of its own and took its answer
+ * along (#1736). Nothing else takes away an answer without correcting it, or
+ * puts one back with someone else's name.
+ */
+function answerLeft(row: Row): boolean {
+  const was = objectOf(row.before_value?.answered);
+  const now = objectOf(row.after_value.answered);
+  const before = {
+    stop_reason: null,
+    failed: "unknown" as const,
+    component: null,
+    ...stopAnswersOf(row.before_value ?? {}),
+    answered: {},
+  };
+  return answerFields.some((field) => {
+    if (was[field] === undefined) return false;
+    if (now[field] === undefined) return true;
+    const stamp = objectOf(now[field]);
+    return (
+      JSON.stringify(was[field]) !== JSON.stringify(now[field]) &&
+      stamp.corrected !== true &&
+      (stamp.by !== row.created_by || !answerOpen(before, field))
+    );
+  });
+}
 
 /**
  * Answers about a stop that were given and changed no value (#1736): that
@@ -3694,6 +3733,7 @@ function actionOf(row: Row, viewer: Viewer): string {
         );
         if (given.some(([, stamp]) => objectOf(stamp).corrected))
           return t("server.audit.actionOf.58");
+        if (answerLeft(row)) return t("server.audit.actionOf.stopAnswerLeft");
         if (given.length > 0 && !changed.has("restarted_at"))
           return t("server.audit.actionOf.stopAnswered");
       }
@@ -3708,6 +3748,9 @@ function actionOf(row: Row, viewer: Viewer): string {
     // Someone else's report of a stop Hum already held (#1734).
     case "stop_observation":
       return t("server.audit.actionOf.stopAlsoReported");
+    // An answer under a report that changed nothing on the stop (#1736).
+    case "stop_answer":
+      return t("server.audit.actionOf.stopAnswered");
     case "pm_coverage_exception":
       if (row.action === "create")
         return t("server.audit.pmCoverageException.added");

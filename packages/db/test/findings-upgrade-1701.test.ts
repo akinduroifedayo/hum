@@ -24,7 +24,10 @@ import { freshDatabase } from "../src/testing.ts";
 
 const FINDINGS = "0257_checklist_findings.sql";
 const FIRST_ANSWER = "0260_checklist_first_answer.sql";
-const STOP_ANSWERS = "0262_stop_classification.sql";
+const STOP_ANSWERS = [
+  "0262_stop_classification.sql",
+  "0268_stop_answer_reports.sql",
+];
 /** Comes after both (#1709), and changes nothing of theirs. */
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 const EDITED = fileURLToPath(
@@ -236,7 +239,7 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
     assert.deepEqual(await migrate(pool), [
       FIRST_ANSWER,
       EXCEPTIONS,
-      STOP_ANSWERS,
+      ...STOP_ANSWERS,
     ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));
@@ -262,7 +265,7 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
     assert.deepEqual(await migrate(pool), [
       FIRST_ANSWER,
       EXCEPTIONS,
-      STOP_ANSWERS,
+      ...STOP_ANSWERS,
     ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));

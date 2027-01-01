@@ -22,7 +22,10 @@ const FINDINGS = [
 ];
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 /** It adds to what 0258 makes, so an install without that lacks it too (#1736). */
-const STOP_ANSWERS = "0262_stop_classification.sql";
+const STOP_ANSWERS = [
+  "0262_stop_classification.sql",
+  "0268_stop_answer_reports.sql",
+];
 /** What a stop from before both says. */
 const BEFORE_STOPS = {
   planned: "unknown",
@@ -220,7 +223,7 @@ test("a new install takes them all", async (t) => {
 for (const [name, missing, first, added] of [
   [
     "an install with the findings and the exceptions takes the stops",
-    [STOPS, STOP_ANSWERS],
+    [STOPS, ...STOP_ANSWERS],
     async (p: Plant) => {
       await p.linkedStop();
       await p.findings();
