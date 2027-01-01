@@ -18,10 +18,8 @@ import { reliabilityPeriods } from "@hum/session/report-reliability";
 import type { Pool } from "pg";
 import { openStopOrder } from "./access.ts";
 import { ACCOUNTS } from "./asset-downtime.ts";
-import { pmShared } from "./pms.ts";
-import { siteHistory } from "./report-reliability.ts";
-
-const { readablePmSite } = pmShared;
+import { siteHistory } from "./site-history.ts";
+import { readerAt } from "./stop-reasons.ts";
 
 /** One stop behind the counts, as it was recorded. */
 export interface StopEvidence {
@@ -99,7 +97,7 @@ export function createStopImpactService({
       const client = await pool.connect();
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        if (!(await readablePmSite(client, person, site)))
+        if (!(await readerAt(client, person, site)))
           return { error: "not_found" };
         const at = await siteHistory(client, site);
         if (!at) return { error: "not_found" };

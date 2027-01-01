@@ -1584,6 +1584,7 @@ export function createApp({
     "GET /api/sites/:siteId/time-categories",
     // i18n-ignore: a route
     "GET /api/sites/:siteId/hold-reasons",
+    // i18n-ignore: a route
     "GET /api/sites/:siteId/stop-reasons",
     // i18n-ignore: a route
     "GET /api/sites/:siteId/conflicts",

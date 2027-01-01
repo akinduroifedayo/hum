@@ -21,6 +21,17 @@ const FINDINGS = [
   "0260_checklist_first_answer.sql",
 ];
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
+/** It adds to what 0258 makes, so an install without that lacks it too (#1736). */
+const STOP_ANSWERS = "0262_stop_classification.sql";
+/** What a stop from before both says. */
+const BEFORE_STOPS = {
+  planned: "unknown",
+  start_uncertain: false,
+  stop_reason: null,
+  failed: "unknown",
+  component: null,
+  answered: {},
+};
 const TABLES = [
   "pm_coverage_exception",
   "asset_downtime",
@@ -209,13 +220,13 @@ test("a new install takes them all", async (t) => {
 for (const [name, missing, first, added] of [
   [
     "an install with the findings and the exceptions takes the stops",
-    [STOPS],
+    [STOPS, STOP_ANSWERS],
     async (p: Plant) => {
       await p.linkedStop();
       await p.findings();
       await p.exceptions();
     },
-    { planned: "unknown", start_uncertain: false },
+    BEFORE_STOPS,
   ],
   [
     "an install with the stops and the findings takes the exceptions",

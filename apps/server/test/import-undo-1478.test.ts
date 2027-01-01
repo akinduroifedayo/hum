@@ -1494,6 +1494,37 @@ describe("undoing an import (#1478)", () => {
     );
   });
 
+  it("a stop that names an imported component stops it too (#1736)", async () => {
+    await run("location", HALLS);
+    const pumps = await run("asset", PUMPS);
+    const pump = idOf(pumps, "A2");
+    const component = { kind: "asset", asset_id: pump, text: "Coil pump" };
+    const yard = await make("location", { name: "Yard" });
+    const press = await make("asset", { name: "Press", location_id: yard });
+    const stop = await make("asset_downtime", {
+      asset_id: press,
+      stopped_at: "2026-12-03T14:05:00.000Z",
+      component,
+    });
+    const told = randomUUID();
+    await make("stop_observation", {
+      id: told,
+      asset_id: press,
+      downtime_id: stop,
+      stopped_at: "2026-12-03T14:06:00.000Z",
+      component,
+    });
+    const blocked = await look(pumps);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.map((d) => [
+        d.kind,
+        d.records.map((r) => r.id).sort(),
+      ]),
+      [["asset_downtime", [stop, told].sort()]],
+    );
+  });
+
   it("a PM draft on an imported asset stops it until someone decides", async () => {
     await run("location", HALLS);
     const pumps = await run("asset", PUMPS);

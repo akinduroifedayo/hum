@@ -349,27 +349,45 @@ export function before0256(m: About, files: Map<string, Uint8Array>) {
 }
 const PART_FILL = "work_order_part_fill";
 
+/** An archive from before 0262 says nothing of why a machine stopped or whether it failed. */
+export function before0262(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "site_stop_reasons");
+  without(m, files, "asset_downtime", [
+    "stop_reason",
+    "failed",
+    "component",
+    "answered",
+  ]);
+}
+
+/** Takes columns an older database didn't have out of a table's records. */
+function without(
+  m: About,
+  files: Map<string, Uint8Array>,
+  table: string,
+  columns: readonly string[],
+) {
+  const path = m.records[table]?.path;
+  assert.ok(path);
+  const rows = new TextDecoder().decode(files.get(path)).split("\n");
+  const left = rows.map((line) => {
+    if (!line) return line;
+    const row = JSON.parse(line);
+    for (const column of columns) {
+      assert.ok(column in row, column);
+      delete row[column];
+    }
+    return JSON.stringify(row);
+  });
+  replace(m, files, path, left.join("\n"));
+}
+
 /** An archive from before 0258 says nothing of who may record a stop, how one was planned or how sure its start is. */
 export function before0258(m: About, files: Map<string, Uint8Array>) {
+  before0262(m, files);
   omitEmpty(m, files, "stop_observation");
-  for (const [table, columns] of [
-    ["site_member", ["may_record_stops"]],
-    ["asset_downtime", ["planned", "start_uncertain"]],
-  ] as const) {
-    const path = m.records[table]?.path;
-    assert.ok(path);
-    const rows = new TextDecoder().decode(files.get(path)).split("\n");
-    const without = rows.map((line) => {
-      if (!line) return line;
-      const row = JSON.parse(line);
-      for (const column of columns) {
-        assert.ok(column in row, column);
-        delete row[column];
-      }
-      return JSON.stringify(row);
-    });
-    replace(m, files, path, without.join("\n"));
-  }
+  without(m, files, "site_member", ["may_record_stops"]);
+  without(m, files, "asset_downtime", ["planned", "start_uncertain"]);
 }
 
 /** An archive from before 0230 cannot contain what the AI proposed for an import. */

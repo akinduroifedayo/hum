@@ -111,6 +111,8 @@ const LATER_IMPORTS = [
 /** It guards a link with a function 0169 makes, and landed after every import. */
 const FAILED_COMPONENT = "0245_failed_component.sql";
 const STOPS = "0258_stop_without_work_order.sql";
+/** It adds to what both make (#1736). */
+const STOP_ANSWERS = "0262_stop_classification.sql";
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
 const undoZip = join(dir, "undo.zip");
@@ -320,6 +322,7 @@ before(async () => {
       !LATER_IMPORTS.includes(n) &&
       n !== FAILED_COMPONENT &&
       n !== STOPS &&
+      n !== STOP_ANSWERS &&
       !WEBHOOK_MIGRATIONS.includes(n) &&
       !RESTORES.includes(n),
   ))
@@ -393,6 +396,7 @@ before(async () => {
       ...WEBHOOK_MIGRATIONS,
       FAILED_COMPONENT,
       STOPS,
+      STOP_ANSWERS,
     ].sort(),
   );
   await exported(source.app, admin, current);

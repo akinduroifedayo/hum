@@ -2192,6 +2192,7 @@ const FILLS = "work_order_part_fill";
 const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
 const STOPS = "stop_observation";
+const STOP_REASONS = "site_stop_reasons";
 for (const [made, before, missing] of [
   [
     "before import proposals",
@@ -2204,30 +2205,36 @@ for (const [made, before, missing] of [
       STOPS,
       ...MACHINE_TABLES,
       EXCEPTIONS,
+      STOP_REASONS,
     ],
   ],
   [
     "before the failed component",
     "0245_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
   ],
   [
     "before the shortage fills",
     "0256_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
   ],
   [
     "before the inspection findings",
     "0257_",
-    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
   ],
   [
     "before the stops with no work order",
     "0258_",
-    [STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
   ],
-  ["before the machine feeds", "0259_", [...MACHINE_TABLES, EXCEPTIONS]],
-  ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
+  [
+    "before the machine feeds",
+    "0259_",
+    [...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS],
+  ],
+  ["before the coverage exceptions", "0261_", [EXCEPTIONS, STOP_REASONS]],
+  ["before the stop answers", "0262_", [STOP_REASONS]],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
@@ -2246,7 +2253,17 @@ for (const [made, before, missing] of [
     const list = [
       { key: "casing", name: "Casing", retired_at: null, retired_by: null },
     ];
+    // And what its stops say of why they happened and whether the pump failed.
+    const answers = before > "0262_";
+    const reasons = [
+      { key: "s-jam", name: "Jam", retired_at: null, retired_by: null },
+    ];
     const jobs = await withActor(source.app, admin, async (tx) => {
+      if (answers)
+        await createRecord(tx, "site_stop_reasons", {
+          site_id: site,
+          reasons: JSON.stringify(reasons),
+        });
       const bay = await createRecord(tx, "location", {
         site_id: site,
         name: "Bay",
@@ -2291,6 +2308,11 @@ for (const [made, before, missing] of [
           work_order_id: order.id,
           stopped_at: "2026-12-02T08:00:00Z",
           restarted_at: "2026-12-02T09:00:00Z",
+          ...(answers && {
+            failed: "yes",
+            stop_reason: { key: "s-jam", text: "Jam, as it was named" },
+            component: { kind: "asset", asset_id: seal.id, text: "Seal" },
+          }),
         });
         return { id: order.id, ...values };
       };
@@ -2348,6 +2370,27 @@ for (const [made, before, missing] of [
       jobs
         .map(({ id }) => ({ id, planned: "unknown", start_uncertain: false }))
         .sort(byId),
+    );
+    // One from before 0262 says nothing of why, or whether the machine failed.
+    const said = async (pool: typeof h.app) =>
+      (
+        await pool.query(
+          "SELECT id, failed, stop_reason, component, answered FROM asset_downtime ORDER BY id",
+        )
+      ).rows;
+    const kept = await said(h.app);
+    if (answers) assert.deepEqual(kept, await said(source.app));
+    for (const stop of kept) {
+      assert.equal(stop.failed, answers ? "yes" : "unknown");
+      assert.equal(
+        stop.stop_reason?.text,
+        answers ? "Jam, as it was named" : undefined,
+      );
+      assert.equal(stop.answered.failed?.by, answers ? admin : undefined);
+    }
+    assert.deepEqual(
+      (await h.app.query("SELECT reasons FROM site_stop_reasons")).rows,
+      answers ? [{ reasons }] : [],
     );
     const { rows: members } = await h.app.query(
       "SELECT may_record_stops FROM site_member",

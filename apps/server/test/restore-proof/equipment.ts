@@ -611,12 +611,33 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       roles: ["Viewer"],
       may_record_stops: true,
     });
-    for (const [stopped, restarted, planned] of [
-      [on + 0.01, null, "unknown"],
-      [on + 0.01, null, "planned"],
-      [on + 0.01, null, "unplanned"],
-      [on - 0.5, on - 0.4, "planned"],
-      [on - 0.3, on - 0.2, "unplanned"],
+    const reasons = await api.send(admin, "GET", `${at}/stop-reasons`);
+    const version = reasons.get("version").number();
+    const listed = await api.send(admin, "PUT", `${at}/stop-reasons`, {
+      version,
+      reasons: [
+        ...reasons
+          .get("reasons")
+          .list()
+          .map((r) => ({
+            key: r.get("key").text(),
+            name: r.get("name").text(),
+            retired: true,
+          })),
+        { key: null, name: `EQ Jam ${on}`, retired: false },
+      ],
+    });
+    const jam = {
+      key: listed.get("reasons").list().at(-1)?.get("key").text() ?? "",
+      text: `EQ Jam ${on}`,
+    };
+    const unknown = { key: "unknown", text: "Unknown reason" };
+    for (const [stopped, restarted, planned, failed, stop_reason] of [
+      [on + 0.01, null, "unknown", "yes", jam],
+      [on + 0.01, null, "planned", "no", unknown],
+      [on + 0.01, null, "unplanned", "unknown", null],
+      [on - 0.5, on - 0.4, "planned", "no", jam],
+      [on - 0.3, on - 0.2, "unplanned", "yes", unknown],
     ] as const) {
       const sent = await api.phone(operator.token, "/sync/push", {
         op: "create",
@@ -632,6 +653,8 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
           restarted_at: restarted && api.at(restarted).toISOString(),
           planned,
           start_uncertain: restarted === null,
+          failed,
+          stop_reason,
         },
       });
       assertOutcome(sent, "applied");
@@ -773,6 +796,10 @@ const COVERED = {
   "asset_downtime.(restarted_at IS NULL)": "false true",
   "asset_downtime.(work_order_id IS NULL)": "false true",
   "asset_downtime.planned": "planned unknown unplanned",
+  "asset_downtime.failed": "no unknown yes",
+  "asset_downtime.(stop_reason IS NULL)": "false true",
+  "stop_observation.failed": "no unknown yes",
+  "stop_observation.(stop_reason IS NULL)": "false true",
   "stop_observation.start_uncertain": "true",
   "equipment_flag.status": "added dismissed waiting",
   "equipment_flag.added_new": "false true",

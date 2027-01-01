@@ -212,6 +212,7 @@ describe("schema contract", () => {
         "site_other_cost_setting",
         "site_priority_setting",
         "site_shift",
+        "site_stop_reasons",
         "site_webhook_setting",
         "stop_observation",
         "storeroom",

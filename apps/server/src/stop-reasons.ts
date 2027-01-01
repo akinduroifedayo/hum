@@ -14,13 +14,25 @@ import {
   UNKNOWN_REASON_KEY,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { actAs, mayDo } from "./access.ts";
+import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { assetsUnder, readCloseOutSetting } from "./close-out.ts";
-import { pmShared } from "./pms.ts";
-
-const { readablePmSite } = pmShared;
 
 type Refused = { error: "not_found" | "role_refused" };
+
+/** What a person holds at a site whose records they read, or null. */
+export async function readerAt(
+  db: Pool | PoolClient,
+  person: string,
+  site: string,
+) {
+  const visible = await db.query(
+    `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+    [person, site],
+  );
+  if (!visible.rowCount) return null;
+  const held = await rolesAt(db, person, site);
+  return mayDo(held, "readSiteRecords") ? held : null;
+}
 
 /** The site's list of why a machine stops: empty until an Admin adds to it. */
 async function readStopReasons(
@@ -115,7 +127,7 @@ export async function checkedAnswers(
 export function createStopReasonsService(pool: Pool) {
   return {
     async read(person: string, site: string): Promise<StopReasons | Refused> {
-      return (await readablePmSite(pool, person, site))
+      return (await readerAt(pool, person, site))
         ? readStopReasons(pool, site)
         : { error: "not_found" };
     },
@@ -128,7 +140,7 @@ export function createStopReasonsService(pool: Pool) {
     ): Promise<StopReasons | StopReasonsError | Refused> {
       try {
         return await withActor(pool, person, async (tx) => {
-          const held = await readablePmSite(tx.client, person, site);
+          const held = await readerAt(tx.client, person, site);
           if (!held) return { error: "not_found" as const };
           if (!mayDo(held, "editSites"))
             return { error: "role_refused" as const };

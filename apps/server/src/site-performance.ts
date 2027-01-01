@@ -31,8 +31,8 @@ import {
 import {
   createReliabilityService,
   type ReliabilityService,
-  siteHistory,
 } from "./report-reliability.ts";
+import { siteHistory } from "./site-history.ts";
 import { readReliabilityTargets } from "./site-targets.ts";
 
 const { readablePmSite } = pmShared;

@@ -146,6 +146,7 @@ describe("sync registry", () => {
       "site_crew",
       "site_member",
       "site_hold_reasons",
+      "site_stop_reasons",
       "work_order_hold",
       "site_closeout_setting",
       "planner_week",
