@@ -146,14 +146,14 @@ mock.method(console, "error", (...said: unknown[]) =>
 after(() => mock.restoreAll());
 
 /** The report for some dates, with `scale` times the work and its own line. */
-function answer(from: string, to: string, scale: number) {
+function answer(from: string, to: string, scale: number, today = TODAY) {
   const query = new URLSearchParams({
     from,
     to,
     series: "day,week",
     quiet_days: "7",
   });
-  const body = wire(query, `${TODAY}T18:00:00.000Z`);
+  const body = wire(query, `${today}T18:00:00.000Z`);
   const grown = <Bucket extends { to: string }>(each: Bucket) => ({
     ...each,
     new: 3 * scale,
@@ -231,8 +231,19 @@ async function chart() {
     return figures;
   };
   await draw();
+  /** The days named under the chart, from the left, and where each begins. */
+  const days = () =>
+    inTree(box)
+      .filter((el) => el.className.split(" ").includes("wkr-label"))
+      .map((el) => ({
+        text: el.textContent,
+        from: Number.parseFloat(String(el.style.left)),
+        wide: el.offsetWidth,
+      }))
+      .sort((a, b) => a.from - b.from);
   return {
     holds,
+    days,
     change: async (next: Partial<typeof now>) => {
       now = { ...now, ...next };
       await draw();
@@ -278,6 +289,34 @@ describe("One chart, changed while it stays on the page (#1707)", () => {
       await at.change({ ...answer(days.from, days.to, 30), dates: days });
       at.holds(`filter cleared at ${wide}`);
     }
+    await at.end();
+  });
+
+  it("leaves out a day sooner than let it run into the next", async () => {
+    const at = await chart();
+    // Early in a year, most days under the chart have last year's with them.
+    for (const wide of [1100, 850, 324, 258, 180])
+      for (const [from, to] of [
+        ["2026-12-07", "2027-01-05"],
+        ["2026-12-20", "2026-12-31"],
+        ["2026-10-12", "2027-01-05"],
+        ["2026-07-20", "2027-01-05"],
+      ] as const) {
+        await at.resize(wide);
+        await at.change({
+          ...answer(from, to, 2, "2027-01-05"),
+          dates: { from, to },
+        });
+        const days = at.days();
+        assert.ok(days.length > 0, `${from} to ${to} at ${wide}`);
+        for (const [n, day] of days.slice(0, -1).entries()) {
+          const next = days[n + 1];
+          assert.ok(
+            next && day.from + day.wide < next.from,
+            `${day.text} runs into ${next?.text} at ${wide}`,
+          );
+        }
+      }
     await at.end();
   });
 

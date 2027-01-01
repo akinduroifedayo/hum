@@ -254,7 +254,7 @@
 .wkr-chart[data-narrow] .wkr-scale {
   width: auto;
 }
-.wkr-label[data-strong] {
+.wkr-label.is-strong {
   color: var(--text-primary);
   font-weight: 600;
 }

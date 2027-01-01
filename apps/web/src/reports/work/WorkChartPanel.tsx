@@ -16,6 +16,7 @@ import {
 import {
   chosenRoom,
   labelsThatFit,
+  type WorkAxisLabel,
   workChart,
 } from "@hum/session/work-report-chart";
 import {
@@ -66,6 +67,8 @@ const ARROWS = {
 
 /** How long after the last key the figures are asked for. */
 const KEY_WAIT = 400;
+/** Between one date under the chart and the next. */
+const LABEL_GAP = 8;
 
 function useRoom() {
   const [box, setBox] = useState<HTMLElement | null>(null);
@@ -172,11 +175,6 @@ export function WorkChartPanel({
     };
   };
 
-  const labels = labelsThatFit(
-    chart.labels,
-    slot,
-    chart.labels[0]?.size === "month" ? 34 : 52,
-  );
   const chosen = row && chosenRoom(chart, row);
   const noRecord = t("session.work-report.noRecord");
   const names = {
@@ -184,15 +182,31 @@ export function WorkChartPanel({
     came: t("session.work-report.cameIn"),
     went: t("session.work-report.wentOut"),
   };
+  const axisWords = ({ day, size, latest }: WorkAxisLabel): Words => [
+    latest || day === row?.from ? "wkr-label is-strong" : "wkr-label",
+    workAxisText(day, size, at.today),
+  ];
   const wide = useWordWidths(room, [
     ["wkr-gap", noRecord],
     ["wkr-key", names.line],
     ...chart.lineTicks.map((tick): Words => ["wkr-label", workFigure(tick)]),
+    ...chart.labels.map(axisWords),
     ...[ends.opening, ends.closing].flatMap((value): Words[] =>
       value === null ? [] : [["wkr-word", workFigure(value)]],
     ),
   ]);
   const figureWide = (text: string) => wide("wkr-word", text);
+  const least = chart.labels[0]?.size === "month" ? 34 : 52;
+  // A day in another year has its year too, which takes twice the room. Days
+  // of one year all take the widest one's, so they stay evenly apart.
+  const labels = labelsThatFit(chart.labels, slot, ({ day }) =>
+    Math.max(
+      least,
+      ...chart.labels
+        .filter((other) => other.day.slice(0, 4) === day.slice(0, 4))
+        .map((other) => wide(...axisWords(other)) + LABEL_GAP),
+    ),
+  );
   const placed = endFigures(plot, ends, workFigure, figureWide);
   const figures = besideTip(placed, tip, figureWide);
   const gap = gapWords(
@@ -292,13 +306,10 @@ export function WorkChartPanel({
             {labels.map((label) => (
               <span
                 key={`day-${label.day}`}
-                className="wkr-label"
-                data-strong={
-                  label.latest || label.day === row?.from || undefined
-                }
+                className={axisWords(label)[0]}
                 style={{ left: x(label.at) + 2, top: foot + 5 }}
               >
-                {workAxisText(label.day, label.size, at.today)}
+                {axisWords(label)[1]}
               </span>
             ))}
             <ChartEnds
