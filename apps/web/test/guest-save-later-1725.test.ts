@@ -29,6 +29,7 @@ Object.assign(globalThis, {
 const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
+const { RowEditor } = await import("../src/work-orders/CloseOutProposal.tsx");
 const { reveal, roomFor, watchCheckResult } = await import(
   "../src/guest/check-result.ts"
 );
@@ -3318,6 +3319,86 @@ describe("a failure after the guest left", () => {
     });
   }
 
+  for (const press of [words.saveForLater, words.complete])
+    it(`keeps a bad quantity in an open row of Hum's draft on ${press}`, async () => {
+      const server = hum();
+      const ready = drafted("ready");
+      server.extra = {
+        ...ready,
+        closeout_draft: {
+          ...ready.closeout_draft,
+          proposal: {
+            ...ready.closeout_draft.proposal,
+            parts_used: [
+              { name: "Seal", quantity: 2 },
+              { name: "Pin", quantity: 1 },
+            ],
+          },
+        },
+      };
+      const setting = server.guests.closeOutSetting;
+      server.guests.closeOutSetting = async () => {
+        const result = await setting();
+        const none = { required: [], close_automatically: false };
+        result.value.rules = { ...result.value.rules, breakdown: none };
+        return result;
+      };
+      const guest = await open(server);
+      const given = guest.proposal();
+      const rowOf = (guestRow: boolean) =>
+        mount(
+          RowEditor as never,
+          {
+            row: given.view.rows.find((r: Props) => r.field === "parts_used"),
+            current: given.view.offer.parts_used,
+            lists: given.lists,
+            onDone: () => {},
+            onLeaveOut: () => {},
+            onCancel: () => {},
+            ...(guestRow && { guestRow: given.guestRow }),
+          } as never,
+        );
+      const input = (row: ReturnType<typeof rowOf>, label: string) =>
+        elements(row.tree()).find((e) => e.props["aria-label"] === label)
+          ?.props ?? assert.fail(label);
+      const row = rowOf(true);
+      const second = words.quantityLabel(2);
+      input(row, second).onChange({ target: { value: "0" } });
+      row.tree();
+      await guest.press(press);
+      assert.equal(guest.alert(), words.quantity);
+      assert.deepEqual(
+        [server.patches.length, server.status],
+        [0, "in_progress"],
+      );
+      assert.equal(input(row, second).value, "0");
+      const tied = input(row, second)["aria-describedby"];
+      assert.equal(
+        elements(row.tree()).find((e) => e.props.id === tied)?.props.children,
+        words.quantity,
+      );
+      for (const other of [
+        words.partNameLabel(1),
+        words.quantityLabel(1),
+        words.partNameLabel(2),
+      ])
+        assert.equal(input(row, other)["aria-invalid"], undefined, other);
+      input(row, second).onChange({ target: { value: "3" } });
+      row.tree();
+      assert.equal(guest.alert(), undefined);
+      assert.equal(input(row, second)["aria-invalid"], undefined);
+      // Staff keep their row as it was.
+      const staff = rowOf(false);
+      input(staff, second).onChange({ target: { value: "0" } });
+      elements(staff.tree())
+        .find((e) => e.props.children === words.draft.done)
+        ?.props.onClick();
+      assert.ok(
+        elements(staff.tree()).some((e) => e.props.className === "co-error"),
+      );
+      assert.equal(input(staff, second)["aria-invalid"], undefined);
+    });
+
   it("moves edited suggestions once and keeps them after dismissal", async () => {
     const server = hum();
     const ready = drafted("ready");
@@ -5983,6 +6064,34 @@ describe("guest recovery across visits", () => {
       assert.equal(tied(name), null);
       guest.part(qty, "1");
       assert.equal(tied(qty), null);
+    });
+
+    it("marks for Complete exactly what it marks for a save", async () => {
+      const rows: [string, string, string, string[]][] = [
+        ["Seal", "1", "0", [words.quantityLabel(2)]],
+        ["Seal", "0", "0", [qty, words.quantityLabel(2)]],
+      ];
+      for (const [name1, qty1, qty2, wrong] of rows) {
+        const marked = async (press: string) => {
+          const guest = await openForComplete(hum());
+          await guest.press(words.addPart);
+          guest.part(name, name1);
+          guest.part(qty, qty1);
+          await guest.press(words.addPart);
+          guest.part(words.partNameLabel(2), "Gasket");
+          guest.part(words.quantityLabel(2), qty2);
+          await guest.press(press);
+          return guest.rows().flatMap((e) => {
+            if (e.type !== "input" || !e.props["aria-invalid"]) return [];
+            const by = e.props["aria-describedby"];
+            const line = guest.rows().find((row) => row.props.id === by);
+            assert.equal(line?.props.children, words.quantity);
+            return [e.props["aria-label"]];
+          });
+        };
+        assert.deepEqual(await marked(words.saveForLater), wrong);
+        assert.deepEqual(await marked(words.complete), wrong);
+      }
     });
 
     it("saves both named parts and the recovered note while another quantity waits", async () => {

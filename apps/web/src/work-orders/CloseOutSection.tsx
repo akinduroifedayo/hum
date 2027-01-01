@@ -385,12 +385,17 @@ export function CloseOutEditor({
   const [issue, setIssue] = useState<{
     text: string;
     /** The answer it is about, or Hum's draft. */
-    about?: CloseOutValueField | "draft" | undefined;
+    about?: CloseOutValueField | "draft" | "row" | undefined;
   } | null>(null);
   const problem = issue?.text ?? null;
+  const openRow = useRef<(() => string | null) | null>(null);
+  const guestRow = {
+    check: openRow,
+    onSettled: () => setIssue((last) => (last?.about === "row" ? null : last)),
+  };
   const setProblem = (
     text: string | null,
-    about?: CloseOutValueField | "draft",
+    about?: CloseOutValueField | "draft" | "row",
   ) => setIssue(text === null ? null : { text, about });
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [typing, setTyping] = useState("");
@@ -1164,6 +1169,8 @@ export function CloseOutEditor({
     }
     if (saveForLater && quantityWaits(selected))
       return setProblem(words.partBlank, "parts_used");
+    const wrong = openRow.current?.();
+    if (wrong) return setProblem(wrong, "row");
     if (!beginPress("complete")) return;
     setBusy(true);
     setProblem(null);
@@ -1215,6 +1222,8 @@ export function CloseOutEditor({
 
   const saveLater = async () => {
     if (lock.current || !online || blocked()) return;
+    const wrong = openRow.current?.();
+    if (wrong) return setProblem(wrong, "row");
     const incomplete = quantityWaits(selected);
     if (Object.keys(changes).length === 0) {
       if (incomplete) return setProblem(words.partBlank, "parts_used");
@@ -1338,16 +1347,18 @@ export function CloseOutEditor({
   // Ties a guest's save error to the input it is about.
   const problemId = `${base}-issue`;
   const about = guest && inlineShown ? issue?.about : undefined;
-  const faulty = (is: boolean) =>
-    is ? { "aria-invalid": true, "aria-describedby": problemId } : undefined;
-  const partFaults =
-    about === "parts_used" && problem
-      ? faultyParts(
-          draft,
-          problem,
-          lists ?? defaultCloseOutSetting.lists[order.work_type],
-        )
-      : undefined;
+  const faulty = (is: boolean, by = problemId) =>
+    is ? { "aria-invalid": true, "aria-describedby": by } : undefined;
+  const saveFault = about === "parts_used" ? problem : null;
+  const partFault = saveFault ?? (guest && errors.parts);
+  const partFaultId = saveFault ? problemId : errorId("parts");
+  const partFaults = partFault
+    ? faultyParts(
+        draft,
+        partFault,
+        lists ?? defaultCloseOutSetting.lists[order.work_type],
+      )
+    : undefined;
 
   const pickField = (which: PickList) => {
     const label = closeOutFieldLabels[which];
@@ -1505,6 +1516,7 @@ export function CloseOutEditor({
           <CloseOutProposal
             view={proposal}
             moved={moved}
+            {...(guest && { guestRow })}
             choiceSummary={choices?.inProposal ? choices.summary : null}
             choiceInstruction={choices?.proposalInstruction}
             choiceLocked={!!choices?.locked}
@@ -1642,8 +1654,11 @@ export function CloseOutEditor({
                         placeholder={words.partName}
                         value={part.name}
                         disabled={busy}
-                        aria-invalid={partsError ? true : undefined}
-                        {...faulty(partFaults?.get(part.id) === "name")}
+                        aria-invalid={!guest && partsError ? true : undefined}
+                        {...faulty(
+                          partFaults?.get(part.id) === "name",
+                          partFaultId,
+                        )}
                         onFocus={() => setTyping(part.name)}
                         onChange={(e) => {
                           edit(
@@ -1662,7 +1677,10 @@ export function CloseOutEditor({
                       aria-label={words.quantityLabel(i + 1)}
                       value={part.quantity}
                       disabled={busy}
-                      {...faulty(partFaults?.get(part.id) === "quantity")}
+                      {...faulty(
+                        partFaults?.get(part.id) === "quantity",
+                        partFaultId,
+                      )}
                       onChange={(e) =>
                         edit(
                           changePartRow(draft, part.id, {

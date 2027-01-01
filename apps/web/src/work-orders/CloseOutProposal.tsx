@@ -8,7 +8,7 @@ import {
   type ProposalField,
   pickLists,
 } from "@hum/session";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Select } from "@/select.tsx";
 import { closeOutCopy } from "../close-out-copy.ts";
 import {
@@ -24,6 +24,7 @@ import {
   changePartRow,
   choosePick,
   draftOfCloseOut,
+  faultyParts,
   pickChoices,
   quantityWaits,
   removePartRow,
@@ -62,6 +63,7 @@ export function CloseOutProposal({
   choiceHelp,
   confirmId,
   moved,
+  guestRow,
   onDismiss,
   onRetry,
 }: {
@@ -81,6 +83,7 @@ export function CloseOutProposal({
   choiceHelp?: string | undefined;
   confirmId?: string;
   moved?: readonly ProposalField[];
+  guestRow?: GuestRow;
   onConfirmAll: () => void;
   onDismiss: () => void;
   /** Try again, for the technician or a stand-in; undefined hides it. */
@@ -194,6 +197,7 @@ export function CloseOutProposal({
                   row.field in edits ? edits[row.field] : view.offer[row.field]
                 }
                 lists={lists}
+                guestRow={guestRow}
                 onDone={(value) => {
                   onEdits(withRowEdit(edits, view.offer, row.field, value));
                   setEditing(null);
@@ -303,10 +307,18 @@ function RowLine({
   );
 }
 
-function RowEditor({
+/** A guest's open row. A save asks it first, so a bad quantity isn't lost. */
+export type GuestRow = {
+  /** Shows and returns what is wrong with a changed quantity. */
+  check: React.RefObject<(() => string | null) | null>;
+  onSettled: () => void;
+};
+
+export function RowEditor({
   row,
   current,
   lists,
+  guestRow,
   onDone,
   onLeaveOut,
   onCancel,
@@ -314,6 +326,7 @@ function RowEditor({
   row: ProposalRow;
   current: DraftProposal[ProposalField] | undefined;
   lists: PickLists | null;
+  guestRow?: GuestRow | undefined;
   onDone: (value: DraftProposal[ProposalField]) => void;
   onLeaveOut: () => void;
   onCancel: () => void;
@@ -345,10 +358,36 @@ function RowEditor({
         : valuesOfDraft(working)[field];
 
   const [opened] = useState(() => JSON.stringify(value()));
-  useUnsavedDraft(
-    "close-out",
-    quantityWaits(working) || JSON.stringify(value()) !== opened,
-  );
+  const changed = quantityWaits(working) || JSON.stringify(value()) !== opened;
+  useUnsavedDraft("close-out", changed);
+
+  const check = guestRow?.check;
+  useEffect(() => {
+    if (!check || field !== "parts_used") return;
+    check.current = () => {
+      const v = value();
+      const wrong = !changed
+        ? null
+        : quantityWaits(working)
+          ? closeOutCopy.partBlank
+          : v && rowEditProblem(field, v, lists);
+      if (wrong) setProblem(wrong);
+      return wrong;
+    };
+    return () => {
+      check.current = null;
+    };
+  });
+  const settled = guestRow?.onSettled;
+  // Corrected or closed: the save's copy of the message goes too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the message ends it
+  useEffect(() => (problem ? settled : undefined), [problem]);
+  const faults =
+    guestRow && problem && lists
+      ? faultyParts(working, problem, lists)
+      : undefined;
+  const faulty = (is: boolean) =>
+    is ? { "aria-invalid": true, "aria-describedby": errorId } : undefined;
 
   const done = () => {
     const v = value();
@@ -431,6 +470,7 @@ function RowEditor({
                   aria-label={closeOutCopy.partNameLabel(i + 1)}
                   placeholder={closeOutCopy.partName}
                   value={part.name}
+                  {...faulty(faults?.get(part.id) === "name")}
                   onChange={(e) => {
                     setWorking(
                       changePartRow(working, part.id, { name: e.target.value }),
@@ -445,6 +485,7 @@ function RowEditor({
                 className="hum-input co-quantity wo-mono"
                 aria-label={closeOutCopy.quantityLabel(i + 1)}
                 value={part.quantity}
+                {...faulty(faults?.get(part.id) === "quantity")}
                 onChange={(e) => {
                   setWorking(
                     changePartRow(working, part.id, {
