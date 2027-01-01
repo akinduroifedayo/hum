@@ -7,22 +7,26 @@
 // - routes: every ROUTE_RULES entry, by method and path, with its rule, the
 //   action or roles that rule resolves to, its agent policy and its MCP tools.
 // - sync: every operation and command of each writable SYNC_REGISTRY table.
-// - MCP: every tool, and every move the status tool takes, by the call it makes.
+// - MCP: every tool by the route it calls, and every move of the status tool by
+//   its own record of where it goes.
 // - client controls: every top-level declaration in apps/web/src and
-//   apps/mobile/src whose JSX sets a gesture prop (GESTURE_PROPS). src/ui and
-//   src/ui-proof are copied parts and a dev page, so they don't count.
+//   apps/mobile/src whose JSX sets a gesture prop (GESTURE_PROPS), and for a
+//   mapped one, which props. src/ui and src/ui-proof are copied parts and a dev
+//   page, so they don't count.
 //
-// What it can't see: a button added inside a declaration that already counts,
-// a gesture that isn't one of those JSX props (Gesture.Tap(), a DOM listener,
-// props spread from an object), and a client operation with no JSX of its own,
-// such as a new offline queue. Mapped .ts files are only checked to still
-// declare what the map names. Controls older than this check that nobody has
-// matched to an operation are listed by name in hum-ai-unreconciled-controls.csv,
-// which may only shrink.
+// What it can't see: a button added inside a declaration nobody has mapped, or
+// beside one with the same prop; a gesture that isn't one of those JSX props
+// (Gesture.Tap(), a DOM listener, props spread from an object); and a client
+// operation with no JSX of its own, such as a new offline queue.
+//
+// Two digests pin what must not drift: the baseline operations' meaning, and
+// the controls that had no operation when the check began. They are tripwires:
+// changing one on purpose is possible, and shows in the diff.
 //
 // It judges the map, never behavior: nothing here is evidence that an
 // operation works on web, iOS or Android.
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,8 +39,8 @@ export const MAPS = {
   routes: "specs/hum-ai-routes.csv",
   surfaces: "specs/hum-ai-surfaces.csv",
   roles: "specs/hum-ai-roles.csv",
+  moves: "specs/hum-ai-moves.csv",
   unreconciled: "specs/hum-ai-unreconciled-controls.csv",
-  operations: "specs/hum-ai-operations.md",
 };
 const FROM = {
   routes: "apps/server/src/permissions.ts",
@@ -45,11 +49,15 @@ const FROM = {
   sync: "packages/sync/src/registry.ts",
   roles: "packages/session/src/roles.ts",
 };
-const HELP = `${MAPS.operations}, "When the coverage check fails"`;
+const HELP = 'specs/hum-ai-operations.md, "When the coverage check fails"';
 
 export const BASELINE = 670;
-/** Controls with no operation when the check began. Lower these, never raise them. */
-export const UNRECONCILED_LIMIT = { web: 873, mobile: 619 };
+/** Each baseline operation's ID, target path and task, as at 24f7fc8d5. */
+export const BASELINE_DIGEST =
+  "2fb7f4551cb4ff4df8242e5cef86914ca6a48053f14d93b0ec7c55e18d0a0d3f";
+/** Each control in the unreconciled list, which nobody edits. */
+export const UNRECONCILED_DIGEST =
+  "7d27087f998be0e726ea389497877a499966820b0dc5a1d6add31d4b12cf63af";
 
 export const PLATFORMS = ["web", "ios", "android"];
 const GESTURE_PROPS =
@@ -58,6 +66,24 @@ const STATUS_TOOL = "propose_work_order_status";
 const BEHAVIORS = ["untested", "pending", "unsupported", "failed"];
 const NO_REASON =
   /^(?:n\/?a|none|no|unknown|tbd|todo|excluded|internal|not applicable|not needed|no (?:literal )?(?:match|reference))\.?$/i;
+
+const digest = (entries) =>
+  createHash("sha256")
+    .update([...entries].sort().join("\n"))
+    .digest("hex");
+export const baselineDigest = (register) =>
+  digest(
+    register
+      .filter((row) => numberOf(row.operation) <= BASELINE)
+      .map((row) => `${row.operation}\t${row["target path"]}\t${row.task}`),
+  );
+const unreconciledKeys = (rows) =>
+  rows.flatMap((row) =>
+    splitNames(row.controls).map(
+      (name) => `apps/${row.surface}/src/${row.source} ${name}`,
+    ),
+  );
+export const unreconciledDigest = (rows) => digest(unreconciledKeys(rows));
 
 /** @param {string} text */
 export function parseCsv(text) {
@@ -201,7 +227,7 @@ export function syncEntries(registry) {
 }
 
 const declared = new Map();
-/** What a client file declares at its top level, and which of those take a gesture. */
+/** What a client file declares at its top level, and the gesture props each sets. */
 export function declarationsOf(file, text) {
   const key = `${file}\n${text}`;
   const known = declared.get(key);
@@ -219,10 +245,18 @@ export function declarationsOf(file, text) {
     for (const node of made) {
       const name = node.name?.getText() ?? "default";
       names.add(name);
-      const takesGesture = (at) =>
-        (ts.isJsxAttribute(at) && GESTURE_PROPS.test(at.name.getText())) ||
-        ts.forEachChild(at, takesGesture);
-      if (takesGesture(node)) controls.set(name, lineOf(node));
+      const gestures = new Set();
+      const look = (at) => {
+        if (ts.isJsxAttribute(at) && GESTURE_PROPS.test(at.name.getText()))
+          gestures.add(at.name.getText());
+        ts.forEachChild(at, look);
+      };
+      look(node);
+      if (gestures.size)
+        controls.set(name, {
+          line: lineOf(node),
+          gestures: [...gestures].sort().join("+"),
+        });
     }
   }
   const found = { names, controls };
@@ -268,10 +302,10 @@ function platformsOfFile(surface, file) {
 /**
  * Everything in the code that the map doesn't hold, holds differently, or
  * holds though it is gone.
- * @param {{ register: string, routes: string, surfaces: string, roles: string, unreconciled: string, operations: string }} maps Each map's text.
+ * @param {{ register: string, routes: string, surfaces: string, roles: string, moves: string, unreconciled: string }} maps Each map's text.
  * @param {{ routes: any[], sync: any[], mcp: any[], client: Map<string, string>, roles: Record<string, any>, roleNames: readonly string[] }} sources
  */
-export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
+export function checkCoverage(maps, sources) {
   /** @type {{ entry: string, from: string, problem: string, missing: string[], fix: string }[]} */
   const problems = [];
   const report = (entry, from, problem, missing, fix) =>
@@ -281,8 +315,33 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
   const routeRows = parseCsv(maps.routes);
   const surfaceRows = parseCsv(maps.surfaces);
   const roleRows = parseCsv(maps.roles);
+  const moveRows = parseCsv(maps.moves);
   const gapRows = parseCsv(maps.unreconciled);
 
+  const index = (rows, keyOf, file, kind = "") => {
+    const found = new Map();
+    for (const row of rows) {
+      const key = keyOf(row);
+      if (found.has(key))
+        report(
+          `${kind}${key}`,
+          file,
+          "is mapped twice",
+          ["one row for each entry"],
+          `Join its rows in ${file}.`,
+        );
+      found.set(key, row);
+    }
+    return found;
+  };
+  const gone = (entry, file, source) =>
+    report(
+      entry,
+      file,
+      `is mapped, but ${source} no longer has it`,
+      ["the source entry it describes"],
+      `Delete or correct its row in ${file}. Its operations stay in the register.`,
+    );
   const describe = (rule) =>
     rule
       .split(/ or |; /)
@@ -298,20 +357,23 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
   const seen = new Map();
   for (const row of register)
     seen.set(row.operation, [...(seen.get(row.operation) ?? []), row]);
+  let whole = true;
   for (let n = 1; n <= BASELINE; n++) {
     const rows = seen.get(idOf(n)) ?? [];
-    if (rows.length !== 1)
-      report(
-        `operation ${idOf(n)}`,
-        MAPS.register,
-        rows.length
-          ? `is there ${rows.length} times`
-          : "is gone or was renumbered",
-        [
-          `${idOf(n)} exactly once: the ${BASELINE} baseline operations are fixed`,
-        ],
-        `Restore the row in ${MAPS.register}. Give a new operation the next free ID.`,
-      );
+    if (rows.length === 1) continue;
+    whole = false;
+
+    report(
+      `operation ${idOf(n)}`,
+      MAPS.register,
+      rows.length
+        ? `is there ${rows.length} times`
+        : "is gone or was renumbered",
+      [
+        `${idOf(n)} exactly once: the ${BASELINE} baseline operations are fixed`,
+      ],
+      `Restore the row in ${MAPS.register}. Give a new operation the next free ID.`,
+    );
   }
   for (const [id, rows] of seen) {
     const from = MAPS.register;
@@ -321,7 +383,7 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
         `operation ${id}`,
         from,
         "isn't an operation ID",
-        ["an ID such as OP-671"],
+        ["an ID such as OP-672"],
         `Correct it in ${from}.`,
       );
       continue;
@@ -361,23 +423,14 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
         );
     }
   }
-  for (const [, id, target, task] of maps.operations.matchAll(
-    /^- (OP-\d+) · (\w+) · (.+)$/gm,
-  )) {
-    const row = seen.get(id)?.[0];
-    if (
-      row &&
-      (row["target path"] !== target ||
-        row.task !== task.replace(/ \(.+\)$/, ""))
-    )
-      report(
-        `operation ${id}`,
-        MAPS.register,
-        `reads "${row["target path"]} · ${row.task}", but ${MAPS.operations} says "${target} · ${task}"`,
-        ["the same operation under this ID in both"],
-        `Put the original back; a new operation takes the next free ID.`,
-      );
-  }
+  if (whole && baselineDigest(register) !== BASELINE_DIGEST)
+    report(
+      `operations ${idOf(1)} to ${idOf(BASELINE)}`,
+      MAPS.register,
+      "no longer mean what they did",
+      ["the original ID, target path and task of each baseline operation"],
+      `Find the entry with git diff 24f7fc8d581eb8657288bb0641cca7233e9fca22 -- ${MAPS.register} and put it back. A new operation takes the next free ID.`,
+    );
 
   const unknownIds = (ids) =>
     ids
@@ -422,19 +475,12 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
   };
 
   // Routes.
-  const routes = new Map();
-  for (const row of routeRows) {
-    const key = `${row.method} ${row["registered path"]}`;
-    if (routes.has(key))
-      report(
-        `route ${key}`,
-        MAPS.routes,
-        "is mapped twice",
-        ["one row for each route"],
-        `Join its rows in ${MAPS.routes}.`,
-      );
-    routes.set(key, row);
-  }
+  const routes = index(
+    routeRows,
+    (row) => `${row.method} ${row["registered path"]}`,
+    MAPS.routes,
+    "route ",
+  );
   const toolsAt = (key) =>
     new Set(sources.mcp.filter((m) => m.route === key).map((m) => m.tool));
   const routeKeys = new Set();
@@ -516,39 +562,64 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
       );
   }
   for (const key of routes.keys())
-    if (!routeKeys.has(key))
-      report(
-        `route ${key}`,
-        MAPS.routes,
-        `is mapped, but ${FROM.routes} no longer has it`,
-        ["the route it describes"],
-        `Delete or correct its row in ${MAPS.routes}. Its operations stay in the register.`,
-      );
+    if (!routeKeys.has(key)) gone(`route ${key}`, MAPS.routes, FROM.routes);
 
   // MCP tools and the status tool's moves.
-  for (const { tool, move, route } of sources.mcp) {
-    const entry = move ? `MCP move ${tool} ${move}` : `MCP tool ${tool}`;
-    const row = route && routes.get(route);
+  const answers = (route) => {
     const source = sources.routes.find(
       (r) => `${r.method} ${r.path}` === route,
     );
-    if (row && splitNames(row["MCP tools"]).includes(tool)) continue;
+    return [
+      `role: ${source ? `${source.roles} (${describe(source.roles)})` : "unknown, no route rule answers it"}`,
+      "platform: none of its own; an outside caller is counted apart from web, ios and android",
+    ];
+  };
+  const moves = index(
+    moveRows,
+    (row) => `${row.tool} ${row.move}`,
+    MAPS.moves,
+    "MCP move ",
+  );
+  const moveKeys = new Set();
+  for (const { tool, move, route } of sources.mcp) {
+    if (!move) {
+      if (splitNames(routes.get(route)?.["MCP tools"] ?? "").includes(tool))
+        continue;
+      report(
+        `MCP tool ${tool}`,
+        FROM.mcp,
+        "isn't mapped",
+        [
+          routes.has(route)
+            ? `its name beside ${route}`
+            : `operation ID: ${route ?? "the call it makes"} has no row`,
+          ...answers(route),
+        ],
+        `Put ${tool} under "MCP tools" on the row for the route it calls in ${MAPS.routes}, and check its operation IDs.`,
+      );
+      continue;
+    }
+    const key = `${tool} ${move}`;
+    moveKeys.add(key);
+    const row = moves.get(key);
+    const ids = idsOf(row?.["operation IDs"] ?? "");
+    const wrong = unknownIds(ids);
+    if (!ids.length) wrong.push("operation ID");
+    if (row && `${row.method} ${row.path}` !== route)
+      wrong.push(
+        `its destination: recorded as ${row.method} ${row.path}, now ${route ?? "no known route"}`,
+      );
+    if (!wrong.length) continue;
     report(
-      entry,
+      `MCP move ${key}`,
       FROM.mcp,
-      "isn't mapped",
-      [
-        row
-          ? `its name beside ${route}`
-          : `operation ID: ${route ?? "the call it makes"} has no row`,
-        `role: ${source ? `${source.roles} (${describe(source.roles)})` : "unknown, no route rule answers it"}`,
-        "platform: none of its own; an outside caller is counted apart from web, ios and android",
-      ],
-      row
-        ? `Add ${tool} to "MCP tools" on the row for ${route} in ${MAPS.routes}, and check its operation IDs.`
-        : `Add the route it calls to ${FROM.routes} and ${MAPS.routes}, with ${tool} under "MCP tools".`,
+      row ? "doesn't match its record" : "isn't mapped",
+      [...wrong, ...answers(route)],
+      `It calls ${route ?? "no known route"}. ${row ? "Correct" : "Add"} its record in ${MAPS.moves}: ${csvLine([tool, move, ...(route ?? "<method> <path>").split(" "), "<operation IDs>"])}`,
     );
   }
+  for (const key of moves.keys())
+    if (!moveKeys.has(key)) gone(`MCP move ${key}`, MAPS.moves, FROM.mcp);
   for (const [key, row] of routes)
     for (const tool of splitNames(row["MCP tools"]))
       if (routeKeys.has(key) && !toolsAt(key).has(tool))
@@ -561,19 +632,11 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
         );
 
   // Sync operations and commands, and the client controls.
-  const surfaces = new Map();
-  for (const row of surfaceRows) {
-    const key = `${row.surface} ${row["source or table"]} ${row.action}`;
-    if (surfaces.has(key))
-      report(
-        key,
-        MAPS.surfaces,
-        "is mapped twice",
-        ["one row for each action"],
-        `Join its rows in ${MAPS.surfaces}.`,
-      );
-    surfaces.set(key, row);
-  }
+  const surfaces = index(
+    surfaceRows,
+    (row) => `${row.surface} ${row["source or table"]} ${row.action}`,
+    MAPS.surfaces,
+  );
   const syncKeys = new Set();
   for (const { table, action, roles } of sources.sync) {
     const key = `sync ${table} ${action}`;
@@ -586,6 +649,7 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
         action,
         "<operation IDs>",
         "<or why it is excluded>",
+        "",
         "",
         roles,
         "web <state> | ios <state> | android <state>",
@@ -640,14 +704,7 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
   for (const [key, row] of surfaces) {
     const file = row["source or table"];
     if (row.surface === "sync") {
-      if (!syncKeys.has(key))
-        report(
-          key,
-          MAPS.surfaces,
-          `is mapped, but ${FROM.sync} no longer has it`,
-          ["the operation or command it describes"],
-          `Delete or correct its row in ${MAPS.surfaces}. Its operations stay in the register.`,
-        );
+      if (!syncKeys.has(key)) gone(key, MAPS.surfaces, FROM.sync);
       continue;
     }
     if (row.surface !== "web" && row.surface !== "mobile") {
@@ -685,10 +742,18 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
     if (!row.action.trim()) missing.push("action");
     const names = splitNames(row.controls);
     if (!names.length) missing.push("controls: what the file declares for it");
-    const made = declarationsOf(where, text).names;
+    const made = declarationsOf(where, text);
+    const gestures = names
+      .filter((name) => made.controls.has(name))
+      .map((name) => `${name}:${made.controls.get(name).gestures}`)
+      .join(" ");
+    if (row.gestures !== gestures)
+      missing.push(
+        `gestures: recorded as ${row.gestures || "none"}, now ${gestures || "none"}`,
+      );
     for (const name of names) {
       mapped.add(`${where} ${name}`);
-      if (!made.has(name))
+      if (!made.names.has(name))
         missing.push(`${name}, which the file no longer declares`);
     }
     if (missing.length)
@@ -702,48 +767,30 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
     cover(ids, "surface", row.roles, states);
   }
 
-  const gaps = new Set();
-  const gapCount = { web: 0, mobile: 0 };
-  for (const row of gapRows)
-    for (const name of splitNames(row.controls)) {
-      const where = `apps/${row.surface}/src/${row.source}`;
-      const key = `${where} ${name}`;
-      gaps.add(key);
-      gapCount[row.surface]++;
-      const text = sources.client.get(where);
-      if (
-        text === undefined ||
-        !declarationsOf(where, text).controls.has(name) ||
-        mapped.has(key)
-      )
-        report(
-          `${row.surface} control ${name}`,
-          MAPS.unreconciled,
-          mapped.has(key)
-            ? `is now mapped in ${MAPS.surfaces}`
-            : `is no longer a control in ${where}`,
-          ["nothing: this list only shrinks"],
-          `Delete ${name} from ${MAPS.unreconciled}. If it moved, map its new place in ${MAPS.surfaces}.`,
-        );
-    }
-  for (const surface of ["web", "mobile"])
-    if (gapCount[surface] > limit[surface])
-      report(
-        `${surface} controls`,
-        MAPS.unreconciled,
-        `lists ${gapCount[surface]}, more than the ${limit[surface]} it began with`,
-        ["a mapping for each new control"],
-        `Map them in ${MAPS.surfaces} instead. This list only shrinks.`,
-      );
+  const gaps = new Set(unreconciledKeys(gapRows));
+  if (unreconciledDigest(gapRows) !== UNRECONCILED_DIGEST)
+    report(
+      "the list of unreconciled controls",
+      MAPS.unreconciled,
+      "was edited",
+      ["a mapping for each new or renamed control; the list is frozen"],
+      `See what changed with git diff origin/main -- ${MAPS.unreconciled}, put it back, and map the control in ${MAPS.surfaces}.`,
+    );
+  const open = { web: 0, mobile: 0 };
   let controls = 0;
   for (const [where, text] of sources.client) {
     const [, surface, file] =
       /^apps\/(web|mobile)\/src\/(.+\.tsx)$/.exec(where) ?? [];
     if (!surface || /^ui(?:-proof)?\//.test(file)) continue;
-    for (const [name, line] of declarationsOf(where, text).controls) {
+    for (const [name, { line, gestures }] of declarationsOf(where, text)
+      .controls) {
       controls++;
       const key = `${where} ${name}`;
-      if (mapped.has(key) || gaps.has(key)) continue;
+      if (mapped.has(key)) continue;
+      if (gaps.has(key)) {
+        open[surface]++;
+        continue;
+      }
       const on = platformsOfFile(surface, file);
       const paste = csvLine([
         surface,
@@ -752,6 +799,7 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
         "<operation IDs>",
         "<or why it is excluded>",
         name,
+        `${name}:${gestures}`,
         "<role>",
         on.map((p) => `${p} unverified`).join(" | "),
       ]);
@@ -775,7 +823,7 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
       .flatMap((s) => s.roles.split(/ or |; /))
       .filter((part) => Object.hasOwn(sources.roles, part)),
   );
-  const roleMap = new Map(roleRows.map((row) => [row.action, row]));
+  const roleMap = index(roleRows, (row) => row.action, MAPS.roles, "action ");
   for (const action of used) {
     const real = sources.roles[action];
     const now = [
@@ -800,13 +848,7 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
   }
   for (const action of roleMap.keys())
     if (!used.has(action))
-      report(
-        `action ${action}`,
-        MAPS.roles,
-        "is mapped, but no route or sync change asks for it",
-        ["the action it describes"],
-        `Delete its row in ${MAPS.roles}.`,
-      );
+      gone(`action ${action}`, MAPS.roles, "every route and sync rule");
 
   // Each operation keeps the evidence its basis claims, and a new one is settled.
   for (const [id, [row]] of seen) {
@@ -866,7 +908,7 @@ export function checkCoverage(maps, sources, limit = UNRECONCILED_LIMIT) {
       tools: new Set(sources.mcp.map((m) => m.tool)).size,
       moves: sources.mcp.filter((m) => m.move).length,
       controls,
-      unreconciled: gapCount,
+      unreconciled: open,
       unknown: Object.fromEntries(
         PLATFORMS.map((platform) => [
           platform,
@@ -1023,7 +1065,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const { unknown, unreconciled } = counts;
     console.log(
       [
-        `HumAI operation inventory matches the code: ${counts.operations} operations, ${counts.routes} routes, ${counts.sync} sync actions on ${counts.syncTables} tables, ${counts.clientRows} client mappings, ${counts.tools} MCP tools and ${counts.moves} status moves.`,
+        `HumAI operation inventory matches the code: ${counts.operations} operations (${counts.baseline} baseline), ${counts.routes} routes, ${counts.sync} sync actions on ${counts.syncTables} tables, ${counts.clientRows} client mappings, ${counts.tools} MCP tools and ${counts.moves} status moves.`,
         `Still open, and still counted: platform unknown for ${unknown.web} operations on web, ${unknown.ios} on ios and ${unknown.android} on android; ${unreconciled.web} web and ${unreconciled.mobile} mobile controls with no operation (${MAPS.unreconciled}). No behavior is checked here.`,
       ].join("\n"),
     );

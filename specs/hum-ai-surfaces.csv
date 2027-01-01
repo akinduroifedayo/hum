@@ -1,118 +1,118 @@
-surface,source or table,action,operation IDs,excluded,controls,roles,platforms
-sync,sync_conflict,settle,OP-207,,,settleOwnConflict,web unknown | ios unknown | android unknown
-sync,sync_conflict,undo,OP-215,,,settleOwnConflict,web unknown | ios unknown | android unknown
-sync,sync_conflict,accept,OP-654,,,settleAnyConflict,web unknown | ios unknown | android unknown
-sync,sync_conflict,reject,OP-655,,,settleAnyConflict,web unknown | ios unknown | android unknown
-sync,location,create,OP-121,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
-sync,location,update,OP-122,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
-sync,asset,create,OP-118,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
-sync,asset,update,OP-119,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
-sync,asset,state,OP-427,,,moveAsset,web unknown | ios unknown | android unknown
-sync,asset,move,OP-120,,,moveAsset,web unknown | ios unknown | android unknown
-sync,asset,retire,OP-124,,,retireAsset,web unknown | ios unknown | android unknown
-sync,asset,restore,OP-428,,,retireAsset,web unknown | ios unknown | android unknown
-sync,asset,score,OP-429,,,scoreCriticality,web unknown | ios unknown | android unknown
-sync,label_print,create,OP-130,,,printQrLabels,web unknown | ios unknown | android unknown
-sync,equipment_flag_photo,create,OP-042,,,flagEquipment,web unknown | ios unknown | android unknown
-sync,equipment_flag,create,OP-123,,,flagEquipment,web unknown | ios unknown | android unknown
-sync,equipment_flag,edit,OP-441,,,flagEquipment,web unknown | ios unknown | android unknown
-sync,equipment_flag,withdraw,OP-442,,,flagEquipment,web unknown | ios unknown | android unknown
-sync,equipment_flag,add,OP-443,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
-sync,equipment_flag,attach,OP-444,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
-sync,equipment_flag,dismiss,OP-445,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
-sync,asset_downtime,create,OP-109,,,recordAssetDowntime or recordStopWithoutWorkOrder,web unknown | ios unknown | android unknown
-sync,asset_downtime,downtime_restart,OP-109,,,recordAssetDowntime or recordStopWithoutWorkOrder,web unknown | ios unknown | android unknown
-sync,asset_downtime,downtime_correct,OP-110 OP-111,,,correctAssetDowntime,web unknown | ios unknown | android unknown
-sync,asset_downtime,downtime_link,OP-452,,,linkAssetDowntime,web unknown | ios unknown | android unknown
-sync,asset_downtime,downtime_unlink,OP-453,,,correctAssetDowntime,web unknown | ios unknown | android unknown
-sync,work_order,create,OP-142,,,planWorkOrders or startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order,update,OP-143 OP-051 OP-052,,,editWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order,plan,OP-460,,,planWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order,schedule,OP-048,,,planWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order,start,OP-147,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order,complete,OP-040,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order,close,OP-044,,,closeWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order,back,OP-461,,,moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order,cancel,OP-150,,,moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order,reopen,OP-151,,,closeWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order,priority,OP-144,,,overridePriority,web unknown | ios unknown | android unknown
-sync,work_order,readiness_applies,OP-509,,,chooseReadinessChecks,web unknown | ios unknown | android unknown
-sync,work_order,readiness_mark,OP-510,,,markPartsKittedCheck or markMachineOrToolsCheck or markPermitOrLockoutCheck,web unknown | ios unknown | android unknown
-sync,work_order,hold,OP-148,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order,resume,OP-149,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order,undo_hold,OP-465,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order,reserve_part,OP-078,,,reserveParts,web unknown | ios unknown | android unknown
-sync,work_order,move_part_reservation,OP-500,,,movePartReservations,web unknown | ios unknown | android unknown
-sync,work_order,pick_part_reservation,OP-081,,,kitPartReservations,web unknown | ios unknown | android unknown
-sync,work_order,mark_part_kit_ready,OP-508,,,kitPartReservations,web unknown | ios unknown | android unknown
-sync,part_movement,create,OP-070 OP-071,,,issueParts or returnParts,web unknown | ios unknown | android unknown
-sync,part_bin_count,create,OP-074,,,recordBinCount,web unknown | ios unknown | android unknown
-sync,serial_spare_repair_cycle,create,OP-602,,,inspectSerialSpare,web unknown | ios unknown | android unknown
-sync,serial_spare_action,create,OP-604 OP-605,,,inspectSerialSpare,web unknown | ios unknown | android unknown
-sync,part_transfer_site,dispatch_part_transfer,OP-072,,,dispatchPartTransfers,web unknown | ios unknown | android unknown
-sync,part_transfer_site,receive_part_transfer,OP-652,,,receivePartTransfers,web unknown | ios unknown | android unknown
-sync,work_order_time,create,OP-085,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order_closeout,create,OP-039,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order_closeout,update,OP-039,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order_closeout,confirm,OP-466,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order_closeout,confirm_for,OP-467,,,confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
-sync,work_order_closeout,confirm_draft,OP-043,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,work_order_closeout,confirm_draft_for,OP-468,,,confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
-sync,work_order_closeout,dismiss_draft,OP-469,,,startAndCompleteWork or confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
-sync,checklist_result,create,OP-478,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,checkpoint_result,create,OP-477,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,checklist_signoff,create,OP-035,,,startAndCompleteWork,web unknown | ios unknown | android unknown
-sync,checklist_finding_response,create,OP-032,,,startAndCompleteWork or planWorkOrders,web unknown | ios unknown | android unknown
-sync,work_order_other_cost,create,OP-087,,,addOtherCost,web unknown | ios unknown | android unknown
-sync,comment,create,OP-135,,,commentOnRecords,web unknown | ios unknown | android unknown
-sync,comment_version,create,OP-136 OP-138,,,commentOnRecords,web unknown | ios unknown | android unknown
-sync,media,create,OP-041 OP-042 OP-656,,,startAndCompleteWork or editWorkOrders or planWorkOrders or closeWorkOrders or moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
-sync,request,create,OP-013,,,triageRequests,web unknown | ios unknown | android unknown
-sync,request,approve,OP-015,,,triageRequests,web unknown | ios unknown | android unknown
-sync,request,merge,OP-589,,,triageRequests,web unknown | ios unknown | android unknown
-sync,request,reject,OP-016,,,triageRequests,web unknown | ios unknown | android unknown
-sync,request,update,OP-657,,,triageRequests,web unknown | ios unknown | android unknown
-sync,pm,skip,OP-061,,,skipPmCycle,web unknown | ios unknown | android unknown
-sync,meter_reading,create,OP-159,,,recordMeterReading,web unknown | ios unknown | android unknown
-mobile,labels/ScanScreen.tsx,scan code,OP-129,,ScanScreen ScannerBar TypeCode,unknown,ios unverified | android unverified
-mobile,flags/scan.ts,scan code,OP-129,,locationFromScan,unknown,ios unverified | android unverified
-mobile,parts/scan-sheet.tsx,scan code,OP-129,,ScanSheet,unknown,ios unverified | android unverified
-mobile,assets/EquipmentFilter.tsx,filter equipment,OP-658,,EquipmentFilters,unknown,ios unverified | android unverified
-mobile,work-orders/WorkFilterSheet.tsx,filter work orders,OP-659,,WorkFilterSheet Choice,unknown,ios unverified | android unverified
-mobile,requests/filter.ts,filter requests,OP-660,,requestFilterOf,unknown,ios unverified | android unverified
-mobile,work-orders/voice-capture.ts,record voice,OP-041,,voiceActionOf,unknown,ios unverified | android unverified
-mobile,work-orders/speech.ts,enable live transcript,OP-661,,phoneRecognizer,unknown,ios unverified | android unverified
-mobile,sync/lane.ts,inspect sync status,OP-203,,pendingOf syncLane,unknown,ios unverified | android unverified
-mobile,sync/lane.ts,retry sync,OP-206,,syncLane,unknown,ios unverified | android unverified
-mobile,SignedIn.tsx,discard pending edit,OP-208,,SignedIn,unknown,ios unverified | android unverified
-mobile,comments/Thread.tsx,discard pending edit,OP-208,,PhoneCommentRow,unknown,ios unverified | android unverified
-mobile,documents/offline-notes.ts,annotate document,OP-572,,queueOfflineDocumentNote,unknown,ios unverified | android unverified
-mobile,documents/offline-notes.ts,discard offline note,OP-662,,discardOfflineDocumentNote,unknown,ios unverified | android unverified
-mobile,documents/phone-copies.ts,store local document,OP-663,,phoneCopies,unknown,ios unverified | android unverified
-mobile,audit/local.ts,inspect audit,OP-209,,localEditsFor,unknown,ios unverified | android unverified
-mobile,requests/offline.ts,submit request,OP-013,,resumeRequestSends,unknown,ios unverified | android unverified
-mobile,inbox/use-read-undo.ts,undo read,OP-664,,useReadUndo,unknown,ios unverified | android unverified
-mobile,work-orders/WeekConflicts.tsx,check readiness,OP-045,,RowConflicts ConflictItems,unknown,ios unverified | android unverified
-mobile,work-orders/WeekConflicts.tsx,simulate move,OP-046,,RowConflicts ConflictItems,unknown,ios unverified | android unverified
-mobile,parts/part-issue-queue.ts,issue,OP-070,,queuePartMovement,unknown,ios unverified | android unverified
-mobile,parts/transfer-queue.ts,transfer,OP-072,,transferQueue,unknown,ios unverified | android unverified
-mobile,work-orders/part-kit-queue.ts,record pickup,OP-081,,queuePartKit,unknown,ios unverified | android unverified
-mobile,requests/useSuggestions.ts,find duplicates,OP-011,,useSuggestions,unknown,ios unverified | android unverified
-mobile,requests/useSuggestions.ts,compare urgency,OP-012,,useSuggestions,unknown,ios unverified | android unverified
-web,requests/useSuggestions.ts,find duplicates,OP-011,,useSuggestions,unknown,web unverified
-web,requests/useSuggestions.ts,compare urgency,OP-012,,useSuggestions,unknown,web unverified
-web,import/RecordGrid.tsx,navigate import grid,OP-665,,RecordGrid,unknown,web unverified
-web,labels/PrintLabels.tsx,print label,OP-130,,PrintLabels CopiesStepper,unknown,web unverified
-web,people/CopyLink.tsx,copy access link,OP-666,,CopyButton,unknown,web unverified
-web,guest/unsent-photos.ts,manage unsent photos,OP-667,,createUnsentPhotos,unknown,web unverified
-web,locations/MainPhotoDialog.tsx,choose main photo,OP-668,,MainPhotoDialog,unknown,web unverified
-web,nameplate-photo.ts,prepare nameplate photo,OP-669,,platePhotoOf,unknown,web unverified
-web,pm-compliance-filters.ts,filter compliance,OP-670,,pmComplianceFilterChoices,unknown,web unverified
-web,planner/Conflicts.tsx,simulate move,OP-046,,ConflictList ConflictItems,unknown,web unverified
-web,conflicts/FieldReview.tsx,compare versions,OP-204,,FieldMark OpenClashes,unknown,web unverified
-web,conflicts/FieldReview.tsx,resolve conflict,OP-207,,OpenClashes,unknown,web unverified
-web,conflicts/useProposalUndo.ts,undo,OP-215,,useProposalUndo,unknown,web unverified
-web,conflicts/useDecisionUndo.ts,undo,OP-215,,useDecisionUndo,unknown,web unverified
-web,pms/pm-drafts/PmDraftSource.tsx,verify interval,OP-056,,SourcePlate SourceSheet,unknown,web unverified
-web,pms/pm-drafts/PmDraftReview.tsx,compare revisions,OP-024,,PmDraftReview,unknown,web unverified
-web,reports/CyclePlot.tsx,drill down,OP-099,,CyclePlot,unknown,web unverified
+surface,source or table,action,operation IDs,excluded,controls,gestures,roles,platforms
+sync,sync_conflict,settle,OP-207,,,,settleOwnConflict,web unknown | ios unknown | android unknown
+sync,sync_conflict,undo,OP-215,,,,settleOwnConflict,web unknown | ios unknown | android unknown
+sync,sync_conflict,accept,OP-654,,,,settleAnyConflict,web unknown | ios unknown | android unknown
+sync,sync_conflict,reject,OP-655,,,,settleAnyConflict,web unknown | ios unknown | android unknown
+sync,location,create,OP-121,,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
+sync,location,update,OP-122,,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
+sync,asset,create,OP-118,,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
+sync,asset,update,OP-119,,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
+sync,asset,state,OP-427,,,,moveAsset,web unknown | ios unknown | android unknown
+sync,asset,move,OP-120,,,,moveAsset,web unknown | ios unknown | android unknown
+sync,asset,retire,OP-124,,,,retireAsset,web unknown | ios unknown | android unknown
+sync,asset,restore,OP-428,,,,retireAsset,web unknown | ios unknown | android unknown
+sync,asset,score,OP-429,,,,scoreCriticality,web unknown | ios unknown | android unknown
+sync,label_print,create,OP-130,,,,printQrLabels,web unknown | ios unknown | android unknown
+sync,equipment_flag_photo,create,OP-042,,,,flagEquipment,web unknown | ios unknown | android unknown
+sync,equipment_flag,create,OP-123,,,,flagEquipment,web unknown | ios unknown | android unknown
+sync,equipment_flag,edit,OP-441,,,,flagEquipment,web unknown | ios unknown | android unknown
+sync,equipment_flag,withdraw,OP-442,,,,flagEquipment,web unknown | ios unknown | android unknown
+sync,equipment_flag,add,OP-443,,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
+sync,equipment_flag,attach,OP-444,,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
+sync,equipment_flag,dismiss,OP-445,,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
+sync,asset_downtime,create,OP-109,,,,recordAssetDowntime or recordStopWithoutWorkOrder,web unknown | ios unknown | android unknown
+sync,asset_downtime,downtime_restart,OP-671,,,,recordAssetDowntime or recordStopWithoutWorkOrder,web unknown | ios unverified | android unverified
+sync,asset_downtime,downtime_correct,OP-110 OP-111,,,,correctAssetDowntime,web unknown | ios unknown | android unknown
+sync,asset_downtime,downtime_link,OP-452,,,,linkAssetDowntime,web unknown | ios unknown | android unknown
+sync,asset_downtime,downtime_unlink,OP-453,,,,correctAssetDowntime,web unknown | ios unknown | android unknown
+sync,work_order,create,OP-142,,,,planWorkOrders or startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order,update,OP-143 OP-051 OP-052,,,,editWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order,plan,OP-460,,,,planWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order,schedule,OP-048,,,,planWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order,start,OP-147,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order,complete,OP-040,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order,close,OP-044,,,,closeWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order,back,OP-461,,,,moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order,cancel,OP-150,,,,moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order,reopen,OP-151,,,,closeWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order,priority,OP-144,,,,overridePriority,web unknown | ios unknown | android unknown
+sync,work_order,readiness_applies,OP-509,,,,chooseReadinessChecks,web unknown | ios unknown | android unknown
+sync,work_order,readiness_mark,OP-510,,,,markPartsKittedCheck or markMachineOrToolsCheck or markPermitOrLockoutCheck,web unknown | ios unknown | android unknown
+sync,work_order,hold,OP-148,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order,resume,OP-149,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order,undo_hold,OP-465,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order,reserve_part,OP-078,,,,reserveParts,web unknown | ios unknown | android unknown
+sync,work_order,move_part_reservation,OP-500,,,,movePartReservations,web unknown | ios unknown | android unknown
+sync,work_order,pick_part_reservation,OP-081,,,,kitPartReservations,web unknown | ios unknown | android unknown
+sync,work_order,mark_part_kit_ready,OP-508,,,,kitPartReservations,web unknown | ios unknown | android unknown
+sync,part_movement,create,OP-070 OP-071,,,,issueParts or returnParts,web unknown | ios unknown | android unknown
+sync,part_bin_count,create,OP-074,,,,recordBinCount,web unknown | ios unknown | android unknown
+sync,serial_spare_repair_cycle,create,OP-602,,,,inspectSerialSpare,web unknown | ios unknown | android unknown
+sync,serial_spare_action,create,OP-604 OP-605,,,,inspectSerialSpare,web unknown | ios unknown | android unknown
+sync,part_transfer_site,dispatch_part_transfer,OP-072,,,,dispatchPartTransfers,web unknown | ios unknown | android unknown
+sync,part_transfer_site,receive_part_transfer,OP-652,,,,receivePartTransfers,web unknown | ios unknown | android unknown
+sync,work_order_time,create,OP-085,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order_closeout,create,OP-039,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order_closeout,update,OP-039,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order_closeout,confirm,OP-466,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order_closeout,confirm_for,OP-467,,,,confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
+sync,work_order_closeout,confirm_draft,OP-043,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,work_order_closeout,confirm_draft_for,OP-468,,,,confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
+sync,work_order_closeout,dismiss_draft,OP-469,,,,startAndCompleteWork or confirmCloseOutForTechnician,web unknown | ios unknown | android unknown
+sync,checklist_result,create,OP-478,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,checkpoint_result,create,OP-477,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,checklist_signoff,create,OP-035,,,,startAndCompleteWork,web unknown | ios unknown | android unknown
+sync,checklist_finding_response,create,OP-032,,,,startAndCompleteWork or planWorkOrders,web unknown | ios unknown | android unknown
+sync,work_order_other_cost,create,OP-087,,,,addOtherCost,web unknown | ios unknown | android unknown
+sync,comment,create,OP-135,,,,commentOnRecords,web unknown | ios unknown | android unknown
+sync,comment_version,create,OP-136 OP-138,,,,commentOnRecords,web unknown | ios unknown | android unknown
+sync,media,create,OP-041 OP-042 OP-656,,,,startAndCompleteWork or editWorkOrders or planWorkOrders or closeWorkOrders or moveBackOrCancelWorkOrders,web unknown | ios unknown | android unknown
+sync,request,create,OP-013,,,,triageRequests,web unknown | ios unknown | android unknown
+sync,request,approve,OP-015,,,,triageRequests,web unknown | ios unknown | android unknown
+sync,request,merge,OP-589,,,,triageRequests,web unknown | ios unknown | android unknown
+sync,request,reject,OP-016,,,,triageRequests,web unknown | ios unknown | android unknown
+sync,request,update,OP-657,,,,triageRequests,web unknown | ios unknown | android unknown
+sync,pm,skip,OP-061,,,,skipPmCycle,web unknown | ios unknown | android unknown
+sync,meter_reading,create,OP-159,,,,recordMeterReading,web unknown | ios unknown | android unknown
+mobile,labels/ScanScreen.tsx,scan code,OP-129,,ScanScreen ScannerBar TypeCode,ScanScreen:onBarcodeScanned+onLongPress+onPress ScannerBar:onLongPress+onPress TypeCode:onChangeText+onPress,unknown,ios unverified | android unverified
+mobile,flags/scan.ts,scan code,OP-129,,locationFromScan,,unknown,ios unverified | android unverified
+mobile,parts/scan-sheet.tsx,scan code,OP-129,,ScanSheet,,unknown,ios unverified | android unverified
+mobile,assets/EquipmentFilter.tsx,filter equipment,OP-658,,EquipmentFilters,EquipmentFilters:onPress,unknown,ios unverified | android unverified
+mobile,work-orders/WorkFilterSheet.tsx,filter work orders,OP-659,,WorkFilterSheet Choice,WorkFilterSheet:onPress Choice:onPress,unknown,ios unverified | android unverified
+mobile,requests/filter.ts,filter requests,OP-660,,requestFilterOf,,unknown,ios unverified | android unverified
+mobile,work-orders/voice-capture.ts,record voice,OP-041,,voiceActionOf,,unknown,ios unverified | android unverified
+mobile,work-orders/speech.ts,enable live transcript,OP-661,,phoneRecognizer,,unknown,ios unverified | android unverified
+mobile,sync/lane.ts,inspect sync status,OP-203,,pendingOf syncLane,,unknown,ios unverified | android unverified
+mobile,sync/lane.ts,retry sync,OP-206,,syncLane,,unknown,ios unverified | android unverified
+mobile,SignedIn.tsx,discard pending edit,OP-208,,SignedIn,,unknown,ios unverified | android unverified
+mobile,comments/Thread.tsx,discard pending edit,OP-208,,PhoneCommentRow,PhoneCommentRow:onPress,unknown,ios unverified | android unverified
+mobile,documents/offline-notes.ts,annotate document,OP-572,,queueOfflineDocumentNote,,unknown,ios unverified | android unverified
+mobile,documents/offline-notes.ts,discard offline note,OP-662,,discardOfflineDocumentNote,,unknown,ios unverified | android unverified
+mobile,documents/phone-copies.ts,store local document,OP-663,,phoneCopies,,unknown,ios unverified | android unverified
+mobile,audit/local.ts,inspect audit,OP-209,,localEditsFor,,unknown,ios unverified | android unverified
+mobile,requests/offline.ts,submit request,OP-013,,resumeRequestSends,,unknown,ios unverified | android unverified
+mobile,inbox/use-read-undo.ts,undo read,OP-664,,useReadUndo,,unknown,ios unverified | android unverified
+mobile,work-orders/WeekConflicts.tsx,check readiness,OP-045,,RowConflicts ConflictItems,RowConflicts:onPress ConflictItems:onPress,unknown,ios unverified | android unverified
+mobile,work-orders/WeekConflicts.tsx,simulate move,OP-046,,RowConflicts ConflictItems,RowConflicts:onPress ConflictItems:onPress,unknown,ios unverified | android unverified
+mobile,parts/part-issue-queue.ts,issue,OP-070,,queuePartMovement,,unknown,ios unverified | android unverified
+mobile,parts/transfer-queue.ts,transfer,OP-072,,transferQueue,,unknown,ios unverified | android unverified
+mobile,work-orders/part-kit-queue.ts,record pickup,OP-081,,queuePartKit,,unknown,ios unverified | android unverified
+mobile,requests/useSuggestions.ts,find duplicates,OP-011,,useSuggestions,,unknown,ios unverified | android unverified
+mobile,requests/useSuggestions.ts,compare urgency,OP-012,,useSuggestions,,unknown,ios unverified | android unverified
+web,requests/useSuggestions.ts,find duplicates,OP-011,,useSuggestions,,unknown,web unverified
+web,requests/useSuggestions.ts,compare urgency,OP-012,,useSuggestions,,unknown,web unverified
+web,import/RecordGrid.tsx,navigate import grid,OP-665,,RecordGrid,RecordGrid:onKeyDown,unknown,web unverified
+web,labels/PrintLabels.tsx,print label,OP-130,,PrintLabels CopiesStepper,PrintLabels:onChange+onClick+onSelectionChange CopiesStepper:onClick,unknown,web unverified
+web,people/CopyLink.tsx,copy access link,OP-666,,CopyButton,CopyButton:onClick,unknown,web unverified
+web,guest/unsent-photos.ts,manage unsent photos,OP-667,,createUnsentPhotos,,unknown,web unverified
+web,locations/MainPhotoDialog.tsx,choose main photo,OP-668,,MainPhotoDialog,MainPhotoDialog:onChange+onClick+onSubmit,unknown,web unverified
+web,nameplate-photo.ts,prepare nameplate photo,OP-669,,platePhotoOf,,unknown,web unverified
+web,pm-compliance-filters.ts,filter compliance,OP-670,,pmComplianceFilterChoices,,unknown,web unverified
+web,planner/Conflicts.tsx,simulate move,OP-046,,ConflictList ConflictItems,ConflictItems:onClick,unknown,web unverified
+web,conflicts/FieldReview.tsx,compare versions,OP-204,,FieldMark OpenClashes,FieldMark:onClick OpenClashes:onClick,unknown,web unverified
+web,conflicts/FieldReview.tsx,resolve conflict,OP-207,,OpenClashes,OpenClashes:onClick,unknown,web unverified
+web,conflicts/useProposalUndo.ts,undo,OP-215,,useProposalUndo,,unknown,web unverified
+web,conflicts/useDecisionUndo.ts,undo,OP-215,,useDecisionUndo,,unknown,web unverified
+web,pms/pm-drafts/PmDraftSource.tsx,verify interval,OP-056,,SourcePlate SourceSheet,SourcePlate:onClick SourceSheet:onClick,unknown,web unverified
+web,pms/pm-drafts/PmDraftReview.tsx,compare revisions,OP-024,,PmDraftReview,PmDraftReview:onClick+onSelect,unknown,web unverified
+web,reports/CyclePlot.tsx,drill down,OP-099,,CyclePlot,,unknown,web unverified

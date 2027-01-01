@@ -491,7 +491,7 @@ Use the [complete register](hum-ai-register.csv) for reverse lookup by ID. The o
 
 The [route map](hum-ai-routes.csv) accounts for all 633 entries in apps/server/src/permissions.ts. The line number identifies the rule, including named expressions whose definitions live above the table. 610 rows map to one or more operations. The remaining 23 have specific transport or infrastructure reasons. Exclusion from the manual denominator never excuses permission, egress or write checks. Each route lists related user intentions. A route's existence does not establish that it implements every variant or that its MCP tool accepts every argument.
 
-The [surface map](hum-ai-surfaces.csv) expands the sync envelope using packages/sync/src/registry.ts. It covers all 26 writable tables and their 75 operation or command combinations. Restarting a stop (OP-109) and dismissing a close-out draft (OP-469) were added when the coverage check found them unmapped (#1797). Discard is a queue action under OP-208. Client references are relative to apps/web/src and apps/mobile/src. The 42 focused client mappings include offline queues, scans, evidence capture, import review, filters and trusted gestures. The route map adds literal path references as search aids only. Matching paths can share verbs, and computed URLs and client-only interactions can escape this scan. A blank reference means no literal match. It does not establish platform exclusion. iOS and Android require independent verification.
+The [surface map](hum-ai-surfaces.csv) expands the sync envelope using packages/sync/src/registry.ts. It covers all 26 writable tables and their 75 operation or command combinations, two of which the coverage check found unmapped (#1797): dismissing a close-out draft is OP-469, and restarting a stop is the new OP-671 · Propose · record restart. The register therefore holds 671 operations: the 670 above, which are the fixed baseline, and OP-671. Discard is a queue action under OP-208. Client references are relative to apps/web/src and apps/mobile/src. The 42 focused client mappings include offline queues, scans, evidence capture, import review, filters and trusted gestures. The route map adds literal path references as search aids only. Matching paths can share verbs, and computed URLs and client-only interactions can escape this scan. A blank reference means no literal match. It does not establish platform exclusion. iOS and Android require independent verification.
 
 ## Outside callers
 
@@ -518,15 +518,19 @@ The mapping is a static planning baseline. For each affected ticket reconcile th
 
 | Failure | Fix |
 | --- | --- |
-| A new route, MCP tool or status move | Add or complete the row in the [route map](hum-ai-routes.csv), with the tool under `MCP tools`. |
-| A new sync operation or command, or a new client control | Add a row to the [surface map](hum-ai-surfaces.csv). `controls` names what the client file declares. |
+| A new route or MCP tool | Add or complete the row in the [route map](hum-ai-routes.csv), with the tool under `MCP tools`. |
+| A new, removed or redirected status move | Correct its own record in the [move map](hum-ai-moves.csv): the move, where its call goes and its operation IDs. The tool's name on a route row never covers a move. |
+| A new sync operation or command, or a new client control | Add a row to the [surface map](hum-ai-surfaces.csv). `controls` names what the client file declares, and `gestures` the gesture props each of those sets. Leave `gestures` blank only when it sets none. |
 | A changed rule, role or agent policy | Check that its operations still fit, then update the row. Who each action lets through is in the [role map](hum-ai-roles.csv). |
 | A route, command or client file that is gone | Correct or delete its map row. Its operations stay in the register. |
-| A new operation | Add the next free ID to the register, from OP-671. OP-001 to OP-670 stay as they are. |
+| A mapped control whose gestures changed | Check that it still does its operation, then update `gestures`. |
+| A new operation | Add the next free ID to the register. OP-001 to OP-670 keep their ID, target path and task. |
 
 - **Operation or exclusion.** Give operation IDs, or a reason that says what the entry is, such as "restore chunk". Never both.
 - **Roles.** Routes and sync changes name the action or roles the code asks for. A client control names an action, a list such as `roles Planner, Admin`, or `unknown`.
 - **Platforms.** Judge web, iOS and Android each on its own: `web unverified | ios unknown | android excluded: reason`. `unverified` means code refers to it and nobody has checked it works. `unknown` means no literal match was found, never that the platform is excluded. An operation from OP-671 on can't leave a platform or its role unknown.
 - **Behavior.** It stays `untested`, `pending`, `unsupported` or `failed`. All of them stay in the count. This check can't record a pass.
 
-A client control is a top-level declaration in a web or phone `.tsx` file whose JSX sets a gesture prop such as `onPress` or `onClick`. The check can't see a button added inside a declaration that already counts, a gesture set another way, or an offline queue with no JSX. The [unreconciled controls](hum-ai-unreconciled-controls.csv) had no operation when the check began: 873 on web and 619 on phones. That list may only shrink, and it is a gap in the inventory, not an exclusion.
+A client control is a top-level declaration in a web or phone `.tsx` file whose JSX sets a gesture prop such as `onPress` or `onClick`. The check can't see a button added inside a declaration nobody has mapped, or beside one with the same prop, a gesture set another way, or an offline queue with no JSX. The [unreconciled controls](hum-ai-unreconciled-controls.csv) had no operation when the check began: 873 on web and 619 on phones. That list is a frozen snapshot, so never edit it: an entry stops mattering once its control is mapped or gone. A new or renamed control needs a mapping. The list is a gap in the inventory, not an exclusion.
+
+Fixed digests in the script guard that list and the baseline's meaning. They are tripwires, not locks: changing one on purpose is possible and shows in the diff.

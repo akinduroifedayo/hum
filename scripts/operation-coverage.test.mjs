@@ -4,7 +4,6 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  BASELINE,
   checkCoverage,
   csvLine,
   declarationsOf,
@@ -56,6 +55,8 @@ function has(text, ...parts) {
     assert.ok(text.includes(part), `"${part}" is missing from:\n${text}`);
 }
 
+const STATUS = "propose_work_order_status";
+const ORDER = "/api/work-orders/:id";
 const PMS = "/api/sites/:siteId/pms";
 const newRoute = {
   method: "POST",
@@ -69,7 +70,7 @@ const newRouteRow = {
   method: "POST",
   "registered path": newRoute.path,
   "permission rule expression": newRoute.code,
-  "operation IDs": "OP-671",
+  "operation IDs": "OP-672",
   "agent policy": "not_yet",
   "target paths in ID order": "Propose",
   behavior: "untested",
@@ -78,7 +79,7 @@ const newRouteRow = {
     "web unverified | ios excluded: pumps are set up on the web | android excluded: pumps are set up on the web",
 };
 const newOperation = {
-  operation: "OP-671",
+  operation: "OP-672",
   "target path": "Propose",
   task: "add pump",
   basis: "route",
@@ -93,15 +94,15 @@ test("the inventory matches the code, entry for entry", () => {
   assert.deepEqual(
     { ...counts, controls: undefined, unknown: undefined },
     {
-      operations: 670,
+      operations: 671,
       baseline: 670,
       basis: {
-        route: 572,
+        route: 573,
         "client or sync": 27,
         "derived or manual": 31,
         "target only": 40,
       },
-      behavior: { untested: 670 },
+      behavior: { untested: 671 },
       routes: 633,
       routesExcluded: 23,
       agents: { read: 166, person_only: 237, not_yet: 201, write_allowed: 29 },
@@ -124,7 +125,11 @@ test("the command passes with no AI key, database or network setting", () => {
     env: { PATH: process.env.PATH },
   });
   assert.equal(run.status, 0, run.stderr);
-  has(run.stdout, "670 operations", "No behavior is checked here");
+  has(
+    run.stdout,
+    "671 operations (670 baseline)",
+    "No behavior is checked here",
+  );
 });
 
 test("a new route fails, naming its role, its platforms and the row to add", () => {
@@ -228,8 +233,70 @@ test("a new status move fails", () => {
       ],
     }),
     "MCP move propose_work_order_status archive isn't mapped",
-    "operation ID: the call it makes has no row",
+    "operation ID",
+    "It calls no known route",
   );
+});
+
+test("a move that reuses a mapped route still needs its own record", () => {
+  const reused = {
+    ...sources,
+    mcp: [
+      ...sources.mcp,
+      { tool: STATUS, move: "continue", route: `POST ${ORDER}/resume` },
+    ],
+  };
+  has(
+    only(maps, reused),
+    `MCP move ${STATUS} continue isn't mapped`,
+    `POST ${ORDER}/resume`,
+    "operation ID",
+    "specs/hum-ai-moves.csv",
+  );
+});
+
+test("a reused move passes once it has its own record", () => {
+  const record = {
+    tool: STATUS,
+    move: "continue",
+    method: "POST",
+    path: `${ORDER}/resume`,
+    "operation IDs": "OP-149",
+  };
+  const mcp = [
+    ...sources.mcp,
+    { tool: STATUS, move: "continue", route: `POST ${ORDER}/resume` },
+  ];
+  assert.deepEqual(said(add("moves", record), { ...sources, mcp }), []);
+  has(
+    only(add("moves", { ...record, "operation IDs": "" }), { ...sources, mcp }),
+    "missing: operation ID",
+  );
+});
+
+test("a move that is gone, redirected or swapped fails", () => {
+  const sending = (to) => ({
+    ...sources,
+    mcp: sources.mcp.map((m) =>
+      to[m.move] ? { ...m, route: `POST ${ORDER}/${to[m.move]}` } : m,
+    ),
+  });
+  has(
+    said(maps, {
+      ...sources,
+      mcp: sources.mcp.filter((m) => m.move !== "hold"),
+    }).join("\n"),
+    `MCP move ${STATUS} hold is mapped, but apps/server/src/mcp.ts no longer has it`,
+  );
+  has(
+    said(maps, sending({ hold: "complete" })).join("\n"),
+    `MCP move ${STATUS} hold doesn't match its record`,
+    `recorded as POST ${ORDER}/hold, now POST ${ORDER}/complete`,
+  );
+  const swapped = said(maps, sending({ hold: "resume", resume: "hold" }));
+  assert.equal(swapped.length, 2, swapped.join("\n"));
+  has(swapped[0], `hold doesn't match its record`, `now POST ${ORDER}/resume`);
+  has(swapped[1], `resume doesn't match its record`, `now POST ${ORDER}/hold`);
 });
 
 test("a missing role fails with the role the code asks for", () => {
@@ -366,29 +433,88 @@ test("a mapped client file that is renamed, or loses what it maps, fails", () =>
   );
 });
 
-test("the list of unreconciled controls only shrinks", () => {
-  const file = "apps/web/src/pumps/PrimePump.tsx";
-  const primed = withClient(
+test("the list of unreconciled controls is frozen", () => {
+  const edited = [
+    "the list of unreconciled controls was edited. (specs/hum-ai-unreconciled-controls.csv)",
+    "git diff origin/main -- specs/hum-ai-unreconciled-controls.csv",
+  ];
+  const file = "apps/web/src/LiveAllocatedOrder.tsx";
+  const renamed = withClient(
     file,
-    "export const PrimePump = () => <button onClick={go} />;\n",
+    sources.client
+      .get(file)
+      .replaceAll(/\bLiveAllocatedOrder\b/g, "ReviewReplacement"),
   );
+  const isLive = (row) => row.source === "LiveAllocatedOrder.tsx";
   has(
     only(
-      add("unreconciled", {
-        surface: "web",
-        source: "pumps/PrimePump.tsx",
-        controls: "PrimePump",
-      }),
-      primed,
+      set("unreconciled", isLive, { controls: "ReviewReplacement" }),
+      renamed,
     ),
-    "web controls lists 874, more than the 873 it began with",
+    ...edited,
   );
-  const gone = new Map(sources.client);
-  gone.delete("apps/web/src/LiveAllocatedOrder.tsx");
+  const added = { surface: "web", source: "Pump.tsx", controls: "Pump" };
   has(
-    only(maps, { ...sources, client: gone }),
-    "web control LiveAllocatedOrder is no longer a control",
-    "specs/hum-ai-unreconciled-controls.csv",
+    only(
+      add("unreconciled", added),
+      withClient(
+        "apps/web/src/Pump.tsx",
+        "export const Pump = () => <button onClick={go} />;\n",
+      ),
+    ),
+    ...edited,
+  );
+});
+
+test("an unreconciled control that is mapped or removed needs no second edit", () => {
+  const file = "apps/web/src/LiveAllocatedOrder.tsx";
+  const removed = new Map(sources.client);
+  removed.delete(file);
+  const after = checkCoverage(maps, { ...sources, client: removed });
+  assert.deepEqual(after.problems.map(say), []);
+  assert.equal(after.counts.unreconciled.web, 872);
+
+  const { gestures } = declarationsOf(
+    file,
+    sources.client.get(file),
+  ).controls.get("LiveAllocatedOrder");
+  const mapped = checkCoverage(
+    add("surfaces", {
+      surface: "web",
+      "source or table": "LiveAllocatedOrder.tsx",
+      action: "read order",
+      "operation IDs": "OP-055",
+      controls: "LiveAllocatedOrder",
+      gestures: `LiveAllocatedOrder:${gestures}`,
+      roles: "unknown",
+      platforms: "web unverified",
+    }),
+    sources,
+  );
+  assert.deepEqual(mapped.problems.map(say), []);
+  assert.equal(mapped.counts.unreconciled.web, 872);
+});
+
+test("a mapped control that loses or changes its gesture fails", () => {
+  const file = "apps/web/src/people/CopyLink.tsx";
+  const text = sources.client.get(file);
+  const lost = [
+    "web people/CopyLink.tsx copy access link has an incomplete or stale mapping",
+    "gestures: recorded as CopyButton:onClick, now none",
+    "specs/hum-ai-surfaces.csv",
+  ];
+  assert.match(text, /onClick=/);
+  has(
+    only(maps, withClient(file, text.replaceAll("onClick=", "onMouseEnter="))),
+    ...lost,
+  );
+  has(
+    only(maps, withClient(file, text.replaceAll("onClick=", "data-idle="))),
+    ...lost,
+  );
+  has(
+    only(maps, withClient(file, text.replaceAll("onClick=", "onPress="))),
+    "now CopyButton:onPress",
   );
 });
 
@@ -417,20 +543,33 @@ test("every baseline ID stays, exactly once", () => {
 
   const moved = said(
     edit("register", (rows) => {
-      rows[at(rows, "OP-300")].operation = "OP-671";
+      rows[at(rows, "OP-300")].operation = "OP-672";
     }),
     sources,
   ).join("\n");
-  has(moved, "operation OP-300 is gone or was renumbered", "OP-671 is new");
+  has(moved, "operation OP-300 is gone or was renumbered", "OP-672 is new");
+});
 
-  const swapped = said(
-    edit("register", (rows) => {
-      rows[0].operation = "OP-002";
-      rows[1].operation = "OP-001";
-    }),
-    sources,
-  ).join("\n");
-  has(swapped, 'operation OP-001 reads "Read · check masked samples"');
+test("a baseline operation keeps its meaning", () => {
+  const drifted = [
+    "operations OP-001 to OP-670 no longer mean what they did. (specs/hum-ai-register.csv)",
+    "git diff 24f7fc8d581eb8657288bb0641cca7233e9fca22 -- specs/hum-ai-register.csv",
+  ];
+  const swapped = edit("register", (rows) => {
+    const at = (id) => rows.find((row) => row.operation === id);
+    const [accept, dismiss] = [at("OP-247"), at("OP-248")];
+    [accept.task, dismiss.task] = [dismiss.task, accept.task];
+  });
+  has(only(swapped, sources), ...drifted);
+  has(
+    only(
+      set("register", (row) => row.operation === "OP-247", {
+        "target path": "Read",
+      }),
+      sources,
+    ),
+    ...drifted,
+  );
 });
 
 test("an operation can't be marked as passed", () => {
@@ -447,7 +586,7 @@ test("an operation can't be marked as passed", () => {
     sources,
   );
   assert.deepEqual(pending.problems, []);
-  assert.equal(pending.counts.operations, BASELINE);
+  assert.equal(pending.counts.operations, 671);
 });
 
 test("a new operation with a complete mapping passes and keeps the baseline", () => {
@@ -457,7 +596,7 @@ test("a new operation with a complete mapping passes and keeps the baseline", ()
   };
   const { problems, counts } = checkCoverage(both, withRoute);
   assert.deepEqual(problems.map(say), []);
-  assert.equal(counts.operations, 671);
+  assert.equal(counts.operations, 672);
   assert.equal(counts.baseline, 670);
 });
 
@@ -471,7 +610,7 @@ test("a new operation can't leave a platform unknown", () => {
   };
   has(
     only(both, withRoute),
-    "operation OP-671 is new and its mapping isn't settled",
+    "operation OP-672 is new and its mapping isn't settled",
     "platform: ios is unknown",
     "platform: android is unknown",
   );
@@ -500,6 +639,7 @@ test("an excluded route or control with a specific reason passes", () => {
         action: "close panel",
         excluded: "closes a panel and changes nothing",
         controls: "PrimePump",
+        gestures: "PrimePump:onClick",
         roles: "unknown",
       }),
       withClient(
@@ -525,8 +665,8 @@ export default () => <i onPress={x} />;
   assert.deepEqual(
     [...controls],
     [
-      ["Row", 3],
-      ["default", 5],
+      ["Row", { line: 3, gestures: "onClick" }],
+      ["default", { line: 5, gestures: "onPress" }],
     ],
   );
 });
