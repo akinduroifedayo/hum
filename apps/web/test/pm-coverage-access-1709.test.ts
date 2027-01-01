@@ -84,6 +84,7 @@ const LOSSES: [string, Reply, string][] = [
 /** As the shell writes it: who, their roles at the site, their company role. */
 const PLANNER = "p1:Planner:null";
 const SUPERVISOR = "p1:Supervisor:null";
+const BOTH = "p1:Planner,Supervisor:null";
 
 const { fetch } = globalThis;
 let held: { method: string; reply: (said: Response) => void }[] = [];
@@ -118,6 +119,7 @@ function hook(
   let given = {
     may: true,
     siteId: "s1",
+    personId: "p1",
     accessKey,
     active: true,
     online: true,
@@ -431,6 +433,10 @@ async function draft(use?: Use, accessKey = SUPERVISOR) {
       dialog?.drawn.unmount();
     },
     open,
+    type: async (value: string) => {
+      field()?.onChange({ target: { value } });
+      await live.settle();
+    },
     words: () => field()?.value,
     form: () => part("PmExceptionDialog") !== undefined,
     failed: () => part("LoadFailed"),
@@ -574,9 +580,11 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
 
 describe("web coverage when roles change at the same site (#1709)", () => {
   /** A planner can't except a machine and a supervisor can. */
+  const mayExcept = (accessKey: string) => accessKey.includes("Supervisor");
   const WAYS = [
     ["Planner to Supervisor", PLANNER, SUPERVISOR],
     ["Supervisor to Planner", SUPERVISOR, PLANNER],
+    ["Planner added to Supervisor", SUPERVISOR, BOTH],
   ] as const;
   const answer =
     (accessKey: string, ...machines: ReturnType<typeof machine>[]): Reply =>
@@ -584,7 +592,7 @@ describe("web coverage when roles change at the same site (#1709)", () => {
       Response.json(
         coverageOf(
           machines.length ? machines : [machine(1), machine(2)],
-          accessKey === SUPERVISOR,
+          mayExcept(accessKey),
         ),
       );
   const READS: [string, (was: string) => Reply][] = [
@@ -626,15 +634,24 @@ describe("web coverage when roles change at the same site (#1709)", () => {
     for (const frame of frames)
       assert.deepEqual(frame, { view: null, failed: null }, name);
   };
-  const settled = (page: Hook, accessKey: string, name = "") => {
+  const settled = (page: Hook, accessKey: string, name = "", excepted = 0) => {
     assert.equal(
       page.now().view?.may_except,
-      accessKey === SUPERVISOR,
+      mayExcept(accessKey),
       `${name} leaves the new access's controls`,
     );
-    assert.equal(page.now().view?.counts.excepted, 0, name);
+    assert.equal(page.now().view?.counts.excepted, excepted, name);
     assert.equal(page.now().failed, null, name);
     assert.equal(reads(), 0, `${name} starts no read`);
+  };
+  /** The current roles' own answer, with the save in it. */
+  const withSave = (accessKey: string) =>
+    answer(accessKey, excepted(1), machine(2));
+  /** Nothing is shown, and the current roles are asked once. */
+  const asksAgain = (page: Hook, name = "") => {
+    assert.equal(page.now().view, null, `${name} ends the view without it`);
+    assert.equal(page.now().failed, null, name);
+    assert.equal(reads(), 1, `${name} reads once`);
   };
   async function opened(accessKey: string) {
     const page = hook(nothing, handed, accessKey);
@@ -686,7 +703,7 @@ describe("web coverage when roles change at the same site (#1709)", () => {
         }
     });
 
-    it(`takes no save from before, ${way}`, async () => {
+    it(`shows no save from before, and reads again only for one that landed, ${way}`, async () => {
       for (const [name, said, good] of SAVES)
         for (const late of LATE) {
           const which = `${name} ${late}`;
@@ -703,7 +720,12 @@ describe("web coverage when roles change at the same site (#1709)", () => {
             await page.read(answer(to));
             await page.save(said);
           }
-          settled(page, to, which);
+          // What was read may be from before a save that landed.
+          if (good) {
+            asksAgain(page, which);
+            await page.read(withSave(to));
+          }
+          settled(page, to, which, good ? 1 : 0);
           const result = await saved;
           if (result.ok) assert.ok(good && result.lost, which);
           else assert.equal(result.now, null, which);
@@ -783,12 +805,266 @@ describe("web coverage when roles change at the same site (#1709)", () => {
     assert.equal(page.now().view, view);
   });
 
+  it("rereads after a delayed save when the roles change but may_except stays true", async () => {
+    const page = hook(nothing, usePmCoverage, SUPERVISOR);
+    await page.settle();
+    await page.read(fresh);
+    const saving = page.now().write(request(1));
+    await page.change({ accessKey: BOTH });
+    await page.read(fresh);
+    assert.equal(page.now().view?.counts.excepted, 0);
+    await page.save(landed);
+    assert.ok((await saving).ok);
+    assert.equal(
+      reads(),
+      1,
+      "the earlier snapshot must be refreshed under the current roles",
+    );
+    await page.read(landed);
+    assert.equal(page.now().view?.counts.excepted, 1);
+  });
+
+  for (const [way, from, to] of WAYS) {
+    it(`reads nothing more when the current answer has the save, ${way}`, async () => {
+      for (const late of LATE) {
+        const page = await opened(from);
+        const saving = page.now().write(request(1));
+        await page.change({ accessKey: to });
+        if (late === "before") await page.save(landed);
+        await page.read(withSave(to));
+        const { view } = page.now();
+        if (late === "after") await page.save(landed);
+        settled(page, to, late, 1);
+        assert.equal(page.now().view, view);
+        assert.deepEqual(await saving, { ok: true, lost: true });
+        each();
+      }
+    });
+
+    it(`asks once for a save, also when the second answer lacks it, ${way}`, async () => {
+      for (const late of LATE) {
+        const page = await opened(from);
+        void page.now().write(request(1));
+        paths = [];
+        await page.change({ accessKey: to });
+        if (late === "before") await page.save(landed);
+        await page.read(answer(to));
+        if (late === "after") await page.save(landed);
+        asksAgain(page, late);
+        await page.read(answer(to));
+        settled(page, to, late);
+        assert.equal(paths.length, 2, "the change's read and one more");
+        each();
+      }
+    });
+
+    it(`asks once for each of two saves, ${way}`, async () => {
+      const second = ok(excepted(1), excepted(2));
+      for (const late of ["before", "between", "after"]) {
+        const page = await opened(from);
+        void page.now().write(request(1));
+        void page.now().write(request(2));
+        paths = [];
+        await page.change({ accessKey: to });
+        if (late === "before") {
+          await page.save(landed);
+          await page.save(second);
+          await page.read(answer(to));
+        } else {
+          await page.read(answer(to));
+          await page.save(landed);
+          asksAgain(page, late);
+          if (late === "after") {
+            await page.read(withSave(to));
+            settled(page, to, late, 1);
+          }
+          await page.save(second);
+          if (late === "between") await page.read(withSave(to));
+        }
+        asksAgain(page, late);
+        await page.read(answer(to));
+        settled(page, to, `${late}, still without them`);
+        assert.equal(paths.length, late === "before" ? 2 : 3, late);
+        each();
+      }
+    });
+
+    it(`reads again for a save from two changes ago, ${way}`, async () => {
+      for (const last of [PLANNER, SUPERVISOR, BOTH].filter((k) => k !== to))
+        for (const late of LATE) {
+          const which = `${last} ${late}`;
+          const page = await opened(from);
+          void page.now().write(request(1));
+          await page.change({ accessKey: to });
+          await page.read(answer(to));
+          await page.change({ accessKey: last });
+          if (late === "before") await page.save(landed);
+          await page.read(answer(last));
+          if (late === "after") await page.save(landed);
+          asksAgain(page, which);
+          await page.read(withSave(last));
+          settled(page, last, which, 1);
+          each();
+        }
+    });
+
+    it(`owes a save nothing once coverage was denied, ${way}`, async () => {
+      for (const [loss, lost] of LOSSES.filter(([, said]) => said !== down))
+        for (const when of ["old", "old, heard late", "new"]) {
+          const which = `${loss}, ${when}`;
+          const page = await opened(from);
+          await page.retry();
+          void page.now().write(request(1));
+          if (when === "old") await page.read(lost);
+          await page.change({ accessKey: to });
+          if (when === "old, heard late") await page.read(lost);
+          if (when === "new") {
+            await page.read(lost, 1);
+            held = held.filter(({ method }) => method !== "GET");
+            await page.save(landed);
+            assert.equal(page.now().view, null, which);
+            assert.equal(reads(), 0, which);
+            each();
+            continue;
+          }
+          await page.read(answer(to));
+          await page.save(landed);
+          settled(page, to, which);
+          each();
+        }
+    });
+
+    it(`owes a save nothing after a denial the new roles came back from, ${way}`, async () => {
+      for (const late of LATE) {
+        const page = await opened(from);
+        void page.now().write(request(1));
+        await page.change({ accessKey: to });
+        await page.read(denied);
+        await page.change({ online: false });
+        await page.change({ online: true });
+        if (late === "before") await page.save(landed);
+        await page.read(answer(to));
+        if (late === "after") await page.save(landed);
+        settled(page, to, late);
+        each();
+      }
+    });
+
+    it(`owes a save nothing once another said the session ended, ${way}`, async () => {
+      for (const when of ["old", "new"]) {
+        const page = await opened(from);
+        void page.now().write(request(1));
+        void page.now().write(request(2));
+        if (when === "old") await page.save(no("session_ended", 401), 1);
+        await page.change({ accessKey: to });
+        if (when === "new") await page.save(no("session_ended", 401), 1);
+        await page.read(answer(to));
+        await page.save(landed);
+        settled(page, to, when);
+        each();
+      }
+    });
+
+    it(`starts nothing once coverage can't be read, ${way}`, async () => {
+      for (const back of [false, true]) {
+        const page = await opened(from);
+        void page.now().write(request(1));
+        await page.change({ accessKey: to, may: false });
+        if (back) {
+          await page.change({ may: true });
+          await page.read(answer(to));
+        }
+        await page.save(landed);
+        if (back) settled(page, to);
+        else assert.deepEqual([page.now().view, reads()], [null, 0]);
+        each();
+      }
+    });
+
+    it(`sends nothing while offline or away, then reads once, ${way}`, async () => {
+      for (const gone of [{ online: false }, { active: false }])
+        for (const pending of [false, true]) {
+          const which = `${JSON.stringify(gone)} ${pending}`;
+          const page = await opened(from);
+          void page.now().write(request(1));
+          await page.change({ accessKey: to });
+          if (!pending) await page.read(answer(to));
+          await page.change(gone);
+          paths = [];
+          await page.save(landed);
+          if (pending) await page.read(answer(to));
+          assert.deepEqual(paths, [], which);
+          assert.equal(page.now().view, null, which);
+          await page.change({ online: true, active: true });
+          asksAgain(page, which);
+          await page.read(answer(to));
+          settled(page, to, which);
+          assert.equal(paths.length, 1, which);
+          each();
+        }
+    });
+  }
+
+  it("takes nothing from another person's save or another site's", async () => {
+    const other = { personId: "p2", accessKey: "p2:Supervisor:null" };
+    const first = { personId: "p1", accessKey: SUPERVISOR };
+    for (const [name, to, back] of [
+      ["person", other, first],
+      ["site", { siteId: "s2" }, { siteId: "s1" }],
+    ] as const)
+      for (const returns of [false, true])
+        for (const late of LATE) {
+          const which = `${name} ${returns} ${late}`;
+          const page = await opened(SUPERVISOR);
+          const saving = page.now().write(request(1));
+          await page.change(to);
+          if (returns) {
+            await page.read(answer(SUPERVISOR));
+            await page.change(back);
+          }
+          if (late === "before") await page.save(landed);
+          await page.read(answer(SUPERVISOR));
+          if (late === "after") await page.save(landed);
+          settled(page, SUPERVISOR, which);
+          assert.deepEqual(await saving, { ok: true, lost: true });
+          each();
+        }
+  });
+
+  it("reads again for a save sent after a denial was over", async () => {
+    const page = await opened(SUPERVISOR);
+    await page.retry();
+    await page.read(denied);
+    await page.change({ online: false });
+    await page.change({ online: true });
+    await page.read(answer(SUPERVISOR));
+    void page.now().write(request(1));
+    await page.change({ accessKey: BOTH });
+    await page.read(answer(BOTH));
+    await page.save(landed);
+    asksAgain(page);
+    await page.read(withSave(BOTH));
+    settled(page, BOTH, "", 1);
+  });
+
+  it("still takes a save of the current roles after an old denial", async () => {
+    const page = await opened(SUPERVISOR);
+    await page.retry();
+    await page.change({ accessKey: BOTH });
+    await page.read(answer(BOTH), 1);
+    const saving = page.now().write(request(1));
+    await page.read(denied);
+    await page.save(landed);
+    assert.deepEqual(await saving, { ok: true });
+    settled(page, BOTH, "", 1);
+  });
+
   /** A form with words in it, opened as `from`, with a read and its save out. */
   const typedAs = (from: string) => draft(handed, from);
 
   for (const [way, from, to] of WAYS) {
     it(`closes the form without a word, whatever comes late, ${way}`, async () => {
-      for (const [name, said] of SAVES)
+      for (const [name, said, good] of SAVES)
         for (const late of LATE) {
           const which = `${name} ${late}`;
           const page = await typedAs(from);
@@ -805,7 +1081,13 @@ describe("web coverage when roles change at the same site (#1709)", () => {
           await page.read(answer(to));
           if (late === "after") await page.save(said);
           gone();
-          assert.equal(page.may(), to === SUPERVISOR, which);
+          if (good) {
+            assert.equal(page.cover(), false, which);
+            assert.equal(reads(), 1, which);
+            await page.read(withSave(to));
+            gone();
+          }
+          assert.equal(page.may(), mayExcept(to), which);
           assert.equal(page.due(), true);
           assert.equal(reads(), 0);
           each();
@@ -844,6 +1126,26 @@ describe("web coverage when roles change at the same site (#1709)", () => {
       assert.equal(page.failed()?.onRetry, undefined);
     });
   }
+
+  it("keeps a form opened since through the extra read", async () => {
+    for (const second of [withSave(BOTH), answer(BOTH)]) {
+      const page = await typedAs(SUPERVISOR);
+      await page.change({ accessKey: BOTH });
+      await page.read(answer(BOTH), 1);
+      await page.open();
+      await page.type("Kept for parts");
+      const still = () =>
+        assert.deepEqual([page.words(), page.said], ["Kept for parts", []]);
+      await page.save(landed);
+      still();
+      assert.equal(page.cover(), false);
+      assert.equal(reads(), 2, "the old one and the extra one");
+      await page.read(second, 1);
+      still();
+      assert.equal(page.cover(), true);
+      each();
+    }
+  });
 
   it("keeps an open draft while the access is the same", async () => {
     const page = await typedAs(SUPERVISOR);

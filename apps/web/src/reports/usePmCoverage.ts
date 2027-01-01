@@ -35,6 +35,7 @@ interface Read {
 export function usePmCoverage({
   may,
   siteId,
+  personId,
   accessKey,
   active,
   online,
@@ -42,6 +43,8 @@ export function usePmCoverage({
 }: {
   may: boolean;
   siteId: string;
+  /** Who is asking: a save of theirs still counts after their roles change. */
+  personId: string;
   /** Who is asking and the roles they hold, which decide what it answers. */
   accessKey: string;
   active: boolean;
@@ -58,21 +61,23 @@ export function usePmCoverage({
     visits.current += 1;
     return visits.current;
   }, [accessKey]);
-  /** Outlives a lost connection or a failed read, but not lost access. */
+  /** Outlives a lost connection, a failed read or other roles, not lost access. */
   const access = useMemo<object>(() => {
-    void [siteId, may, visit, denials];
+    void [siteId, personId, may, denials];
     return {};
-  }, [siteId, may, visit, denials]);
+  }, [siteId, personId, may, denials]);
   const life = useMemo<object>(() => {
-    void [access, online, losses];
+    void [access, visit, online, losses];
     return {};
-  }, [access, online, losses]);
+  }, [access, visit, online, losses]);
 
   // For what answers later. Null once the page is gone.
   const current = useRef<{
     siteId: string;
     life: object;
     access: object;
+    visit: number;
+    active: boolean;
   } | null>(null);
   /** Why this visit's access was lost, until the next read asks again. */
   const [denied, setDenied] = useState<{ visit: number; error: string } | null>(
@@ -87,7 +92,7 @@ export function usePmCoverage({
       const open = current.current;
       if (open)
         current.current = {
-          siteId: open.siteId,
+          ...open,
           life: {},
           access: error === undefined ? open.access : {},
         };
@@ -101,6 +106,8 @@ export function usePmCoverage({
   /** Loads and saves in the order they were sent. */
   const sent = useRef(0);
   const newest = useRef(0);
+  /** What was sent when coverage was last denied, also by a late answer. */
+  const refusedAt = useRef(0);
   /** The last answer shown, and the last save's own view. */
   const shown = useRef<Read | null>(null);
   const landed = useRef<PmCoverageAnswer | null>(null);
@@ -111,13 +118,12 @@ export function usePmCoverage({
   }, []);
   // Before the read's own effect, which asks in the new life.
   useLayoutEffect(() => {
-    void active;
-    current.current = { siteId, life, access };
+    current.current = { siteId, life, access, visit, active };
     return () => {
       current.current = null;
       settle(null);
     };
-  }, [siteId, life, access, active, settle]);
+  }, [siteId, life, access, visit, active, settle]);
 
   const load = useCallback(async () => {
     const asked = current.current?.life;
@@ -135,6 +141,7 @@ export function usePmCoverage({
       if (!answer.ok) {
         const { error } = answer.error;
         const lost = SIGNED_OUT.includes(error) || pmComplianceRefused(error);
+        if (lost) refusedAt.current = sent.current;
         // A newer read speaks for one that failed, but not for lost access.
         if (wanted() || (lost && asked && current.current?.life === asked)) {
           lose(lost ? error : undefined);
@@ -147,6 +154,7 @@ export function usePmCoverage({
       // A save landed while this was out, and it may have been read before it.
       if (
         wanted() &&
+        current.current?.active &&
         saved &&
         saved !== before &&
         !pmCoverageHolds(coverage, saved)
@@ -184,6 +192,10 @@ export function usePmCoverage({
         // Access since then starts from its own read, and owes this nothing.
         if (!here || open.access !== asked?.access)
           return { ok: true, lost: true };
+        // Other roles since then: it only tells whether their own answer may
+        // be from before it, and not even that once anything was denied.
+        const moved = open.visit !== asked.visit;
+        if (moved && refusedAt.current >= turn) return { ok: true, lost: true };
         const coverage = result.value;
         landed.current = coverage;
         const last =
@@ -197,11 +209,12 @@ export function usePmCoverage({
           lose();
           reload();
         }
-        return { ok: true };
+        return moved ? { ok: true, lost: true } : { ok: true };
       }
       const { error } = result;
       const refused = { ok: false as const, error, now: null };
       if (SIGNED_OUT.includes(error.error)) {
+        refusedAt.current = sent.current;
         if (open) onSignedOut();
         if (valid) lose(error.error);
         return refused;

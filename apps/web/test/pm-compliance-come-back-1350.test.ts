@@ -61,6 +61,7 @@ async function report() {
     pmc = usePmCompliance({
       may: true,
       siteId: site,
+      personId: "p1",
       accessKey: "me",
       active,
       online: true,

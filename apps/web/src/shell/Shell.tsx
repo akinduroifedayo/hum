@@ -1542,6 +1542,7 @@ export function Shell({
   const pmCompliance = usePmCompliance({
     may: pms.may.read,
     siteId: site.id,
+    personId: assetTypes.identity.personId,
     // In one order: an edit can store the same roles in another.
     accessKey: `${assetTypes.identity.personId}:${inRoleOrder(session.rolesAt[site.code] ?? []).join(",")}:${session.companyRole}`,
     active:

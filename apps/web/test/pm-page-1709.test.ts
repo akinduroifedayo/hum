@@ -610,6 +610,7 @@ describe("reading coverage (#1709)", () => {
       coverage = usePmCoverage({
         may: true,
         siteId: "s1",
+        personId: "p1",
         accessKey: "me",
         active: true,
         online,
@@ -760,6 +761,7 @@ describe("coverage that stopped being now (#1709)", () => {
     let given = {
       may: true,
       siteId: "s1",
+      personId: "p1",
       accessKey: "me",
       active: true,
       online: true,

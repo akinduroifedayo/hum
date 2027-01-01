@@ -117,6 +117,7 @@ export const placeFor = (
 export function usePmCompliance({
   may,
   siteId,
+  personId,
   accessKey,
   active,
   online,
@@ -125,6 +126,7 @@ export function usePmCompliance({
   /** Whoever can read PMs here can read their compliance. */
   may: boolean;
   siteId: string;
+  personId: string;
   accessKey: string;
   active: boolean;
   online: boolean;
@@ -302,6 +304,7 @@ export function usePmCompliance({
   const coverage = usePmCoverage({
     may: may && !refused,
     siteId,
+    personId,
     accessKey,
     active,
     online,
