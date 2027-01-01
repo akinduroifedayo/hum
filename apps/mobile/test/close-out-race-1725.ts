@@ -34,6 +34,7 @@ export async function jobOn(
     may?: (action: string) => boolean;
     /** The shipped shell opens the job, as from Work, and shows its messages. */
     shell?: true;
+    shellProps?: Record<string, unknown>;
     /** More of what the phone holds for its work orders, read on each draw. */
     data?: () => object;
     fontScale?: number;
@@ -142,7 +143,8 @@ export async function jobOn(
       ...jobs,
       orders: work().orders,
       holds: work().holds,
-      removed: () => false,
+      restorePending: phone.store.restorePending(),
+      removed: (id: string) => store.workOrderRemoved(phone.store, id),
       personId: who.person.id,
       personName: who.person.name,
       roles: who.roles,
@@ -182,6 +184,7 @@ export async function jobOn(
           job: id,
           workOrders: () => props().data,
         }),
+        given: who.shellProps,
         start: async () => {},
         names: { ...record.names, ...shellNames(id), ...who.names },
       }
@@ -200,8 +203,10 @@ export async function jobOn(
     /** Presses what is on screen, before the page hears of any sync. */
     press: (words: string) => screen.tap(find(words)),
     /** The page draws what the phone holds now. */
-    refresh: () =>
-      screen.with(who.shell ? { workOrders: props().data } : props()),
+    refresh: (changes: Record<string, unknown> = {}) =>
+      screen.with(
+        who.shell ? { workOrders: props().data, ...changes } : props(),
+      ),
     type: (label: string, text: string) => screen.type(label, text),
     /** Presses the last one drawn, as when Close out covers the page. */
     pressOnTop: (words: string) => screen.last(find(words)),
@@ -229,7 +234,7 @@ export async function jobOn(
       return screen.with(props());
     },
     /** The same page again, which has heard of no sync. */
-    idle: () => screen.with({}),
+    idle: (changes: Record<string, unknown> = {}) => screen.with(changes),
     /** What the page said since the last time this was asked. */
     told: () => told.splice(0),
     /** Answers the dialog that is open, as it was when it opened. */
