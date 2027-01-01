@@ -106,7 +106,7 @@ export const tookFocus = (had: Element | null): boolean =>
 
 /**
  * What the person last had focus on, through any update of Hum's. Null once
- * they press where nothing takes it.
+ * they leave it for nothing.
  */
 export function useHadFocus(): RefObject<Element | null> {
   const had = useRef<Element | null>(null);
@@ -114,25 +114,17 @@ export function useHadFocus(): RefObject<Element | null> {
     const note = () => {
       had.current = nothingHasFocus() ? null : document.activeElement;
     };
-    // Only a press takes focus from something and gives it to nothing. Any
-    // other loss is Hum's. A finger's press gives focus after it has ended.
-    let pressed = false;
     const hear = ({ type }: Event) => {
-      const presses = type === "pointerdown" || type === "mousedown";
-      if (presses || type === "focusin" || (type === "focusout" && pressed))
-        note();
-      pressed = presses;
+      if (type !== "focusout") return note();
+      // What Hum takes away tells of it just before it has gone. Anything that
+      // is still there after that lost focus some other way, such as a press on
+      // nothing.
+      queueMicrotask(() => {
+        if (!tookFocus(had.current)) note();
+      });
     };
     note();
-    const heard = [
-      "focusin",
-      "focusout",
-      "pointerdown",
-      "mousedown",
-      "pointerup",
-      "pointercancel",
-      "click",
-    ];
+    const heard = ["focusin", "focusout", "pointerdown"];
     const all = { capture: true, passive: true };
     for (const type of heard) window.addEventListener(type, hear, all);
     return () => {

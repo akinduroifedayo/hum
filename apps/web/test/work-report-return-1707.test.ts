@@ -3455,6 +3455,15 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       ],
       ["a press on nothing", pressNothing, () => BODY, false],
       [
+        "focus let go without a press",
+        () => {
+          focus = BODY;
+          window.dispatchEvent(new Event("focusout"));
+        },
+        () => BODY,
+        false,
+      ],
+      [
         "a scroll, then a press on nothing",
         () => {
           input("wheel", { deltaY: -60 });
