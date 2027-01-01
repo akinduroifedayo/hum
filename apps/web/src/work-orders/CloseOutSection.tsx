@@ -42,6 +42,7 @@ import {
 import { Checkbox } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
+import { scrollParent } from "../activity-return-dom.ts";
 import {
   checklistAnchor,
   closeOutChecklistLine,
@@ -206,7 +207,6 @@ export function CloseOutEditor({
   finalMove,
   memory,
   canSubmit,
-  onLocalSave,
   saveForLater = false,
   guest = saveForLater,
   catalogueParts = false,
@@ -220,7 +220,6 @@ export function CloseOutEditor({
    * confirming or completing (a guest's web, #152 board 13).
    */
   saveForLater?: boolean;
-  onLocalSave?: (text: string) => void;
   guest?: boolean;
   recovery?: CloseOutRecovery | undefined;
   memory?: import("../guest/close-out-saves.ts").GuestSaves | undefined;
@@ -405,6 +404,22 @@ export function CloseOutEditor({
         : undefined,
     );
   }, [memory, pendingSave, form, saving, dirty, edits, proposalKey]);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const saveTop = useRef<number | undefined>(undefined);
+  const [localResult, setLocalResult] = useState<{
+    press: number;
+    text: string;
+  } | null>(null);
+  // Closing a comparison and wrapping the result can both move the actions.
+  // Keep the next tap on Save even if the browser already anchored the scroll.
+  useLayoutEffect(() => {
+    const button = saveButton.current;
+    const top = saveTop.current;
+    saveTop.current = undefined;
+    if (button && top !== undefined)
+      scrollParent(button).scrollTop +=
+        button.getBoundingClientRect().top - top;
+  }, [localResult]);
   // The comparison explains the refusal, but has no row for a follow-up.
   const followUpWarning =
     form.followUpEdit !== undefined
@@ -674,6 +689,7 @@ export function CloseOutEditor({
 
   const edit = (next: CloseOutDraft) => {
     if (submitted) return;
+    setLocalResult(null);
     setForm((form) => {
       const changed = saveForLater
         ? editCloseOutForm(form, next)
@@ -958,13 +974,15 @@ export function CloseOutEditor({
       if (incomplete) return setProblem(words.partBlank);
       // Save for later cannot revise a follow-up created by Confirm all.
       if (form.followUpEdit !== undefined) {
+        saveTop.current = saveButton.current?.getBoundingClientRect().top;
         if (review) settle(held);
         setProblem(null);
-        (onLocalSave ?? notify)(
-          review
+        setLocalResult((last) => ({
+          press: (last?.press ?? 0) + 1,
+          text: review
             ? t("web.guestChoice.keptSaved")
             : t("web.guestChoice.followUpFixed"),
-        );
+        }));
         return;
       }
       if (!Object.values(offered).includes(null)) return onCancel();
@@ -1444,9 +1462,18 @@ export function CloseOutEditor({
       </div>
 
       {!finalMove && followUpWarning ? (
-        <div className="wo-note is-redline" role="alert">
+        <div className="wo-note is-redline">
           <Icon id="alert" size={16} />
-          <p className="co-follow-up-warning">{followUpWarning}</p>
+          <div className="co-follow-up-warning">
+            <div role="alert">
+              <p>{followUpWarning}</p>
+            </div>
+            <p className="co-follow-up-result" role="status">
+              {localResult && (
+                <span key={localResult.press}>{localResult.text}</span>
+              )}
+            </p>
+          </div>
         </div>
       ) : null}
       {!finalMove && inline && (!review || (!choices?.locked && problem)) ? (
@@ -1509,6 +1536,7 @@ export function CloseOutEditor({
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
+            ref={saveButton}
             id={`${base}-save`}
             disabled={choices?.locked || !online || busy}
             aria-busy={savingGuest || undefined}

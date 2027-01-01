@@ -6498,17 +6498,29 @@ describe("guest recovery across visits", () => {
         if (!saved) assert.match(String(guest.alert()), /Check guard fit/);
         if (saved) guest.choice("remedy", "saved").onChange();
         guest.dismiss();
+        let previous: unknown = null;
         for (const first of [true, false, false]) {
-          const previous = guest.notice?.id;
           await guest.press(words.saveForLater);
           assert.ok(
             !guest
               .rows()
               .some((e) => e.props.className === "co-choice-summary"),
           );
-          assert.notEqual(guest.notice?.id, previous);
           assert.equal(
-            guest.notice?.text,
+            guest.notice,
+            null,
+            "Save must not float over the actions",
+          );
+          const status = guest
+            .rows()
+            .find((e) => e.props.className === "co-follow-up-result");
+          assert.equal(status?.props.role, "status");
+          const answer = status?.props.children;
+          assert.ok(answer?.key != null);
+          assert.notEqual(answer.key, previous);
+          previous = answer.key;
+          assert.equal(
+            answer.props.children,
             first && saved
               ? "Kept what’s saved. Save for later can’t change an existing follow-up."
               : "Save for later can’t change an existing follow-up.",
@@ -6519,8 +6531,6 @@ describe("guest recovery across visits", () => {
           assert.deepEqual(server.stored?.remedy, replaced);
           assert.equal(unsavedDraft(), "close-out");
         }
-        guest.dismiss();
-        assert.equal(guest.notice, null);
         guest.leave();
         await guest.reopen();
         assert.match(String(guest.alert()), /Check guard fit/);
