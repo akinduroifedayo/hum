@@ -309,8 +309,10 @@ button.crp-code:hover {
   font-size: 14px;
   font-weight: 600;
 }
+/* A long name wraps and keeps clear of both lines. */
 .crp-table .crp-row > * {
   height: 54px;
+  padding-block: 7px;
 }
 .crp-table .crp-row > th {
   padding-inline-end: 12px;

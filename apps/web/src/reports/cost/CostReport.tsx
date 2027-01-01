@@ -19,6 +19,7 @@ import {
 import {
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   useId,
   useLayoutEffect,
   useMemo,
@@ -205,6 +206,7 @@ export function CostReport({
             answer={figures.value}
             place={place}
             choose={choose}
+            drawnWidth={report.width}
             onOpen={
               onOpen
                 ? (to, from) => {
@@ -284,18 +286,21 @@ function ComparedDates({
 }
 
 /** The width of an element, measured before it is first drawn. */
-function useMeasured() {
+function useMeasured(last: RefObject<number>) {
   const card = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState(last.current);
   useLayoutEffect(() => {
     const el = card.current;
     if (!el) return;
-    const measure = () => setWidth(el.clientWidth);
+    const measure = () => {
+      last.current = el.clientWidth;
+      setWidth(el.clientWidth);
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [last]);
   return { card, width };
 }
 
@@ -305,14 +310,16 @@ function Statement({
   answer,
   place,
   choose,
+  drawnWidth,
   onOpen,
 }: {
   answer: CostPageAnswer;
   place: CostPlace;
   choose: CostReportRead["choose"];
+  drawnWidth: RefObject<number>;
   onOpen: ((to: CostTarget, from: string) => void) | undefined;
 }) {
-  const { card, width } = useMeasured();
+  const { card, width } = useMeasured(drawnWidth);
   const { asset, location, open, earlier } = place;
   const view = useMemo(() => costPage(answer, place), [answer, place]);
   const charges = useMemo(

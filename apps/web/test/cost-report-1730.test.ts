@@ -131,6 +131,7 @@ const page = (
         online: true,
         retry: () => {},
         back: { current: null },
+        width: { current: 0 },
         address: "/",
         arrive: () => {},
         ...over,

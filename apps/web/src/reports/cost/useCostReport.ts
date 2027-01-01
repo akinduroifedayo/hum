@@ -92,6 +92,7 @@ export function useCostReport({
     : null;
   last.current = shown;
   const back = useRef<RecordPlace | null>(null);
+  const width = useRef(0);
   const choose = useCallback(
     (next: Partial<CostPlace>) => setPlace((was) => ({ ...was, ...next })),
     [],
@@ -112,6 +113,11 @@ export function useCostReport({
     retry: read.reload,
     /** The row a record opened from, for the way back. */
     back,
+    /**
+     * How wide the card last was. A page drawn again starts in that layout, so
+     * the row it returns to is still there once it has measured itself.
+     */
+    width,
   };
 }
 

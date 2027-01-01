@@ -7,6 +7,7 @@ import {
   type CostCharges,
   type CostOpen,
   type CostTarget,
+  costShowAllText,
 } from "@hum/session/cost-page";
 import { Fragment, type Ref, useState } from "react";
 import { Icon } from "../../shell/Icon.tsx";
@@ -45,7 +46,7 @@ export function ShowAll({
 }) {
   return (
     <button type="button" className="crp-link" onClick={onClick}>
-      {t("session.cost-page.showAll", { count })}
+      {costShowAllText(count)}
     </button>
   );
 }

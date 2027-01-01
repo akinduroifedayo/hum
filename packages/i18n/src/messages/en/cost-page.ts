@@ -126,15 +126,15 @@ export const costPage = {
     "{name}, {amount} less in {currency}, {from} to {to}",
   "session.cost-page.charges": {
     one: "{count} charge",
-    other: "{count} charges",
+    other: "{many} charges",
   },
   "session.cost-page.returns": {
     one: "{count} return",
-    other: "{count} returns",
+    other: "{many} returns",
   },
   "session.cost-page.show": "Show {what}",
   "session.cost-page.showBoth": "Show {charges} and {returns}",
-  "session.cost-page.showAll": "Show all {count}",
+  "session.cost-page.showAll": "Show all {many}",
   "session.cost-page.showDates": "Show {dates}",
   "session.cost-page.openedDates": "{name}, {dates}",
   "session.cost-page.allCharges": "All charges",

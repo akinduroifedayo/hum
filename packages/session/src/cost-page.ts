@@ -1074,13 +1074,20 @@ function changeText(
       });
 }
 
+/** `1,000`. */
+export const costCountText = (count: number) => count.toLocaleString();
+
+export const costShowAllText = (count: number) =>
+  t("session.cost-page.showAll", { many: costCountText(count) });
+
 function showText(rows: readonly MaintenanceCostPosting[]): string | null {
   const returns = rows.filter(isReturn).length;
   const charges = rows.length - returns;
   if (rows.length === 0) return null;
+  const counted = (count: number) => ({ count, many: costCountText(count) });
   const words = {
-    charges: t("session.cost-page.charges", { count: charges }),
-    returns: t("session.cost-page.returns", { count: returns }),
+    charges: t("session.cost-page.charges", counted(charges)),
+    returns: t("session.cost-page.returns", counted(returns)),
   };
   return charges > 0 && returns > 0
     ? t("session.cost-page.showBoth", words)
