@@ -32,19 +32,67 @@ export interface CoverageStore {
   load(): Promise<LoadStatus>;
   /** The connection went, or the page is new: what was read is not now. */
   forget(): void;
-  write(request: PmExceptionRequest): Promise<ExceptionResult>;
+  /** `onRefused` hears of a refused role before the read that follows it. */
+  write(
+    request: PmExceptionRequest,
+    onRefused?: () => void,
+  ): Promise<ExceptionResult>;
+  /** Who reads coverage, and where: the same for each store of `coverageAt`. */
+  reader: object;
+  /**
+   * The right an exception form is opened with. It outlives other roles that
+   * keep it, and a right that returns is a new one.
+   */
+  right(): object;
+  /** No answer to these roles yet, so nothing may be sent. */
+  waiting(): boolean;
   subscribe(listener: () => void): () => void;
   version(): number;
   close(): void;
 }
 
-export function coverageStore({
-  api,
-  onLost,
-}: {
+interface CoverageSource {
   api: CoverageApi;
   onLost: (error: "signed_out" | "session_ended") => void;
-}): CoverageStore {
+}
+
+/** What one person's sign-in at one site keeps while their roles change. */
+interface Line {
+  reader: object;
+  right: object;
+  able: boolean;
+  /** Loads and saves in the order they were sent, whatever the roles. */
+  sent: number;
+  /** What was sent when access was last denied, also by a late answer. */
+  denied: number;
+  /** The store for the roles held now. */
+  now: { store: CoverageStore; saved(by: PmCoverageAnswer): void } | null;
+}
+
+/**
+ * Coverage for one person's sign-in at one site. Each set of roles gets a store
+ * of its own, so no view outlives them; what they share is no view.
+ */
+export function coverageAt(source: CoverageSource) {
+  const line: Line = {
+    reader: {},
+    right: {},
+    able: true,
+    sent: 0,
+    denied: 0,
+    now: null,
+  };
+  return (mayExcept: boolean): CoverageStore => {
+    if (line.able && !mayExcept) line.right = {};
+    line.able = mayExcept;
+    return storeIn(line, source);
+  };
+}
+
+export const coverageStore = (source: CoverageSource): CoverageStore =>
+  coverageAt(source)(true);
+
+function storeIn(line: Line, { api, onLost }: CoverageSource): CoverageStore {
   const listeners = new Set<() => void>();
   let view: PmCoverageAnswer | null = null;
   let status: LoadStatus = "idle";
@@ -53,14 +101,15 @@ export function coverageStore({
   let life = {};
   /** Replaced with it when access is what was lost. */
   let access = {};
-  /** Loads and saves in the order they were sent. */
-  let sent = 0;
   let newest = 0;
   /** What sent the view on show. */
   let shown = 0;
   /** The last save's own view, to check a load that was out at the time. */
   let landed: PmCoverageAnswer | null = null;
+  let waiting = true;
   let closed = false;
+  /** The page may draw with the next roles before this store is closed. */
+  const over = () => closed || line.now?.store !== store;
   /**
    * The view stops being valid, for any reason: every answer still out was
    * asked for before, so none of them may bring a view back.
@@ -87,21 +136,25 @@ export function coverageStore({
     return true;
   };
   const read = async (): Promise<PmCoverageAnswer | null> => {
-    if (closed) return null;
+    if (over()) return null;
     const at = life;
-    sent += 1;
-    const turn = sent;
+    line.sent += 1;
+    const turn = line.sent;
     newest = turn;
     if (view === null) set(null, "loading");
     for (;;) {
       const before = landed;
       const answer = await api.read();
-      if (closed || at !== life) return null;
+      if (answer.kind !== "ok" && readStatus(answer) !== "failed")
+        line.denied = line.sent;
+      if (over() || at !== life) return null;
       if (answer.kind !== "ok") {
         const said = readStatus(answer);
         // A newer read speaks for one that failed, but not for lost access.
         if (said === "failed" && turn !== newest) return null;
         signedOut(answer);
+        waiting = false;
+        if (said === "gone") line.right = {};
         // `gone`: this person may not read it any more.
         end(said === "gone" ? "gone" : "failed", said !== "failed");
         return null;
@@ -111,11 +164,23 @@ export function coverageStore({
       if (landed && landed !== before && !pmCoverageHolds(answer.value, landed))
         continue;
       shown = turn;
+      waiting = false;
+      if (!answer.value.may_except) line.right = {};
       set(answer.value, "ok");
       return answer.value;
     }
   };
-  return {
+  /** A save landed: a view from before it is read again, never shown as now. */
+  const saved = (by: PmCoverageAnswer) => {
+    landed = by;
+    if (!view || pmCoverageHolds(view, by)) return;
+    end("loading");
+    void read();
+  };
+  const store: CoverageStore = {
+    reader: line.reader,
+    right: () => line.right,
+    waiting: () => waiting,
     view: () => view,
     status: () => status,
     load: async () => {
@@ -123,30 +188,39 @@ export function coverageStore({
       return status;
     },
     forget: () => end("idle"),
-    write: async (request) => {
+    write: async (request, onRefused) => {
       const at = life;
       const may = access;
-      sent += 1;
-      const turn = sent;
+      const { right } = line;
+      line.sent += 1;
+      const turn = line.sent;
       const answer = await api.write(request);
       if (answer.kind === "ok") {
+        const done: ExceptionResult =
+          right === line.right ? { ok: true } : { ok: true, lost: true };
+        if (over()) {
+          if (!line.now || line.now.store === store)
+            return { ok: true, lost: true };
+          // Other roles since then: it only tells whether their own answer may
+          // be from before it, and not even that once anything was denied.
+          if (line.denied < turn) line.now.saved(answer.value);
+          return done;
+        }
         // Access since then starts from its own read, and owes this nothing.
         if (may !== access) return { ok: true, lost: true };
-        landed = answer.value;
         if (at === life && shown < turn) {
+          landed = answer.value;
           shown = turn;
           set(answer.value, "ok");
-        } else if (view && !pmCoverageHolds(view, answer.value)) {
-          // The newer load on show is from before this save, so it is repeated.
-          end("loading");
-          void read();
-        }
-        return { ok: true };
+        } else saved(answer.value);
+        return done;
       }
       const error: PmExceptionFailure =
         answer.kind === "refused" ? answer.error : { error: "no_connection" };
       const refused = { ok: false as const, error, now: null };
-      if (closed) return refused;
+      if (error.error === "role_refused") onRefused?.();
+      if (readStatus(answer) === "signed_out") line.denied = line.sent;
+      if (over()) return refused;
       const out = signedOut(answer);
       // The view it was about is gone, and the way back reads its own.
       if (at !== life) return refused;
@@ -164,8 +238,11 @@ export function coverageStore({
     version: () => version,
     close: () => {
       closed = true;
+      if (line.now?.store === store) line.now = null;
       listeners.clear();
       end("idle", true);
     },
   };
+  line.now = { store, saved };
+  return store;
 }

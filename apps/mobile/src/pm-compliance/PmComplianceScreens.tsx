@@ -703,10 +703,15 @@ function ReportPage({
   const [excepting, setExcepting] = useState<
     | (PmExceptionAct & {
         as_of: PmCoverageAnswer["as_of"];
-        from: CoverageStore | null;
+        opening: number;
+        reader: object | undefined;
+        right: object | undefined;
+        /** Its save was refused for the role: it only says so, until closed. */
+        refused?: true;
       })
     | null
   >(null);
+  const openings = useRef(0);
   // None of these work without a connection, so an open sheet closes too. An
   // exception being written stays, with its words.
   useEffect(() => {
@@ -726,11 +731,15 @@ function ReportPage({
   const work = store.cycles(pick.shown, ALL_CYCLES, filters);
   const status = bothRead(summary.status, work.status);
   const gone = status === "gone";
-  // Access that is lost takes the form with it, so no draft waits for it to
-  // return. A lost connection, a failed read or a refused save doesn't.
+  // A right that is lost takes the form with it, so no draft waits for it to
+  // return. Other roles that keep it, a lost connection, a failed read or a
+  // refused save don't, and a form that says why it was refused stays to say it.
   if (
     excepting &&
-    (gone || excepting.from !== coverage || coverage?.status() === "gone")
+    (gone ||
+      excepting.reader !== coverage?.reader ||
+      (!excepting.refused && excepting.right !== coverage?.right()) ||
+      coverage?.status() === "gone")
   )
     setExcepting(null);
   const found = gone || checking ? null : pmPageFacts(summary, work, online);
@@ -998,9 +1007,16 @@ function ReportPage({
                       ? () => machines.open(id, y.current)
                       : null
                   }
-                  onExcept={(act) =>
-                    setExcepting({ ...act, as_of: shown.as_of, from: coverage })
-                  }
+                  onExcept={(act) => {
+                    openings.current += 1;
+                    setExcepting({
+                      ...act,
+                      opening: openings.current,
+                      as_of: shown.as_of,
+                      reader: coverage?.reader,
+                      right: coverage?.right(),
+                    });
+                  }}
                 />
               </>
             ) : coverage?.status() === "gone" ? (
@@ -1158,13 +1174,24 @@ function ReportPage({
         ) : null}
         {excepting && coverage ? (
           <PmExceptionSheet
+            key={excepting.opening}
             machine={excepting.machine}
             withdrawing={excepting.kind === "withdraw"}
             as_of={excepting.as_of}
             coverage={coverage}
+            waiting={coverage.waiting()}
             online={online}
+            onRefused={() =>
+              setExcepting((was) =>
+                was?.opening === excepting.opening
+                  ? { ...was, refused: true }
+                  : was,
+              )
+            }
             onDone={(said) => {
-              setExcepting((was) => (was === excepting ? null : was));
+              setExcepting((was) =>
+                was?.opening === excepting.opening ? null : was,
+              );
               if (said !== null) onMessage?.(said);
             }}
             onClose={() => setExcepting(null)}

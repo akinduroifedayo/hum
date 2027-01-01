@@ -35,7 +35,9 @@ export function PmExceptionSheet({
   withdrawing,
   as_of,
   coverage,
+  waiting,
   online,
+  onRefused,
   onDone,
   onClose,
 }: {
@@ -43,8 +45,12 @@ export function PmExceptionSheet({
   withdrawing: boolean;
   as_of: PmCoverageAnswer["as_of"];
   coverage: Pick<CoverageStore, "write">;
+  /** Other roles, and no answer to them yet: nothing may be sent. */
+  waiting: boolean;
   online: boolean;
-  /** Null when access went first: the form is closed, and nothing is said. */
+  /** Hum refused the role: the form now only says why. */
+  onRefused: () => void;
+  /** Null when the right to it went first: the form is closed, and nothing is said. */
   onDone: (said: string | null) => void;
   onClose: () => void;
 }) {
@@ -75,7 +81,7 @@ export function PmExceptionSheet({
   const send = async () => {
     const wrong = withdrawing ? null : pmExceptionProblem(reason);
     setProblem(wrong);
-    if (sending.current || !online || wrong) return;
+    if (sending.current || waiting || !online || wrong) return;
     sending.current = true;
     setBusy(true);
     setNotice(null);
@@ -83,6 +89,7 @@ export function PmExceptionSheet({
       withdrawing && form.editing
         ? pmExceptionWithdraw(form.editing)
         : pmExceptionSave(form, reason),
+      onRefused,
     );
     sending.current = false;
     setBusy(false);
@@ -120,6 +127,7 @@ export function PmExceptionSheet({
           ? [pmExceptionText.withdrawBody(), ...(was ? [`“${was}”`] : [])]
           : [pmExceptionText.onlyWords()]
       }
+      ready={!waiting}
       footer
       scrolls
       changed={!withdrawing && reason !== was}

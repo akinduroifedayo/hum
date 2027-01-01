@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
-import { coverageStore } from "../src/pm-compliance/coverage-store.ts";
+import {
+  coverageAt,
+  coverageStore,
+} from "../src/pm-compliance/coverage-store.ts";
 import { platforms } from "./draw-part.ts";
 import {
   complianceProps,
@@ -453,3 +456,40 @@ for (const platform of platforms)
       assert.deepEqual(page.messages, []);
     });
   });
+
+it("gives an old store no say once the next roles have theirs, before it is closed (#1709)", async () => {
+  // The page is drawn with the new store before React closes the old one.
+  const reads: ((said: Said) => void)[] = [];
+  const saves: ((said: Said) => void)[] = [];
+  const at = coverageAt({
+    api: {
+      read: () => new Promise<Said>((done) => reads.push(done)),
+      write: () => new Promise<Said>((done) => saves.push(done)),
+    } as never,
+    onLost: () => {},
+  });
+  const say = async (from: typeof reads, said: Said) => {
+    from.shift()?.(said);
+    await new Promise(setImmediate);
+  };
+  const old = at(true);
+  void old.load();
+  const right = old.right();
+  const saving = old.write(request(0));
+  const next = at(true);
+  void next.load();
+  await say(reads, ok({ ...view, may_except: false }));
+  assert.equal(next.right(), right, "the old answer takes nothing away");
+  assert.equal(old.view(), null);
+  await say(reads, ok(view));
+  assert.deepEqual(next.view(), view);
+  await say(saves, ok(landed));
+  assert.deepEqual(await saving, { ok: true });
+  assert.equal(next.view(), null, "its save counts for the new one");
+  assert.equal(reads.length, 1);
+  void old.load();
+  assert.equal(reads.length, 1, "and it asks nothing itself");
+  old.close();
+  await say(reads, ok(landed));
+  assert.deepEqual(next.view(), landed);
+});
