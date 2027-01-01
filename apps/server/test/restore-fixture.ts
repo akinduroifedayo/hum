@@ -271,6 +271,7 @@ export const MACHINE_TABLES = [
 const MACHINE_MIGRATIONS = [
   "0259_machine_feeds.sql",
   "0263_machine_feed_gaps.sql",
+  "0269_machine_heartbeat_memory.sql",
 ];
 /** An archive from before machine feeds. Safe to call again for an even older one. */
 export function before0259(m: About, files: Map<string, Uint8Array>) {

@@ -38,10 +38,16 @@ export const event = (
 });
 
 export type Plant = Awaited<ReturnType<typeof startPlant>>;
-export async function startPlant() {
-  const clock = { ahead: 0 };
-  const now = () => Date.now() + clock.ahead;
-  const h = await startSyncHarness({ now });
+export async function startPlant(
+  options: Pick<
+    NonNullable<Parameters<typeof startSyncHarness>[0]>,
+    "migrationDirectory"
+  > = {},
+) {
+  /** `at` stops the server's clock there. */
+  const clock: { ahead: number; at: number | null } = { ahead: 0, at: null };
+  const now = () => clock.at ?? Date.now() + clock.ahead;
+  const h = await startSyncHarness({ now, ...options });
   const ada = h.bearer((await h.signIn(h.admin)).token);
   const home: string = (await h.pool.query("SELECT id FROM site")).rows[0].id;
   const asAda = <T>(run: Parameters<typeof withActor<T>>[2]) =>
@@ -189,8 +195,31 @@ export async function startPlant() {
   const listed = async (feed: string, query = "") =>
     (await ok<MachineEventPage>("GET", at(`/${feed}/events${query}`))).events;
 
+  /**
+   * Lets `ms` pass for a feed and for PostgreSQL, whose own clock a test can't
+   * move: everything that happened did so that much earlier.
+   */
+  const pass = (ms: number) =>
+    withActor(h.pool, h.admin, async ({ client }) => {
+      await client.query("SET LOCAL session_replication_role = replica");
+      const by = [`${ms} milliseconds`];
+      await client.query(
+        "UPDATE audit_entry SET created_at = created_at - $1::interval",
+        by,
+      );
+      await client.query(
+        "UPDATE machine_heartbeat SET from_at = from_at - $1::interval, until_at = until_at - $1::interval",
+        by,
+      );
+      await client.query(
+        "UPDATE machine_heartbeat_sent SET sent_at = sent_at - $1::interval, received_at = received_at - $1::interval",
+        by,
+      );
+    });
+
   return {
     h,
+    pass,
     ada,
     home,
     clock,

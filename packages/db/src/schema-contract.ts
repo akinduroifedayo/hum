@@ -50,7 +50,8 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * `machine_event_repeat` (#1735) counts how often a machine's event came again,
  * and `machine_test` holds an Admin's test events for 7 days, apart from
  * every record. `machine_heartbeat` (#1737) is when a feed's sender was there,
- * and `machine_heartbeat_sent` tells one sent again for 2 days.
+ * and `machine_heartbeat_sent` tells one sent again until 2 days after both
+ * the time its sender gave it and the time it came.
  */
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",

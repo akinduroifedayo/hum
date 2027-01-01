@@ -28,6 +28,7 @@ const FIRST_ANSWER = "0260_checklist_first_answer.sql";
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 /** Also comes after both (#1737), and is about machine feeds only. */
 const FEED_GAPS = "0263_machine_feed_gaps.sql";
+const HEARTBEATS = "0269_machine_heartbeat_memory.sql";
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),
 );
@@ -238,6 +239,7 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
       FIRST_ANSWER,
       EXCEPTIONS,
       FEED_GAPS,
+      HEARTBEATS,
     ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));
@@ -264,6 +266,7 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
       FIRST_ANSWER,
       EXCEPTIONS,
       FEED_GAPS,
+      HEARTBEATS,
     ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));

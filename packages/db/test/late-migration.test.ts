@@ -165,6 +165,8 @@ const FINDINGS = [
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Adds to the tables MACHINE_FEEDS makes, so an install without that lacks this too (#1737).
 const FEED_GAPS = "0263_machine_feed_gaps.sql";
+// Replaces a function of FEED_GAPS's (#1737).
+const HEARTBEATS = "0269_machine_heartbeat_memory.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
@@ -349,6 +351,7 @@ const ORDERS = {
     MACHINE_FEEDS,
     EXCEPTIONS,
     FEED_GAPS,
+    HEARTBEATS,
   ],
 };
 
@@ -385,6 +388,7 @@ describe("every order the restore's files can land in ends the same", () => {
         MACHINE_FEEDS,
         EXCEPTIONS,
         FEED_GAPS,
+        HEARTBEATS,
       ],
     },
     {
@@ -418,11 +422,22 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       // Main from before 0259 (#1735) never had 0256 either.
       name: "main with everything but the shortage fills and the machine feeds",
-      missing: ["0256_part_shortage_fill.sql", MACHINE_FEEDS, FEED_GAPS],
+      missing: [
+        "0256_part_shortage_fill.sql",
+        MACHINE_FEEDS,
+        FEED_GAPS,
+        HEARTBEATS,
+      ],
     },
     {
       name: "main with the inspection findings and the coverage exceptions, before the shortage fills, the stops and the machine feeds",
-      missing: ["0256_part_shortage_fill.sql", STOPS, MACHINE_FEEDS, FEED_GAPS],
+      missing: [
+        "0256_part_shortage_fill.sql",
+        STOPS,
+        MACHINE_FEEDS,
+        FEED_GAPS,
+        HEARTBEATS,
+      ],
     },
     {
       name: "main with the inspection findings, before the shortage fills, the stops, the machine feeds and the coverage exceptions",
@@ -432,11 +447,12 @@ describe("every order the restore's files can land in ends the same", () => {
         MACHINE_FEEDS,
         EXCEPTIONS,
         FEED_GAPS,
+        HEARTBEATS,
       ],
     },
     {
       name: "the inspection findings before the machine feeds",
-      missing: [MACHINE_FEEDS, EXCEPTIONS, FEED_GAPS],
+      missing: [MACHINE_FEEDS, EXCEPTIONS, FEED_GAPS, HEARTBEATS],
     },
     {
       name: "the machine feeds before the inspection findings",
@@ -444,15 +460,19 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "neither the inspection findings nor the machine feeds",
-      missing: [...FINDINGS, MACHINE_FEEDS, FEED_GAPS].sort(),
+      missing: [...FINDINGS, MACHINE_FEEDS, FEED_GAPS, HEARTBEATS].sort(),
     },
     {
       name: "main's findings, stops and coverage exceptions before the machine feeds",
-      missing: [MACHINE_FEEDS, FEED_GAPS],
+      missing: [MACHINE_FEEDS, FEED_GAPS, HEARTBEATS],
     },
     {
       name: "main before the feed gaps",
-      missing: [FEED_GAPS],
+      missing: [FEED_GAPS, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps before what they remember of a heartbeat",
+      missing: [HEARTBEATS],
     },
     {
       name: "the machine feeds before main's findings, stops and coverage exceptions",
@@ -465,6 +485,7 @@ describe("every order the restore's files can land in ends the same", () => {
         MACHINE_FEEDS,
         EXCEPTIONS,
         FEED_GAPS,
+        HEARTBEATS,
       ].sort(),
     },
     {

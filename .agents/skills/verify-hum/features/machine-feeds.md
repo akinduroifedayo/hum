@@ -40,7 +40,7 @@ Use the API. Each answer with a `message` says what to do.
 5. Send a heartbeat with `periods: [{"period_id":"p-1","from":…,"until":…,"says":"sent"}]` for the gap. The gap goes. `says: "lost"` leaves it with the cause `lost` and `can_fill` false. While a signal's change waits for an Admin, `sent` is `refused` with `signal_not_approved` and the gap stays; `lost` and the heartbeat still count. After approval, send the refused events, then the same period: now the gap goes.
 6. Send an event and a period from 8 days ago: the event is `accepted` with `evidence` `not_eligible` and `time_too_old`, and is no signal's current value. The period is `refused` with `period_too_old`.
 7. Send one delivery with a newer event before an older one: `live`, then `late`.
-8. Send a heartbeat with a `sent_at` a minute ahead, wait longer than the feed's heartbeat, and send it again: `repeated: true`, and coverage still says `missing`.
+8. Send a heartbeat with a `sent_at` a minute ahead, wait longer than the feed's heartbeat, and send it again: `repeated: true`, and coverage still says `missing`. One dated days ahead is also still known when its time comes: Hum forgets a heartbeat 2 days after the later of `sent_at` and when it came.
 9. Turn the feed off and on. Coverage says `missing` until a new heartbeat, and the time from on to that heartbeat is a gap.
 10. Restart the server and send step 4's events and step 5's period again: the same receipts, with `repeated: true`.
 

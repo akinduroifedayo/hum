@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
+import { migrate, migrationsDir } from "@hum/db";
 import type {
   MachineCoverage,
   MachineFeedView,
   MachineHeartbeatReceipt,
 } from "@hum/session";
 import {
+  DAY,
+  HOUR,
   iso,
   MINUTE,
   type Plant,
@@ -25,6 +31,7 @@ describe("a heartbeat", () => {
   });
   afterEach(() => {
     p.clock.ahead = 0;
+    p.clock.at = null;
   });
   after(() => p?.h.close());
 
@@ -161,6 +168,216 @@ describe("a heartbeat", () => {
         [feed.id],
       );
       assert.equal(rows[0].n, 2, "yesterday's and this one");
+    });
+  });
+
+  describe("dated days ahead", () => {
+    /** What coverage says, without when it was asked. */
+    const says = async (feed: string, from: number, base?: string) => {
+      const { status, body } = await p.ask<MachineCoverage>(
+        p.ada,
+        "GET",
+        p.at(`/${feed}/coverage?from=${encodeURIComponent(iso(from))}`),
+        undefined,
+        base,
+      );
+      assert.equal(status, 200);
+      const { health, gaps, reconnects, covered } = body;
+      return { health, gaps, reconnects, covered };
+    };
+
+    it("isn't a new one when its time comes, or after a restart", async () => {
+      for (const first of ["ahead", "not_expected"] as const) {
+        const feed = await expecting(10);
+        if (first === "not_expected") await expect(feed.id, null);
+        const sentAt = p.now() + 3 * DAY;
+        const answer = await beat(feed.id, sentAt);
+        assert.equal(answer.heartbeat, first);
+        if (first === "not_expected") await expect(feed.id, 10);
+        // Another comes more than 2 days later, which clears what is old.
+        await p.pass(2 * DAY + HOUR);
+        assert.equal((await beat(feed.id, p.now())).heartbeat, "counted");
+        await p.pass(DAY - HOUR);
+        const due = sentAt - 3 * DAY;
+        const from = p.now() - DAY;
+        const was = await says(feed.id, from);
+        assert.equal(was.health.state, "missing");
+        const again = {
+          heartbeat: first,
+          received_at: iso(Date.parse(answer.received_at) - 3 * DAY),
+          repeated: true,
+          periods: [],
+        };
+        assert.deepEqual(await beat(feed.id, due), again);
+        assert.deepEqual(await says(feed.id, from), was);
+        const server = startServer(p.h.appPool.options.connectionString ?? "");
+        try {
+          const base = await server.listening;
+          assert.deepEqual(await beat(feed.id, due, base), again);
+          assert.deepEqual(await says(feed.id, from, base), was);
+        } finally {
+          server.child.kill("SIGKILL");
+          await server.exited;
+        }
+      }
+    });
+
+    it("is known at the last moment it could count, and just after it", async () => {
+      // A day is the longest wait an Admin can set.
+      const feed = await expecting(86_400);
+      await p.pass(3 * DAY);
+      const at = p.now();
+      p.clock.at = at;
+      const fresh = async (sentAt: number) =>
+        (await beat(feed.id, sentAt)).heartbeat;
+      assert.equal(await fresh(at - DAY), "counted", "the last moment");
+      assert.equal(await fresh(at - DAY - 1), "late", "just after it");
+      assert.equal(await fresh(at + 5 * MINUTE), "counted", "the first moment");
+      assert.equal(await fresh(at + 5 * MINUTE + 1), "ahead", "just before it");
+
+      const sentAt = at + 3 * DAY;
+      assert.equal(await fresh(sentAt), "ahead");
+      p.clock.at = null;
+      await p.pass(4 * DAY - 10 * MINUTE);
+      const due = sentAt - (4 * DAY - 10 * MINUTE);
+      await beat(feed.id, p.now());
+      const was = await stretches(feed.id);
+      for (const moment of [due + DAY, due + DAY + 1]) {
+        p.clock.at = moment;
+        const { heartbeat, repeated } = await beat(feed.id, due);
+        assert.deepEqual([heartbeat, repeated], ["ahead", true]);
+      }
+      assert.deepEqual(await stretches(feed.id), was);
+    });
+
+    it("is forgotten 2 days after both its times, with no other feed's", async () => {
+      const [feed, other] = [await expecting(60), await expecting(60)];
+      const day = "interval '1 day'";
+      const rows: [string, string, string, boolean][] = [
+        ["just forgotten", `-2 * ${day}`, `-2 * ${day}`, false],
+        ["long past", `-9 * ${day}`, `-5 * ${day}`, false],
+        ["was ahead, and now past", `-3 * ${day}`, `-9 * ${day}`, false],
+        ["came last", `-7 * ${day}`, `-2 * ${day} + ${day} / 864e8`, true],
+        ["sent last", `-2 * ${day} + ${day} / 864e8`, `-9 * ${day}`, true],
+        ["can still count", `-1 * ${day}`, `-4 * ${day}`, true],
+        ["still to come", `3 * ${day}`, `-4 * ${day}`, true],
+      ];
+      const client = await p.h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        for (const [, sent, came] of rows)
+          for (const id of [feed.id, other.id])
+            await client.query(
+              `INSERT INTO machine_heartbeat_sent (feed_id, site_id, sent_at, received_at, answer)
+               VALUES ($1, $2, now() + ${sent}, now() + ${came}, 'ahead')`,
+              [id, p.home],
+            );
+        for (const sent of ["2000-01-01", "10000-01-01 13:59:59.999+00"])
+          await client.query(
+            `INSERT INTO machine_heartbeat_sent (feed_id, site_id, sent_at, received_at, answer)
+             VALUES ($1, $2, $3, now() - 9 * ${day}, 'late')`,
+            [feed.id, p.home, sent],
+          );
+        await client.query("SELECT hum_prune_machine_heartbeats($1)", [
+          feed.id,
+        ]);
+        for (const [what, sent, came, stays] of rows) {
+          const { rows: left } = await client.query<{ feed_id: string }>(
+            `SELECT feed_id FROM machine_heartbeat_sent
+             WHERE feed_id = ANY($1::uuid[]) AND sent_at = now() + ${sent} AND received_at = now() + ${came}`,
+            [[feed.id, other.id]],
+          );
+          assert.deepEqual(
+            left.map((r) => r.feed_id).sort(),
+            [other.id, ...(stays ? [feed.id] : [])].sort(),
+            what,
+          );
+        }
+        const { rows: ends } = await client.query<{ year: number }>(
+          `SELECT extract(year FROM sent_at AT TIME ZONE 'UTC')::int AS year FROM machine_heartbeat_sent
+           WHERE feed_id = $1 AND (sent_at < '2001-01-01' OR sent_at > '9000-01-01')`,
+          [feed.id],
+        );
+        assert.deepEqual(ends, [{ year: 10_000 }]);
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    });
+
+    it("keeps the earliest and latest times a sender can give", async () => {
+      const feed = await expecting(60);
+      const send = async (sent_at: string) =>
+        p.ask<MachineHeartbeatReceipt & { error?: string }>(
+          p.gateway(feed.id),
+          "POST",
+          p.to(feed.id, "/heartbeat"),
+          { sent_at },
+        );
+      const given = [
+        ["2000-01-01T00:00:00Z", "late"],
+        ["9999-12-31T23:59:59.999999999Z", "ahead"],
+        ["9999-12-31T23:59:59.999-14:59", "ahead"],
+      ] as const;
+      for (const [at, answer] of given)
+        assert.equal((await send(at)).body.heartbeat, answer, at);
+      assert.equal((await send("1999-12-31T23:59:59.999Z")).status, 400);
+      await p.pass(HOUR);
+      await beat(feed.id, p.now());
+      const { rows } = await p.h.pool.query(
+        "SELECT count(*)::int AS n FROM machine_heartbeat_sent WHERE feed_id = $1",
+        [feed.id],
+      );
+      assert.equal(rows[0].n, 4);
+    });
+
+    it("is still known after an upgrade from 0263", async (t) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-heartbeats-"));
+      t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+      for (const name of fs.readdirSync(migrationsDir))
+        if (name < "0264_")
+          fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+      const ours = p;
+      const old = await startPlant({ migrationDirectory: dir });
+      t.after(() => old.h.close());
+      p = old;
+      try {
+        const feed = await expecting(10);
+        const sentAt = p.now() + 3 * DAY;
+        assert.equal((await beat(feed.id, sentAt)).heartbeat, "ahead");
+        await beat(feed.id, p.now() - DAY);
+        await p.pass(2 * DAY + HOUR);
+        const all = async () =>
+          (
+            await p.h.pool.query(
+              "SELECT * FROM machine_heartbeat_sent ORDER BY sent_at",
+            )
+          ).rows;
+        const access = async () =>
+          (
+            await p.h.pool.query(
+              `SELECT proowner::regrole::text, prosecdef, proconfig, proacl::text, provolatile,
+                      oid::regprocedure::text
+               FROM pg_proc WHERE proname = 'hum_prune_machine_heartbeats'`,
+            )
+          ).rows;
+        const [rows, held] = [await all(), await access()];
+        assert.equal(rows.length, 2);
+        assert.deepEqual(held[0].proconfig, ["search_path=public, pg_temp"]);
+        const added = await migrate(p.h.pool);
+        assert.ok(added.includes("0269_machine_heartbeat_memory.sql"));
+        assert.deepEqual(await all(), rows, "none lost");
+        assert.deepEqual(await access(), held);
+        await beat(feed.id, p.now());
+        assert.equal((await all()).length, 2, "the old one goes");
+        await p.pass(DAY - HOUR);
+        const was = await stretches(feed.id);
+        const again = await beat(feed.id, sentAt - 3 * DAY);
+        assert.deepEqual([again.heartbeat, again.repeated], ["ahead", true]);
+        assert.deepEqual(await stretches(feed.id), was);
+      } finally {
+        p = ours;
+      }
     });
   });
 
