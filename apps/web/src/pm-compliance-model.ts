@@ -10,6 +10,8 @@ import {
   type PmCycleOutcome,
   type PmRecoveryStatus,
   pmComplianceScopeKey,
+  pmCoverageExceptionRole,
+  type Session,
 } from "@hum/session";
 import type { IconId, Layout } from "./shell-model.ts";
 
@@ -21,6 +23,16 @@ export {
   pmComplianceQuery,
   pmComplianceScopeKey,
 } from "@hum/session";
+
+/** Whether a person may document an exception, over the roles the server counts. */
+export const mayExceptPm = (
+  { rolesAt, companyRole }: Pick<Session, "rolesAt" | "companyRole">,
+  siteCode: string,
+): boolean =>
+  pmCoverageExceptionRole([
+    ...(rolesAt[siteCode] ?? []),
+    ...(companyRole ? [companyRole] : []),
+  ]) !== null;
 
 export const PM_COMPLIANCE_MENU = [7, 30, 90] as const;
 

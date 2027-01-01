@@ -14,11 +14,12 @@ import {
   type ReasonProblem,
   startPmException,
 } from "@hum/session";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type RefObject, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
+import { useHadFocus } from "./pm-focus.ts";
 import type { PmCoverage } from "./usePmCoverage.ts";
 import "../pm-state.css";
 
@@ -40,17 +41,21 @@ export function PmExceptionDialog({
   withdrawing,
   as_of,
   coverage,
+  hadFocus,
   onDone,
   onClose,
 }: {
   machine: PmCoverageMachine;
   withdrawing: boolean;
   as_of: PmCoverageAnswer["as_of"];
-  coverage: Pick<PmCoverage, "online" | "write">;
-  /** Null when access went first: the form is closed, and nothing is said. */
+  coverage: Pick<PmCoverage, "online" | "waiting" | "write">;
+  /** Set as the form goes: whether focus was still in it. */
+  hadFocus: RefObject<boolean>;
+  /** Null when the right to it went first: the form is closed, and nothing is said. */
   onDone: (said: string | null) => void;
   onClose: () => void;
 }) {
+  useHadFocus(hadFocus);
   const was = machine.exception?.reason ?? "";
   const [form, setForm] = useState(() => startPmException(machine, newId()));
   const [reason, setReason] = useState(was);
@@ -64,12 +69,13 @@ export function PmExceptionDialog({
     onClose,
   });
   const ended = notice !== null && pmExceptionEnds(notice);
+  const held = !coverage.online || coverage.waiting;
   const { name, code } = machine.asset;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (ended) return onClose();
-    if (busy || !coverage.online || check.askAll()) return;
+    if (busy || held || check.askAll()) return;
     setBusy(true);
     const result = await coverage.write(
       withdrawing && form.editing
@@ -180,11 +186,9 @@ export function PmExceptionDialog({
             {/* One button throughout, and never `disabled`: that drops focus to the page. */}
             <button
               type="submit"
-              className={`hum-btn hum-btn--${ended ? "secondary" : "primary"}${!ended && !busy && !coverage.online ? " is-locked" : ""}`}
+              className={`hum-btn hum-btn--${ended ? "secondary" : "primary"}${!ended && !busy && held ? " is-locked" : ""}`}
               aria-busy={busy || undefined}
-              aria-disabled={
-                (!ended && (busy || !coverage.online)) || undefined
-              }
+              aria-disabled={(!ended && (busy || held)) || undefined}
             >
               {ended
                 ? pmExceptionText.close()

@@ -63,6 +63,7 @@ async function report() {
       siteId: site,
       personId: "p1",
       accessKey: "me",
+      mayExcept: true,
       active,
       online: true,
       onSignedOut,

@@ -146,22 +146,35 @@ export function PmComplianceReport({
   const [act, setAct] = useState<
     | (PmExceptionAct & {
         siteId: string;
-        accessKey: string;
+        grant: object;
+        opening: number;
         as_of: PmCoverageAnswer["as_of"];
       })
     | null
   >(null);
-  // Access that is lost takes the form with it, so no draft waits for it to
-  // return. A lost connection, a failed read or a refused save doesn't.
+  const openings = useRef(0);
+  const [taken, setTaken] = useState(0);
+  // A right that is lost takes the form with it, so no draft waits for it to
+  // return. Other roles that keep it, a lost connection, a failed read or a
+  // refused save don't.
   if (
     act &&
     (!pmc.may ||
       act.siteId !== coverage.siteId ||
-      act.accessKey !== coverage.accessKey ||
+      act.grant !== coverage.grant ||
       pmComplianceRefused(coverage.failed))
-  )
+  ) {
     setAct(null);
-  const keepPlace = useActReturn(sheetPage, coverage.siteId, act !== null);
+    setTaken((n) => n + 1);
+  }
+  const hadFocus = useRef(false);
+  const keepPlace = useActReturn(
+    sheetPage,
+    coverage.siteId,
+    act !== null,
+    taken,
+    hadFocus,
+  );
   const [jumps, setJumps] = useState({ missed: 0, gaps: 0 });
   const [said, setSaid] = useState("");
   const shown = pmc.report;
@@ -444,10 +457,12 @@ export function PmComplianceReport({
             onOpen={openMachine}
             onExcept={(next) => {
               keepPlace(next.kind, next.machine.asset.id);
+              openings.current += 1;
               setAct({
                 ...next,
                 siteId: coverage.siteId,
-                accessKey: coverage.accessKey,
+                grant: coverage.grant,
+                opening: openings.current,
                 as_of: cover.as_of,
               });
             }}
@@ -547,11 +562,12 @@ export function PmComplianceReport({
       ) : null}
       {act ? (
         <PmExceptionDialog
-          key={`${act.kind}/${act.machine.asset.id}`}
+          key={act.opening}
           machine={act.machine}
           withdrawing={act.kind === "withdraw"}
           as_of={act.as_of}
           coverage={coverage}
+          hadFocus={hadFocus}
           onDone={(done) => {
             setAct((was) => (was === act ? null : was));
             if (done !== null) notify(done);

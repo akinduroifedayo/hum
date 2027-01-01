@@ -119,6 +119,7 @@ export function usePmCompliance({
   siteId,
   personId,
   accessKey,
+  mayExcept,
   active,
   online,
   onSignedOut,
@@ -128,6 +129,7 @@ export function usePmCompliance({
   siteId: string;
   personId: string;
   accessKey: string;
+  mayExcept: boolean;
   active: boolean;
   online: boolean;
   onSignedOut: () => void;
@@ -306,6 +308,7 @@ export function usePmCompliance({
     siteId,
     personId,
     accessKey,
+    mayExcept,
     active,
     online,
     onSignedOut,

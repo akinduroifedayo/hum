@@ -10,7 +10,7 @@ import { createPmCoverageApi } from "../pm-coverage-api.ts";
 import { SIGNED_OUT, usePmRead } from "../pms/usePms.ts";
 
 export type PmExceptionResult =
-  /** `lost`: access ended while it was out, and its form with it. */
+  /** `lost`: the right to it ended while it was out, and its form with it. */
   | { ok: true; lost?: true }
   | {
       ok: false;
@@ -37,6 +37,7 @@ export function usePmCoverage({
   siteId,
   personId,
   accessKey,
+  mayExcept,
   active,
   online,
   onSignedOut,
@@ -47,6 +48,8 @@ export function usePmCoverage({
   personId: string;
   /** Who is asking and the roles they hold, which decide what it answers. */
   accessKey: string;
+  /** Whether those roles may document an exception. */
+  mayExcept: boolean;
   active: boolean;
   online: boolean;
   onSignedOut: () => void;
@@ -66,6 +69,22 @@ export function usePmCoverage({
     void [siteId, personId, may, denials];
     return {};
   }, [siteId, personId, may, denials]);
+  const unable = useRef(0);
+  const lostRights = useMemo(() => {
+    if (!mayExcept) unable.current += 1;
+    return unable.current;
+  }, [mayExcept]);
+  /** The answer to new roles can take the right away before the session does. */
+  const [takenAway, setTakenAway] = useState(0);
+  const met = useRef(0);
+  /**
+   * The right an exception form is opened with. It outlives other roles that
+   * keep it, and a right that returns is a new one.
+   */
+  const grant = useMemo<object>(() => {
+    void [siteId, personId, may, lostRights, takenAway];
+    return {};
+  }, [siteId, personId, may, lostRights, takenAway]);
   const life = useMemo<object>(() => {
     void [access, visit, online, losses];
     return {};
@@ -76,6 +95,7 @@ export function usePmCoverage({
     siteId: string;
     life: object;
     access: object;
+    grant: object;
     visit: number;
     active: boolean;
   } | null>(null);
@@ -103,6 +123,8 @@ export function usePmCoverage({
     },
     [visit],
   );
+  /** The last visit whose read failed: a form then works as after any other. */
+  const [failedIn, setFailedIn] = useState(0);
   /** Loads and saves in the order they were sent. */
   const sent = useRef(0);
   const newest = useRef(0);
@@ -118,12 +140,12 @@ export function usePmCoverage({
   }, []);
   // Before the read's own effect, which asks in the new life.
   useLayoutEffect(() => {
-    current.current = { siteId, life, access, visit, active };
+    current.current = { siteId, life, access, grant, visit, active };
     return () => {
       current.current = null;
       settle(null);
     };
-  }, [siteId, life, access, visit, active, settle]);
+  }, [siteId, life, access, grant, visit, active, settle]);
 
   const load = useCallback(async () => {
     const asked = current.current?.life;
@@ -145,6 +167,7 @@ export function usePmCoverage({
         // A newer read speaks for one that failed, but not for lost access.
         if (wanted() || (lost && asked && current.current?.life === asked)) {
           lose(lost ? error : undefined);
+          setFailedIn(visit);
           settle(null);
         }
         return answer;
@@ -163,11 +186,14 @@ export function usePmCoverage({
       const value: Read = { coverage, life: asked ?? {}, turn };
       if (wanted()) {
         shown.current = value;
+        if (met.current !== visit && !coverage.may_except)
+          setTakenAway((n) => n + 1);
+        met.current = visit;
         settle(coverage);
       }
       return { ok: true as const, value };
     }
-  }, [api, siteId, lose, settle]);
+  }, [api, siteId, visit, lose, settle]);
   const read = usePmRead(
     `${siteId}/${visit}`,
     active && may,
@@ -192,10 +218,12 @@ export function usePmCoverage({
         // Access since then starts from its own read, and owes this nothing.
         if (!here || open.access !== asked?.access)
           return { ok: true, lost: true };
+        const done: PmExceptionResult =
+          open.grant === asked.grant ? { ok: true } : { ok: true, lost: true };
         // Other roles since then: it only tells whether their own answer may
         // be from before it, and not even that once anything was denied.
-        const moved = open.visit !== asked.visit;
-        if (moved && refusedAt.current >= turn) return { ok: true, lost: true };
+        if (open.visit !== asked.visit && refusedAt.current >= turn)
+          return done;
         const coverage = result.value;
         landed.current = coverage;
         const last =
@@ -209,7 +237,7 @@ export function usePmCoverage({
           lose();
           reload();
         }
-        return moved ? { ok: true, lost: true } : { ok: true };
+        return done;
       }
       const { error } = result;
       const refused = { ok: false as const, error, now: null };
@@ -237,7 +265,9 @@ export function usePmCoverage({
 
   return {
     siteId,
-    accessKey,
+    grant,
+    /** Other roles, and no answer to them yet: nothing may be sent. */
+    waiting: saved === undefined && failedIn !== visit,
     online,
     view,
     failed: view

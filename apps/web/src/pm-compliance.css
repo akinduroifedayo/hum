@@ -21,7 +21,8 @@
 /* #403: a heading takes focus from code only (tabindex=-1); no ring. */
 .pmc-head h1[tabindex="-1"]:focus,
 .pmc-filters > h2[tabindex="-1"]:focus,
-#pmc-cycles-title[tabindex="-1"]:focus {
+#pmc-cycles-title[tabindex="-1"]:focus,
+.pmp-card-head h2[tabindex="-1"]:focus {
   outline: none;
 }
 .pmc-facts {

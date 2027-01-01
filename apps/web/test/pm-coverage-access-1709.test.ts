@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { openingPmComplianceView } from "@hum/session";
+import { openingPmComplianceView, sampleSession } from "@hum/session";
 import {
   type Drawn,
   elements,
@@ -85,14 +85,23 @@ const LOSSES: [string, Reply, string][] = [
 const PLANNER = "p1:Planner:null";
 const SUPERVISOR = "p1:Supervisor:null";
 const BOTH = "p1:Planner,Supervisor:null";
+const STOREKEEPER = "p1:Supervisor,Storekeeper:null";
+const COMPANY = "p1:Planner:Supervisor";
+/** A planner can't except a machine; a supervisor can, here or company-wide. */
+const mayExcept = (accessKey: string) => accessKey.includes("Supervisor");
 
 const { fetch } = globalThis;
-let held: { method: string; reply: (said: Response) => void }[] = [];
+let held: { method: string; body: string; reply: (said: Response) => void }[] =
+  [];
 beforeEach(() => {
   held = [];
   globalThis.fetch = (_path, init) =>
     new Promise((reply) => {
-      held.push({ method: init?.method ?? "GET", reply });
+      held.push({
+        method: init?.method ?? "GET",
+        body: String(init?.body ?? ""),
+        reply,
+      });
     });
 });
 afterEach(() => {
@@ -131,7 +140,7 @@ function hook(
       coverage = use(props as never);
       return null;
     },
-    { ...given, onSignedOut },
+    { ...given, mayExcept: mayExcept(given.accessKey), onSignedOut },
   );
   const settle = async () => {
     for (let turn = 0; turn < 8; turn++) {
@@ -155,7 +164,11 @@ function hook(
     save: answer("POST"),
     change: async (to: Partial<typeof given>) => {
       given = { ...given, ...to };
-      drawn.update({ ...given, onSignedOut });
+      drawn.update({
+        ...given,
+        mayExcept: mayExcept(given.accessKey),
+        onSignedOut,
+      });
       await settle();
     },
     retry: async () => {
@@ -329,10 +342,16 @@ describe("web coverage that was lost under a save (#1709)", () => {
 });
 
 /** The page over the hook, with the form it opens, as a browser has them. */
-async function draft(use?: Use, accessKey = SUPERVISOR) {
+async function draft(
+  use?: Use,
+  accessKey = SUPERVISOR,
+  { kind = "write", of = machine(1), send = true } = {},
+) {
   const said: string[] = [];
   let report: Mounted | undefined;
-  let dialog: { drawn: Mounted; props: Props } | undefined;
+  let dialog: { drawn: Mounted; key: unknown } | undefined;
+  /** How many forms were ever put on the page. */
+  let forms = 0;
   let page: Hook | undefined;
   const props = (): Props => {
     const coverage = (page as Hook).now();
@@ -378,47 +397,61 @@ async function draft(use?: Use, accessKey = SUPERVISOR) {
       onOpenAsset: nothing,
     };
   };
-  const part = (name: string) =>
-    elements(report?.tree()).find((e) => nameOf(e) === name)?.props;
+  const found = (name: string) =>
+    elements(report?.tree()).find((e) => nameOf(e) === name);
+  const part = (name: string) => found(name)?.props;
   const draw = () => {
     if (!page) return;
     report ??= mount(PmComplianceReport as Drawn["type"], props());
     report.update(props());
-    const form = part("PmExceptionDialog");
-    if (!form) {
-      dialog?.drawn.unmount();
+    const form = found("PmExceptionDialog") as
+      | (Drawn & { key?: unknown })
+      | undefined;
+    // As React has it: another key is another form, with nothing of the last.
+    if (dialog && (!form || form.key !== dialog.key)) {
+      dialog.drawn.unmount();
       dialog = undefined;
-    } else if (dialog) dialog.drawn.update(form);
-    else
+    }
+    if (form && dialog) dialog.drawn.update(form.props);
+    else if (form) {
+      forms++;
       dialog = {
-        drawn: mount(PmExceptionDialog as Drawn["type"], form),
-        props: form,
+        drawn: mount(PmExceptionDialog as Drawn["type"], form.props),
+        key: form.key,
       };
+    }
     dialog?.drawn.tree();
   };
   page = hook(draw, use, accessKey);
   const live = page;
   await live.settle();
   await live.read(fresh);
-  const open = async () => {
-    part("PmMachinesNow")?.onExcept({ kind: "write", machine: machine(1) });
+  const open = async (next = { kind, machine: of }) => {
+    part("PmMachinesNow")?.onExcept(next);
     await live.settle();
   };
   const modal = () =>
     elements(dialog?.drawn.tree()).find((e) => nameOf(e) === "Modal")?.props;
   const field = () =>
     elements(modal()?.body).find((e) => e.type === "textarea")?.props;
+  const submit = async () => {
+    modal()?.onSubmit({
+      preventDefault: nothing,
+      currentTarget: { elements: [] },
+      target: null,
+    });
+    await live.settle();
+  };
+  const press = (type: string) =>
+    elements(modal()?.actions).find((e) => e.props.type === type)?.props;
   await open();
   field()?.onChange({ target: { value: "Leased out" } });
-  await live.change({ online: false });
-  await live.change({ online: true });
-  modal()?.onSubmit({
-    preventDefault: nothing,
-    currentTarget: { elements: [] },
-    target: null,
-  });
-  await live.settle();
-  assert.equal(held.length, 2, "a read and the save are out");
+  if (send) {
+    await live.change({ online: false });
+    await live.change({ online: true });
+    await submit();
+    assert.equal(held.length, 2, "a read and the save are out");
+  } else await live.settle();
   return {
     ...live,
     said,
@@ -433,6 +466,24 @@ async function draft(use?: Use, accessKey = SUPERVISOR) {
       dialog?.drawn.unmount();
     },
     open,
+    submit,
+    forms: () => forms,
+    /** Cancel and open again, before the page is drawn in between. */
+    reopen: async () => {
+      const except = part("PmMachinesNow")?.onExcept;
+      part("PmExceptionDialog")?.onClose();
+      except({ kind, machine: of });
+      await live.settle();
+    },
+    /** What the form lets a person do, and what it says by its buttons. */
+    state: () => ({
+      field: field() && !field()?.disabled,
+      cancel: !press("button")?.disabled,
+      busy: press("submit")?.["aria-busy"] === true,
+      save: press("submit")?.["aria-disabled"] !== true,
+      locked: press("submit")?.className.includes("is-locked"),
+      notice: elements(modal()?.note).some((e) => e.props.role === "alert"),
+    }),
     type: async (value: string) => {
       field()?.onChange({ target: { value } });
       await live.settle();
@@ -579,8 +630,6 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
 });
 
 describe("web coverage when roles change at the same site (#1709)", () => {
-  /** A planner can't except a machine and a supervisor can. */
-  const mayExcept = (accessKey: string) => accessKey.includes("Supervisor");
   const WAYS = [
     ["Planner to Supervisor", PLANNER, SUPERVISOR],
     ["Supervisor to Planner", SUPERVISOR, PLANNER],
@@ -703,6 +752,8 @@ describe("web coverage when roles change at the same site (#1709)", () => {
         }
     });
 
+    /** A right that stays keeps its form, which then hears of its save. */
+    const lost = mayExcept(from) && !mayExcept(to);
     it(`shows no save from before, and reads again only for one that landed, ${way}`, async () => {
       for (const [name, said, good] of SAVES)
         for (const late of LATE) {
@@ -727,7 +778,8 @@ describe("web coverage when roles change at the same site (#1709)", () => {
           }
           settled(page, to, which, good ? 1 : 0);
           const result = await saved;
-          if (result.ok) assert.ok(good && result.lost, which);
+          if (result.ok)
+            assert.deepEqual([good, result.lost === true], [true, lost], which);
           else assert.equal(result.now, null, which);
           assert.ok(paths.every((path) => path.startsWith("/api/sites/s1/")));
           each();
@@ -825,6 +877,7 @@ describe("web coverage when roles change at the same site (#1709)", () => {
   });
 
   for (const [way, from, to] of WAYS) {
+    const lost = mayExcept(from) && !mayExcept(to);
     it(`reads nothing more when the current answer has the save, ${way}`, async () => {
       for (const late of LATE) {
         const page = await opened(from);
@@ -836,7 +889,10 @@ describe("web coverage when roles change at the same site (#1709)", () => {
         if (late === "after") await page.save(landed);
         settled(page, to, late, 1);
         assert.equal(page.now().view, view);
-        assert.deepEqual(await saving, { ok: true, lost: true });
+        assert.deepEqual(
+          await saving,
+          lost ? { ok: true, lost } : { ok: true },
+        );
         each();
       }
     });
@@ -1061,8 +1117,29 @@ describe("web coverage when roles change at the same site (#1709)", () => {
 
   /** A form with words in it, opened as `from`, with a read and its save out. */
   const typedAs = (from: string) => draft(handed, from);
+  /** The same with nothing out. */
+  const typing = (from: string, kind = "write", of = machine(1)) =>
+    draft(handed, from, { kind, of, send: false });
+  const FORMS = [
+    ["typing", "write", machine(1)],
+    ["editing", "write", excepted(1)],
+    ["withdrawing", "withdraw", excepted(1)],
+  ] as const;
+  const free = {
+    cancel: true,
+    busy: false,
+    save: true,
+    locked: false,
+    notice: false,
+  };
+  const saves = () => held.filter(({ method }) => method !== "GET");
 
-  for (const [way, from, to] of WAYS) {
+  const LOST = [
+    ["Supervisor to Planner", SUPERVISOR, PLANNER],
+    ["Supervisor lost, Planner kept", BOTH, PLANNER],
+    ["a company Supervisor's role lost", COMPANY, PLANNER],
+  ] as const;
+  for (const [way, from, to] of LOST) {
     it(`closes the form without a word, whatever comes late, ${way}`, async () => {
       for (const [name, said, good] of SAVES)
         for (const late of LATE) {
@@ -1095,13 +1172,16 @@ describe("web coverage when roles change at the same site (#1709)", () => {
     });
 
     it(`doesn't open the form again on the way back, ${way}`, async () => {
-      const page = await typedAs(from);
-      await page.change({ accessKey: to });
-      await page.change({ accessKey: from });
-      assert.equal(page.form(), false);
-      held = held.slice(-1);
-      await page.read(answer(from));
-      assert.deepEqual([page.form(), page.cover()], [false, true]);
+      for (const [, kind, of] of FORMS) {
+        const page = await typing(from, kind, of);
+        await page.change({ accessKey: to });
+        await page.change({ accessKey: from });
+        assert.equal(page.form(), false);
+        held = held.slice(-1);
+        await page.read(answer(from));
+        assert.deepEqual([page.form(), page.cover()], [false, true]);
+        each();
+      }
     });
 
     it(`closes the form offline too, ${way}`, async () => {
@@ -1112,6 +1192,203 @@ describe("web coverage when roles change at the same site (#1709)", () => {
       assert.deepEqual([page.form(), page.said], [false, []]);
     });
 
+    it(`leaves a newer form alone, whatever the old save says, ${way}`, async () => {
+      for (const [name, said, good] of SAVES)
+        for (const other of [machine(1), machine(2)])
+          for (const sent of [false, true]) {
+            const which = `${name}, ${other.asset.name}, ${sent}`;
+            const page = await typedAs(from);
+            await page.change({ accessKey: to });
+            await page.change({ accessKey: from });
+            held = held.filter((h) => h.method === "POST" || h === held.at(-1));
+            await page.read(answer(from));
+            await page.open({ kind: "write", machine: other });
+            assert.equal(page.words(), "", "nothing of the old form");
+            await page.type("Kept for parts");
+            if (sent) await page.submit();
+            const before = page.state();
+            assert.equal(before.busy, sent);
+            await page.save(said);
+            assert.deepEqual(page.state(), before, which);
+            assert.deepEqual(
+              [page.form(), page.words(), page.said, page.forms()],
+              [true, "Kept for parts", [], 2],
+              which,
+            );
+            assert.equal(reads(), good ? 1 : 0, which);
+            if (good) await page.read(answer(from));
+            assert.deepEqual(page.state(), before, which);
+            assert.equal(reads(), 0);
+            each();
+          }
+    });
+  }
+
+  const KEPT = [
+    ["Storekeeper added", SUPERVISOR, STOREKEEPER],
+    ["Storekeeper removed", STOREKEEPER, SUPERVISOR],
+    ["Planner added", SUPERVISOR, BOTH],
+    ["Supervisor moved to the company", BOTH, COMPANY],
+    // Hum's answer can be ahead of the session: the form was already allowed.
+    ["Planner to Supervisor", PLANNER, SUPERVISOR],
+  ] as const;
+  for (const [way, from, to] of KEPT) {
+    it(`keeps the form and its words, and waits to send, ${way}`, async () => {
+      for (const [name, kind, of] of FORMS) {
+        const which = `${name}`;
+        const field = kind === "write" ? true : undefined;
+        const page = await typing(from, kind, of);
+        assert.deepEqual(page.state(), { ...free, field }, which);
+        await page.change({ accessKey: to });
+        await page.change({ accessKey: to === BOTH ? STOREKEEPER : BOTH });
+        await page.change({ accessKey: to });
+        held = held.slice(-1);
+        const waits = { ...free, field, save: false, locked: true };
+        assert.deepEqual(page.state(), waits, which);
+        await page.submit();
+        assert.equal(saves().length, 0, `${which} sends nothing yet`);
+        if (field) await page.type("Leased out until May");
+        await page.read(answer(to));
+        assert.deepEqual(page.state(), { ...free, field }, which);
+        assert.equal(page.forms(), 1, "the same form throughout");
+        await page.submit();
+        assert.equal(saves().length, 1, which);
+        if (field) assert.match(saves()[0]?.body ?? "", /Leased out until May/);
+        assert.deepEqual(page.said, []);
+        each();
+      }
+    });
+
+    it(`closes the form when the answer takes the right away, ${way}`, async () => {
+      for (const [name, said] of [
+        ["may_except false", answer(PLANNER)],
+        ["a role refusal", denied],
+        ["a lost site", no("not_found", 404)],
+      ] as const)
+        for (const failed of [false, true]) {
+          const which = `${name} ${failed}`;
+          const page = await typing(from);
+          await page.change({ accessKey: to });
+          if (failed) {
+            await page.read(down);
+            assert.deepEqual(page.state(), { ...free, field: true });
+            assert.equal(page.words(), "Leased out");
+            page.failed()?.onRetry();
+            await page.settle();
+          }
+          await page.read(said);
+          assert.deepEqual([page.form(), page.said], [false, []], which);
+          await page.change({ accessKey: from });
+          await page.read(answer(SUPERVISOR));
+          assert.equal(page.form(), false, which);
+          each();
+        }
+    });
+
+    it(`keeps the form offline and sends once its own answer is in, ${way}`, async () => {
+      const page = await typing(from);
+      await page.change({ online: false });
+      await page.change({ accessKey: to });
+      assert.equal(page.words(), "Leased out");
+      await page.change({ online: true });
+      assert.equal(page.state().save, false);
+      await page.submit();
+      assert.equal(saves().length, 0);
+      await page.read(answer(to));
+      assert.deepEqual(page.state(), { ...free, field: true });
+    });
+
+    it(`keeps a save that is out busy, then says what came of it, ${way}`, async () => {
+      for (const [name, said, good] of SAVES)
+        for (const late of LATE) {
+          const which = `${name} ${late}`;
+          const page = await typedAs(from);
+          const out = page.state();
+          assert.deepEqual(
+            [out.field, out.cancel, out.busy, out.save],
+            [false, false, true, false],
+          );
+          await page.change({ accessKey: to });
+          assert.deepEqual(page.state(), out, which);
+          await page.read(down);
+          assert.deepEqual(page.state(), out, `${which}, the old read`);
+          if (late === "after") {
+            await page.read(answer(to));
+            assert.deepEqual(page.state(), out, `${which}, the new read`);
+          }
+          assert.deepEqual([page.forms(), page.words()], [1, "Leased out"]);
+          await page.save(said);
+          if (good) {
+            assert.deepEqual([page.form(), page.said.length], [false, 1]);
+            assert.equal(page.cover(), false, which);
+            if (late === "before") await page.read(answer(to));
+            await page.read(withSave(to));
+            assert.equal(page.cover(), true);
+            assert.equal(page.said.length, 1, "said once");
+          } else {
+            const back = page.state();
+            assert.deepEqual(
+              [page.words(), back.field, back.cancel, back.busy, back.notice],
+              ["Leased out", true, true, false, true],
+              which,
+            );
+            if (late === "before") {
+              // A refusal that ends the form leaves Close, which sends nothing.
+              const ended = ["asset_covered", "not_found", "role_refused"];
+              assert.equal(back.save, ended.includes(name), which);
+              await page.read(answer(to));
+            }
+            assert.equal(page.state().save, true, which);
+            assert.deepEqual([page.forms(), page.said], [1, []]);
+          }
+          assert.equal(reads(), 0, which);
+          each();
+        }
+    });
+  }
+
+  it("says nothing of a save when the right went and came back meanwhile", async () => {
+    for (const late of LATE) {
+      const page = await typedAs(SUPERVISOR);
+      await page.change({ accessKey: PLANNER });
+      await page.change({ accessKey: STOREKEEPER });
+      held = held.filter((h) => h.method === "POST" || h === held.at(-1));
+      if (late === "before") await page.save(landed);
+      await page.read(answer(STOREKEEPER));
+      if (late === "after") await page.save(landed);
+      assert.deepEqual([page.form(), page.said], [false, []]);
+      assert.equal(reads(), 1);
+      each();
+    }
+  });
+
+  it("opens a new form for each press, also before the last is drawn away", async () => {
+    const page = await typing(SUPERVISOR);
+    await page.reopen();
+    assert.deepEqual([page.words(), page.forms()], ["", 2]);
+  });
+
+  it("knows who may except as the server counts roles, here or company-wide", async () => {
+    const { mayExceptPm } = await import("../src/pm-compliance-model.ts");
+    const held = (here: string[], companyRole: string | null = null) =>
+      mayExceptPm(
+        {
+          ...sampleSession,
+          rolesAt: { D02: here, T01: ["Supervisor"] },
+          companyRole,
+        } as typeof sampleSession,
+        "D02",
+      );
+    assert.equal(held(["Supervisor"]), true);
+    assert.equal(held(["Storekeeper", "Supervisor"]), true);
+    assert.equal(held(["Planner"], "Supervisor"), true);
+    assert.equal(held([], "Supervisor"), true);
+    assert.equal(held(["Planner", "Admin"]), false, "no other role stands in");
+    assert.equal(held(["Technician"], "Admin"), false);
+    assert.equal(held([]), false, "nor the role at another site");
+  });
+
+  for (const [way, from, to] of WAYS)
     it(`keeps the Admin card to the access it was refused under, ${way}`, async () => {
       const page = await typedAs(from);
       await page.read(denied);
@@ -1125,13 +1402,13 @@ describe("web coverage when roles change at the same site (#1709)", () => {
       assert.match(page.failed()?.body, /^Ask an Admin/);
       assert.equal(page.failed()?.onRetry, undefined);
     });
-  }
 
   it("keeps a form opened since through the extra read", async () => {
     for (const second of [withSave(BOTH), answer(BOTH)]) {
       const page = await typedAs(SUPERVISOR);
+      await page.change({ accessKey: PLANNER });
       await page.change({ accessKey: BOTH });
-      await page.read(answer(BOTH), 1);
+      await page.read(answer(BOTH), 2);
       await page.open();
       await page.type("Kept for parts");
       const still = () =>
@@ -1139,8 +1416,8 @@ describe("web coverage when roles change at the same site (#1709)", () => {
       await page.save(landed);
       still();
       assert.equal(page.cover(), false);
-      assert.equal(reads(), 2, "the old one and the extra one");
-      await page.read(second, 1);
+      assert.equal(reads(), 3, "two old ones and the extra one");
+      await page.read(second, 2);
       still();
       assert.equal(page.cover(), true);
       each();

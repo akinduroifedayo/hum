@@ -438,6 +438,7 @@ describe("Document exception (#1709)", () => {
     const done: string[] = [];
     let closed = 0;
     const drawn = mount(PmExceptionDialog as Drawn["type"], {
+      hadFocus: { current: false },
       machine: target,
       withdrawing: false,
       as_of: coverageOf([]).as_of,
@@ -612,6 +613,7 @@ describe("reading coverage (#1709)", () => {
         siteId: "s1",
         personId: "p1",
         accessKey: "me",
+        mayExcept: true,
         active: true,
         online,
         onSignedOut,
@@ -763,6 +765,7 @@ describe("coverage that stopped being now (#1709)", () => {
       siteId: "s1",
       personId: "p1",
       accessKey: "me",
+      mayExcept: true,
       active: true,
       online: true,
     };

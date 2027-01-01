@@ -433,6 +433,7 @@ type Live = {
   view: PmCoverageAnswer | null;
   failed?: string | null;
   siteId?: string;
+  grant?: object;
   online?: boolean;
   may?: boolean;
   tab?: PmPage["machines"]["tab"];
@@ -462,6 +463,7 @@ function report(first: Live) {
         setPage: nothing,
         coverage: {
           siteId: live.siteId ?? "s1",
+          grant: live.grant,
           online,
           view: live.view,
           failed: live.failed ?? null,
@@ -635,6 +637,116 @@ describe("focus after the exception form (#1709)", () => {
   });
 });
 
+describe("focus when Hum closes the exception form by itself (#1709)", () => {
+  const four = [1, 2, 3, 4].map((n) => machine(n));
+  const view = coverageOf(four);
+  const planner = coverageOf(four, false);
+  /** The form and its question as the browser has them, each in its dialog. */
+  const inside = (kind: string, tag: string) => {
+    const dialog = new Fake("dialog", { class: `at-dialog ${kind}` });
+    const control = new Fake(tag, { tabindex: "0" });
+    control.parent = dialog;
+    dialog.children.push(control);
+    return { dialog, control };
+  };
+  const opened = (kind = "pm-control-dialog", tag = "textarea") => {
+    const grant = {};
+    const page = report({ view, grant });
+    page.open("write", machine(2));
+    const form = mount(
+      PmExceptionDialog as Drawn["type"],
+      page.form() as Props,
+    );
+    form.tree();
+    const { dialog, control } = inside(kind, tag);
+    doc.activeElement = control;
+    return {
+      ...page,
+      form: page.form,
+      /** A commit that takes the form away, as React orders it. */
+      closes: (to: Partial<Live>) => {
+        form.unmount();
+        dialog.gone = true;
+        page.change(to);
+        assert.equal(page.form(), undefined);
+      },
+    };
+  };
+  const lost = { view: null, grant: {} };
+  const heading = (name = "") => {
+    assert.equal(doc.activeElement.tag, "h2", name);
+    assert.equal(doc.activeElement.tabIndex, -1, "by script only");
+    assert.ok(doc.activeElement.closest(".pmp-card"), name);
+    assert.equal(
+      doc.activeElement.closest(".pmp-cards")?.lastElementChild,
+      doc.activeElement.closest(".pmp-card"),
+      `${name}: coverage's own card`,
+    );
+  };
+
+  for (const [name, kind, tag] of [
+    ["the reason", "pm-control-dialog", "textarea"],
+    ["a button", "pm-control-dialog", "button"],
+    ["the leave question", "at-confirm-sheet", "button"],
+  ] as const)
+    it(`goes to the coverage heading from ${name}, and follows it`, () => {
+      for (const then of [
+        { view: planner },
+        { failed: "server_error" },
+        { failed: "role_refused" },
+        { online: false },
+      ]) {
+        const page = opened(kind, tag);
+        page.closes(lost);
+        heading("loading");
+        const first = doc.activeElement;
+        page.change(then);
+        heading(JSON.stringify(Object.keys(then)));
+        assert.notEqual(doc.activeElement, first, "the one in its place");
+        page.change({ view, failed: null, online: true });
+        heading("after that");
+        unmountAll();
+      }
+    });
+
+  it("goes there when coverage is refused under the form", () => {
+    const page = opened();
+    page.closes({ view: null, failed: "role_refused" });
+    heading();
+  });
+
+  it("leaves focus that was anywhere else, and never picks a machine", () => {
+    for (const where of [new Fake("button", {}), body]) {
+      const page = opened();
+      doc.activeElement = where;
+      page.closes(lost);
+      assert.equal(doc.activeElement, where);
+      page.change({ view: planner });
+      assert.equal(doc.activeElement, where);
+      unmountAll();
+    }
+  });
+
+  it("stops following once the person moves", () => {
+    const page = opened();
+    page.closes(lost);
+    const elsewhere = new Fake("button", {});
+    doc.activeElement = elsewhere;
+    page.change({ view: planner });
+    assert.equal(doc.activeElement, elsewhere);
+    doc.activeElement = body;
+    page.change({ view: null });
+    assert.equal(doc.activeElement, body);
+  });
+
+  it("leaves another site as it was", () => {
+    const page = opened();
+    doc.asked = undefined;
+    page.closes({ siteId: "s2", grant: {} });
+    assert.equal(doc.asked, undefined, "nothing here moves focus");
+  });
+});
+
 describe("the exception form and access (#1709)", () => {
   const view = coverageOf([machine(1), machine(2)]);
   const open = () => {
@@ -695,6 +807,7 @@ describe("the exception form's Save and its refusals (#1709)", () => {
           });
         },
       },
+      hadFocus: { current: false },
       onDone: nothing,
       onClose: nothing,
     });

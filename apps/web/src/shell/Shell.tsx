@@ -238,7 +238,7 @@ import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { pmComplianceSheetTitle } from "../pm-compliance-copy.ts";
-import type { PmComplianceScope } from "../pm-compliance-model.ts";
+import { mayExceptPm, type PmComplianceScope } from "../pm-compliance-model.ts";
 import { AssetPms } from "../pms/AssetPms.tsx";
 import { PmsPage } from "../pms/PmScreens.tsx";
 import { usePmMeters } from "../pms/usePmMeters.ts";
@@ -1545,6 +1545,7 @@ export function Shell({
     personId: assetTypes.identity.personId,
     // In one order: an edit can store the same roles in another.
     accessKey: `${assetTypes.identity.personId}:${inRoleOrder(session.rolesAt[site.code] ?? []).join(",")}:${session.companyRole}`,
+    mayExcept: mayExceptPm(session, site.code),
     active:
       settings === "reports" && !reportPage && reportView === "pm-compliance",
     online: sites.online,

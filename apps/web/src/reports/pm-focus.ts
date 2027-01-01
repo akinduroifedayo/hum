@@ -79,6 +79,21 @@ interface Left {
   rows: string[];
   /** Where focus was put, once it was. */
   at: HTMLElement | null;
+  /** The form was taken away, so focus keeps to the coverage heading. */
+  taken?: true;
+}
+
+/**
+ * Notes, as the form goes, whether focus was still in it or in the question
+ * over it, the only dialogs then open. Later is too late.
+ */
+export function useHadFocus(had: RefObject<boolean>) {
+  useLayoutEffect(
+    () => () => {
+      had.current = !!document.activeElement?.closest("dialog");
+    },
+    [had],
+  );
 }
 
 const idOf = (row: HTMLElement) => row.dataset.record ?? "";
@@ -111,9 +126,13 @@ function inList(list: HTMLElement, { id, kind, rows }: Left) {
   );
 }
 
+/** The coverage card: it is on the page, heading first, whatever coverage is. */
+const coverCard = (page: HTMLElement) =>
+  page.querySelector(".pmp-cards")?.lastElementChild;
+
 /** Coverage is gone: `Try again`, or the line that says why. */
 function inStead(page: HTMLElement) {
-  const card = page.querySelector(".pmp-cards")?.lastElementChild;
+  const card = coverCard(page);
   if (!card) return null;
   return (
     take(card.querySelector<HTMLElement>("button, .pmp-none")) ??
@@ -127,15 +146,29 @@ function inStead(page: HTMLElement) {
  * left with its row, and the whole list may go while coverage isn't now; focus
  * follows what stands there, until the person puts it somewhere else. Call the
  * answer as the form opens.
+ *
+ * `taken` counts the times Hum closed the form because the right to it was
+ * lost. Someone may still be typing then, so focus goes to the coverage
+ * heading, where a key does nothing, and only from inside the form.
  */
 export function useActReturn(
   page: RefObject<HTMLElement | null>,
   siteId: string,
   open: boolean,
+  taken: number,
+  hadFocus: RefObject<boolean>,
 ): (kind: string, id: string) => void {
   const left = useRef<Left | null>(null);
+  const seen = useRef(taken);
   // Each commit may take away what has focus.
   useLayoutEffect(() => {
+    if (seen.current !== taken) {
+      seen.current = taken;
+      if (left.current)
+        left.current = hadFocus.current
+          ? { ...left.current, taken: true }
+          : null;
+    }
     const was = left.current;
     if (!was || open) return;
     const active = document.activeElement;
@@ -146,6 +179,10 @@ export function useActReturn(
       return;
     }
     if (was.at?.isConnected) return;
+    if (was.taken) {
+      was.at = take(coverCard(page.current)?.querySelector<HTMLElement>("h2"));
+      return;
+    }
     const list = page.current.querySelector<HTMLElement>("[data-machines]");
     was.at = list ? inList(list, was) : inStead(page.current);
   });
