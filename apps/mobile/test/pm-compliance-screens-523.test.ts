@@ -16,6 +16,7 @@ import { complianceCache } from "../src/pm-compliance/cache.ts";
 import * as copy from "../src/pm-compliance/copy.ts";
 import * as model from "../src/pm-compliance/model.ts";
 import type { ComplianceReportProps } from "../src/pm-compliance/PmComplianceScreens";
+import * as pageModel from "../src/pm-compliance/page-model.ts";
 import { complianceStore } from "../src/pm-compliance/store.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
@@ -185,7 +186,10 @@ const parts = [
   "Chip",
   "DateField",
   "EmptyBlock",
+  "FieldGroup",
   "FormSheet",
+  "ChoiceField",
+  "SearchField",
   "InfoRow",
   "Layer",
   "LoadFailedNote",
@@ -204,14 +208,24 @@ const parts = [
   "TextAction",
 ];
 const extra = {
+  ...Object.fromEntries(
+    ["Svg", "Defs", "Pattern", "Path", "Rect"].map((name) => [
+      name,
+      stub(name),
+    ]),
+  ),
   iconSize: { small: 16 },
   t,
   useBottomInset: () => 24,
   ...session,
   ...copy,
   ...model,
+  ...pageModel,
+  PM_SCOPE: ["asset", "location"],
+  PM_WITHIN: ["crew", "plan"],
+  dueKey: (...of: unknown[]) => JSON.stringify(of),
   LEFT_OUT: ["paused", "switched_off"],
-  noStore: {},
+  noStore: { subscribe: () => () => {}, version: () => 0 },
   chartCard,
   fieldBox: () => ({}),
   usePad: () => ({}),
@@ -275,7 +289,12 @@ function opened(
     "pm-compliance/PmComplianceScreens.tsx",
     "PmComplianceReport",
     { ...extra, ...more },
-    ["reports/ReportParts.tsx"],
+    [
+      "reports/ReportParts.tsx",
+      "pm-compliance/PmPageCards.tsx",
+      "pm-compliance/PmPageLists.tsx",
+      "pm-compliance/PmPageParts.tsx",
+    ],
   );
   const props = {
     store,
@@ -303,29 +322,56 @@ function opened(
   };
 }
 
-const openDue = (drawn: Drawn) => {
-  const row = named(drawn, "InfoRow").find(
-    (p) => p.label === copy.cyclesTitle("due"),
-  );
-  assert.ok(row);
-  (row.onPress as () => void)();
+type Show = (online?: boolean) => Promise<Drawn>;
+const tap = (part: Record<string, unknown> | undefined, what: string) => {
+  assert.ok(typeof part?.onPress === "function", what);
+  part.onPress();
 };
-
-const openCrew = (drawn: Drawn) => {
-  const row = named(drawn, "InfoRow").find((p) => p.label === "Packaging crew");
-  assert.ok(row);
-  (row.onPress as () => void)();
+/** Opens one of `More on due work`. */
+const openMore = async (show: Show, more: pageModel.PmMore) =>
+  tap(
+    named(await show(), "MoreRow").find((p) => p.more === more),
+    more,
+  );
+const openRow = (drawn: Drawn, label: string) =>
+  tap(
+    named(drawn, "InfoRow").find((p) => p.label === label),
+    label,
+  );
+const openDue = async (show: Show) => {
+  await openMore(show, "cycles");
+  openRow(await show(), copy.cyclesTitle("due"));
+};
+const openCrew = async (show: Show) => {
+  await openMore(show, "crew");
+  openRow(await show(), "Packaging crew");
+};
+/** What the head's `More` offers; picks one when named. */
+const headMore = async (show: Show, pick?: string) => {
+  const { trailing } = named(await show(), "PushedPage")[0] ?? {};
+  const row = trailing as { props: { children: unknown[] } };
+  const more = row.props.children.flat().at(-1);
+  tap((more as { props: Record<string, unknown> }).props, "More");
+  const sheet = named(await show(), "OptionSheet")[0];
+  assert.ok(typeof sheet?.onPick === "function");
+  if (pick) sheet.onPick(pick);
+  return (sheet.options as { id: string }[]).map(({ id }) => id);
+};
+/** A control over the numbers, by what it opens. */
+const picker = (drawn: Drawn, label: string) =>
+  named(drawn, "PmPicker").find((p) =>
+    String(p.spoken ?? p.label).startsWith(label),
+  );
+const openRecovery = (show: Show) => headMore(show, "attention");
+const dueCards = (drawn: Drawn) => named(drawn, "PmDueCard").length;
+const dueScope = { number: "due", group: { kind: "site" } } as const;
+const loadBoth = async (store: ReturnType<typeof phone>["store"]) => {
+  await store.loadSummary(PM_COMPLIANCE_START);
+  await store.loadCycles(PM_COMPLIANCE_START, dueScope);
 };
 
 describe("the PM compliance report on a phone", () => {
   it("offers Ask Hum once on the report and on every page over it", async () => {
-    const openRecovery = (drawn: Drawn) => {
-      const row = named(drawn, "InfoRow").find(
-        (p) => p.label === copy.recoveryCopy.title,
-      );
-      assert.ok(row);
-      (row.onPress as () => void)();
-    };
     for (const open of [openDue, openCrew, openRecovery]) {
       const show = opened(
         phone().store,
@@ -339,11 +385,16 @@ describe("the PM compliance report on a phone", () => {
         undefined,
         { trigger: () => "Ask Hum", strip: "Minimized", panel: null },
       );
-      open(await show());
+      await open(show);
       const pages = named(await show(), "PushedPage");
-      assert.equal(pages.length, 2);
-      for (const page of pages) {
-        assert.equal(page.trailing, "Ask Hum", String(page.title));
+      assert.equal(pages.length, open === openRecovery ? 2 : 3);
+      for (const [at, page] of pages.entries()) {
+        // The report's own page has `More` beside it.
+        const asks =
+          at === 0
+            ? JSON.stringify(page.trailing).includes("Ask Hum")
+            : page.trailing === "Ask Hum";
+        assert.ok(asks, String(page.title));
         assert.equal(page.underBar, "Minimized", String(page.title));
       }
     }
@@ -352,7 +403,7 @@ describe("the PM compliance report on a phone", () => {
   it("opens only the due cycles from Due cycles, as many as its count", async () => {
     const { store } = phone();
     const show = opened(store);
-    openDue(await show());
+    await openDue(show);
     const drawn = await show();
     const rows = named(drawn, "CycleRow").map(
       (p) => (p.cycle as { outcome: string }).outcome,
@@ -381,7 +432,7 @@ describe("the PM compliance report on a phone", () => {
     const open = mock.fn<(id: string, source: string) => void>();
     const visible = new Set(["b"]);
     const show = opened(store, true, "android", {}, null, { visible, open });
-    openDue(await show());
+    await openDue(show);
     const orderPress = async () =>
       (await show()).parts.filter(
         (part) =>
@@ -405,7 +456,7 @@ describe("the PM compliance report on a phone", () => {
     const { store } = phone();
     const openedPm = mock.fn<NonNullable<ComplianceReportProps["onOpenPm"]>>();
     const show = opened(store, true, "ios", {}, openedPm);
-    openDue(await show());
+    await openDue(show);
     const drawn = await show();
     const due = named(drawn, "PushedPage").find(
       (p) => p.title === copy.cyclesTitle("due"),
@@ -428,24 +479,24 @@ describe("the PM compliance report on a phone", () => {
     reportBack?.onPress();
     const reportAgain = await show();
     assert.equal(named(reportAgain, "CycleRow").length, 0);
-    assert.equal(named(reportAgain, "ReportBody").length, 1);
+    assert.equal(dueCards(reportAgain), 1);
   });
 
   it("keeps two stops of one route cycle apart", async () => {
     const { store } = phone();
     const show = opened(store);
-    openDue(await show());
+    await openDue(show);
     const keys = named(await show(), "CycleRow").map((p) => p.key);
     assert.equal(new Set(keys).size, keys.length);
   });
 
   it("says a refresh failed above the numbers it keeps, and tries again", async () => {
     const { store, replies } = phone();
-    await store.loadSummary(PM_COMPLIANCE_START);
+    await loadBoth(store);
     replies.summary = { kind: "unreachable" };
     const show = opened(store);
     const failed = await show();
-    assert.equal(named(failed, "ReportBody").length, 1);
+    assert.equal(dueCards(failed), 1);
     const { words, icons, retry } = failedLoad(failed);
     assert.deepEqual(words, [
       "Load failed",
@@ -458,19 +509,20 @@ describe("the PM compliance report on a phone", () => {
     retry();
     const back = await show();
     assert.equal(named(back, "LoadFailed").length, 0);
-    assert.equal(named(back, "ReportBody").length, 1);
+    assert.equal(dueCards(back), 1);
   });
 
   it("drops the report and every copy when Hum refuses its cycles", async () => {
     const { store, replies, saved } = phone();
     const show = opened(store);
-    const first = await show();
+    await openMore(show, "cycles");
     assert.ok(saved.size > 0);
+    const first = await show();
     replies.summary = refused;
     replies.cycles = refused;
-    openDue(first);
+    openRow(first, copy.cyclesTitle("due"));
     const drawn = await show();
-    assert.equal(named(drawn, "ReportBody").length, 0);
+    assert.equal(dueCards(drawn), 0);
     assert.equal(named(drawn, "CycleRow").length, 0);
     assert.equal(saved.size, 0);
     assert.equal(store.summary(PM_COMPLIANCE_START).status, "gone");
@@ -485,7 +537,12 @@ describe("the PM compliance report on a phone", () => {
       answer = done;
     }) as never;
     const show = opened(store);
-    openDue(await show());
+    // The report's own rows wait as well.
+    assert.equal(dueCards(await show()), 0);
+    assert.equal(named(await show(), "PmWaiting").length, 1);
+    assert.equal(dueCards(await show(false)), 1);
+    assert.equal(dueCards(await show()), 0);
+    await openDue(show);
     const page = async (online = true) =>
       within(await show(online), "CyclesPage");
     const waiting = await page();
@@ -509,15 +566,12 @@ describe("the PM compliance report on a phone", () => {
   it("hides the report and crew details on a cycle refusal alone", async () => {
     const { store, replies, saved } = phone();
     const show = opened(store);
-    openCrew(await show());
-    const crew = await show();
+    await openCrew(show);
+    const crew = within(await show(), "ListPage");
     replies.cycles = refused;
-    openDue({
-      ...crew,
-      parts: crew.parts.filter((p) => p.path.includes("ListPage")),
-    });
+    openRow(crew, copy.cyclesTitle("due"));
     const drawn = await show();
-    assert.equal(named(drawn, "ReportBody").length, 0);
+    assert.equal(dueCards(drawn), 0);
     assert.equal(named(drawn, "GroupNumbers").length, 0);
     assert.equal(named(drawn, "CycleRow").length, 0);
     assert.equal(saved.size, 0);
@@ -535,12 +589,15 @@ describe("the PM compliance report on a phone", () => {
     replies.summary = { kind: "unreachable" };
     const show = opened(store);
     const first = await show();
-    assert.equal(named(first, "ReportSkeleton").length, 0);
+    assert.equal(named(first, "PmWaiting").length, 0);
     const { retry } = failedLoad(first);
     replies.summary = { kind: "ok", value: report };
-    replies.cycles = { kind: "unreachable" };
     retry();
-    openDue(await show());
+    await openMore(show, "cycles");
+    const late = outcomeRows(await show()).find((r) => r.outcome === "late");
+    replies.cycles = { kind: "unreachable" };
+    assert.ok(late?.press);
+    late.press();
     assert.deepEqual(failedLoad(await show()).words.slice(0, 2), [
       "Load failed",
       "Couldn’t load these cycles",
@@ -559,7 +616,7 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(named(cold, "OfflineLines").length, 0);
     await store.loadSummary(PM_COMPLIANCE_START);
     const show = opened(store, false);
-    openDue(await show());
+    await openDue(show);
     const cycles = failedLoad(await show());
     assert.deepEqual(cycles.words, [
       "Couldn’t load these cycles",
@@ -570,7 +627,7 @@ describe("the PM compliance report on a phone", () => {
 
   it("keeps a crew's numbers offline under when they loaded", async () => {
     const show = opened(phone().store);
-    openCrew(await show());
+    await openCrew(show);
     const list = (drawn: Drawn) =>
       drawn.parts.filter((p) => p.path.includes("ListPage"));
     const online = await show();
@@ -597,11 +654,13 @@ describe("the PM compliance report on a phone", () => {
         value: session.parsePmComplianceAnswer({
           ...report,
           site: { ...report.site, target: 95, state: "below_target" },
+          assets: [{ ...totals, asset: compressor }],
           locations: [{ ...totals, location }],
           plans: [{ ...totals, plan }],
         }),
       };
       const show = opened(store);
+      await openMore(show, "asset");
       const row = named(await show(), "InfoRow").find((p) => p.label === name);
       assert.ok(row, name);
       assert.ok(String(row.detail).startsWith(`${code} · `));
@@ -620,15 +679,21 @@ describe("the PM compliance report on a phone", () => {
   });
 
   it("leaves out the location and PM breakdowns on a copy saved before them", async () => {
-    const drawn = await opened(phone().store)();
+    const { store, replies } = phone();
+    replies.summary = { kind: "ok", value: loaded };
+    const show = opened(store);
+    await openMore(show, "asset");
+    const drawn = await show();
     const titles = named(drawn, "Section").map((p) => p.title);
-    assert.ok(titles.includes("By crew"));
+    assert.ok(titles.includes("By asset"));
     assert.ok(!titles.includes("By location"));
     assert.ok(!titles.includes("By PM"));
   });
 
   it("opens the earlier period's cycles from the comparison, which a copy saved before it leaves out", async () => {
-    const old = await opened(phone().store)();
+    const before = opened(phone().store);
+    await openMore(before, "cycles");
+    const old = await before();
     assert.equal(named(old, "PeriodComparison").length, 0);
 
     const { store, replies } = phone();
@@ -650,6 +715,7 @@ describe("the PM compliance report on a phone", () => {
       }),
     };
     const show = opened(store);
+    await openMore(show, "cycles");
     const [compared] = named(await show(), "PeriodComparison");
     assert.ok(compared);
     (compared.onOpen as (opened: typeof period) => void)(period);
@@ -663,7 +729,7 @@ describe("the PM compliance report on a phone", () => {
   it("says access ended on a crew's page too", async () => {
     const { store, replies } = phone();
     const show = opened(store);
-    openCrew(await show());
+    await openCrew(show);
     replies.summary = refused;
     await store.loadSummary(PM_COMPLIANCE_START);
     const drawn = await show();
@@ -674,7 +740,7 @@ describe("the PM compliance report on a phone", () => {
 
   it("closes the range menu when the connection drops", async () => {
     const show = opened(phone().store);
-    const button = named(await show(), "RangeButton")[0];
+    const button = picker(await show(), "Range:");
     assert.ok(button);
     (button.onPress as () => void)();
     assert.equal(named(await show(), "OptionSheet").length, 1);
@@ -701,7 +767,7 @@ describe("the PM compliance report on a phone", () => {
       { onRange: (range) => heard.push(range) },
     );
     const pick = async (id: string) => {
-      const button = named(await show(), "RangeButton")[0];
+      const button = picker(await show(), "Range:");
       assert.ok(typeof button?.onPress === "function");
       button.onPress();
       const sheet = named(await show(), "OptionSheet")[0];
@@ -739,7 +805,7 @@ describe("the PM compliance report on a phone", () => {
     await store.loadSummary(PM_COMPLIANCE_START);
     const drawn = await show();
     assert.equal(named(drawn, "LoadFailed").length, 0);
-    assert.equal(named(drawn, "ReportBody").length, 1);
+    assert.equal(dueCards(drawn), 1);
     const bar = named(drawn, "LoadFailedNote")[0];
     assert.equal(bar?.title, "Couldn’t load PM compliance");
     assert.equal(typeof bar?.snackbarBottom, "number");
@@ -753,14 +819,6 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(page?.detail, "Dallas Plant 02 · Whole site");
   });
 });
-
-const openRecovery = (drawn: Drawn) => {
-  const row = named(drawn, "InfoRow").find(
-    (p) => p.label === copy.recoveryCopy.title,
-  );
-  assert.ok(row);
-  (row.onPress as () => void)();
-};
 
 describe("a saved PM compliance view reopened on a phone", () => {
   const opening = {
@@ -816,31 +874,34 @@ describe("a saved PM compliance view reopened on a phone", () => {
     return { asked, show };
   }
   const title = (drawn: Drawn) => named(drawn, "PushedPage")[0]?.detail;
-  /** The filters that can be opened: what each says, shows and whether it narrows. */
+  /** What the page is narrowed to, as its two filter controls say it. */
   const filters = (drawn: Drawn) =>
-    named(drawn, "Chip").map(({ label, shown, chosen }) => [
-      label,
-      shown,
-      chosen,
-    ]);
+    [session.pmPageText.scope(), session.pmPageText.crewAndPm()].map(
+      (label) => picker(drawn, label)?.spoken,
+    );
+  const scoped = "Scope, Not in these dates · All locations";
 
   it("asks with the view's range and filters, shows them, and judges no target", async () => {
     const { asked, show } = filtered();
     const drawn = await show();
-    assert.deepEqual(asked, [["summary", opening.range, opening.filters]]);
-    assert.equal(title(drawn), "Dallas Plant 02 · Part of the site");
-    assert.deepEqual(filters(drawn).slice(0, 2), [
-      ["Crew, Packaging crew", "Crew: Packaging crew", true],
-      ["Asset, Not in these dates", "Asset: Not in these dates", true],
+    assert.deepEqual(asked, [
+      ["summary", opening.range, opening.filters],
+      ["cycles", opening.range, opening.filters],
     ]);
-    const words = said(within(drawn, "NumberCard"));
+    assert.equal(title(drawn), "Dallas Plant 02 · Part of the site");
+    assert.deepEqual(filters(drawn), [
+      `${scoped} · applies to both sections`,
+      "Crew and PM, Crew: Packaging crew",
+    ]);
+    const words = said(within(drawn, "PmDueCard"));
     assert.ok(words.includes("Targets apply to the whole site"));
     assert.ok(!words.includes("No target set"));
   });
 
   it("opens the cycles behind its number inside the same filters", async () => {
     const { asked, show } = filtered();
-    openDue(await show());
+    // It opens where the charts are, as the view was saved.
+    openRow(await show(), copy.cyclesTitle("due"));
     const page = named(await show(), "PushedPage").at(-1);
     assert.deepEqual(asked.at(-1), ["cycles", opening.range, opening.filters]);
     assert.match(String(page?.detail), /part of the site/);
@@ -848,17 +909,26 @@ describe("a saved PM compliance view reopened on a phone", () => {
 
   it("shows the whole site once its filters are cleared, in the same range", async () => {
     const { asked, show } = filtered();
-    const clear = named(await show(), "TextAction").find(
-      (part) => part.label === session.backlogReportCopy.clearFilters,
-    );
-    assert.ok(typeof clear?.onPress === "function");
-    clear.onPress();
+    for (const sheet of [
+      session.pmPageText.scope(),
+      session.pmPageText.crewAndPm(),
+    ]) {
+      tap(picker(await show(), sheet), sheet);
+      const clear = named(await show(), "TextAction").find(
+        (part) => part.label === session.pmScopeText.clear(),
+      );
+      tap(clear, `${sheet}, clear`);
+      assert.equal(named(await show(), "PmFilterSheet").length, 0);
+    }
     const drawn = await show();
-    assert.deepEqual(asked.at(-1), [
-      "summary",
-      opening.range,
-      model.wholeSiteFilters,
-    ]);
+    assert.deepEqual(
+      asked.slice(-2),
+      ["summary", "cycles"].map((each) => [
+        each,
+        opening.range,
+        model.wholeSiteFilters,
+      ]),
+    );
     assert.equal(title(drawn), "Dallas Plant 02 · Whole site");
     assert.ok(said(drawn).includes("No target set"));
   });
@@ -880,7 +950,7 @@ describe("a saved PM compliance view reopened on a phone", () => {
       }),
     };
     const order = async (presentation: session.PmCompliancePresentation) => {
-      const drawn = await opened(
+      const show = opened(
         store,
         true,
         "ios",
@@ -892,19 +962,16 @@ describe("a saved PM compliance view reopened on a phone", () => {
         undefined,
         null,
         { ...session.openingPmComplianceView, presentation },
-      )();
+      );
+      if (presentation === "headline") await openMore(show, "cycles");
+      const drawn = within(await show(), "CyclesInRange");
       assert.equal(named(drawn, "Segments")[0]?.value, presentation);
       const drawnAs = (name: string) =>
         drawn.parts.findIndex(
           (p) => typeof p.type === "function" && p.type.name === name,
         );
       const places: [string, number][] = [
-        [
-          "rate",
-          drawn.parts.findIndex(
-            (p) => p.type === "HumText" && p.props.children === "67%",
-          ),
-        ],
+        ["counts", drawnAs("GroupNumbers")],
         ["timeline", drawnAs("CycleTimeline")],
         ["comparison", drawnAs("PeriodComparison")],
       ];
@@ -912,24 +979,24 @@ describe("a saved PM compliance view reopened on a phone", () => {
       return places.sort((a, b) => a[1] - b[1]).map(([name]) => name);
     };
     assert.deepEqual(await order("headline"), [
-      "rate",
+      "counts",
       "timeline",
       "comparison",
     ]);
     assert.deepEqual(await order("timeline"), [
       "timeline",
-      "rate",
+      "counts",
       "comparison",
     ]);
     assert.equal((await order("comparison"))[0], "comparison");
   });
 
-  const pressFilter = (drawn: Drawn, name: string) => {
-    const chip = named(drawn, "Chip").find((part) =>
-      String(part.label).startsWith(`${name}, `),
+  const openFilter = async (show: Show, sheet: string, field: string) => {
+    tap(picker(await show(), sheet), sheet);
+    tap(
+      named(await show(), "ChoiceField").find((p) => p.label === field),
+      field,
     );
-    assert.ok(typeof chip?.onPress === "function", name);
-    chip.onPress();
   };
 
   it("offers the whole site's groups, keeps one that is gone, and tells the shell", async () => {
@@ -942,29 +1009,28 @@ describe("a saved PM compliance view reopened on a phone", () => {
       assert.ok(sheet);
       return (sheet.options as { id: string }[]).map(({ id }) => id);
     };
-    pressFilter(await show(), "Asset");
+    await openFilter(show, "Scope", "Assets");
     assert.deepEqual(await ids(), ["", "gone"]);
-    assert.equal(asked.length, 2);
-    assert.deepEqual(asked[1], ["summary", opening.range, undefined]);
+    assert.equal(asked.length, 3);
+    assert.deepEqual(asked[2], ["summary", opening.range, undefined]);
     const assets = named(await show(), "OptionSheet")[0];
     assert.ok(typeof assets?.onClose === "function");
     assets.onClose();
 
-    pressFilter(await show(), "Crew");
+    await openFilter(show, "Crew and PM", "Crew");
     assert.deepEqual(await ids(), ["", "c1"]);
     const crews = named(await show(), "OptionSheet")[0];
     assert.ok(typeof crews?.onPick === "function");
     crews.onPick("");
     const drawn = await show();
     const next = { ...opening.filters, crew: null };
-    assert.deepEqual(asked.at(-1), ["summary", opening.range, next]);
+    assert.deepEqual(asked.slice(-2), [
+      ["summary", opening.range, next],
+      ["cycles", opening.range, next],
+    ]);
     assert.deepEqual(heard, [opening.filters, next]);
     assert.equal(named(drawn, "OptionSheet").length, 0);
-    assert.deepEqual(filters(drawn)[0], [
-      "Crew, All crews",
-      "All crews",
-      false,
-    ]);
+    assert.equal(filters(drawn)[1], "Crew and PM");
   });
 
   it("saves the range, filters and part on screen, only with a connection", async () => {
@@ -977,14 +1043,13 @@ describe("a saved PM compliance view reopened on a phone", () => {
       { views },
       { SaveViewSheet: stub("SaveViewSheet") },
     );
-    const segments = named(await show(), "Segments")[0];
+    const segments = named(
+      within(await show(), "CyclesInRange"),
+      "Segments",
+    )[0];
     assert.ok(typeof segments?.onChange === "function");
     segments.onChange("comparison");
-    const button = named(await show(), "SecondaryAction").find(
-      (part) => part.label === copy.complianceCopy.saveView,
-    );
-    assert.ok(typeof button?.onPress === "function");
-    button.onPress();
+    assert.deepEqual(await headMore(show, "save"), ["attention", "save"]);
     assert.deepEqual(named(await show(), "SaveViewSheet")[0]?.settings, {
       ...opening,
       presentation: "comparison",
@@ -993,17 +1058,14 @@ describe("a saved PM compliance view reopened on a phone", () => {
     await show(false);
     const offline = await show(false);
     assert.equal(named(offline, "SaveViewSheet").length, 0);
-    assert.ok(
-      named(offline, "SecondaryAction").every(
-        (part) => part.label !== copy.complianceCopy.saveView,
-      ),
-    );
     // Offline they are words only, and only the ones that narrow the page.
-    assert.deepEqual(filters(offline), []);
-    assert.deepEqual(said(within(offline, "FilterChips")), [
-      "Crew: Packaging crew",
-      "Asset: Not in these dates",
-    ]);
+    assert.deepEqual(filters(offline), [undefined, undefined]);
+    const words = said(offline);
+    assert.ok(words.includes("Crew: Packaging crew"));
+    assert.ok(
+      words.some((line) => String(line).includes("Not in these dates")),
+    );
+    assert.deepEqual(await headMore(() => show(false)), ["attention"]);
   });
 });
 
@@ -1063,7 +1125,7 @@ describe("PM compliance from the Reports tab (#1263)", () => {
 describe("PM work needing attention on a phone (#1263)", () => {
   it("lists the open work with its state, due point and missing reading", async () => {
     const show = opened(phone().store);
-    openRecovery(await show());
+    await openRecovery(show);
     const page = within(await show(), "RecoveryPage");
     assert.equal(named(page, "RecoveryRow").length, 2);
     assert.deepEqual(
@@ -1087,7 +1149,7 @@ describe("PM work needing attention on a phone (#1263)", () => {
     const open = mock.fn<(id: string, source: string) => void>();
     const links = { visible: new Set(["b"]), open };
     const show = opened(phone().store, true, "ios", {}, openPm, links);
-    openRecovery(await show());
+    await openRecovery(show);
     const presses = within(await show(), "RecoveryPage").parts.filter(
       (p) => p.type === "Press",
     );
@@ -1115,7 +1177,7 @@ describe("PM work needing attention on a phone (#1263)", () => {
         (p) => p.type === "Press" && p.props.role === "checkbox",
       );
     const reader = opened(phone().store);
-    openRecovery(await reader());
+    await openRecovery(reader);
     assert.equal(boxes(await reader()).length, 0);
 
     const more = { RecoveryPlanSheet };
@@ -1128,7 +1190,7 @@ describe("PM work needing attention on a phone (#1263)", () => {
       null,
       planning,
     );
-    openRecovery(await show());
+    await openRecovery(show);
     const change = async () => {
       const page = within(await show(), "RecoveryPage");
       return named(page, "PrimaryButton")[0];
@@ -1158,7 +1220,7 @@ describe("PM work needing attention on a phone (#1263)", () => {
       undefined,
       (changes) => h(Suggested, { changes }) as never,
     );
-    openRecovery(await show());
+    await openRecovery(show);
     const page = async () => within(await show(), "RecoveryPage");
     assert.equal(named(await page(), "Suggested")[0]?.changes, 0);
     const all = named(await page(), "SecondaryAction")[0];
@@ -1178,12 +1240,12 @@ describe("PM work needing attention on a phone (#1263)", () => {
   it("drops the report too when Hum refuses the list", async () => {
     const { store, replies, saved } = phone();
     const show = opened(store);
-    const first = await show();
+    await show();
     replies.recovery = refused;
-    openRecovery(first);
+    await openRecovery(show);
     const drawn = await show();
     assert.equal(named(drawn, "RecoveryRow").length, 0);
-    assert.equal(named(drawn, "ReportBody").length, 0);
+    assert.equal(dueCards(drawn), 0);
     assert.equal(named(within(drawn, "RecoveryPage"), "AccessEnded").length, 1);
     assert.equal(saved.size, 0);
   });
@@ -1192,7 +1254,7 @@ describe("PM work needing attention on a phone (#1263)", () => {
     const { store, replies } = phone();
     replies.recovery = { kind: "ok", value: { ...recovery, rows: [] } };
     const empty = opened(store);
-    openRecovery(await empty());
+    await openRecovery(empty);
     assert.equal(
       named(within(await empty(), "RecoveryPage"), "EmptyBlock")[0]?.body,
       "No PM work orders are open.",
@@ -1201,7 +1263,7 @@ describe("PM work needing attention on a phone (#1263)", () => {
     const failing = phone();
     failing.replies.recovery = { kind: "unreachable" };
     const show = opened(failing.store);
-    openRecovery(await show());
+    await openRecovery(show);
     const { words, retry } = failedLoad(await show());
     assert.deepEqual(words, [
       "Load failed",
@@ -1219,7 +1281,7 @@ describe("PM work needing attention on a phone (#1263)", () => {
     const cold = phone().store;
     await cold.loadSummary(PM_COMPLIANCE_START);
     const without = opened(cold, false);
-    openRecovery(await without());
+    await openRecovery(without);
     assert.deepEqual(failedLoad(await without()).words, [
       "Couldn’t load PM work needing attention",
       "Connect to Hum to load this list.",
@@ -1356,7 +1418,10 @@ async function walk(
     kind: "ok",
     value: {
       ...everyCycle,
-      cycles: everyCycle.cycles.filter((c) => c.outcome === number),
+      // The page counts from its cycles, so they say what the report says.
+      cycles: everyCycle.cycles.filter(
+        (c) => answer.site.due > 0 || c.outcome === number,
+      ),
     },
   };
   if (!online) {
@@ -1366,25 +1431,26 @@ async function walk(
       group: { kind: "site" },
     });
   }
-  const start = async () => {
+  const start = async (more: pageModel.PmMore) => {
     const show = opened(store, online, platform, inks(platform));
-    return { show, first: await show() };
+    const page = await show();
+    await openMore(show, more);
+    return { show, page, first: within(await show(), "MorePage") };
   };
-  const group = async (name: string) => {
-    const { show, first } = await start();
-    const row = named(first, "InfoRow").find((p) => p.label === name);
-    assert.ok(row, name);
-    (row.onPress as () => void)();
+  const group = async (more: pageModel.PmMore, name: string) => {
+    const { show, first } = await start(more);
+    openRow(first, name);
     return within(await show(), "ListPage");
   };
-  const { show, first } = await start();
+  const { show, page, first } = await start("cycles");
   const row = outcomeRows(first).find((r) => r.outcome === number);
   assert.ok(row?.press, number);
   row.press();
   return {
+    page,
     report: first,
-    crew: await group("Packaging crew"),
-    asset: await group(compressor.name),
+    crew: await group("crew", "Packaging crew"),
+    asset: await group("asset", compressor.name),
     cycles: within(await show(), "CyclesPage"),
   };
 }
@@ -1393,29 +1459,14 @@ const counted = ["on_time", "late"];
 
 for (const platform of ["ios", "android"] as const)
   describe(`every page of the report on ${platform}`, () => {
-    it("opens the matching site cycles straight from the chart legend", async () => {
-      const { store } = phone();
-      const show = opened(store, true, platform, inks(platform));
-      const first = within(await show(), "NumberCard");
-      const entry = first.parts.find(
-        (p) => p.type === "Press" && String(p.props.label).startsWith("Late,"),
-      );
-      assert.ok(entry);
-      (entry.props.onPress as () => void)();
-      const cycles = named(await show(), "CyclesPage")[0];
-      assert.deepEqual(cycles?.scope, {
-        number: "late",
-        group: { kind: "site" },
-      });
-    });
     it("shows its numbers once loaded", async () => {
       const pages = await walk(platform, loaded, "late");
       for (const page of [pages.report, pages.crew, pages.asset]) {
         assertRows(page, [...counted, "paused", "switched_off"]);
         assert.equal(named(page, "OfflineLines").length, 0);
       }
-      assert.ok(said(pages.report).includes("67%"));
-      assert.ok(said(pages.report).includes("No target set"));
+      assert.ok(said(pages.page).includes("67%"));
+      assert.ok(said(pages.page).includes("No target set"));
       assert.equal(named(pages.cycles, "CycleRow").length, 1);
       assert.ok(said(pages.cycles).includes("Late · done 24 Nov"));
     });
@@ -1429,10 +1480,15 @@ for (const platform of ["ios", "android"] as const)
 
     it("says No target set when nothing fell due, and never a share", async () => {
       const pages = await walk(platform, nothingDue(null), "paused");
-      const words = said(within(pages.report, "NumberCard"));
-      assert.equal(words[0], "No PM cycles fell due");
+      const words = said(within(pages.page, "PmDueCard"));
+      assert.ok(words.includes("No PM cycles fell due"));
+      assert.equal(named(pages.page, "PmDoughnutRing").length, 0);
       assert.equal(words.filter((w) => w === "No target set").length, 1);
-      assert.ok(!said(pages.report).some((w) => String(w).includes("%")));
+      assert.ok(
+        ![...said(pages.page), ...said(pages.report)].some((w) =>
+          String(w).includes("%"),
+        ),
+      );
       for (const page of [pages.report, pages.crew, pages.asset])
         assertRows(page, ["paused"]);
       for (const page of [pages.crew, pages.asset])
@@ -1441,9 +1497,11 @@ for (const platform of ["ios", "android"] as const)
 
       const { store, replies } = phone();
       replies.summary = { kind: "ok", value: nothingDue(95, 0) };
-      const aimed = await opened(store, true, platform)();
-      const card = said(within(aimed, "NumberCard"));
-      assert.ok(card.includes("target at least 95%"));
+      const show = opened(store, true, platform);
+      const card = said(within(await show(), "PmDueCard"));
+      await openMore(show, "cycles");
+      const aimed = await show();
+      assert.ok(card.includes("Target at least 95%"));
       assert.ok(!card.includes("No target set"));
       assert.deepEqual(
         outcomeRows(aimed).map((r) => [r.outcome, r.press]),
@@ -1457,8 +1515,8 @@ for (const platform of ["ios", "android"] as const)
         assert.equal(named(page, "OfflineLines")[0]?.savedAt, 1);
       for (const page of [pages.report, pages.crew, pages.asset])
         assertRows(page, [...counted, "paused", "switched_off"]);
-      assert.ok(said(pages.report).includes("67%"));
-      assert.equal(named(pages.report, "RangeButton").length, 0);
+      assert.ok(said(pages.page).includes("67%"));
+      assert.equal(picker(pages.page, "Range:"), undefined);
       assert.equal(named(pages.cycles, "CycleRow").length, 1);
     });
   });

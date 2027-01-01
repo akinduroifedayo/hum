@@ -15,8 +15,8 @@ import {
   urgencyLabels,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type ScrollViewInstance, StyleSheet, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
 import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
 import type { Answer } from "../auth/api.ts";
@@ -87,10 +87,16 @@ export function PushedPage({
   trailing,
   underBar,
   hasField = false,
+  scroll,
+  scrollY,
   children,
 }: {
   title: string;
   detail?: string;
+  /** For a page that goes to one of its rows. */
+  scroll?: Ref<ScrollViewInstance>;
+  /** How far down it is, and where it opens. */
+  scrollY?: { current: number };
   /** iOS: scrolls a text field on the page clear of the keyboard. */
   hasField?: boolean;
   back: { label: string; onPress: () => void; disabled?: boolean };
@@ -108,6 +114,7 @@ export function PushedPage({
   const background = useBackground();
   const titleInBar = !ios && barShowsTitle(platform, fontScale);
   useBack(back.disabled ? swallowBack : back.onPress);
+  const [initialY] = useState(() => scrollY?.current ?? 0);
   return (
     <View
       accessibilityViewIsModal
@@ -134,8 +141,18 @@ export function PushedPage({
       />
       {underBar}
       <SheetScrollView
+        ref={scroll}
         automaticallyAdjustKeyboardInsets={hasField}
         keyboardShouldPersistTaps="handled"
+        contentOffset={initialY ? { x: 0, y: initialY } : undefined}
+        scrollEventThrottle={scrollY ? 16 : undefined}
+        onScroll={
+          scrollY
+            ? (event) => {
+                scrollY.current = event.nativeEvent.contentOffset.y;
+              }
+            : undefined
+        }
         contentContainerStyle={[
           ios ? styles.iosBody : styles.androidBody,
           { paddingBottom: bottomInset + spacing["3xl"] },

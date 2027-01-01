@@ -20,6 +20,9 @@ import {
   pmComplianceLead,
 } from "../src/pm-compliance-filters.ts";
 
+import { openingPmPage, type PmMore } from "../src/pm-page-model.ts";
+import { coverageOf, dueWork, machine, ten } from "./pm-page-fixture.ts";
+
 const src = new URL("../src/", import.meta.url);
 registerHooks({
   resolve(specifier, context, next) {
@@ -129,16 +132,6 @@ const whole: PmComplianceAnswer = {
   },
   definition: { metric: "Metric words.", target: null, route: "Route words." },
 };
-const part: PmComplianceAnswer = {
-  ...whole,
-  scope: "subset",
-  site: {
-    ...totals,
-    target: null,
-    state: "no_target_set",
-    more_on_time_needed: null,
-  },
-};
 const forDays: PmComplianceFilters = {
   ...noPmComplianceFilters,
   crew: days.id,
@@ -225,8 +218,12 @@ it("gives way to the headline when the chosen part has nothing to draw", () => {
 
 describe("the PM compliance report", () => {
   const nothing = () => {};
+  const cycles = ten();
   const draw = (
-    value: PmComplianceAnswer,
+    {
+      part = false,
+      more = null,
+    }: { part?: boolean; more?: PmMore | null } = {},
     settings: Partial<PmComplianceViewSettings> = {},
     over: Record<string, unknown> = {},
   ) => {
@@ -235,7 +232,7 @@ describe("the PM compliance report", () => {
       createElement(PmComplianceReport, {
         pmc: {
           place: {
-            current: { ask: "", tables: {}, top: null, cycle: null },
+            current: { ask: "", tables: {}, top: null, sheet: null, row: null },
           },
           may: true,
           online: true,
@@ -244,11 +241,19 @@ describe("the PM compliance report", () => {
           filtered: pmComplianceFiltered(shown.filters),
           choices: pmComplianceFilterChoices(whole, shown.filters),
           filterResets: 0,
+          page: { ...openingPmPage, more, attention: part },
+          setPage: nothing,
+          coverage: {
+            online: true,
+            view: coverageOf([machine(1)]),
+            failed: null,
+            busy: false,
+          },
           report: {
             site: "s1",
             range: shown.range,
             filters: shown.filters,
-            value,
+            ...dueWork(cycles, { part }),
             at: "2026-12-12T10:00:00.000Z",
           },
           recovery: {
@@ -271,81 +276,61 @@ describe("the PM compliance report", () => {
           retry: nothing,
           sheet: null,
           openSheet: nothing,
+          openCycle: nothing,
           openList: nothing,
           sheetBack: nothing,
           closeSheet: nothing,
           ...over,
         },
-        siteName: "Example Bottling",
         timeZone: "UTC",
-        layout: "wide",
         narrow: false,
         views: null,
         recoveryPlan: () => null,
+        onExport: nothing,
+        notify: nothing,
         onOpenPm: nothing,
+        onOpenAsset: nothing,
       }),
     );
   };
 
   it("judges the whole site against its target", () => {
-    const html = draw(whole);
-    assert.match(html, /Example Bottling · Whole site/);
-    assert.match(html, /target at least 95%/);
-    assert.match(html, /Below target/);
-    assert.doesNotMatch(html, /Clear filters/);
+    const html = draw();
+    assert.match(html, /Target at least 95%/);
+    assert.match(html, /is-amber[^>]*>(<svg.*?<\/svg>)?Below target/);
+    assert.doesNotMatch(html, /Targets apply to the whole site/);
   });
 
   it("shows part of the site with no target or state of its own", () => {
-    const html = draw(part, { filters: forDays });
-    assert.match(html, /Example Bottling · Part of the site/);
+    const html = draw({ part: true }, { filters: forDays });
     assert.match(html, /Targets apply to the whole site/);
-    assert.match(html, /Total for these filters/);
-    assert.match(html, /10 due cycles, part of the site/);
-    assert.match(html, /Clear filters/);
     assert.match(html, /PM work needing attention still covers the whole site/);
-    assert.doesNotMatch(html, /No target set|Below target|, whole site"/);
+    assert.doesNotMatch(html, /No target set|Below target/);
   });
 
-  it("opens with the part the view asks for and keeps the rest", () => {
+  it("opens the cycles with the part the view asks for and keeps the rest", () => {
     const at = (html: string, part: string) => {
       const index = html.indexOf(part);
       assert.notEqual(index, -1, part);
       return index;
     };
-    const headline = draw(whole);
-    assert.ok(at(headline, "pmc-card") < at(headline, "pmc-history"));
-    assert.ok(at(headline, "pmc-overview") < at(headline, "pmcmp"));
-    const timeline = draw(whole, { presentation: "timeline" });
-    assert.ok(at(timeline, "pmc-history") < at(timeline, "pmc-card"));
-    const compared = draw(whole, { presentation: "comparison" });
-    assert.ok(at(compared, "pmcmp") < at(compared, "pmc-overview"));
+    const headline = draw({ more: "cycles" });
+    assert.ok(at(headline, "pmc-list") < at(headline, "is-timeline"));
+    const timeline = draw({ more: "cycles" }, { presentation: "timeline" });
+    assert.ok(at(timeline, "is-timeline") < at(timeline, "pmc-list"));
   });
 
-  it("keeps the filters in one row, usable while the first numbers load", () => {
-    const row = (html: string) =>
-      /<section class="pmc-filters">([\s\S]*?)<\/section>/.exec(html)?.[1] ??
-      "";
-    assert.match(
-      row(draw(part, { filters: forDays })),
-      /Show first[\s\S]*Clear filters<\/button>(<p class="pmc-note">[^<]*<\/p>)?$/,
-    );
-    const loading = draw(whole, {}, { report: null, loading: true });
+  it("keeps its dates and filters while the first numbers load", () => {
+    const loading = draw({}, {}, { report: null, loading: true });
     assert.match(loading, /hum-skeleton/);
-    assert.match(row(loading), /Show first/);
+    assert.match(loading, /Last 30 days/);
+    assert.match(loading, /Locations/);
     assert.doesNotMatch(loading, /90%|Below target/);
-    const failed = draw(whole, {}, { report: null, failed: "server_error" });
-    assert.equal(row(failed), "");
-  });
-
-  it("marks a missed target in amber and lifts no panel", () => {
-    const html = draw(whole);
-    assert.match(html, /is-amber/);
-    assert.doesNotMatch(html, /class="[^"]*\blift\b/);
   });
 
   it("says a failed filter changed nothing and keeps the numbers", () => {
     const html = draw(
-      whole,
+      {},
       {},
       { askFailed: { range, filters: forDays }, failed: null },
     );
@@ -356,7 +341,7 @@ describe("the PM compliance report", () => {
   it("keeps a table's search for the site it was typed at, and no other", () => {
     const at = (site: string) =>
       draw(
-        whole,
+        { more: "asset" },
         {},
         {
           place: {
@@ -364,13 +349,14 @@ describe("the PM compliance report", () => {
               ask: `s1/${pmComplianceAskKey(openingPmComplianceView)}`,
               tables: { asset: { sort: null, all: false, query: "zzz" } },
               top: null,
-              cycle: null,
+              sheet: null,
+              row: null,
             },
           },
           report: {
             ...openingPmComplianceView,
             site,
-            value: whole,
+            ...dueWork(cycles),
             at: "2026-12-12T10:00:00.000Z",
           },
         },
@@ -380,7 +366,7 @@ describe("the PM compliance report", () => {
   });
 
   it("shows no filters, choices or numbers once access ends", () => {
-    const html = draw(whole, { filters: forDays }, { may: false });
-    assert.doesNotMatch(html, /Case sealer|Filter PM compliance|90%/);
+    const html = draw({}, { filters: forDays }, { may: false });
+    assert.doesNotMatch(html, /Case sealer|Conveyor|Locations|90%/);
   });
 });

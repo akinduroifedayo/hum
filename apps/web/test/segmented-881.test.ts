@@ -48,7 +48,8 @@ const SCREENS = [
   "conflicts/ConflictInboxPage.tsx",
   "reports/ReportViews.tsx",
   "reports/BacklogReport.tsx",
-  "reports/PmComplianceControls.tsx",
+  "reports/PmComplianceMore.tsx",
+  "reports/PmDueWork.tsx",
   "reports/overview/OverviewInspector.tsx",
   "reports/overview/ReportsOverview.tsx",
 ];

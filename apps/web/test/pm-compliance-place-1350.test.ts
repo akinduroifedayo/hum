@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import {
-  openingPmComplianceView,
-  type PmComplianceAnswer,
-  type PmComplianceTotals,
-} from "@hum/session";
+import { openingPmComplianceView } from "@hum/session";
+import { openingPmPage, type PmMore } from "../src/pm-page-model.ts";
 import {
   type Drawn,
   elements,
@@ -14,54 +11,13 @@ import {
   type Props,
   unmountAll,
 } from "./drive-component.ts";
+import { dueWork, ten } from "./pm-page-fixture.ts";
 
 const { PmComplianceReport } = await import(
   "../src/reports/PmComplianceReport.tsx"
 );
 
-const uuid = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const totals: PmComplianceTotals = {
-  due: 10,
-  left_out: 0,
-  rate: 90,
-  counts: {
-    on_time: 9,
-    early: 0,
-    late: 1,
-    overdue: 0,
-    skipped: 0,
-    paused: 0,
-    switched_off: 0,
-  },
-  shares: { on_time: 90, early: 0, late: 10, overdue: 0, skipped: 0 },
-};
-const line = { id: uuid(3), name: "Line 3", code: "L3" };
-const value: PmComplianceAnswer = {
-  range: { from: "2026-11-13", to: "2026-12-12", today: "2026-12-12" },
-  site: {
-    ...totals,
-    target: 95,
-    state: "below_target",
-    more_on_time_needed: 1,
-  },
-  crews: [{ ...totals, crew: { id: uuid(1), name: "Days" } }],
-  assets: [
-    {
-      ...totals,
-      asset: { id: uuid(2), name: "Sealer", code: "CS-3", location: line },
-    },
-  ],
-  locations: [{ ...totals, location: line }],
-  plans: [],
-  periods: [
-    { from: "2026-11-13", to: "2026-11-13", due: 4, on_time: 3 },
-    { from: "2026-11-20", to: "2026-11-20", due: 6, on_time: 6 },
-  ],
-  switched_off: { pms: 0, cycles: 0, list: [] },
-  assets_with_cycles: 1,
-  definition: { metric: "Metric words.", target: null, route: "Route words." },
-};
+const { value, work } = dueWork(ten());
 const nothing = () => {};
 const thirty = { kind: "days", days: 30 };
 const ninety = { kind: "days", days: 90 };
@@ -86,12 +42,14 @@ function shell() {
       day: null,
       top: null,
       sheet: null,
+      row: null,
     } as Props,
   };
   let site = "s1";
   let range = thirty;
   let page: ReturnType<typeof mount>;
   let report: ReturnType<typeof mount>;
+  let more: PmMore = "crew";
   let sheet: Props | null = null;
   const props = (): Props => ({
     pmc: {
@@ -101,11 +59,16 @@ function shell() {
       range,
       settings: { ...openingPmComplianceView, range },
       filtered: false,
+      page: { ...openingPmPage, more },
+      setPage: nothing,
+      coverage: { online: true, view: null, failed: null, busy: true },
+      choices: { crew: [], asset: [], location: [], plan: [] },
       report: {
         ...openingPmComplianceView,
         site,
         range,
         value,
+        work,
         at: "2026-12-12T10:00:00.000Z",
       },
       recovery: {},
@@ -117,17 +80,18 @@ function shell() {
         sheet = null;
       },
     },
-    siteName: "Example Bottling",
     timeZone: "UTC",
-    layout: "wide",
     narrow: false,
     views: null,
     recoveryPlan: () => null,
     onOpenPm: nothing,
     onOpenOrder: nothing,
+    onOpenAsset: nothing,
+    onExport: nothing,
+    notify: nothing,
   });
   const drawReport = () => {
-    const { type, props } = one(page.tree(), "Report");
+    const { type, props } = one(page.tree(), "PmComplianceMore");
     report = mount(type, props);
     report.tree();
   };
@@ -145,9 +109,25 @@ function shell() {
     elements(report.tree()).find(
       (part) => nameOf(part) === name && part.props.setTable,
     ) as Drawn;
-  const part = (name: string) => one(report.tree(), name);
-  const crew = () => table("CrewTable");
-  const other = () => table("Breakdown");
+  /** Opens one of the panels under `More on due work`. */
+  const open = (panel: PmMore) => {
+    if (more === panel) return;
+    more = panel;
+    page.update(props());
+    drawReport();
+  };
+  const part = (name: string) => {
+    open("cycles");
+    return one(report.tree(), name);
+  };
+  const crew = () => {
+    open("crew");
+    return table("CrewTable");
+  };
+  const other = () => {
+    open("asset");
+    return table("Breakdown");
+  };
   show();
   return {
     scroll,
