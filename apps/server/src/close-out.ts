@@ -731,29 +731,29 @@ export async function draftPendingOn(
   );
 }
 
-/**
- * Runs `close`, which moves the work order to Closed, telling the database's
- * Close gate when its draft is hidden and so holds nothing (0268).
- */
-export async function closing(
+/** Whether its AI draft is hidden, and so lets go of Close (#1800). */
+export const draftLetsGo = async (
   tx: ActorTx,
   workOrderId: string,
   drafting: CloseOutDrafting,
-  close: () => Promise<unknown>,
-): Promise<void> {
-  const say = (id: string) =>
-    tx.client.query(
-      "SELECT set_config('hum.closeout_draft_hidden', $1, true)",
-      [id],
-    );
-  const draft = await readDraft(tx.client, workOrderId);
-  if (!(await draftHidden(tx.client, draft, drafting))) {
-    await close();
-    return;
-  }
-  await say(workOrderId);
-  await close();
-  await say("");
+): Promise<boolean> =>
+  (await draftHidden(
+    tx.client,
+    await readDraft(tx.client, workOrderId),
+    drafting,
+  )) !== null;
+
+/**
+ * Tells the database's Close gate that this work order's draft is hidden
+ * (0268), for the write that closes it; "" right after. It lasts no longer
+ * than the transaction, and a rollback to a savepoint from before takes it
+ * back, so a refused write leaves nothing for later work to inherit.
+ */
+export async function setDraftHidden(tx: ActorTx, id: string): Promise<void> {
+  await tx.client.query(
+    "SELECT set_config('hum.closeout_draft_hidden', $1, true)",
+    [id],
+  );
 }
 
 /** The actor that closes work of a type set to close automatically (WO rule 10). */
@@ -867,10 +867,14 @@ export async function closeIfAutomatic(
       tx,
       "auto_close",
       [AUTO_CLOSE_ACTOR, "", "", "hum", "", "", "", "", AUTO_CLOSE_REASON],
-      (system) =>
-        closing(system, workOrderId, drafting, () =>
-          updateRecord(system, "work_order", workOrderId, { status: "closed" }),
-        ),
+      async (system) => {
+        const hidden = await draftLetsGo(system, workOrderId, drafting);
+        if (hidden) await setDraftHidden(system, workOrderId);
+        await updateRecord(system, "work_order", workOrderId, {
+          status: "closed",
+        });
+        if (hidden) await setDraftHidden(system, "");
+      },
     );
     return true;
   } catch (err) {

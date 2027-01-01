@@ -128,7 +128,7 @@ import {
   type CloseOutError,
   closeIfAutomatic,
   closeOutStateOf,
-  closing,
+  draftLetsGo,
   draftPendingOn,
   mediaUploading,
   NO_DRAFTING,
@@ -136,6 +136,7 @@ import {
   readCloseOut,
   readCloseOutSetting,
   saveCloseOutSetting,
+  setDraftHidden,
 } from "./close-out.ts";
 import { aiFieldsOf, shownDraft } from "./close-out-draft.ts";
 import { serviceBookingsOf } from "./direct-purchases.ts";
@@ -1034,16 +1035,15 @@ export async function applyWorkOrderCommand(
   if ("reason" in move) await setReason(tx, move.reason.trim());
   // The database's Complete gate takes Hum's word that the site drafts (#165).
   if (draftPending) await setDraftPending(tx, id);
+  // And its Close gate, that the draft is hidden and holds nothing (#1800).
+  const hidden = step.to === "closed" && (await draftLetsGo(tx, id, drafting));
+  if (hidden) await setDraftHidden(tx, id);
   // Back to Planned takes it off its day and shift (#144), in the same entry.
-  const save = () =>
-    updateRecord(tx, "work_order", id, {
-      status: step.to,
-      ...(move.from === "scheduled" && step.to === "planned"
-        ? unscheduled
-        : {}),
-    });
-  if (step.to === "closed") await closing(tx, id, drafting, save);
-  else await save();
+  await updateRecord(tx, "work_order", id, {
+    status: step.to,
+    ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
+  });
+  if (hidden) await setDraftHidden(tx, "");
   if (asked && start.start === "first") {
     await recordStartedBefore(tx, asked.id, id);
     await emitStartedFirst(tx, {
