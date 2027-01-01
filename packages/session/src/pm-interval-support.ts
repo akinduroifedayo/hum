@@ -847,6 +847,8 @@ function evidenceIn(page: string): Evidence[] {
           flat.slice(length.end, length.end + NEAR),
         );
       clause += 1;
+      // An instruction to an AI doesn't say what the lines after it are about.
+      if (instructs) continue;
       const isHeading =
         own.length === 0 &&
         job.things.size > 0 &&
