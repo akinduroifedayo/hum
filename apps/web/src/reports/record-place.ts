@@ -7,7 +7,7 @@ export interface RecordPlace {
   top: number;
 }
 
-const rowOf = (page: HTMLElement | null, record: string) =>
+export const rowOf = (page: HTMLElement | null, record: string) =>
   page?.querySelector<HTMLElement>(`[data-record="${CSS.escape(record)}"]`) ??
   null;
 
@@ -51,13 +51,21 @@ export function openerPlace(
   return top === undefined ? null : { opens, nth, top };
 }
 
+/** That control on the page as it is now. */
+export function openerNow(
+  page: HTMLElement | null,
+  place: OpenerPlace | null,
+): HTMLElement | null {
+  const all = place ? openersOf(page, place.opens) : [];
+  return all[place?.nth ?? 0] ?? all[0] ?? null;
+}
+
 /** That control on the page as it is now, scrolled to where it was. */
 export function returnToOpener(
   page: HTMLElement | null,
   place: OpenerPlace | null,
 ): HTMLElement | null {
-  const all = place ? openersOf(page, place.opens) : [];
-  const opener = all[place?.nth ?? 0] ?? all[0] ?? null;
+  const opener = openerNow(page, place);
   if (place && opener) scrollBackTo(areaOf(page), opener, place.top);
   return opener;
 }
@@ -69,7 +77,7 @@ const scrollBackTo = (area: Element | null, el: Element, top: number) =>
   });
 
 /** What scrolls a part of the page. */
-function areaOf(part: Element | null): Element | null {
+export function areaOf(part: Element | null): Element | null {
   let area = part;
   while (
     area &&

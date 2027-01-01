@@ -20,7 +20,13 @@
   :is(h2, h3)[tabindex="-1"] {
   scroll-margin-block-start: 62px;
 }
-:is(.shell-sheet, .notif-page, .person-page, .parts-detail-pane)
+:is(
+    .shell-sheet,
+    .notif-page,
+    .person-page,
+    .parts-detail-pane,
+    .wkr-drawer-body
+  )
   :is(h2, h3)[tabindex="-1"]:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
