@@ -24,6 +24,7 @@ import {
 import {
   importedWorkEvents,
   isUnfinished,
+  newestMoveFirst,
   type PlacedWorkJob,
   placeWorkJob,
   unfinishedStatuses,
@@ -765,16 +766,6 @@ function moveTotals({
   };
 }
 
-/** Newest first, then by work order, then a work order's last move first. One with no day comes last. */
-const newestFirst = (
-  a: Pick<WorkMovementMove, "id" | "at" | "index">,
-  b: Pick<WorkMovementMove, "id" | "at" | "index">,
-) => {
-  if (a.at !== b.at) return (b.at ?? "") < (a.at ?? "") ? -1 : 1;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
-  return b.index - a.index;
-};
-
 /** Runs of site days as the periods they are counted over, today's up to now. */
 function periodsOn(timeZone: string, today: string) {
   const midnights = new Map<string, string>();
@@ -1141,7 +1132,7 @@ export function createWorkMovementService({
               version: current,
               totals: track ? moveTotals(track) : null,
               total: moves.length,
-              moves: moves.sort(newestFirst),
+              moves: moves.sort(newestMoveFirst),
             },
             "moves",
             question(asked),
