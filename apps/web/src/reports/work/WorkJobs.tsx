@@ -419,6 +419,8 @@ export function WorkJobs({
       ...STOPS.map((type) => [type, act] as [string, typeof act]),
       ["scroll", () => look.current()],
       ["resize", () => look.current()],
+      // Tab moves the page too, so a scroll before it is looked for first.
+      ["keydown", () => look.current()],
       ["pointerdown", chose],
       ["focusin", chose],
       ["focusout", unfocused],

@@ -209,7 +209,14 @@ export function hasMoved(
   const to = from + area.clientHeight;
   const inView = (down: number) =>
     top + down >= from - 1 && bottom + down <= to + 1;
-  return !inView(by) && inView(0) ? "known" : "unknown";
+  if (bottom - top <= area.clientHeight || inView(0))
+    return !inView(by) && inView(0) ? "known" : "unknown";
+  // Taller than the view, it can't all show. A browser leaves one that fills
+  // the view, and puts any other in the middle or with an edge at the view's.
+  if (top + by <= from + 1 && bottom + by >= to - 1) return "unknown";
+  const [over, under] = [top - from, bottom - to];
+  const put = [over, under, (over + under) / 2];
+  return put.some((off) => Math.abs(off) <= 1) ? "known" : "unknown";
 }
 
 /** How many of a list's rows must be drawn: to the one with focus and the one kept still. */

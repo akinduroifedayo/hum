@@ -23,6 +23,7 @@ import {
 import { page, report, SITE } from "./work-report-answers.ts";
 
 const { useWorkReport } = await import("../src/reports/work/useWorkReport.ts");
+const { useWorkOrders } = await import("../src/work-orders/useWorkOrders.ts");
 const { WorkReportPage } = await import(
   "../src/reports/work/WorkReportPage.tsx"
 );
@@ -221,6 +222,9 @@ const focusName = () =>
 let above = 0;
 /** The person may not read the report at all any more. */
 let refused = false;
+/** What the figures say instead, and every job pressed. */
+let figuresSay: Answer | null = null;
+let openedJobs: string[] = [];
 /** What runs once the browser has laid the page out, before it is seen. */
 const laidOut = new Set<() => void>();
 
@@ -274,6 +278,7 @@ beforeEach(() => {
   rowNodes.clear();
   above = 0;
   refused = false;
+  [figuresSay, openedJobs] = [null, []];
   laidOut.clear();
   setClock("2026-12-29");
   const page = Object.assign(new EventTarget(), {
@@ -361,6 +366,10 @@ beforeEach(() => {
             status: 200,
             body: report(url.searchParams, asOf, true, `v${version}`),
           };
+      if (!moves && figuresSay)
+        return new Response(JSON.stringify(figuresSay.body), {
+          status: figuresSay.status,
+        });
       if (moves && held) await held;
       if (!moves && figuresHeld) await figuresHeld;
       return new Response(JSON.stringify(said.body), { status: said.status });
@@ -391,7 +400,12 @@ const reportNode = {
 function open(reader = "a", siteId = SITE) {
   let control: Control | undefined;
   let signedOut = 0;
-  let given = { active: true };
+  let given: {
+    active: boolean;
+    siteId?: string;
+    accessKey?: string;
+    may?: boolean;
+  } = { active: true };
   const whole = mount(
     ((at: typeof given) => {
       control = useWorkReport({
@@ -411,7 +425,7 @@ function open(reader = "a", siteId = SITE) {
         choices: { asset: [], location: [], priority: [], assignee: [] },
         onFilterOpen() {},
         onBack() {},
-        onOpenOrder() {},
+        onOpenOrder: (id: string) => openedJobs.push(id),
         onOpenNow: undefined,
       });
     }) as never,
@@ -546,6 +560,12 @@ function open(reader = "a", siteId = SITE) {
     settle,
     jobs,
     go,
+    /** The same page for another site, reader or role. */
+    asFor: (who: Omit<typeof given, "active">) => {
+      given = { ...given, ...who };
+      whole.update(given);
+    },
+    press,
     get control() {
       whole.tree();
       return control as Control;
@@ -2037,13 +2057,17 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
     shut();
     at.land(-1);
     await at.settle();
-    const finish = async () => {
+    /** Lets the answers in, as far as they come. */
+    const letIn = async () => {
       figuresHeld = null;
       letGo();
       await at.settle();
+    };
+    const finish = async () => {
+      await letIn();
       assert.equal(at.control.moves.busy, false);
     };
-    return { at, from: scroll, top: topOf(row), finish, shut };
+    return { at, from: scroll, top: topOf(row), finish, letIn, shut };
   };
   const pressRefresh = async (at: ReturnType<typeof open>) => {
     const button = at
@@ -2413,6 +2437,331 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
     assert.equal(at.control.moves.differs, false);
     assert.equal(topOf("job030:0"), top);
     assert.equal(focusName(), "job030:0");
+  });
+
+  describe("Tab to a job, whatever its height", () => {
+    const AT = "job030:0";
+    /** Makes that job `height` high, with its top `from` down the view. */
+    const sized = (height: number) => {
+      const row = rowNode(AT);
+      row.getBoundingClientRect = () => {
+        const y = HEAD + drawnRows.indexOf(row.key) * ROW - scroll + above;
+        return { top: y, bottom: y + height };
+      };
+      return row;
+    };
+    /** What a browser does: a job out of view goes to the middle of it, one
+     *  that shows in part has an edge put at the view's, or isn't moved. */
+    const ways = (height: number) => ({
+      middle: (view - height) / 2,
+      "its top at the top": 0,
+      "its foot at the foot": view - height,
+    });
+    const heights = { "taller than the view": VIEW + 60, "as tall": VIEW };
+    const sides = { Tab: 200, "Shift+Tab": -1400 } as const;
+    const places = ["middle", "its top at the top", "its foot at the foot"];
+    const ready = async (height: number, from: number) => {
+      const on = await loading(3);
+      const row = sized(height);
+      // The page is part way down by now, and Hum knows where.
+      byBrowser(scroll + topOf(AT) - from);
+      assert.equal(topOf(AT), from);
+      return { ...on, row };
+    };
+    /** As the browser shows a stop, which is how Hum knows the page is there. */
+    const byBrowser = (to: number) => {
+      view += 1;
+      scroll = to;
+      input("resize");
+      view -= 1;
+      input("resize");
+    };
+    const tabTo = (row: Row, top: number, { first = false } = {}) => {
+      key("Tab");
+      const to = scroll + topOf(AT) - top;
+      // WebKit gives focus first and then moves the page; the others after.
+      if (first) row.focus();
+      scroll = to;
+      if (!first) row.focus();
+      input("keyup", { key: "Tab" });
+      heard();
+    };
+    const updates = (at: ReturnType<typeof open>) => {
+      assert.equal(at.control.moves.differs, false);
+      assert.equal(drawnRows[0], "new001:0");
+    };
+
+    it("Tab alone does not hold a taller-than-viewport job", async () => {
+      const { at, finish } = await loading(3);
+      const row = rowNode("job030:0");
+      const top = topOf("job030:0");
+      assert.ok(top > view);
+      row.getBoundingClientRect = () => ({
+        top: HEAD + drawnRows.indexOf(row.key) * ROW - scroll + above,
+        bottom:
+          HEAD + drawnRows.indexOf(row.key) * ROW - scroll + above + view + 60,
+      });
+      key("Tab");
+      showsStop(scroll + top + 30, row);
+      await finish();
+      assert.equal(at.control.moves.differs, false);
+      assert.equal(drawnRows[0], "new001:0");
+    });
+
+    for (const [name, height] of Object.entries(heights))
+      for (const [way, from] of Object.entries(sides))
+        for (const place of places)
+          for (const first of [false, true])
+            it(`updates after ${way} to a job ${name}, ${place}, ${first ? "focus first" : "moved first"}`, async () => {
+              const { at, row, finish } = await ready(height, from);
+              tabTo(row, ways(height)[place as "middle"], { first });
+              assert.equal(focusName(), AT);
+              await finish();
+              updates(at);
+            });
+    for (const [way, from] of Object.entries({ Tab: 900, "Shift+Tab": -90 }))
+      it(`updates after ${way} to a job that fits`, async () => {
+        const { at, row, finish } = await ready(ROW, from);
+        tabTo(row, (view - ROW) / 2);
+        await finish();
+        updates(at);
+      });
+    it("updates when a tall job already filled the view and nothing moved", async () => {
+      const { at, row, finish } = await ready(VIEW + 60, -30);
+      tabTo(row, -30);
+      await finish();
+      updates(at);
+    });
+
+    const all = { ...heights, "that fits": ROW };
+    const moves: [string, () => void, number][] = [
+      ["a wheel", wheelUp, -12],
+      ["a finger", () => touch(300, 340), -40],
+      ["a key", () => key("PageUp"), -300],
+      ["the scrollbar", () => {}, -25],
+    ];
+    for (const [name, height] of Object.entries(all))
+      for (const [what, act, by] of moves)
+        for (const told of ["heard", "not heard"])
+          for (const first of [false, true])
+            it(`stays for ${what} after Tab to a job ${name}, ${told}, ${first ? "focus first" : "moved first"}`, async () => {
+              const { at, row, finish } = await ready(height, 900);
+              tabTo(row, (view - height) / 2, { first });
+              if (told === "heard") act();
+              scroll += by;
+              if (told === "heard") heard();
+              const was = now();
+              await finish();
+              stays(at, was);
+            });
+    for (const [name, height] of Object.entries(all))
+      it(`stays for a scroll first, unheard, and Tab to a job ${name} after`, async () => {
+        const { at, row, finish } = await ready(height, 900);
+        scroll -= 40;
+        tabTo(row, (view - height) / 2);
+        const was = now();
+        await finish();
+        stays(at, was);
+      });
+    for (const [name, height] of Object.entries(all))
+      it(`stays when the page moves away from the focused job, ${name}`, async () => {
+        const { at, row, finish } = await ready(height, 900);
+        key("Tab");
+        row.focus();
+        scroll -= 200;
+        const was = now();
+        await finish();
+        stays(at, was);
+      });
+    for (const by of [-12, 12])
+      it(`stays for ${by}px unheard once the tall job fills the view`, async () => {
+        const { at, row, finish } = await ready(VIEW + 60, -30);
+        tabTo(row, -30);
+        scroll += by;
+        const was = now();
+        await finish();
+        stays(at, was);
+      });
+    it("stays when a tall job that filled the view is scrolled to its top, unheard", async () => {
+      // No browser moves one that fills the view, wherever the page ends up.
+      const { at, row, finish } = await ready(VIEW + 60, -30);
+      tabTo(row, -30);
+      scroll -= 30;
+      assert.equal(topOf(AT), 0);
+      const was = now();
+      await finish();
+      stays(at, was);
+    });
+    it("stays when a tall job that showed in part is scrolled in later, unheard", async () => {
+      // Firefox leaves it where it is, so its focus explains no move yet.
+      const { at, row, finish } = await ready(VIEW + 60, view - 20);
+      tabTo(row, view - 20);
+      scroll += view - 32;
+      const was = now();
+      await finish();
+      stays(at, was);
+    });
+    for (const off of [-12, 12])
+      it(`stays when focus and ${off}px more are first seen together, for a tall job`, async () => {
+        // WebKit gives focus first, so a scroll can come before Hum looks.
+        const { at, row, finish } = await ready(VIEW + 60, 900);
+        key("Tab");
+        row.focus();
+        scroll += topOf(AT) + 30 + off;
+        const was = now();
+        await finish();
+        stays(at, was);
+      });
+  });
+
+  describe("A known loss of access waits for no frame", () => {
+    /** As in a hidden tab: a frame is asked for, and none comes. */
+    const pausedFrames = () => {
+      const real = globalThis.requestAnimationFrame;
+      const queue: ((at: number) => void)[] = [];
+      globalThis.requestAnimationFrame = (call) => queue.push(call);
+      globalThis.cancelAnimationFrame = () => {};
+      return {
+        queue,
+        async run() {
+          globalThis.requestAnimationFrame = real;
+          for (const call of queue.splice(0)) call(performance.now());
+        },
+      };
+    };
+    /** Every job on the page, those not shown yet included. */
+    const pressable = (at: ReturnType<typeof open>) =>
+      at
+        .jobs()
+        .filter(({ props }) => props["data-record"] || props["data-unseen"])
+        .length;
+    const none = (at: ReturnType<typeof open>, when: string) => {
+      assert.equal(pressable(at), 0, `no job is on the page ${when}`);
+      assert.deepEqual(drawnRows, [], when);
+    };
+    const endsFor = async (
+      at: ReturnType<typeof open>,
+      frames: ReturnType<typeof pausedFrames>,
+    ) => {
+      none(at, "with no frame");
+      await frames.run();
+      await at.settle();
+      none(at, "once the frames have run");
+    };
+    const lost: [string, Answer][] = [
+      ["refused", refusal(403, "role_refused")],
+      ["not found", refusal(404, "not_found")],
+      ["signed out", refusal(401, "signed_out")],
+    ];
+    const begin = async (holds: boolean, row = "job012:0", count = 3) => {
+      const on = await loading(count, { row });
+      if (holds) {
+        input("wheel", { deltaY: -60 });
+        scroll = on.from - 60;
+        heard();
+      }
+      assert.ok(pressable(on.at) > 0);
+      return { ...on, frames: pausedFrames() };
+    };
+    /** The jobs have been read, and wait for a frame. */
+    const waiting = async (holds: boolean) => {
+      const on = await begin(holds);
+      await on.letIn();
+      assert.ok(pages.length > 0);
+      assert.equal(on.frames.queue.length, 1, "a frame is waited for");
+      assert.equal(drawnRows[0], "job001:0");
+      return on;
+    };
+    for (const holds of [false, true]) {
+      const how = holds ? "rows held" : "rows not held";
+      for (const [what, said] of lost) {
+        it(`the jobs are ${what} on the first page, ${how}`, async () => {
+          const { at, frames, letIn } = await begin(holds);
+          instead = () => said;
+          await letIn();
+          assert.equal(at.signedOut, what === "signed out" ? 1 : 0);
+          await endsFor(at, frames);
+        });
+        it(`the jobs are ${what} on a later page, ${how}`, async () => {
+          const { at, frames, letIn } = await begin(holds, "job100:0", 110);
+          // Hum reads it all once more after a refusal, and is refused again.
+          let refuses = false;
+          instead = (_, start) => {
+            refuses ||= start > 0;
+            return refuses ? said : undefined;
+          };
+          await letIn();
+          assert.ok(pages.includes(100), "a later page was asked for");
+          await endsFor(at, frames);
+        });
+        it(`the figures are ${what} while the jobs wait for a frame, ${how}`, async () => {
+          const { at, frames } = await waiting(holds);
+          figuresSay = said;
+          at.control.reload();
+          await at.settle();
+          assert.equal(at.signedOut, what === "signed out" ? 1 : 0);
+          await endsFor(at, frames);
+        });
+      }
+      const people: [
+        string,
+        Parameters<Awaited<ReturnType<typeof waiting>>["at"]["asFor"]>[0],
+      ][] = [
+        ["another site", { siteId: "22222222-2222-4222-8222-222222222222" }],
+        ["another reader", { accessKey: "b" }],
+        ["a role that may not read", { accessKey: "a:x", may: false }],
+      ];
+      for (const [who, next] of people)
+        it(`${who} while the jobs wait for a frame, ${how}`, async () => {
+          const { at, frames } = await waiting(holds);
+          // Their own figures come, and their jobs are still on their way.
+          held = new Promise(() => {});
+          at.asFor(next);
+          none(at, "the first time it is drawn for them");
+          await at.settle();
+          await endsFor(at, frames);
+        });
+    }
+
+    it("a job that is only missing still opens by what Hum says then", async () => {
+      const { at, frames, letIn } = await loading(3, {
+        next: run("job", 250).filter(({ id }) => id !== "job014"),
+      }).then((on) => ({ ...on, frames: pausedFrames() }));
+      await letIn();
+      assert.equal(frames.queue.length, 1);
+      assert.ok(drawnRows.includes("job014:0"), "it may still be there");
+      openedJobs = [];
+      at.press("job014:0");
+      assert.deepEqual(openedJobs, ["job014"]);
+      // The page it opens asks about that job again, and says what it is told.
+      const asked: string[] = [];
+      let orders: ReturnType<typeof useWorkOrders> | undefined;
+      const page = mount(() => {
+        orders = useWorkOrders({
+          api: {
+            list: () => new Promise(() => {}),
+            detail: async (id: string) => {
+              asked.push(id);
+              return { ok: false, error: { error: "not_found" } };
+            },
+          } as never,
+          siteId: SITE,
+          online: true,
+          active: true,
+          refreshProjection: false,
+          watchQueue: false,
+        });
+        return null;
+      }, {});
+      page.tree();
+      await orders?.loadDetail("job014");
+      page.tree();
+      assert.deepEqual(asked, ["job014"]);
+      const shown = orders?.details.job014;
+      assert.ok(shown?.kind === "failed", "it opens to the refusal");
+      assert.equal(shown.failure.error, "not_found");
+      assert.equal(frames.queue.length, 1, "and still no frame has run");
+    });
   });
 
   const others: [string, () => void][] = [
