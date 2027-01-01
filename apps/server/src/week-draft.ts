@@ -8,6 +8,7 @@ import {
   type HeldPm,
   isClock,
   isDay,
+  leadProblem,
   type Proposal,
   placementProblem,
   previewPlacement,
@@ -52,11 +53,12 @@ export interface ConfirmPlacement {
   lead_id?: string | null;
   scheduled_start_time?: string | null;
   /**
-   * The opening it was offered for (#1705), which starts at this placement.
-   * Then it is scheduled only while it is ready and nothing it was offered on
-   * has changed. Absent, readiness only warns, as it always has.
+   * The opening it was offered for (#1705), as it was asked about: once that
+   * has begun, the placement starts later than it does. Then it is scheduled
+   * only while it is ready and nothing it was offered on has changed. Absent,
+   * readiness only warns, as it always has.
    */
-  opening?: { hours: number; review_token: string };
+  opening?: { start_time: string; hours: number; review_token: string };
 }
 
 export interface DraftRowRefusal {
@@ -104,19 +106,12 @@ export const REFUSAL_WORDS: Partial<Record<string, string>> = perLanguage(
 const uuidOrNull = (v: unknown) =>
   v === null || (typeof v === "string" && UUID.test(v));
 
-/**
- * Why a new lead can't take the work order, by the plan trigger's rules
- * (`hum_work_order_plan_rules`): not one of the others, and a worker at the
- * site (`workers`, from `workersAmong`). A lead kept as it was is fine.
- */
-export function leadProblem(
-  lead: string | null | undefined,
-  order: WorkOrder,
-  workers: ReadonlySet<string>,
+/** `leadProblem` in words, for `workers` from `workersAmong`. */
+export function leadRefusal(
+  ...given: Parameters<typeof leadProblem>
 ): string | null {
-  if (!lead || lead === order.lead_id) return null;
-  if (order.assignee_ids.includes(lead)) return LEAD_WORDS.twice;
-  return workers.has(lead) ? null : LEAD_WORDS.notWorker;
+  const problem = leadProblem(...given);
+  return problem && LEAD_WORDS[problem];
 }
 
 /** Those of `people` who can be given work at the site (`hum_site_worker`). */
@@ -197,9 +192,11 @@ export async function schedulePlacements(
 
 function offeredFor(value: unknown): ConfirmPlacement["opening"] | null {
   if (typeof value !== "object" || value === null) return null;
-  const { hours, review_token } = value as Record<string, unknown>;
-  return isOpeningHours(hours) && isAlternativeToken(review_token)
-    ? { hours, review_token }
+  const { start_time, hours, review_token } = value as Record<string, unknown>;
+  return isClock(start_time) &&
+    isOpeningHours(hours) &&
+    isAlternativeToken(review_token)
+    ? { start_time, hours, review_token }
     : null;
 }
 
@@ -303,25 +300,26 @@ export function createWeekDrafts({
     site: string,
     p: ConfirmPlacement,
   ): Promise<"placed" | DraftRowRefusal | null> {
-    const { work_order_id, day, shift_id, crew_id } = p;
-    const start_time = p.scheduled_start_time;
+    const { work_order_id, day, shift_id, crew_id, scheduled_start_time } = p;
     const lead_id = p.lead_id ?? null;
-    if (!p.opening || !start_time) return null;
-    await lockOpening(tx, site, work_order_id, day);
-    const placed = await alreadyPlaced(tx, site, work_order_id, p.version, {
-      day,
-      shift_id,
-      scheduled_start_time: start_time,
-      crew_id,
-      lead_id,
-    });
+    if (!p.opening || !scheduled_start_time) return null;
+    const placement = { day, shift_id, scheduled_start_time, crew_id, lead_id };
+    await lockOpening(tx, site, work_order_id, placement);
+    const placed = await alreadyPlaced(
+      tx,
+      site,
+      work_order_id,
+      p.version,
+      placement,
+    );
     if (placed) return "placed";
     const refused = await alternativeRefusal(
       tx,
       site,
       work_order_id,
-      { day, shift_id, start_time, hours: p.opening.hours, crew_id, lead_id },
-      p.opening.review_token,
+      placement,
+      p.opening,
+      // Read once nothing it waits for can move the time on.
       now(),
     );
     return refused && { work_order_id, ...refused };
@@ -472,7 +470,7 @@ export function createWeekDrafts({
                         orders,
                       }),
                       crews,
-                    ) ?? leadProblem(p.lead_id, order, workers));
+                    ) ?? leadRefusal(p.lead_id, order, workers));
             return reason ? [{ work_order_id: p.work_order_id, reason }] : [];
           });
           if (rows.length > 0) return { error: "draft_invalid" as const, rows };

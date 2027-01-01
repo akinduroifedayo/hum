@@ -2,6 +2,7 @@ import type { AssetState } from "./assets.ts";
 import { byBacklogOrder, isBacklogOrder } from "./planner-week.ts";
 import {
   isShiftWorkingOn,
+  leadProblem,
   type SiteCrew,
   type SitePerson,
   type SiteShift,
@@ -13,6 +14,7 @@ import {
   plannedSpan,
   timeConflicts,
 } from "./schedule-conflicts.ts";
+import { siteClock } from "./sites.ts";
 import { approvalStopsStart } from "./work-order-approval.ts";
 import type { WorkOrderStatus } from "./work-order-lifecycle.ts";
 import type { ReadinessCheckName } from "./work-order-readiness.ts";
@@ -81,7 +83,13 @@ export interface AlternativesInput {
 type GapState = "not_met" | "unknown";
 
 /** Why one person isn't known to be free. */
-export type PersonGap = "busy" | "may_be_busy" | "not_on_shift" | "no_access";
+export type PersonGap =
+  | "busy"
+  | "may_be_busy"
+  | "not_on_shift"
+  | "no_access"
+  /** They can help on it, but only one of the site's workers can lead it. */
+  | "cannot_lead";
 
 export type AlternativeGap =
   | { check: "planned"; state: "not_met"; status: WorkOrderStatus }
@@ -160,7 +168,8 @@ export interface Alternative {
   facts: Record<AlternativeFact, unknown>;
 }
 
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 const asJob = (opening: ScheduleOpening, lead_id: string): PlannedJob => ({
   id: "opening",
@@ -173,7 +182,18 @@ const asJob = (opening: ScheduleOpening, lead_id: string): PlannedJob => ({
   estimated_hours: opening.hours,
 });
 
-/** When the opening is, or why it isn't one. */
+export interface OpeningWindow {
+  starts_at: string;
+  ends_at: string;
+  /** When work could start: the opening's start, or the next whole minute. */
+  available_from: string;
+  /** That start as the plan writes it, `HH:MM`. */
+  start_time: string;
+  /** From then to the end. */
+  available_hours: number;
+}
+
+/** When the opening is and what is left of it, or why it isn't one. */
 export function openingWindow({
   opening,
   shifts,
@@ -183,9 +203,7 @@ export function openingWindow({
 }: Pick<
   AlternativesInput,
   "opening" | "shifts" | "crews" | "timeZone" | "now"
->):
-  | { starts_at: string; ends_at: string; available_hours: number }
-  | { error: "opening_invalid"; reason: OpeningProblem } {
+>): OpeningWindow | { error: "opening_invalid"; reason: OpeningProblem } {
   const no = (reason: OpeningProblem) => ({
     error: "opening_invalid" as const,
     reason,
@@ -214,12 +232,28 @@ export function openingWindow({
   );
   if (!span || !whole || span.from < whole.from || span.to > whole.to)
     return no("outside_shift");
-  if (span.to <= now) return no("over");
+  let from = span.from;
+  let { start_time } = opening;
+  if (now > from) {
+    // A plan's start is a whole minute on the site's clock. One the clock
+    // repeats means its first time round, so the second can't be a start.
+    const readsBack = (time: string) =>
+      plannedSpan({ ...job, scheduled_start_time: time }, shifts, timeZone)
+        ?.from === from;
+    from = Math.ceil(now / MINUTE) * MINUTE;
+    start_time = siteClock(new Date(from), timeZone);
+    while (from < span.to && !readsBack(start_time)) {
+      from += MINUTE;
+      start_time = siteClock(new Date(from), timeZone);
+    }
+  }
+  if (from >= span.to) return no("over");
   return {
     starts_at: new Date(span.from).toISOString(),
     ends_at: new Date(span.to).toISOString(),
-    // Time already gone can't be worked.
-    available_hours: (span.to - Math.max(span.from, now)) / HOUR,
+    available_from: new Date(from).toISOString(),
+    start_time,
+    available_hours: (span.to - from) / HOUR,
   };
 }
 
@@ -228,13 +262,21 @@ interface Clash {
   certain: boolean;
 }
 
-/** Each person's other work that meets the opening, or may. */
+/** Each person's other work that meets what is left of the opening, or may. */
 function clashesByPerson(
   input: AlternativesInput,
+  window: OpeningWindow,
 ): (person: string) => readonly Clash[] {
   const { opening, others, shifts, crews, timeZone, now } = input;
   const WHO = "someone";
-  const wanted = asJob(opening, WHO);
+  const wanted = asJob(
+    {
+      ...opening,
+      start_time: window.start_time,
+      hours: window.available_hours,
+    },
+    WHO,
+  );
   const today = opening.day <= siteToday(new Date(now), timeZone);
   const members = new Map(crews.map((c) => [c.id, c.member_ids]));
   const clashes = new Map<string, Clash[]>();
@@ -283,20 +325,16 @@ function approvalGap(order: WorkOrder): AlternativeGap | null {
 }
 
 /** Ready jobs and near matches for one opening, each in the order to show. */
-export function readyAlternatives(input: AlternativesInput):
-  | {
-      starts_at: string;
-      ends_at: string;
-      available_hours: number;
-      ready: Alternative[];
-      near: Alternative[];
-    }
+export function readyAlternatives(
+  input: AlternativesInput,
+):
+  | (OpeningWindow & { ready: Alternative[]; near: Alternative[] })
   | { error: "opening_invalid"; reason: OpeningProblem } {
   const window = openingWindow(input);
   if ("error" in window) return window;
-  const { starts_at, ends_at, available_hours } = window;
+  const { available_from, ends_at, start_time, available_hours } = window;
   const { opening, crews, people, assetStates } = input;
-  const clashesOf = clashesByPerson(input);
+  const clashesOf = clashesByPerson(input, window);
   const workers = new Set(siteWorkers(people).map((p) => p.id));
   const guests = new Set(
     people.filter((p) => p.guest && p.active).map((p) => p.id),
@@ -328,6 +366,11 @@ export function readyAlternatives(input: AlternativesInput):
     });
     const guest = guests.has(person_id);
     if (!guest && !workers.has(person_id)) return gap("not_met", "no_access");
+    if (
+      person_id === opening.lead_id &&
+      leadProblem(person_id, order, workers) === "notWorker"
+    )
+      return gap("not_met", "cannot_lead");
     const clashes = clashesOf(person_id).filter((c) => c.id !== order.id);
     const certain = clashes.filter((c) => c.certain);
     if (certain.length)
@@ -356,7 +399,7 @@ export function readyAlternatives(input: AlternativesInput):
     const placement: AlternativePlacement = {
       day: opening.day,
       shift_id: opening.shift_id,
-      scheduled_start_time: opening.start_time,
+      scheduled_start_time: start_time,
       crew_id: opening.crew_id,
       lead_id: opening.lead_id ?? order.lead_id,
     };
@@ -413,7 +456,7 @@ export function readyAlternatives(input: AlternativesInput):
     if (
       (lead_id && lead_id !== placement.lead_id) ||
       (crew_id && crew_id !== placement.crew_id) ||
-      (placement.lead_id && order.assignee_ids.includes(placement.lead_id)) ||
+      leadProblem(placement.lead_id, order, workers) === "twice" ||
       (scheduled_day &&
         (scheduled_day !== opening.day ||
           scheduled_shift_id !== opening.shift_id))
@@ -473,7 +516,7 @@ export function readyAlternatives(input: AlternativesInput):
         planned: order.status,
         duration: order.estimated_hours,
         crew_size: needed,
-        crew_time: [starts_at, ends_at, [...time]],
+        crew_time: [available_from, ends_at, [...time]],
         assignment: [
           lead_id,
           order.assignee_ids,

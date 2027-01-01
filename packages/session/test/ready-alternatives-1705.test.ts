@@ -320,6 +320,158 @@ describe("ready alternatives for an opening (#1705)", () => {
     );
   });
 
+  it("leaves a job ready when other work overlaps on its machine", () => {
+    // Hum has no rule that a machine takes one job at a time (PM rule 6 groups
+    // work on one asset so it can be done together).
+    const asset_id = uuid(70);
+    const fan = order("Fan repair", {
+      asset_id,
+      readiness: met("machine_available", true),
+    });
+    for (const scheduled_start_time of ["09:30", null])
+      assert.deepEqual(
+        gaps(fan, {
+          others: [busy({ lead_id: BEN, scheduled_start_time, asset_id })],
+          assetStates: new Map([[asset_id, "in_service"]]),
+        }),
+        [],
+      );
+  });
+
+  describe("once the opening has begun", () => {
+    const at = (clock: string) => Date.parse(`2027-03-09T${clock}-06:00`);
+    const fan = (minutes: number) =>
+      order("Fan", { estimated_hours: minutes / 60 });
+    /** Where one job would start, or what it lacks. */
+    const start = (one: WorkOrder, now: number, over = {}) => {
+      const { ready, near } = look([one], { now, ...over });
+      return (
+        ready[0]?.placement.scheduled_start_time ??
+        near[0]?.missing.map((g) => `${g.check}:${g.state}`)
+      );
+    };
+
+    it("starts at the next whole minute, never in the past", () => {
+      const job = fan(45);
+      assert.equal(start(job, at("08:59:59.999")), "09:00");
+      assert.equal(start(job, at("09:00:00.000")), "09:00");
+      assert.equal(start(job, at("09:00:00.001")), "09:01");
+      assert.equal(start(job, at("09:44:59.999")), "09:45");
+      assert.equal(start(job, at("09:45:00.000")), "09:45");
+      assert.equal(start(job, at("09:45:00.001")), "09:46");
+    });
+
+    it("fits the whole job between that start and the end", () => {
+      // 75 minutes are left at 09:45, and 74 a moment later.
+      assert.equal(start(fan(75), at("09:45:00.000")), "09:45");
+      assert.deepEqual(start(fan(75), at("09:45:00.001")), [
+        "duration:not_met",
+      ]);
+      assert.deepEqual(start(fan(76), at("09:45:00.000")), [
+        "duration:not_met",
+      ]);
+      const answer = look([fan(75)], { now: at("09:45:30.000") });
+      assert.equal(answer.available_hours, 74 / 60);
+      assert.equal(answer.starts_at, "2027-03-09T15:00:00.000Z");
+      assert.equal(answer.available_from, "2027-03-09T15:46:00.000Z");
+      assert.equal(
+        start(fan(1), at("10:59:00.000")),
+        "10:59",
+        "the last minute",
+      );
+      const over = readyAlternatives(
+        input([fan(1)], { now: at("10:59:00.001") }),
+      );
+      assert.deepEqual(over, { error: "opening_invalid", reason: "over" });
+    });
+
+    it("checks people from that start, not from when the opening began", () => {
+      const now = at("09:45:00.000");
+      const done = busy({
+        scheduled_start_time: "09:00",
+        estimated_hours: 0.5,
+      });
+      assert.equal(start(fan(45), now, { others: [done] }), "09:45");
+      const next = busy({ scheduled_start_time: "10:30" });
+      assert.deepEqual(start(fan(45), now, { others: [next] }), [
+        "crew_time:not_met",
+      ]);
+    });
+
+    it("crosses midnight", () => {
+      const night = {
+        crews: [crew(CREW, [MAYA, BEN], NIGHT)],
+        opening: {
+          ...input([]).opening,
+          shift_id: NIGHT,
+          start_time: "23:00",
+          hours: 3,
+        },
+      };
+      const when = (iso: string) => start(fan(60), Date.parse(iso), night);
+      assert.equal(when("2027-03-10T04:00:00Z"), "23:00");
+      assert.equal(when("2027-03-10T05:59:00.001Z"), "00:00");
+      assert.equal(when("2027-03-10T06:20:10Z"), "00:21");
+      assert.equal(when("2027-03-10T07:00:00Z"), "01:00");
+      assert.deepEqual(when("2027-03-10T07:00:00.001Z"), ["duration:not_met"]);
+    });
+
+    it("counts real hours when the clocks change", () => {
+      const all = [1, 2, 3, 4, 5, 6, 7];
+      const on = (day: string, hours: number) => ({
+        crews: [crew(CREW, [MAYA, BEN], NIGHT)],
+        shifts: [{ ...shift(NIGHT, "22:00", "06:00"), days_of_week: all }],
+        opening: {
+          ...input([]).opening,
+          day,
+          shift_id: NIGHT,
+          start_time: "01:00",
+          hours,
+        },
+      });
+      // 02:00 is 03:00 on 14 March: 01:00 to 04:00 on the clock is two hours.
+      const spring = on("2027-03-13", 2);
+      const springAt = (iso: string) => start(fan(60), Date.parse(iso), spring);
+      assert.equal(springAt("2027-03-14T07:59:59Z"), "03:00");
+      assert.deepEqual(springAt("2027-03-14T08:00:00.001Z"), [
+        "duration:not_met",
+      ]);
+      // 01:00 comes twice on 7 November, and `HH:MM` can only say the first.
+      const autumn = on("2027-11-06", 3);
+      const autumnAt = (iso: string, minutes = 60) =>
+        start(fan(minutes), Date.parse(iso), autumn);
+      assert.equal(autumnAt("2027-11-07T06:30:00Z"), "01:30");
+      assert.equal(autumnAt("2027-11-07T07:30:00Z"), "02:00");
+      assert.deepEqual(autumnAt("2027-11-07T07:30:00Z", 75), [
+        "duration:not_met",
+      ]);
+    });
+  });
+
+  it("offers a new lead only who the week's own rule lets lead", () => {
+    const booked = met("tools_or_contractor_booked", true);
+    const opening = { ...input([]).opening, lead_id: GUEST };
+    const guestLed = look([order("New lead", { readiness: booked })], {
+      opening,
+    });
+    assert.deepEqual(guestLed.ready, []);
+    assert.deepEqual(guestLed.near[0]?.missing, [
+      {
+        check: "crew_time",
+        state: "not_met",
+        person_id: GUEST,
+        reason: "cannot_lead",
+        work_order_ids: [],
+      },
+    ]);
+    // One who leads it already stays, and so does one among the others.
+    const leads = order("Leads", { lead_id: GUEST, readiness: booked });
+    assert.deepEqual(gaps(leads, { opening }), []);
+    const helps = order("Helps", { assignee_ids: [GUEST], readiness: booked });
+    assert.deepEqual(gaps(helps), []);
+    assert.deepEqual(gaps(helps, { opening }), ["assignment:not_met"]);
+  });
+
   it("needs a person Hum knows is on that shift", () => {
     assert.deepEqual(gaps(order("Fan"), { crews: [crew(CREW, [BEN])] }), [
       "crew_time:unknown",

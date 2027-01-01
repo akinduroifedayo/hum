@@ -69,7 +69,9 @@ export interface AlternativesAnswer {
   opening: ScheduleOpening & {
     starts_at: string;
     ends_at: string;
-    /** Less than `hours` once the opening has begun. */
+    /** When a job could start: the next whole minute once the opening has begun. */
+    available_from: string;
+    /** From then to the end. */
     available_hours: number;
   };
   ready: AlternativesRow[];
@@ -219,12 +221,13 @@ export const isAlternativeToken = (token: unknown): token is string =>
 function tokenOf(
   person: string,
   { order, placement, facts }: Alternative,
-  hours: number,
+  opening: Pick<ScheduleOpening, "start_time" | "hours">,
 ): string {
   const scope = [
     person,
     order.id,
-    hours,
+    opening.start_time,
+    opening.hours,
     placement.day,
     placement.shift_id,
     placement.scheduled_start_time,
@@ -264,27 +267,25 @@ const CHANGED = perLanguage(
 
 /**
  * Holds what the check reads until the confirmation is saved: stock first,
- * then the job and the work around the opening, then the weeks that work is
- * in. Placing any work takes its week's lock shared, so nobody can be given
- * other work here in between.
+ * then the job, its machine, the shifts and crews, then the weeks around the
+ * opening and the people it would take. Planned work takes its week's lock
+ * shared and work under way its people's (`hum_planner_work_time`), so these
+ * people can't be given or start other work here in between, while anyone
+ * else starts and resumes theirs without waiting.
  */
 export async function lockOpening(
   tx: ActorTx,
   site: string,
   order: string,
-  day: string,
+  { day, crew_id, lead_id }: AlternativePlacement,
 ): Promise<void> {
   const db = tx.client;
   await lockPartReservations(tx, site);
   const [from, to] = around(day);
   await db.query(
     `SELECT 1 FROM work_order
-     WHERE site_id = $1 AND deleted_at IS NULL AND (id = $2
-       OR status = 'in_progress'
-       OR (scheduled_day BETWEEN $3 AND $4
-           AND status NOT IN ('complete', 'closed', 'cancelled')))
-     ORDER BY id FOR NO KEY UPDATE`,
-    [site, order, from, to],
+     WHERE site_id = $1 AND id = $2 FOR NO KEY UPDATE`,
+    [site, order],
   );
   await db.query(
     `SELECT 1 FROM asset WHERE id = (SELECT asset_id FROM work_order
@@ -302,6 +303,24 @@ export async function lockOpening(
       "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
       [site, week],
     );
+  // Who it would take, and each crew that may have one of them on its work.
+  await db.query(
+    `WITH who AS (
+       SELECT $3::text AS id WHERE $3 IS NOT NULL
+       UNION SELECT jsonb_array_elements_text(assignee_ids) FROM work_order
+         WHERE site_id = $1 AND id = $2
+       UNION SELECT jsonb_array_elements_text(member_ids) FROM site_crew
+         WHERE site_id = $1 AND id = $4::uuid
+     )
+     SELECT pg_advisory_xact_lock(key) FROM (
+       SELECT DISTINCT hum_person_time_key($1, id) AS key FROM (
+         SELECT id FROM who
+         UNION SELECT c.id::text FROM site_crew c JOIN who ON c.member_ids ? who.id
+           WHERE c.site_id = $1
+       ) held ORDER BY key
+     ) keys`,
+    [site, order, lead_id, crew_id],
+  );
 }
 
 export interface AlternativeRefusal {
@@ -319,10 +338,15 @@ export async function alternativeRefusal(
   tx: ActorTx,
   site: string,
   order: string,
-  opening: ScheduleOpening,
-  token: string,
+  placement: AlternativePlacement,
+  reviewed: Pick<ScheduleOpening, "start_time" | "hours"> & {
+    review_token: string;
+  },
   now: number,
 ): Promise<AlternativeRefusal | null> {
+  const { scheduled_start_time, ...where } = placement;
+  const { start_time, hours, review_token } = reviewed;
+  const opening: ScheduleOpening = { ...where, start_time, hours };
   const input = await inputAt(tx.client, tx.actor, site, opening, now, order);
   const answer = readyAlternatives(input);
   const gone = (change: AlternativeChange, missing: AlternativeGap[] = []) => ({
@@ -340,7 +364,11 @@ export async function alternativeRefusal(
         ])
       : gone("job");
   }
-  const changed = changedSince(token, tokenOf(tx.actor, found, opening.hours));
+  // Only the start that was both offered and checked again is saved.
+  const changed: AlternativeChange[] =
+    found.placement.scheduled_start_time === scheduled_start_time
+      ? changedSince(review_token, tokenOf(tx.actor, found, opening))
+      : ["opening"];
   if (!changed.length && !found.missing.length) return null;
   return {
     reason: changed.length
@@ -480,7 +508,7 @@ export function createReadyAlternatives({
         placement: a.placement,
         missing: a.missing,
         ...(a.missing.length === 0 && {
-          review_token: tokenOf(person, a, opening.hours),
+          review_token: tokenOf(person, a, opening),
         }),
       };
     };
@@ -489,6 +517,7 @@ export function createReadyAlternatives({
         ...opening,
         starts_at: answer.starts_at,
         ends_at: answer.ends_at,
+        available_from: answer.available_from,
         available_hours: answer.available_hours,
       },
       ready: ready.map(row),

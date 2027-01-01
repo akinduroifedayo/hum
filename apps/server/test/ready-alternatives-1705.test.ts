@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { type ActorTx, createRecord, withActor } from "@hum/db";
 import {
   addDays,
   siteToday,
@@ -16,8 +16,10 @@ import type {
   AlternativesRow,
 } from "../src/ready-alternatives.ts";
 import { createWeekDrafts } from "../src/week-draft.ts";
+import { applyHoldCommand } from "../src/work-order-time.ts";
 import {
   count,
+  noCloseOutRequired,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -68,6 +70,11 @@ describe("ready alternatives for an opening (#1705)", () => {
   let fan: string;
   let opening: Opening;
   let seals = 0;
+  let guests = 0;
+  /** The server's clock, when a test sets one. */
+  let clock: number | null = null;
+  /** When set, holds the next placement after its checks, before it is saved. */
+  let beforeSave: (() => Promise<void>) | null = null;
   const tokens = new Map<string, string>();
 
   async function send(
@@ -138,7 +145,11 @@ describe("ready alternatives for an opening (#1705)", () => {
         work_order_id: row.work_order.id,
         version: row.work_order.version,
         ...row.placement,
-        opening: { hours, review_token: row.review_token },
+        opening: {
+          start_time: opening.start_time,
+          hours,
+          review_token: row.review_token,
+        },
       },
     ],
   });
@@ -291,13 +302,73 @@ describe("ready alternatives for an opening (#1705)", () => {
       allow_reserved_as_kitted: on,
     });
 
+  function gate() {
+    let resolve = () => {};
+    const promise = new Promise<void>((open) => {
+      resolve = open;
+    });
+    return { promise, resolve };
+  }
+  /** Resolves once `sent` is answered, or some session waits for a lock. */
+  async function settles(sent: Promise<unknown>) {
+    let answered = false;
+    const done = () => {
+      answered = true;
+    };
+    sent.then(done, done);
+    const until = performance.now() + 10_000;
+    while (performance.now() < until) {
+      if (answered) return "answered";
+      const waiting = await count(
+        h.pool,
+        `SELECT count(*) AS n FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+           WHERE NOT l.granted AND a.datname = current_database()`,
+        [],
+      );
+      if (Number(waiting) > 0) return "waiting";
+    }
+    return assert.fail("neither answered nor waiting");
+  }
+  /** The pool, with every work order update waiting for `beforeSave` once. */
+  const pausing = (pool: typeof h.appPool) =>
+    new Proxy(pool, {
+      get(target, key) {
+        if (key !== "connect") {
+          const own = Reflect.get(target, key);
+          return typeof own === "function" ? own.bind(target) : own;
+        }
+        return async () => {
+          const client = await target.connect();
+          return new Proxy(client, {
+            get(real, name) {
+              const own = Reflect.get(real, name);
+              if (name !== "query")
+                return typeof own === "function" ? own.bind(real) : own;
+              return async (text: string, values?: unknown[]) => {
+                const pause = beforeSave;
+                if (pause && /^\s*UPDATE\s+"?work_order"?\s/i.test(text)) {
+                  beforeSave = null;
+                  await pause();
+                }
+                return real.query(text, values);
+              };
+            },
+          });
+        };
+      },
+    });
+
   before(async () => {
     h = await startSyncHarness();
     app = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: {
-        ...services(h.appPool),
-        weekDrafts: createWeekDrafts({ pool: h.appPool, gateway: aiOff }),
+        ...services(h.appPool, undefined, undefined, () => clock ?? Date.now()),
+        weekDrafts: createWeekDrafts({
+          pool: pausing(h.appPool),
+          gateway: aiOff,
+          now: () => clock ?? Date.now(),
+        }),
       },
     });
     planner = await h.person("Example Planner");
@@ -321,6 +392,8 @@ describe("ready alternatives for an opening (#1705)", () => {
 
   // A site for each test, so no backlog or hour is shared.
   beforeEach(async () => {
+    clock = null;
+    beforeSave = null;
     const site = await h.createSite("Example Assembly", [planner], ["Planner"]);
     siteId = site.id;
     await withActor(h.pool, h.admin, async (tx) => {
@@ -690,11 +763,7 @@ describe("ready alternatives for an opening (#1705)", () => {
         [belt, technician, DAY, shift],
       );
       const sent = confirm(placing(row));
-      const early = await Promise.race([
-        sent.then(() => "answered"),
-        new Promise((done) => setTimeout(() => done("waiting"), 300)),
-      ]);
-      assert.equal(early, "waiting");
+      assert.equal(await settles(sent), "waiting");
       await client.query("COMMIT");
       const { status, json } = await sent;
       assert.equal(status, 409);
@@ -703,6 +772,416 @@ describe("ready alternatives for an opening (#1705)", () => {
       client.release();
     }
     assert.equal((await read(fan)).status, "planned");
+  });
+
+  it("leaves a job ready when other work overlaps on its machine", async () => {
+    const asset_id = await withActor(h.pool, h.admin, async (tx) => {
+      const made = await createRecord(tx, "asset", {
+        site_id: siteId,
+        name: "Example pump",
+        location_id: place,
+      });
+      return made.id;
+    });
+    const pump = await job("Example pump repair", { asset_id });
+    await scheduled(
+      "Example motor repair",
+      { lead_id: helper, scheduled_start_time: "09:30" },
+      { asset_id },
+    );
+    const sent = await confirm(placing(await offer(pump)));
+    assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  });
+
+  describe("once the opening has begun", () => {
+    let begins: number;
+    const minutes = (n: number) => n * 60_000;
+    beforeEach(async () => {
+      begins = Date.parse((await look()).opening.starts_at);
+      await api(planner, "PATCH", `/api/work-orders/${fan}`, {
+        estimated_hours: 0.75,
+      });
+      clock = begins + minutes(45);
+    });
+
+    it("saves the time it offered and checked, and keeps the lead to it", async () => {
+      const row = await offer(fan);
+      assert.equal(row.placement.scheduled_start_time, "09:45");
+      const belt = await job("Example belt repair", { estimated_hours: 0.5 });
+      const rival = { ...opening, start_time: "10:00", hours: 1 };
+      const before = await offer(belt, rival);
+      const sent = await confirm(placing(row));
+      assert.equal(sent.status, 200, JSON.stringify(sent.json));
+      assert.equal((await read(fan)).scheduled_start_time, "09:45");
+
+      // The fan job really runs until 10:30.
+      assert.deepEqual(await gaps(belt, rival), ["crew_time:not_met"]);
+      const body = placing(before, 1);
+      const [one] = body.placements;
+      assert.ok(one);
+      one.opening.start_time = "10:00";
+      const late = await confirm(body);
+      assert.equal(late.status, 409);
+      assert.deepEqual((late.json as Refusal).rows[0]?.changed, ["crew_time"]);
+      assert.equal((await read(belt)).status, "planned");
+      assert.deepEqual(
+        await gaps(belt, { ...rival, start_time: "10:30", hours: 0.5 }),
+        [],
+      );
+    });
+
+    it("asks for another look once the offered start has passed", async () => {
+      clock = begins + minutes(44) + 1;
+      const row = await offer(fan);
+      assert.equal(row.placement.scheduled_start_time, "09:45");
+      clock = begins + minutes(45) + 1;
+      await refused(row, ["opening"], []);
+      // Neither the old start nor the new one goes in on the old look.
+      const body = placing(row);
+      const [one] = body.placements;
+      assert.ok(one);
+      for (const scheduled_start_time of ["09:00", "09:46"]) {
+        const sent = await confirm({
+          placements: [{ ...one, scheduled_start_time }],
+        });
+        assert.equal(sent.status, 409);
+        assert.deepEqual((sent.json as Refusal).rows[0]?.changed, ["opening"]);
+      }
+      const again = await offer(fan);
+      assert.equal(again.placement.scheduled_start_time, "09:46");
+      assert.equal((await confirm(placing(again))).status, 200);
+    });
+
+    it("confirms up to the very start it offered", async () => {
+      clock = begins + minutes(44) + 1;
+      const row = await offer(fan);
+      clock = begins + minutes(45);
+      assert.equal((await confirm(placing(row))).status, 200);
+    });
+
+    it("answers a retry as saved after the start and the opening passed", async () => {
+      const body = placing(await offer(fan));
+      assert.equal((await confirm(body)).status, 200);
+      const saved = await read(fan);
+      const entries = await audits();
+      for (const later of [46, 180]) {
+        clock = begins + minutes(later);
+        const sent = await confirm(body);
+        assert.equal(sent.status, 200, JSON.stringify(sent.json));
+      }
+      assert.deepEqual(await read(fan), saved);
+      assert.equal(await audits(), entries);
+    });
+  });
+
+  it("offers no new lead the week's own rule refuses", async () => {
+    guests += 1;
+    const { guest } = await api<{ guest: { id: string } }>(
+      h.admin,
+      "POST",
+      `/api/sites/${siteId}/guests`,
+      {
+        name: "Example Contractor",
+        email: `contractor.${guests}@example.test`,
+        ends_on: "2099-12-31",
+      },
+    );
+    await applies(fan, "tools_or_contractor_booked");
+    await mark(fan, "tools_or_contractor_booked", true);
+    const theirs = { ...opening, lead_id: guest.id };
+    assert.deepEqual(await gaps(fan, theirs), ["crew_time:not_met"]);
+    // The plain confirm refuses the same lead, by the same rule.
+    const { version } = (await read(fan)) as WorkOrder & { version: number };
+    const sent = await confirm({
+      placements: [
+        {
+          work_order_id: fan,
+          version,
+          day: DAY,
+          shift_id: shift,
+          crew_id: crew,
+          lead_id: guest.id,
+          scheduled_start_time: "09:00",
+        },
+      ],
+    });
+    assert.equal(sent.status, 409, JSON.stringify(sent.json));
+
+    // Helping on it, they stay, and it goes in.
+    await api(planner, "PATCH", `/api/work-orders/${fan}`, {
+      assignee_ids: [guest.id],
+    });
+    const row = await offer(fan);
+    assert.equal((await confirm(placing(row))).status, 200);
+    assert.deepEqual((await read(fan)).assignee_ids, [guest.id]);
+  });
+
+  describe("while other work becomes active", () => {
+    let stranger: string;
+    before(async () => {
+      stranger = await h.person("Example Other Technician");
+      tokens.set(stranger, (await h.signIn(stranger)).token);
+    });
+    beforeEach(async () => {
+      await noCloseOutRequired(h.pool, siteId);
+      await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "site_member", {
+          site_id: siteId,
+          person_id: stranger,
+          roles: ["Technician"],
+        }),
+      );
+    });
+    const move = (who: string, id: string, kind: string, body: object) =>
+      send(who, "POST", `/api/work-orders/${id}/${kind}`, body);
+    async function begun(title: string, lead_id: string, day = DAY) {
+      const id = await scheduled(title, { lead_id, scheduled_day: day });
+      await api(lead_id, "POST", `/api/work-orders/${id}/start`, {
+        from: "scheduled",
+      });
+      return id;
+    }
+    /** On hold, with no day: nothing but its people says when it runs. */
+    async function onHold(title: string, lead_id: string, plan: object = {}) {
+      const id = await begun(title, lead_id);
+      const { holds } = await api<{ holds: { id: string }[] }>(
+        lead_id,
+        "POST",
+        `/api/work-orders/${id}/hold`,
+        { from: "in_progress", reason_key: "parts" },
+      );
+      await api(planner, "PATCH", `/api/work-orders/${id}`, {
+        scheduled_day: null,
+        scheduled_shift_id: null,
+        ...plan,
+      });
+      const hold_id = holds.at(-1)?.id;
+      assert.ok(hold_id);
+      return { id, hold_id };
+    }
+    /** Runs `act` while a confirmation is checked but not saved. */
+    async function betweenCheckAndSave(act: () => Promise<void>) {
+      const row = await offer(fan);
+      const reached = gate();
+      const release = gate();
+      beforeSave = () => {
+        reached.resolve();
+        return release.promise;
+      };
+      const sent = confirm(placing(row));
+      await reached.promise;
+      try {
+        await act();
+      } finally {
+        release.resolve();
+      }
+      const { status, json } = await sent;
+      assert.equal(status, 200, JSON.stringify(json));
+    }
+
+    it("keeps its people's work from becoming active until it is saved", async () => {
+      const held = await onHold("Example held repair", technician);
+      // Given to a crew alone, it may take any of them.
+      const crewed = await onHold("Example crew repair", technician, {
+        lead_id: null,
+        crew_id: crew,
+      });
+      // In the week of another opening, so each fan job can still be offered.
+      const far = addDays(DAY, 21);
+      const done = await begun("Example done repair", technician, far);
+      await api(technician, "POST", `/api/work-orders/${done}/complete`, {
+        from: "in_progress",
+      });
+      const closed = await begun("Example closed repair", technician, far);
+      for (const [who, kind, from] of [
+        [technician, "complete", "in_progress"],
+        [second, "close", "complete"],
+      ] as const)
+        await api(who, "POST", `/api/work-orders/${closed}/${kind}`, { from });
+      for (const id of [done, closed])
+        assert.ok(["complete", "closed"].includes((await read(id)).status));
+      const early = await scheduled("Example later repair", {
+        lead_id: technician,
+        scheduled_day: far,
+      });
+      const reason = "Example reason";
+      for (const [name, act] of [
+        [
+          "resume",
+          () => move(technician, held.id, "resume", { hold_id: held.hold_id }),
+        ],
+        [
+          "resume for a crew",
+          () =>
+            move(technician, crewed.id, "resume", { hold_id: crewed.hold_id }),
+        ],
+        [
+          "start",
+          () => move(technician, early, "start", { from: "scheduled" }),
+        ],
+        [
+          "back",
+          () => move(second, done, "back", { from: "complete", reason }),
+        ],
+        [
+          "reopen",
+          () => move(second, closed, "reopen", { from: "closed", reason }),
+        ],
+      ] as const) {
+        fan = await job(`Example fan repair before ${name}`);
+        const later: Promise<{ status: number; json: unknown }>[] = [];
+        await betweenCheckAndSave(async () => {
+          const sent = act();
+          later.push(sent);
+          assert.equal(await settles(sent), "waiting", name);
+        });
+        const [sent] = await Promise.all(later);
+        assert.equal(
+          sent?.status,
+          200,
+          `${name} ${JSON.stringify(sent?.json)}`,
+        );
+        await api(planner, "POST", `/api/work-orders/${fan}/cancel`, {
+          from: "scheduled",
+          reason,
+        });
+      }
+    });
+
+    /** A breakdown this person finds and starts on the spot, on its own machine. */
+    async function breakdown(who: string) {
+      const asset_id = await withActor(h.pool, h.admin, async (tx) => {
+        const made = await createRecord(tx, "asset", {
+          site_id: siteId,
+          name: "Example press",
+          location_id: place,
+        });
+        return made.id;
+      });
+      return () =>
+        send(who, "POST", "/api/sync/push", {
+          changes: [
+            {
+              change_id: randomUUID(),
+              site_id: siteId,
+              table: "work_order",
+              record_id: randomUUID(),
+              op: "create",
+              base: {},
+              made_at: new Date().toISOString(),
+              fields: {
+                title: "Example press jammed",
+                asset_id,
+                location_id: place,
+                work_type: "breakdown",
+                urgency: "high",
+              },
+              on_the_spot: {
+                person_id: who,
+                machine_stopped: false,
+                timer_snapshot: [],
+              },
+            },
+          ],
+        });
+    }
+
+    it("keeps a breakdown one of them reports until it is saved", async () => {
+      const report = await breakdown(technician);
+      let sent: ReturnType<typeof send> | undefined;
+      await betweenCheckAndSave(async () => {
+        sent = report();
+        assert.equal(await settles(sent), "waiting");
+      });
+      assert.match(JSON.stringify((await sent)?.json), /"applied"/);
+    });
+
+    it("keeps one of them from being added to other work until it is saved", async () => {
+      const placed = await scheduled("Example shaft repair", {
+        lead_id: stranger,
+        scheduled_start_time: "09:30",
+      });
+      const under = await begun("Example chute repair", stranger);
+      for (const id of [placed, under]) {
+        fan = await job("Example fan repair");
+        let sent: ReturnType<typeof send> | undefined;
+        await betweenCheckAndSave(async () => {
+          sent = send(second, "PATCH", `/api/work-orders/${id}`, {
+            assignee_ids: [technician],
+          });
+          assert.equal(await settles(sent), "waiting");
+        });
+        assert.equal((await sent)?.status, 200);
+        await api(planner, "POST", `/api/work-orders/${fan}/cancel`, {
+          from: "scheduled",
+          reason: "Example reason",
+        });
+        await api(planner, "PATCH", `/api/work-orders/${id}`, {
+          assignee_ids: [],
+        });
+      }
+    });
+
+    it("never makes anyone else's work wait", async () => {
+      const held = await onHold("Example held repair", stranger);
+      const placed = await scheduled("Example shaft repair", {
+        lead_id: stranger,
+      });
+      const under = await begun("Example chute repair", stranger);
+      const report = await breakdown(stranger);
+      await betweenCheckAndSave(async () => {
+        for (const act of [
+          report,
+          () => move(stranger, held.id, "resume", { hold_id: held.hold_id }),
+          () => move(stranger, placed, "start", { from: "scheduled" }),
+          () =>
+            move(stranger, under, "hold", {
+              from: "in_progress",
+              reason_key: "parts",
+            }),
+        ]) {
+          const sent = act();
+          assert.equal(await settles(sent), "answered");
+          const { status, json } = await sent;
+          assert.equal(status, 200, JSON.stringify(json));
+          assert.doesNotMatch(JSON.stringify(json), /"refused"/);
+        }
+      });
+    });
+
+    it("waits for work being resumed, then counts it", async () => {
+      const held = await onHold("Example held repair", technician);
+      clock = Date.parse((await look()).opening.starts_at) - 3_600_000;
+      const row = await offer(fan);
+      const release = gate();
+      const resumed = gate();
+      const resuming = withActor(h.appPool, technician, async (tx: ActorTx) => {
+        const answer = await applyHoldCommand(tx, technician, held.id, {
+          kind: "resume",
+          hold_id: held.hold_id,
+        });
+        assert.ok(!("error" in answer), JSON.stringify(answer));
+        resumed.resolve();
+        await release.promise;
+      });
+      await Promise.race([resumed.promise, resuming]);
+      const sent = confirm(placing(row));
+      try {
+        assert.equal(await settles(sent), "waiting");
+      } finally {
+        release.resolve();
+      }
+      await resuming;
+      const { status, json } = await sent;
+      assert.equal(status, 409);
+      const [refusal] = (json as Refusal).rows;
+      assert.deepEqual(refusal?.changed, ["crew_time"]);
+      assert.deepEqual(
+        refusal?.missing?.map((m) => `${m.check}:${m.state}`),
+        ["crew_time:unknown"],
+      );
+      assert.equal((await read(fan)).status, "planned");
+    });
   });
 
   it("is a planner's, at their own site", async () => {
@@ -762,14 +1241,17 @@ describe("ready alternatives for an opening (#1705)", () => {
       [one, ...placing(belt).placements],
       [{ ...one, scheduled_start_time: null }],
       [{ ...one, lead_id: undefined }],
-      [{ ...one, opening: { hours: 2 } }],
-      [{ ...one, opening: { hours: 2, review_token: "nope" } }],
+      [{ ...one, opening: { ...one?.opening, review_token: undefined } }],
+      [{ ...one, opening: { ...one?.opening, review_token: "nope" } }],
+      [{ ...one, opening: { ...one?.opening, start_time: undefined } }],
+      [{ ...one, opening: { ...one?.opening, start_time: "9am" } }],
     ])
       assert.equal((await confirm({ placements })).status, 400);
     // A token stands only for the opening it was given for.
     for (const change of [
       { scheduled_start_time: "10:00" },
-      { opening: { hours: 3, review_token: row.review_token } },
+      { opening: { ...one?.opening, hours: 3 } },
+      { opening: { ...one?.opening, start_time: "08:30" } },
     ]) {
       const { status, json } = await confirm({
         placements: [{ ...one, ...change }],
