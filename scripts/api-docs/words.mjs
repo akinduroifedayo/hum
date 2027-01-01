@@ -589,7 +589,7 @@ export const AREAS = {
   "Machine feeds": {
     "POST /api/sites/:siteId/machine-events/:feedId": {
       is: "Send what a gateway read from its machines.",
-      more: "Only the key of the integration the feed belongs to can send, and only once an Admin turned the feed on in Settings: until then it is refused with `feed_off`. A role or another permission gives no feed. Send 1 to 100 events in `events`, each with an `event_id`, the `signal` name, `observed_at` with its UTC offset, a `value`, its `unit` where the signal has one, and `quality`: `good`, `uncertain` or `bad`. Hum answers each event in `receipts`, in the order sent. `accepted` is saved as the signal's reading. `held` is saved, not used, because it leaves a doubt: no quality, a quality other than good, no value, or no unit. `rejected` is saved, not used, because it is wrong: another unit, an unknown signal or a value that isn't one. Hum never converts a unit. `refused` isn't saved: the signal's setup changed and no Admin turned the change on yet, or the event ID was used for other values. After a lost answer, send the same events again with the same `event_id`: Hum saves each once and answers as before, with `repeated` true. An event ID belongs to its feed, so another feed can use the same one. An accepted event changes no meter, PM, job or stop.",
+      more: "Only the key of the integration the feed belongs to can send, and only once an Admin turned the feed on in Settings: until then it is refused with `feed_off`. A role or another permission gives no feed. Send 1 to 100 events in `events`, each with an `event_id`, the `signal` name, `observed_at` with its UTC offset, a `value`, its `unit` where the signal has one, and `quality`: `good`, `uncertain` or `bad`. Hum answers each event in `receipts`, in the order sent. `accepted` is saved as the signal's reading. `held` is saved, not used, because it leaves a doubt: no quality, a quality other than good, no value, or no unit. `rejected` is saved, not used, because it is wrong: another unit, an unknown signal or a value that isn't one. Hum never converts a unit. `refused` isn't saved: the signal's setup changed and no Admin turned the change on yet, or the event ID was used for other values. After a lost answer, send the same events again with the same `event_id`: Hum saves each once and answers as before, with `repeated` true. An event ID belongs to its feed, so another feed can use the same one. After an outage, send what was kept in any order: each event is read with the setup an Admin had approved for the time it happened. It is `held` with `mapping_not_in_force` when Hum has no record of one, and `rejected` with `time_too_old` when it happened more than 7 days before. A late event repairs the history and never replaces a newer reading. An accepted event changes no meter, PM, job or stop.",
       example: {
         receipts: [
           {
@@ -599,6 +599,28 @@ export const AREAS = {
             message: null,
             received_at: "2026-12-03T14:05:02.000Z",
             mapping: 1,
+            repeated: false,
+          },
+        ],
+      },
+    },
+    "POST /api/sites/:siteId/machine-events/:feedId/heartbeat": {
+      is: "Show that the gateway is there, whether or not its machines have news.",
+      more: "Takes the same key as the events, and is refused with `feed_off` while the feed isn't on. Send `sent_at`, the time now with its UTC offset, more often than the time an Admin set for the feed. `heartbeat` is `counted` when it shows the gateway is there, `late` when it was sent longer ago than that time, `ahead` when its clock is more than 5 minutes ahead, and `not_expected` when no Admin set a time. A missed heartbeat leaves a gap, which a later heartbeat doesn't fill. To fill one, send the events of the gap, then name it in `periods`, up to 100 in one call. Each has a `period_id`, `from`, `until` and `says`: `sent` when the gateway was collecting all through it and every event has been sent, `lost` when what happened then can't be sent any more. `lost` stays. `sent` counts from 7 days before it arrives, and `counts` says which part that is. Hum answers each in `periods`, in the order sent. After a lost answer, send the same period again with the same `period_id`: it is saved once. A heartbeat says nothing about a machine, and changes no meter, PM, job or stop.",
+      example: {
+        heartbeat: "counted",
+        received_at: "2026-12-03T14:05:02.000Z",
+        periods: [
+          {
+            period_id: "gw3-gap-12",
+            result: "saved",
+            reason: null,
+            message: null,
+            counts: {
+              from: "2026-12-03T12:10:00.000Z",
+              until: "2026-12-03T13:55:00.000Z",
+            },
+            received_at: "2026-12-03T14:05:02.000Z",
             repeated: false,
           },
         ],

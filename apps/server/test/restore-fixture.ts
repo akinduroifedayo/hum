@@ -253,21 +253,29 @@ export function before0221(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "automation_rule_draft_decision");
 }
 
+/** What feed gaps added to machine feeds (#1737). */
+export const FEED_GAP_TABLES = ["machine_heartbeat", "machine_period"];
 /** What machine feeds added (#1735), each after what it names. */
 export const MACHINE_TABLES = [
+  ...FEED_GAP_TABLES,
   "machine_event_repeat",
   "machine_event",
   "machine_mapping",
   "machine_signal",
   "machine_feed",
 ];
-const MACHINE_FEEDS = "0259_machine_feeds.sql";
+const MACHINE_MIGRATIONS = [
+  "0259_machine_feeds.sql",
+  "0263_machine_feed_gaps.sql",
+];
 /** An archive from before machine feeds. Safe to call again for an even older one. */
 export function before0259(m: About, files: Map<string, Uint8Array>) {
   for (const table of MACHINE_TABLES)
     if (m.records[table]) omitEmpty(m, files, table);
   delete m.left_out.machine_test;
-  m.hum.migrations = m.hum.migrations.filter((name) => name !== MACHINE_FEEDS);
+  m.hum.migrations = m.hum.migrations.filter(
+    (name) => !MACHINE_MIGRATIONS.includes(name),
+  );
 }
 
 /**
@@ -295,7 +303,7 @@ export const WEBHOOK_MIGRATIONS = [
   "0235_webhook_dispatch.sql",
   "0237_webhook_claims.sql",
   // Machine feeds came after webhooks, so a Hum before webhooks has neither.
-  MACHINE_FEEDS,
+  ...MACHINE_MIGRATIONS,
   "0261_pm_coverage_exceptions.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */

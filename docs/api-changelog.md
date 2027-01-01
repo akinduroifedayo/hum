@@ -4,6 +4,10 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
+A gateway can show that it is there with `POST /api/sites/{siteId}/machine-events/{feedId}/heartbeat`, and say there that it has sent, or lost, every event of a period. An Admin sets how often Hum expects one. Without that, and for a gateway that sends none, nothing changes.
+
+Machine events are now read with the setup that was approved when they happened, not today's. Three answers in `receipts` follow from that. An event from a time with no approved setup, such as before the feed was first turned on, is `held` with the new reason `mapping_not_in_force`. One that happened more than 7 days before it arrived is `rejected` with the new reason `time_too_old`. `mapping` is null for the first, and can be for the second. Events sent as they happen answer as before.
+
 A gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.
 
 `GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.

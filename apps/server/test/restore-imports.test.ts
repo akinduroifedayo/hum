@@ -43,6 +43,7 @@ import {
   before0257,
   editArchive,
   exported,
+  FEED_GAP_TABLES,
   limits,
   MACHINE_TABLES,
   omitEmpty,
@@ -2227,7 +2228,8 @@ for (const [made, before, missing] of [
     [STOPS, ...MACHINE_TABLES, EXCEPTIONS],
   ],
   ["before the machine feeds", "0259_", [...MACHINE_TABLES, EXCEPTIONS]],
-  ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
+  ["before the coverage exceptions", "0261_", [EXCEPTIONS, ...FEED_GAP_TABLES]],
+  ["before the feed gaps", "0263_", FEED_GAP_TABLES],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {

@@ -519,7 +519,17 @@ What one integration sends from machines at a site. An Admin at the site tests i
 One named value in a machine feed: which machine it is from, what it means (state, fault, hours, cycles or condition) and its unit. A changed signal waits for an Admin to turn it on.
 
 **Machine event**:
-One value a machine feed sent, with when it happened and when it reached Hum. Hum accepts it, holds it when in doubt, or rejects it.
+One value a machine feed sent, with when it happened and when it reached Hum. Hum accepts it, holds it when in doubt, or rejects it. It is read with the setup an Admin had approved for the time it happened, whenever it arrives.
+
+**Live event**, **late event**:
+An accepted machine event is live when it reached Hum within 5 minutes of happening, and nothing newer had come from its signal. Any other accepted one is late: it repairs the history and never starts an action. Hum takes late events from up to 7 days back.
+
+**Heartbeat**:
+What a machine feed's sender sends to show that it is there, apart from anything a machine says. An Admin sets the longest time between two. A feed with current heartbeats and no events is quiet, not lost, and one with no heartbeat expected is unknown.
+_Avoid_: Ping, machine status
+
+**Feed coverage**:
+The time for which Hum has evidence that a machine feed's sender was there and sent everything. The rest is a signal gap. A gap can still be filled with late data, or is lost for good. Coverage says nothing about whether a machine ran.
 
 **API key**:
 What an agent or an integration signs in with. It acts as a named user or service account, limited to that role and to the grants an admin gave it.

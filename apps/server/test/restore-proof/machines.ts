@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import type {
   MachineFeedView,
+  MachineHeartbeatReceipt,
   MachineMapping,
   MachineReceipts,
 } from "@hum/session";
@@ -11,6 +12,7 @@ import { callHeaders, type SyncHarness } from "../sync-harness.ts";
 /**
  * Machine feeds (#1735) at an invented mill: one in each state, a signal of each
  * meaning, and an accepted, a held and a rejected event, one of them sent again.
+ * The feed also promises a heartbeat, sent one, and says it lost a minute (#1737).
  * Returns the gateway's key, which no package may hold.
  */
 export async function seedMachines(h: SyncHarness): Promise<string[]> {
@@ -20,9 +22,10 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
     headers: Record<string, string>,
     path: string,
     body: unknown,
+    method = "POST",
   ): Promise<T> {
     const res = await h.app.request(`http://hum.test${path}`, {
-      method: "POST",
+      method,
       headers: callHeaders(headers),
       body: JSON.stringify(body),
     });
@@ -140,5 +143,30 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
     ],
   );
   await send("/test", [good]);
+
+  const { version } = await ask<MachineFeedView>(
+    admin,
+    `${base}/${on.id}/heartbeat`,
+    { version: on.version, heartbeat_seconds: 60 },
+    "PUT",
+  );
+  assert.equal(version, on.version + 1);
+  const now = Date.now();
+  const beat = await ask<MachineHeartbeatReceipt>(
+    gateway,
+    `/api/sites/${site}/machine-events/${on.id}/heartbeat`,
+    {
+      sent_at: new Date(now).toISOString(),
+      periods: [
+        {
+          period_id: "lost-1",
+          from: new Date(now - 60_000).toISOString(),
+          until: new Date(now).toISOString(),
+          says: "lost",
+        },
+      ],
+    },
+  );
+  assert.equal(beat.periods[0]?.result, "saved");
   return [key.key];
 }

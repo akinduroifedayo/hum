@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 993 user triggers on 182 public tables through migration 0261. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 996 user triggers on 183 public tables through migration 0263. It uses the names from PostgreSQL, grouped by table. The ten exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -41,6 +41,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 0245 adds two triggers on `work_order_closeout` for the failed component. `hum_b_work_order_closeout_component` keeps a component asset at the close-out's own site, and `hum_undone_link` refuses one an undone import removed. Replay keeps the component and its words as recorded, since the asset may have moved or been removed since. The loader doesn't check the asset's site again. The CHECK on the component's shape stays on. After handoff both guards judge new writes.
 
 0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
+
+0263 adds `machine_period` and `machine_heartbeat`. Keep each as stored. When a feed was on, and a mapping approved, is read from the audit trail, and a restore's own entry there ends both at the time the backup was made. So nothing after the backup is covered, or read, until an Admin turns the feed on again.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 
@@ -117,6 +119,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `machine_event` | Append | Keep each event as it came in, with its result. No event is judged again. |
 | `machine_feed` | Record, `hum_a_machine_feed_rules` | A new feed must start in testing, so the rule would refuse one that had moved on. Check that its integration is an integration in the site's organisation. A feed that was on comes back `restored`, and an Admin turns it on again. |
 | `machine_mapping` | Append, `hum_undone_link` | Keep every mapping a signal has had, also to equipment removed since. |
+| `machine_period` | Append | Keep what each sender said of a period. It covers nothing after the backup. |
 | `machine_signal` | Record, `hum_a_machine_signal_rules`, `hum_undone_link` | The rule compares successive edits, and no edit takes place. Keep the mapping and which one an Admin approved. |
 | `media` | Record, `hum_a_media_rules`, `hum_b_media_peaks_rules`, `hum_media_main_photo_gone` | The reader checks digests and part boundaries. The loader checks ownership, file size and purge state. Preserve historical limits, locked owners, peaks and main-photo choices. Do not verify uploads again. |
 | `media_part` | Record, `hum_a_media_part_rules` | The reader checks digests and part boundaries. The loader checks ownership, file size and purge state. Preserve historical limits, locked owners, peaks and main-photo choices. Do not verify uploads again. |
