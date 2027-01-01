@@ -192,6 +192,11 @@ export function useWorkReport({
   );
   /** The figure the drawer was opened from, kept while a job is open. */
   const opener = useRef<OpenerPlace | null>(null);
+  /**
+   * Puts the page behind the drawer back, once: in its own frame, or before
+   * that with a refusal, so nothing moves after one. Null once done or ended.
+   */
+  const restore = useRef<(() => void) | null>(null);
   /** Each arrival at the report starts its page anew. */
   const [arrivals, setArrivals] = useState(0);
   /**
@@ -347,6 +352,13 @@ export function useWorkReport({
   const failed = read.failed?.key === query && !busy ? read.failed.error : null;
   /** A refusal took the figures away, and the jobs with them. */
   const gone = read.failed !== null && accessLost(read.failed.error);
+  // No frame runs in a hidden tab, so one can wait long after what it was for.
+  useLayoutEffect(
+    () => () => {
+      restore.current = null;
+    },
+    [visit, active, arrivals, drawer, gone],
+  );
 
   /* ---------------------------------------------------------------- jobs */
 
@@ -376,7 +388,10 @@ export function useWorkReport({
     mayLetIn,
     where,
     onStale: reload,
-    onRefused: forgetPlace,
+    onRefused: () => {
+      restore.current?.();
+      forgetPlace();
+    },
     onSignedOut,
   });
 
@@ -415,6 +430,7 @@ export function useWorkReport({
     arrivals,
     comeBack,
     opener,
+    restore,
   };
 }
 

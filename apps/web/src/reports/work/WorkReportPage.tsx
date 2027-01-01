@@ -98,12 +98,18 @@ export function WorkReportPage({
   const { beside, drawer, setDrawer } = report;
   // The jobs put a person back on the row they left. Without one it starts here.
   const start = useEffectEvent(() => {
-    if (drawer)
+    if (drawer) {
+      const { restore } = report;
+      const back = () => {
+        restore.current = null;
+        returnToOpener(page.current, report.opener.current);
+      };
+      restore.current = back;
       // Once the chart has its width, so the page behind is as tall as it was.
-      requestAnimationFrame(() =>
-        returnToOpener(page.current, report.opener.current),
-      );
-    else if (!document.activeElement?.closest("[data-record]"))
+      requestAnimationFrame(() => {
+        if (restore.current === back) back();
+      });
+    } else if (!document.activeElement?.closest("[data-record]"))
       heading.current?.focus({ preventScroll: true });
     if (!beside && !drawer) report.recordPlace.current = null;
   });

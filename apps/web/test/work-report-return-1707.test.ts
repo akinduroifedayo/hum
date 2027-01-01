@@ -3569,6 +3569,242 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
               });
             }
 
+    /**
+     * Back into a drawer that was open, on a page of its own. What is behind
+     * it scrolls by itself, and its frame waits until the test runs it.
+     */
+    const overPage = async () => {
+      const { at, asked } = await returning(false, false);
+      const frames: (() => void)[] = [];
+      globalThis.requestAnimationFrame = (call) =>
+        frames.push(() => call(performance.now()));
+      globalThis.cancelAnimationFrame = (id) => {
+        frames[id - 1] = () => {};
+      };
+      const behind = {
+        y: 0,
+        /** Each time it moved. */
+        moves: 0,
+        room: 2000,
+        opener: true,
+        parentElement: null,
+        clientHeight: 800,
+        get scrollHeight() {
+          return 800 + behind.room;
+        },
+        get scrollTop() {
+          return behind.y;
+        },
+        scrollBy({ top }: { top: number }) {
+          const to = Math.max(0, Math.min(behind.room, behind.y + top));
+          if (to !== behind.y) behind.moves += 1;
+          behind.y = to;
+        },
+        querySelector: () => null,
+        querySelectorAll: () => (behind.opener ? [opener] : []),
+      };
+      // It was at 90 on screen, so the page goes back to 500.
+      const opener = Object.assign(named("the opener"), {
+        getClientRects: () => [1],
+        getBoundingClientRect: () => ({
+          top: 590 - behind.y,
+          bottom: 620 - behind.y,
+        }),
+      });
+      const styleOf = globalThis.getComputedStyle;
+      globalThis.getComputedStyle = ((el: Element) => ({
+        ...styleOf(el),
+        overflowY: (el as unknown) === behind ? "auto" : "visible",
+      })) as never;
+      const props = () => ({
+        report: at.control,
+        timeZone: "America/Chicago",
+        choices: { asset: [], location: [], priority: [], assignee: [] },
+        onFilterOpen() {},
+        onBack() {},
+      });
+      const fresh = mount(WorkReportPage as never, props(), ({ type }) =>
+        type === "h1" ? nodes.page : type === "main" ? behind : null,
+      );
+      fresh.tree();
+      assert.equal(frames.length, 1, "its frame is waiting");
+      assert.equal(behind.y, 0);
+      const run = () => {
+        for (const frame of frames.splice(0)) frame();
+      };
+      const close = () => {
+        const drawer = elements(fresh.tree()).find(
+          (each) => nameOf(each) === "Drawer",
+        );
+        assert.ok(drawer, "the drawer is on the page");
+        drawer.props.onOpenChange(false);
+      };
+      /** Closing it ends with the page at its place and focus on the opener. */
+      const closes = (jumps: number) => {
+        const { moves } = behind;
+        close();
+        run();
+        assert.equal(behind.y, 500);
+        assert.equal(behind.moves, moves + jumps);
+        assert.equal(focus, opener);
+      };
+      return { at, asked, behind, run, close, closes, fresh, props, opener };
+    };
+    for (const [error, said] of lost)
+      for (const frame of ["before", "after"] as const)
+        for (const [what, act, of] of [
+          ["focus on a row", () => {}, () => nodes.jobs],
+          ["nothing in focus", pressNothing, () => BODY],
+          ["focus on Close", () => nodes.close.focus(), () => nodes.close],
+        ] as const)
+          it(`puts the page behind the drawer back once: ${error}, its frame ${frame}, ${what}`, async () => {
+            const { at, asked, behind, run, closes } = await overPage();
+            act();
+            const from = headingsAt(20, 30);
+            if (frame === "before") run();
+            jobsRead(asked).say(said);
+            await at.settle();
+            assert.deepEqual(drawnRows, []);
+            const settled = [behind.y, behind.moves, focus, scroll];
+            assert.deepEqual(settled, [500, 1, of(), from]);
+            run();
+            assert.deepEqual(
+              [behind.y, behind.moves, focus, scroll],
+              settled,
+              "nothing moves after the refusal",
+            );
+            closes(0);
+          });
+
+    for (const frame of ["early", "late"] as const)
+      it(`puts the page behind the drawer back as ever when Back succeeds, its frame ${frame}`, async () => {
+        const { at, asked, behind, run, closes } = await overPage();
+        if (frame === "early") run();
+        for (let n = 0; n < 6 && asked.length > 0; n++) {
+          for (const each of asked.splice(0)) await each.ok();
+          await at.settle();
+        }
+        const was = [focus, scroll];
+        if (frame === "late") {
+          assert.equal(behind.y, 0);
+          run();
+        }
+        assert.deepEqual([behind.y, behind.moves], [500, 1]);
+        assert.deepEqual([focus, scroll], was);
+        assert.equal(focus, rowNode("job012:0"));
+        closes(0);
+      });
+
+    it("gets as near as a page not yet at its height can, and closing the drawer does the rest", async () => {
+      const { at, asked, behind, run, closes } = await overPage();
+      behind.room = 200;
+      jobsRead(asked).say(refusal(403, "role_refused"));
+      await at.settle();
+      assert.deepEqual([behind.y, behind.moves], [200, 1]);
+      behind.room = 2000;
+      run();
+      assert.deepEqual([behind.y, behind.moves], [200, 1]);
+      closes(1);
+    });
+
+    type Over = Awaited<ReturnType<typeof overPage>>;
+    const ends: [string, (over: Over) => Promise<void> | void][] = [
+      ["the page has gone", ({ at }) => at.land(1)],
+      ["it is for another site", ({ at }) => at.asFor({ siteId: "other" })],
+      ["it is for another reader", ({ at }) => at.asFor({ accessKey: "b" })],
+      [
+        "a newer Back comes, by the job",
+        ({ at }) => {
+          at.land(1);
+          at.land(-1);
+        },
+      ],
+      ["a newer Back comes, straight to it", ({ at }) => at.land(0)],
+      [
+        "the figures are refused",
+        ({ at, asked, behind, fresh, props }) => {
+          figuresRead(asked).say(refusal(403, "role_refused"));
+          return at.settle().then(() => {
+            behind.opener = false;
+            fresh.update(props());
+            fresh.tree();
+          });
+        },
+      ],
+      [
+        "the figures are refused, and the page still shows them",
+        ({ at, asked }) => {
+          figuresRead(asked).say(refusal(401, "signed_out"));
+          return at.settle();
+        },
+      ],
+    ];
+    for (const [when, end] of ends)
+      it(`leaves the page behind the drawer alone once ${when}`, async () => {
+        const over = await overPage();
+        await end(over);
+        await over.at.settle();
+        const was = [focus, scroll];
+        over.run();
+        assert.deepEqual([over.behind.y, over.behind.moves], [0, 0]);
+        assert.deepEqual([focus, scroll], was);
+      });
+
+    it("leaves the page behind to the drawer's own way out once it is closed", async () => {
+      const { at, behind, run, close, opener } = await overPage();
+      close();
+      await at.settle();
+      run();
+      assert.deepEqual([behind.y, behind.moves], [500, 1]);
+      assert.equal(focus, opener);
+    });
+
+    for (const [error, said] of lost)
+      it(`keeps the page still when the drawer's Back frame runs after a jobs refusal (${error})`, async () => {
+        const { at, asked } = await returning(false, true);
+        const frames: FrameRequestCallback[] = [];
+        globalThis.requestAnimationFrame = (cb) => frames.push(cb);
+        const fresh = mount(
+          WorkReportPage as never,
+          {
+            report: at.control,
+            timeZone: "America/Chicago",
+            choices: { asset: [], location: [], priority: [], assignee: [] },
+            onFilterOpen() {},
+            onBack() {},
+          },
+          ({ type }) =>
+            type === "h1"
+              ? nodes.page
+              : type === "main"
+                ? {
+                    ...reportNode,
+                    querySelectorAll: () => [
+                      {
+                        ...figure,
+                        getBoundingClientRect: () => ({
+                          top: 140,
+                          bottom: 170,
+                        }),
+                      },
+                    ],
+                  }
+                : null,
+        );
+        fresh.tree();
+        assert.ok(frames.length);
+        assert.ok(at.control.opener.current);
+        pressNothing();
+        jobsRead(asked).say(said);
+        await at.settle();
+        assert.deepEqual(drawnRows, []);
+        assert.equal(focus, BODY);
+        const from = scroll;
+        under = from + view + 500;
+        for (const cb of frames.splice(0)) cb(performance.now());
+        assert.equal(scroll, from);
+      });
+
     for (const error of [refusal(403, "role_refused"), refusal(500, "server")])
       it(`leaves someone who pressed nothing after Show more there, ${error.status}`, async () => {
         const at = await shown();
