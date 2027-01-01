@@ -268,8 +268,8 @@ export interface ProgramFacts {
   keys: readonly { id: string; live: boolean; last_used_at: Date | null }[];
   /** Sends for a machine feed here: one that is there at all, and one that is on. */
   feed: { there: boolean; on: boolean };
-  /** Writes the audit trail holds under each grant at this site. */
-  written: readonly { action: string; writes: number; last_at: Date }[];
+  /** Writes the audit trail holds at this site, by the grants each one used together. */
+  written: readonly { actions: string[]; writes: number; last_at: Date }[];
   comments: { standing: number; withdrawn: number };
 }
 
@@ -361,7 +361,7 @@ export function outsideWritePreview(
   const grants = programs.flatMap((p) =>
     p.grants.map((action) => {
       const reasons = noEffect(p, agentHolds(p.held, grantNeeds(action)));
-      const used = p.written.find((w) => w.action === action);
+      const used = p.written.filter((w) => w.actions.includes(action));
       const counted = checks.filter((c) =>
         (c.grants as readonly GrantAction[]).includes(action),
       );
@@ -375,8 +375,12 @@ export function outsideWritePreview(
           .flatMap((c) => routesFor(c.check, action))
           .filter((route) => roleAllows(p.held, route)),
         reasons,
-        recorded_writes: used?.writes ?? 0,
-        last_recorded_write: used?.last_at.toISOString() ?? null,
+        recorded_writes: sum(used.map((w) => w.writes)),
+        last_recorded_write:
+          used
+            .map((w) => w.last_at.toISOString())
+            .sort()
+            .at(-1) ?? null,
       };
     }),
   );
@@ -477,8 +481,17 @@ export function outsideWritePreview(
             ...(mayWithdraw.length > 0 ? [WITHDRAW] : []),
           ]),
         ],
+        // A write under two grants is one write.
         recorded_writes_under_grants: sum(
-          inEffect.map((g) => g.recorded_writes),
+          programs.flatMap((p) =>
+            p.written
+              .filter((w) =>
+                inEffect.some(
+                  (g) => g.agent === p.id && w.actions.includes(g.grant),
+                ),
+              )
+              .map((w) => w.writes),
+          ),
         ),
         comments_they_could_withdraw: sum(
           mayWithdraw.map((w) => w.comments_it_could_withdraw),
@@ -590,15 +603,18 @@ async function programsAt(
   // One write is one transaction, whatever it touched on the way.
   const written = await client.query<{
     agent_id: string;
-    action: string;
+    actions: string[];
     writes: number;
     last_at: Date;
   }>(
-    `SELECT e.created_by AS agent_id, used.action, max(e.created_at) AS last_at,
-            count(DISTINCT (e.sync_txid, hum_sync_era(e.sync_seq)))::int AS writes
-     FROM audit_entry e CROSS JOIN LATERAL unnest(e.grant_actions) AS used (action)
-     WHERE e.created_by = ANY($1::text[]) AND e.grant_actions IS NOT NULL AND e.site_id = $2
-     GROUP BY e.created_by, used.action`,
+    `SELECT agent_id, actions, count(*)::int AS writes, max(at) AS last_at
+     FROM (SELECT e.created_by AS agent_id, max(e.created_at) AS at,
+                  array_agg(DISTINCT used.action ORDER BY used.action) AS actions
+           FROM audit_entry e CROSS JOIN LATERAL unnest(e.grant_actions) AS used (action)
+           WHERE e.created_by = ANY($1::text[]) AND e.grant_actions IS NOT NULL
+             AND e.site_id = $2
+           GROUP BY e.created_by, e.sync_txid, hum_sync_era(e.sync_seq)) write
+     GROUP BY agent_id, actions`,
     [ids, siteId],
   );
   return rows.map(({ feed_there, feed_on, grants, ...row }) => {

@@ -323,6 +323,45 @@ describe("today's answers in the preview are the ones Hum gives", () => {
     );
   });
 
+  it("counts a change under two grants once in the total, and under each grant", async () => {
+    const look = async () => {
+      const { grants, impact }: OutsideWritePreview = await ok(
+        ada,
+        "GET",
+        `/api/sites/${site}/outside-write-preview`,
+      );
+      const under = (action: string) =>
+        grants.in_effect.find((g) => g.grant === action)?.recorded_writes ?? 0;
+      return {
+        plan: under("planWorkOrders"),
+        edit: under("editWorkOrders"),
+        total: impact.data.recorded_writes_under_grants,
+      };
+    };
+    const id = await order();
+    const { rows: shifts } = await h.pool.query(
+      "SELECT id FROM site_shift WHERE site_id = $1",
+      [site],
+    );
+    const was = await look();
+    const sent = await call(as(Granted), "PATCH", `/api/work-orders/${id}`, {
+      ...why,
+      estimated_hours: 3,
+      scheduled_day: new Date().toISOString().slice(0, 10),
+      scheduled_shift_id: shifts[0].id,
+    });
+    assert.equal(came(sent), "200 written");
+    assert.deepEqual([...sent.body.written.under_grants].sort(), [
+      "editWorkOrders",
+      "planWorkOrders",
+    ]);
+    assert.deepEqual(await look(), {
+      plan: was.plan + 1,
+      edit: was.edit + 1,
+      total: was.total + 1,
+    });
+  });
+
   it("keeps the fields and the decision it says always wait waiting, whatever the grant", async () => {
     const waits = (path: string) =>
       preview.routes.find((r) => r.path === path && r.always_waits.length > 0)
