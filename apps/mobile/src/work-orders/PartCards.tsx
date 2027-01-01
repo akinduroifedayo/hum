@@ -82,12 +82,14 @@ function PartCard({
   open,
   onActions,
   onMove,
+  onFill,
   onPurchase,
 }: {
   row: PartRow;
   open: boolean;
   onActions: () => void;
   onMove: (allocation: string) => void;
+  onFill: () => void;
   onPurchase?: () => void;
 }) {
   const { colors, type, fontScale } = useShell();
@@ -170,6 +172,14 @@ function PartCard({
           </View>
         ))}
       </View>
+      {row.fill ? (
+        <TextButton
+          align="start"
+          label={t("session.shortage-fill.title")}
+          accessibilityLabel={spokenText(row.fill)}
+          onPress={onFill}
+        />
+      ) : null}
       {onPurchase ? (
         <TextButton
           align="start"
@@ -205,6 +215,7 @@ export function PartCards({
   menu,
   onMenu,
   onMove,
+  onFill,
   onPurchase,
 }: {
   rows: readonly PartRow[];
@@ -212,6 +223,7 @@ export function PartCards({
   menu: string | null;
   onMenu: (id: string | null) => void;
   onMove: (allocation: string) => void;
+  onFill: (part: string) => void;
   onPurchase?: (part: NonNullable<PartRow["purchase"]>) => void;
 }) {
   return (
@@ -223,6 +235,7 @@ export function PartCards({
           open={menu === row.id}
           onActions={() => onMenu(menu === row.id ? null : row.id)}
           onMove={onMove}
+          onFill={() => onFill(row.id)}
           onPurchase={
             row.purchase && onPurchase
               ? () => row.purchase && onPurchase(row.purchase)

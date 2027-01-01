@@ -619,6 +619,31 @@ describe("a change that was not applied", () => {
     assert.ok(screen(show()).includes("<Name: Main pump N>"));
     assert.ok(screen(show()).includes(onWeb));
   });
+
+  it("sends no comment again while its record isn't available, and keeps the words (#1701)", () => {
+    let held = false;
+    const calls: unknown[][] = [];
+    const { show } = open("NotAppliedSheet", {
+      item: notApplied({ reason: "invalid" }),
+      discardOnly: false,
+      actions: {
+        held: () => held,
+        resend: (...sent: unknown[]) => void calls.push(sent),
+        discard: (...sent: unknown[]) => void calls.push(sent),
+      },
+    });
+    tap(button(show(), copy.correctAndResend));
+    write(fieldNamed(show(), "Name"), "Main pump N");
+    const pressed = button(show(), copy.resend);
+    held = true;
+    tap(pressed);
+    assert.deepEqual(calls, []);
+    assert.ok(screen(show()).includes("<Name: Main pump N>"));
+    assert.ok(screen(show()).includes(`[${copy.resend}, off]`));
+    held = false;
+    tap(button(show(), copy.resend));
+    assert.deepEqual(calls, [["r1", { name: "Main pump N" }]]);
+  });
 });
 
 describe("a choice someone else settled first", () => {

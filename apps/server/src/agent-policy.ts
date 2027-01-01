@@ -131,6 +131,8 @@ const PERSON_ONLY_CALLS: readonly RegExp[] = [
   /^POST \/api\/document-versions\/:id\/approve$/,
   /^POST \/api\/comments$/,
   /^POST \/api\/comments\/:id\/versions$/,
+  // Who could give a part, for the Planner's own Fill shortage review (#1704).
+  /^(?:GET|HEAD) \/api\/work-orders\/:id\/part-shortage-fills$/,
 ];
 
 /** Allowed calls that change nothing for the caller, or carry an ID in each event, so they need no request ID (#1456). */

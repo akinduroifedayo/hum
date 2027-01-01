@@ -446,6 +446,10 @@ export const session = {
   "session.reservations.empty": "No parts required",
   "session.reservations.loading": "Loading required parts…",
   "session.reservations.offline": "Offline · Last synced parts",
+  "session.reservations.awaitingWindow":
+    "Hum couldn’t confirm the reservation change. It may still apply. Stay on this screen without reloading or closing Hum. When you’re back online, choose Check outcome in the window that reopens.",
+  "session.reservations.awaitingSheet":
+    "Hum couldn’t confirm the reservation change. It may still apply. Stay on this screen without reloading or closing Hum. When you’re back online, choose Check outcome in the sheet that reopens.",
   "session.reservations.reserve": "Reserve part",
   "session.reservations.save": "Reserve",
   "session.reservations.move": "Move reservation",
@@ -488,6 +492,63 @@ export const session = {
   "session.reservations.moving": "Move {count} {unit}",
   "session.reservations.gap": "Expected shortage · {count}",
   "session.reservations.failed": "Couldn’t load required parts.",
+  "session.shortage-fill.title": "Fill shortage",
+  "session.shortage-fill.open": "Fill shortage of {part}",
+  "session.shortage-fill.field": "Take it from",
+  "session.shortage-fill.option": "{job} · {count} reserved",
+  "session.shortage-fill.giving": "Give {count} {unit} to this work order",
+  "session.shortage-fill.review": "Review change",
+  "session.shortage-fill.waiting":
+    "Hum couldn’t confirm this change. Check the outcome once you’re connected.",
+  "session.shortage-fill.sourcesFailed":
+    "Couldn’t check which work orders can give these parts.",
+  "session.shortage-fill.none":
+    "No other open work order is holding this part unpicked in the bin this one needs it from.",
+  "session.shortage-fill.warning":
+    "{job} will no longer be ready. It keeps its need and its place in the queue.",
+  "session.shortage-fill.refreshed":
+    "Stock refreshed. Review the change again before confirming.",
+  "session.shortage-fill.openJob": "Open {job}",
+  "session.week-conflicts.overlap": "Overlap",
+  "session.week-conflicts.contested": "Part contested",
+  "session.week-conflicts.uncertain": "Possible overlap",
+  "session.week-conflicts.overlapReason":
+    "{name} is planned on both from {from} to {to}.",
+  "session.week-conflicts.overlapOpen":
+    "{name} is planned on both from {from}. Without an estimate, the end isn’t known.",
+  "session.week-conflicts.uncertainReason":
+    "{name} may be needed on these at the same time.",
+  "session.week-conflicts.noStart": "{code} has no start time.",
+  "session.week-conflicts.noEstimate": "{code} has no estimate.",
+  "session.week-conflicts.noStartOrEstimate":
+    "{code} has no start time or estimate.",
+  "session.week-conflicts.pastShift": "The work may run past its shift.",
+  "session.week-conflicts.contestedReason":
+    "{part}. Jobs are {short} {unit} short, and {available} is free.",
+  "session.week-conflicts.own": "This work order: {claim}",
+  "session.week-conflicts.checkFailed":
+    "Couldn’t check this week for conflicts.",
+  "session.week-conflicts.checkOffline":
+    "Connect to Hum to check this week for conflicts.",
+  "session.week-conflicts.checking": "Checking this week for conflicts…",
+  "session.week-conflicts.checkingTile": "Checking for conflicts…",
+  "session.week-conflicts.checkingMark": "Checking…",
+  "session.week-conflicts.none": "No conflicts found",
+  "session.week-conflicts.found": {
+    one: "{count} conflict found",
+    other: "{count} conflicts found",
+  },
+  "session.week-conflicts.tryAgain": "Try again",
+  "session.week-conflicts.open": "Open {job}",
+  "session.week-conflicts.show": {
+    one: "Show {count} conflict",
+    other: "Show {count} conflicts",
+  },
+  "session.week-conflicts.hide": {
+    one: "Hide {count} conflict",
+    other: "Hide {count} conflicts",
+  },
+  "session.week-conflicts.list": "Conflicts",
   "session.openingBalance.title": "Opening balance",
   "session.openingBalance.value": "Site opening value",
   "session.openingBalance.average": "Average per stock unit",

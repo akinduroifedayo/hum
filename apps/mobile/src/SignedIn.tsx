@@ -1213,7 +1213,11 @@ export function SignedIn({
     void approvals?.connect(online);
     if (online) approvals?.load();
   }, [approvals, profile.syncedAt, connection, networkDown, ready]);
+  // Refresh the list with the restore marker even if the lane's next status
+  // has yet to advance the revision.
+  const restorePending = ready && (store.current?.restorePending() ?? false);
   const workOrderData = useMemo(() => {
+    void restorePending;
     void revision;
     return ready && mayReadRecords && siteId && store.current
       ? workOrdersOf(
@@ -1229,6 +1233,7 @@ export function SignedIn({
     mayReadRecords,
     siteId,
     revision,
+    restorePending,
     flagActor,
     assetNodes,
     approvals,
@@ -1538,6 +1543,16 @@ export function SignedIn({
           },
         );
       },
+      unsent: (table, id) =>
+        store.current
+          ?.outbox()
+          .some(
+            ({ change }) =>
+              change.op === "create" &&
+              change.table === table &&
+              change.record_id === id,
+          ) ?? false,
+      onGone: () => lane.current?.sync(),
       onLost,
     };
   }, [
@@ -2432,6 +2447,7 @@ export function SignedIn({
               }
             : null,
           orders: workOrderData.orders,
+          restorePending,
           similar: {
             reader: similar,
             sync: similarSync,
@@ -2984,7 +3000,7 @@ export function SignedIn({
           if (!problem) onLocalWrite();
           return problem;
         },
-        attach: async (workOrderId, commentId, uri) => {
+        attach: async (workOrderId, commentId, uri, mayQueue) => {
           const result = await attachFile(
             opened,
             server,
@@ -2998,8 +3014,11 @@ export function SignedIn({
               siteId: currentSite(shown).id,
             },
             fileLimit(opened),
+            { mayQueue },
           );
           if (result.ok) onLocalWrite();
+          // Its copy is what uploads. One that can't be queued yet stays.
+          if (result.ok || mayQueue()) await deleteFile(uri);
           return result;
         },
         content: mediaSource,
@@ -3286,6 +3305,7 @@ export function SignedIn({
                   onLocalWrite();
                 },
                 correctedOnWeb,
+                held: (change) => opened?.holdsComment(change) ?? false,
                 componentCorrection: (change) =>
                   opened
                     ? componentCorrectionOf(opened, change, {
@@ -3336,6 +3356,7 @@ export function SignedIn({
                     .outbox()
                     .find(({ change }) => change.change_id === changeId);
                   if (refused && correctedOnWeb(refused.change)) return;
+                  if (refused && opened.holdsComment(refused.change)) return;
                   opened.resend(changeId, fields);
                   onLocalWrite();
                 },

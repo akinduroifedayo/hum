@@ -27,6 +27,8 @@ export function savingSignal(signal: typeof writeSignal) {
   };
 }
 
+type Answer = Awaited<ReturnType<ReservationSource["commit"]>>;
+
 /**
  * A loaded source whose saves always leave the screen fresh or marked failed.
  * The dialog refreshes after "saved" and calls `refreshReview` after "stale".
@@ -50,12 +52,12 @@ export function liveSource(
         }),
       }),
     );
-  return {
-    ...source,
-    async commit(command, token) {
-      let answer: Awaited<ReturnType<ReservationSource["commit"]>> = "unknown";
+  const saving =
+    <C>(commit: (command: C, token?: string) => Promise<Answer>) =>
+    async (command: C, token?: string) => {
+      let answer: Answer = "unknown";
       try {
-        answer = await screen.signal.save(() => source.commit(command, token));
+        answer = await screen.signal.save(() => commit(command, token));
         return answer;
       } finally {
         // Another order or load replaced this one, and may have missed a write.
@@ -66,7 +68,13 @@ export function liveSource(
             screen.put({ ...next, revision: source.revision }),
           );
       }
-    },
+    };
+  return {
+    ...source,
+    commit: saving(source.commit),
+    ...(source.fills && {
+      fills: { ...source.fills, commit: saving(source.fills.commit) },
+    }),
     async refreshReview() {
       screen.put(await reread());
     },

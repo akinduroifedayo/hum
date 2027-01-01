@@ -101,6 +101,7 @@ import { createSitePerformanceService } from "../src/site-performance.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createVendorsService } from "../src/vendors.ts";
+import { createWeekConflictsService } from "../src/week-conflicts.ts";
 import { createWeekPmsService } from "../src/week-pms.ts";
 import { createWorkMovementService } from "../src/work-movement.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
@@ -294,6 +295,7 @@ export function services(
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
+    weekConflicts: createWeekConflictsService({ pool }),
     backlog,
     workMovement: createWorkMovementService({ pool, now }),
     backlogViews: createBacklogViewsService({ pool }),

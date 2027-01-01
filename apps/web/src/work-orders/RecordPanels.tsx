@@ -769,20 +769,22 @@ export function RecordDetails({
                 commentLink.current?.focus();
               }}
             />
-            <button
-              type="button"
-              className="nq-link"
-              aria-expanded={all || record.kind !== null}
-              onClick={() => {
-                const showing = all || record.kind !== null;
-                if (showing) record.setKind(null);
-                setAll(!showing);
-              }}
-            >
-              {all || record.kind !== null
-                ? t("web.orderPage.lessActivity")
-                : t("web.orderPage.allActivity")}
-            </button>
+            {record.gone ? null : (
+              <button
+                type="button"
+                className="nq-link"
+                aria-expanded={all || record.kind !== null}
+                onClick={() => {
+                  const showing = all || record.kind !== null;
+                  if (showing) record.setKind(null);
+                  setAll(!showing);
+                }}
+              >
+                {all || record.kind !== null
+                  ? t("web.orderPage.lessActivity")
+                  : t("web.orderPage.allActivity")}
+              </button>
+            )}
           </>
         ) : null}
       </div>

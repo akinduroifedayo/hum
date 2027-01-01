@@ -10,11 +10,13 @@ import {
   plannerWeekLockOf,
   SessionViewError,
   type WeekBaseline,
+  type WeekConflicts,
   type WeekLockEvent,
   type WeekPm,
   type WeekReport,
   type WeekScheduleChange,
   weekBaselineOf,
+  weekConflictsAnswerOf,
   weekDraftOf,
   weekLockEventOf,
   weekPmsAnswerOf,
@@ -69,6 +71,11 @@ export interface WeekApi {
   week(siteId: string, weekStart: string): Promise<WeekResult<WeekView>>;
   /** The week's PM work orders with their due points and windows (#533). */
   pms(siteId: string, weekStart: string): Promise<WeekResult<WeekPm[]>>;
+  /** People on two jobs at once, and parts several jobs want (#1704). */
+  conflicts(
+    siteId: string,
+    weekStart: string,
+  ): Promise<WeekResult<WeekConflicts>>;
   lock(siteId: string, weekStart: string): Promise<WeekResult<WeekView>>;
   unlock(
     siteId: string,
@@ -265,6 +272,13 @@ function weekPmsOf(body: unknown): WeekPm[] {
   return pms;
 }
 
+function weekConflictsOf(body: unknown): WeekConflicts {
+  const conflicts = weekConflictsAnswerOf(body);
+  if (!conflicts)
+    throw new SessionViewError("answer is not the week's conflicts");
+  return conflicts;
+}
+
 /** Locked weeks and Draft week (#175), online only: none of these queue. */
 export function createWeekApi(fetchImpl: api.Fetch = api.humFetch): WeekApi {
   const call = api.createCaller(fetchImpl, weekErrorOf);
@@ -275,6 +289,12 @@ export function createWeekApi(fetchImpl: api.Fetch = api.humFetch): WeekApi {
       call(path(siteId, weekStart), { method: "GET" }, weekViewOf),
     pms: (siteId, weekStart) =>
       call(`${path(siteId, weekStart)}/pms`, { method: "GET" }, weekPmsOf),
+    conflicts: (siteId, weekStart) =>
+      call(
+        `${path(siteId, weekStart)}/conflicts`,
+        { method: "GET" },
+        weekConflictsOf,
+      ),
     // The CSRF guard refuses an empty body, so the lock sends `{}`.
     lock: (siteId, weekStart) =>
       call(

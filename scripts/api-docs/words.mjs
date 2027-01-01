@@ -778,6 +778,9 @@ export const AREAS = {
     "GET /api/sites/:siteId/weeks/:weekStart/pms": {
       is: "The PMs due in a week.",
     },
+    "GET /api/sites/:siteId/weeks/:weekStart/conflicts": {
+      is: "People planned on two jobs at once in a week, or who may be, and parts that several jobs want and free stock doesn't cover.",
+    },
     "GET /api/sites/:siteId/weeks/:weekStart/draft": {
       is: "Whether Hum can draft this week's schedule now.",
     },

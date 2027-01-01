@@ -89,6 +89,7 @@ function running<Given>(hook: (given: Given) => void) {
   };
   const hooks = {
     useRef: (value: unknown) => slot(() => ({ current: value })).value,
+    useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
     useState(initial: unknown) {
       const s = slot(() => initial);
       const set = (next: unknown) => {

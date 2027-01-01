@@ -51,6 +51,8 @@ export const server = {
   "server.audit.stockTargets.changed": "Stock targets updated",
   "server.audit.stockTargets.minimum": "Minimum",
   "server.audit.stockTargets.maximum": "Maximum",
+  "server.audit.partFill.filled": "Shortage filled from another job",
+  "server.audit.partFill.quantity": "Quantity moved",
   "server.audit.partKit.picked": "Reserved parts picked to staging",
   "server.audit.partKit.markedReady": "Parts kit marked ready",
   "server.audit.partKit.readyCleared": "Parts kit sign-off cleared",

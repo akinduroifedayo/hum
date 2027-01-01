@@ -552,6 +552,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0238_import_equipment_refresh.sql");
         omitted.add("0239_import_work_order_refresh.sql");
         omitted.add("0245_failed_component.sql");
+        omitted.add("0256_part_shortage_fill.sql");
         // Reads what 0227 adds to a work order.
         omitted.add("0257_checklist_findings.sql");
         omitted.add("0258_stop_without_work_order.sql");

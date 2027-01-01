@@ -54,12 +54,14 @@ export function useStepType() {
 /** The icon column: as high as the first line beside it, at every text size. */
 export function Lane({
   icon,
+  strokeWidth,
   color,
   size = iconSize.standard,
   line = 22,
   children,
 }: {
   icon?: IconName;
+  strokeWidth?: number;
   color?: string;
   size?: number;
   /** The line height of the words beside it. */
@@ -70,7 +72,12 @@ export function Lane({
   return (
     <View style={[styles.lane, { height: line * fontScale }]}>
       {icon ? (
-        <Icon name={icon} size={size} color={color ?? colors.textSecondary} />
+        <Icon
+          name={icon}
+          strokeWidth={strokeWidth}
+          size={size}
+          color={color ?? colors.textSecondary}
+        />
       ) : (
         children
       )}
@@ -81,11 +88,13 @@ export function Lane({
 /** Words with their icon in the icon column, or the column left empty. */
 export function StepNote({
   icon,
+  strokeWidth,
   color,
   polite = true,
   children,
 }: {
   icon?: IconName;
+  strokeWidth?: number;
   color?: string;
   /** Read out when it changes. */
   polite?: boolean;
@@ -100,6 +109,7 @@ export function StepNote({
     >
       <Lane
         icon={icon}
+        strokeWidth={strokeWidth}
         color={ink}
         size={phoneSizes.statusIcon}
         line={type.status.lineHeight}

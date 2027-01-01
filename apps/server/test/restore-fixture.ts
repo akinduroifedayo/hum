@@ -343,6 +343,12 @@ function before0245(m: About, files: Map<string, Uint8Array>) {
   }
 }
 
+/** An archive from before 0256 holds no receipt for a filled shortage. */
+export function before0256(m: About, files: Map<string, Uint8Array>) {
+  if (m.records[PART_FILL]) omitEmpty(m, files, PART_FILL);
+}
+const PART_FILL = "work_order_part_fill";
+
 /** An archive from before 0258 says nothing of who may record a stop, how one was planned or how sure its start is. */
 export function before0258(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "stop_observation");
@@ -369,6 +375,7 @@ export function before0258(m: About, files: Map<string, Uint8Array>) {
 /** An archive from before 0230 cannot contain what the AI proposed for an import. */
 export function before0230(m: About, files: Map<string, Uint8Array>) {
   before0259(m, files);
+  before0256(m, files);
   before0258(m, files);
   before0245(m, files);
   omitEmpty(m, files, "import_proposal_decision");
@@ -415,6 +422,7 @@ const FINDING_ANSWERS = "checklist_finding_response";
 /** An archive from before 0226 and 0227 holds no work order an import brought, and no mark that one was undone. */
 export function before0226(m: About, files: Map<string, Uint8Array>) {
   before0259(m, files);
+  before0256(m, files);
   before0257(m, files);
   for (const table of WORK_ORDER_IMPORTS) omitEmpty(m, files, table);
   const path = m.records.work_order?.path;
@@ -432,12 +440,14 @@ export function exportsBefore0226() {
   const copy = CSV_COPIES.find((c) => c.table === "work_order");
   assert.ok(copy?.joins);
   const { columns, joins } = copy;
-  const records = [...WORK_ORDER_IMPORTS, FINDING_ANSWERS].map((name) => {
-    const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
-    assert.ok(entry);
-    Reflect.deleteProperty(EXPORT_RECORDS, name);
-    return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
-  });
+  const records = [...WORK_ORDER_IMPORTS, PART_FILL, FINDING_ANSWERS].map(
+    (name) => {
+      const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+      assert.ok(entry);
+      Reflect.deleteProperty(EXPORT_RECORDS, name);
+      return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+    },
+  );
   copy.columns = Object.fromEntries(
     Object.entries(columns).filter(
       ([name]) => name !== "undone_at" && !name.startsWith("imported_"),

@@ -241,6 +241,7 @@ describe("schema contract", () => {
         "work_order_import",
         "work_order_import_undo",
         "work_order_other_cost",
+        "work_order_part_fill",
         "work_order_part_pick",
         "work_order_part_reservation",
         "work_order_time",

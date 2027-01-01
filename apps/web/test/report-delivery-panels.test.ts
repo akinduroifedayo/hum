@@ -377,7 +377,7 @@ describe("the report header", () => {
         ? renderToStaticMarkup(
             createElement(ToastCard, {
               message: shown,
-              clock: { current: null },
+              clocks: new WeakMap(),
               onDone: () => {},
             }),
           )

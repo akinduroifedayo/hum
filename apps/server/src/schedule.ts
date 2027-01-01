@@ -1,9 +1,11 @@
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  addDays,
   type CrewInput,
   crewProblem,
   isScheduleRefusal,
   normaliseShift,
+  type PlannedJob,
   type ScheduleError,
   type ScheduleSetup,
   type ShiftInput,
@@ -14,6 +16,8 @@ import {
   siteCrewOf,
   sitePersonOf,
   siteShiftOf,
+  type TimeConflict,
+  timeConflicts,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -128,6 +132,43 @@ export async function peopleOf(db: Db, siteId: string): Promise<SitePerson[]> {
     [siteId],
   );
   return res.rows.map(sitePersonOf).filter((x): x is SitePerson => x !== null);
+}
+
+/**
+ * People on two jobs at once where a job is planned for `from` to `to`
+ * (#1704). Work from the days around them counts, since a night shift or a
+ * long job runs over.
+ */
+export async function timeConflictsAt(
+  db: Db,
+  siteId: string,
+  from: string,
+  to: string,
+): Promise<TimeConflict[]> {
+  const site = await db.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id = $1",
+    [siteId],
+  );
+  const jobs = await db.query<PlannedJob & { scheduled_day: string }>(
+    `SELECT id, status, lead_id, assignee_ids, scheduled_day::text AS scheduled_day,
+            scheduled_shift_id, scheduled_start_time,
+            estimated_hours::float8 AS estimated_hours
+     FROM work_order
+     WHERE site_id = $1 AND deleted_at IS NULL AND undone_at IS NULL
+       AND status NOT IN ('complete', 'closed', 'cancelled')
+       AND scheduled_day BETWEEN $2 AND $3 ORDER BY id`,
+    [siteId, addDays(from, -7), addDays(to, 1)],
+  );
+  const within = new Set(
+    jobs.rows
+      .filter((job) => job.scheduled_day >= from && job.scheduled_day <= to)
+      .map((job) => job.id),
+  );
+  return timeConflicts(
+    jobs.rows,
+    await shiftsOf(db, siteId),
+    site.rows[0]?.time_zone ?? "UTC",
+  ).filter((conflict) => conflict.work_order_ids.some((id) => within.has(id)));
 }
 
 async function readShift(db: Db, id: string): Promise<SiteShift> {

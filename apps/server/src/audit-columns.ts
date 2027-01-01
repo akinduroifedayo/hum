@@ -3247,6 +3247,12 @@ export const AUDIT_COLUMNS = perLanguage(
         quantity: count(t("server.audit.partKit.pickedQuantity")),
         staging_spot: literal(t("server.audit.partKit.stagingSpot")),
       },
+      work_order_part_fill: {
+        ...RECORD,
+        ...hidden("site_id", "work_order_id", "demand_id"),
+        source_id: reference(t("server.audit.partReservation.movedFrom")),
+        quantity: count(t("server.audit.partFill.quantity")),
+      },
       serial_spare_repair_cycle: {
         ...RECORD,
         ...hidden(

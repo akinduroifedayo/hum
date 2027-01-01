@@ -476,6 +476,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0239_import_work_order_refresh.sql",
     "0240_report_overview_period.sql",
     "0245_failed_component.sql",
+    "0256_part_shortage_fill.sql",
     "0257_checklist_findings.sql",
     "0258_stop_without_work_order.sql",
     "0259_machine_feeds.sql",

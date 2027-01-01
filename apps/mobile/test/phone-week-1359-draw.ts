@@ -12,6 +12,7 @@ import { codeOf, unbroken } from "../src/work-orders/model.ts";
 import * as weekHours from "../src/work-orders/week-hours.ts";
 import * as weekLock from "../src/work-orders/week-lock.ts";
 import * as weekPm from "../src/work-orders/week-pm-phone.ts";
+import * as weekRowMark from "../src/work-orders/week-row-mark.ts";
 import { type Look, stage } from "./draw-part.ts";
 import { type Drawn, h } from "./render-bar.ts";
 
@@ -24,6 +25,7 @@ const more = [
   "work-orders/WeekParts.tsx",
   "work-orders/WeekAgendaRows.tsx",
   "work-orders/WeekPmParts.tsx",
+  "work-orders/WeekConflicts.tsx",
   "work-orders/WeekBacklogSheet.tsx",
   "work-orders/WeekGroupSheet.tsx",
   "work-orders/WeekLockSheets.tsx",
@@ -99,6 +101,7 @@ const base = {
   ...weekLock,
   ...weekPm,
   ...weekHours,
+  ...weekRowMark,
   choiceLook,
   t,
   tabLabels,

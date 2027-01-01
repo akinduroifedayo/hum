@@ -956,6 +956,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
       [suggestion.status, suggestion.body.error],
       [403, "person_only"],
     );
+    const sources = await call(key, "GET", `${url}/part-shortage-fills`);
+    assert.deepEqual(
+      [sources.status, sources.body.error],
+      [403, "person_only"],
+    );
   });
 
   it("shows a key a site's approval rules in order, and what an Admin picks from only to an Admin", async () => {

@@ -7,9 +7,11 @@ import {
   type PmRecoverySuggestion,
   parsePmRecoverySuggestion,
   plannerWeekLockOf,
+  type WeekConflicts,
   type WeekPm,
   type WeekReport,
   weekBaselineOf,
+  weekConflictsAnswerOf,
   weekDraftOf,
   weekLockEventOf,
   weekPmsAnswerOf,
@@ -56,6 +58,8 @@ export type DraftAnswer =
 export interface WeekApi {
   /** The week's PMs as Hum reads them (#533), for the phone to show and keep. */
   pms(weekStart: string): Promise<Answer<WeekPm[], WeekError>>;
+  /** People on two jobs at once, and parts several jobs want (#1704). */
+  conflicts(weekStart: string): Promise<Answer<WeekConflicts, WeekError>>;
   lock(weekStart: string): Promise<Answer<WeekAnswer, WeekError>>;
   unlock(
     weekStart: string,
@@ -205,6 +209,12 @@ function parseWeekPms(body: unknown): WeekPm[] {
   return pms;
 }
 
+function parseConflicts(body: unknown): WeekConflicts {
+  const conflicts = weekConflictsAnswerOf(body);
+  if (!conflicts) throw new Error("not the week's conflicts");
+  return conflicts;
+}
+
 function parseAvailable(body: unknown): boolean {
   if (!isRecord(body) || typeof body.available !== "boolean")
     throw new Error("not an answer");
@@ -235,6 +245,12 @@ export function weekApi(
     `/api/sites/${encodeURIComponent(siteId)}/weeks/${encodeURIComponent(weekStart)}`;
   const order = (id: string) => `/api/work-orders/${encodeURIComponent(id)}`;
   return {
+    conflicts: (weekStart) =>
+      call(
+        `${week(weekStart)}/conflicts`,
+        { method: "GET", secret: true, token },
+        parseConflicts,
+      ),
     pms: (weekStart) =>
       call(
         `${week(weekStart)}/pms`,

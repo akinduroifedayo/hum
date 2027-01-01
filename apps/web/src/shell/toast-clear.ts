@@ -39,8 +39,28 @@ export function watchPlace(
   toast: HTMLElement,
   dialog: HTMLElement,
   tell: (place: ReturnType<typeof clearPlace>) => void,
+  warning?: HTMLElement | null,
 ) {
-  const look = () =>
+  const look = () => {
+    if (warning) {
+      // Only the part of the warning showing inside the scrolling body counts.
+      const bounds = toast.getBoundingClientRect();
+      const clip = warning
+        .closest?.(".at-dialog-body")
+        ?.getBoundingClientRect();
+      const lines = warning.getClientRects?.() ?? [
+        warning.getBoundingClientRect(),
+      ];
+      const covered = Array.from(lines).some(
+        (line) =>
+          Math.max(bounds.top, line.top, clip?.top ?? -Infinity) <
+            Math.min(bounds.bottom, line.bottom, clip?.bottom ?? Infinity) &&
+          Math.max(bounds.left, line.left, clip?.left ?? -Infinity) <
+            Math.min(bounds.right, line.right, clip?.right ?? Infinity),
+      );
+      tell(covered ? null : "rest");
+      return;
+    }
     tell(
       clearPlace(
         toast.getBoundingClientRect(),
@@ -54,14 +74,25 @@ export function watchPlace(
         innerHeight,
       ),
     );
+  };
   look();
   // Drawn before this frame is painted, so it never lies on a dialog that grew.
-  const resize = new ResizeObserver(() => flushSync(look));
+  const beforePaint = () => flushSync(look);
+  const resize = new ResizeObserver(beforePaint);
   resize.observe(dialog);
   resize.observe(toast);
+  if (warning) {
+    resize.observe(warning);
+    dialog.addEventListener("scroll", beforePaint, true);
+    dialog.addEventListener("animationend", look);
+  }
   window.addEventListener("resize", look);
   return () => {
     resize.disconnect();
+    if (warning) {
+      dialog.removeEventListener("scroll", beforePaint, true);
+      dialog.removeEventListener("animationend", look);
+    }
     window.removeEventListener("resize", look);
   };
 }
