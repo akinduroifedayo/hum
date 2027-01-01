@@ -6,7 +6,7 @@ import {
   creditedWords,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { markMotion } from "@/menu.tsx";
 import type { AuditEntryView } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
@@ -28,6 +28,7 @@ import {
   SourceTile,
 } from "./AuditEntry.tsx";
 import { AuditContext } from "./RecordActivity.tsx";
+import { needsScrollStop } from "./scroll-stop.ts";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -60,6 +61,31 @@ export function EntryRail({
   useEffect(() => {
     if (overlay) closeRef.current?.focus();
   }, [overlay]);
+  const titleId = useId();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [scrollStop, setScrollStop] = useState(false);
+  // No list of what it reads: each render can change what the body holds.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const look = () =>
+      setScrollStop(
+        needsScrollStop({
+          scrollHeight: body.scrollHeight,
+          clientHeight: body.clientHeight,
+          hasControl: body.querySelector("a[href], button") !== null,
+          focused: document.activeElement === body,
+        }),
+      );
+    // The parts too: larger text or a value shown in full grows only them.
+    const watch = new ResizeObserver(look);
+    for (const part of [body, ...body.children]) watch.observe(part);
+    body.addEventListener("blur", look);
+    return () => {
+      watch.disconnect();
+      body.removeEventListener("blur", look);
+    };
+  });
   const onOpenRule = useContext(AuditContext)?.onOpenRule;
   const { ruleId } = entry;
   const role = roleText(entry);
@@ -95,8 +121,18 @@ export function EntryRail({
           <Icon id="close" size={iconSize.small} />
         </button>
       </div>
-      <div className="rail-body audit-rail-body">
-        <p className="audit-rail-title">{auditEntryTitle(entry)}</p>
+      <div
+        ref={bodyRef}
+        className="rail-body audit-rail-body"
+        {...(scrollStop && {
+          tabIndex: 0,
+          role: "group",
+          "aria-labelledby": titleId,
+        })}
+      >
+        <p id={titleId} className="audit-rail-title">
+          {auditEntryTitle(entry)}
+        </p>
         <Marks entry={entry} />
         <p className="audit-rail-record">
           <Icon id={recordIcon(entry.table)} size={14} />
