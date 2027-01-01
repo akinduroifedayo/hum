@@ -6,10 +6,18 @@ import {
   plannedChoices,
 } from "./asset-downtime.ts";
 import { checklistValueOf } from "./checklist.ts";
+import { failedComponentLabel } from "./close-out.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
 import { movementMoney, pendingStockReview } from "./part-issue.ts";
 import { isRequestState } from "./requests.ts";
+import {
+  type FailedAnswer,
+  failedChoices,
+  failedLabel,
+  failedQuestion,
+  stopReasonLabel,
+} from "./stop-answers.ts";
 import { plannedLabel } from "./stop-view.ts";
 import { parseTriageDecision } from "./triage.ts";
 import {
@@ -656,6 +664,19 @@ export function wasNowOf(
         was: unsure(was?.start_uncertain),
         now: unsure(fields.start_uncertain),
       });
+    const words = (value: unknown) =>
+      isObject(value) && typeof value.text === "string" ? value.text : null;
+    const failed = (value: unknown) =>
+      failedChoices.includes(value as FailedAnswer)
+        ? failedLabel(value as FailedAnswer)
+        : null;
+    for (const [key, field, show] of [
+      ["stop_reason", stopReasonLabel(), words],
+      ["failed", failedQuestion(), failed],
+      ["component", failedComponentLabel(), words],
+    ] as const)
+      if (fields[key] !== undefined)
+        rows.push({ field, was: show(was?.[key]), now: show(fields[key]) });
     // Never which one: the reader may not be able to open it.
     if (
       command?.kind === "downtime_link" ||

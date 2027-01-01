@@ -1,6 +1,12 @@
 import { isObject } from "./parse.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { isAssignedTo, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
+import {
+  type AnswerStamps,
+  answerStampsOf,
+  type StopAnswers,
+  stopAnswersOf,
+} from "./stop-answers.ts";
 import { moveReasonProblem } from "./work-order-lifecycle.ts";
 
 export interface DowntimeTimes {
@@ -18,7 +24,10 @@ export interface StopFacts {
   start_uncertain: boolean;
 }
 
-export interface NewAssetDowntime extends DowntimeTimes, StopFacts {
+export interface NewAssetDowntime
+  extends DowntimeTimes,
+    StopFacts,
+    StopAnswers {
   asset_id: string;
   /** Null for a stop with no work order, or with one this reader can't open. */
   work_order_id: string | null;
@@ -28,6 +37,8 @@ export interface AssetDowntime extends NewAssetDowntime {
   id: string;
   site_id: string;
   version: number;
+  /** Who gave each answer. Left out by a server from before #1736. */
+  answered?: AnswerStamps;
 }
 
 /** A stop with a work order its reader can open. */
@@ -40,7 +51,10 @@ export type DowntimeCommand =
       reason: string;
       from_version: number;
     } & DowntimeTimes &
-      Partial<StopFacts>)
+      Partial<StopFacts> &
+      StopAnswers)
+  /** Answers nobody has given yet. Changing one that is there is a correction (#1736). */
+  | ({ kind: "downtime_classify" } & StopAnswers)
   | { kind: "downtime_link"; work_order_id: string }
   | { kind: "downtime_unlink"; reason: string; from_version: number };
 
@@ -51,10 +65,24 @@ export interface AssetStop extends AssetDowntime {
   recorded_by: string | null;
   /** When Hum first held it, ISO 8601. */
   reached_at: string;
+  /** What others who reported this same stop answered (#1736). */
+  also_reported?: StopAccount[];
+}
+
+/** Another person's account of a stop, with the answers they gave. */
+export interface StopAccount
+  extends StopAnswers,
+    Pick<StopFacts, "planned" | "start_uncertain"> {
+  id: string;
+  stopped_at: string;
+  recorded_by_id: string;
+  recorded_by: string | null;
+  reached_at: string;
 }
 
 export const downtimeCommandAction = {
   downtime_restart: ["recordAssetDowntime", "recordStopWithoutWorkOrder"],
+  downtime_classify: ["recordAssetDowntime", "recordStopWithoutWorkOrder"],
   downtime_correct: "correctAssetDowntime",
   downtime_link: "linkAssetDowntime",
   downtime_unlink: "correctAssetDowntime",
@@ -114,11 +142,13 @@ export function newAssetDowntimeOf(value: unknown): NewAssetDowntime | null {
     value.work_order_id == null ? null : uuid(value.work_order_id);
   const times = downtimeTimesOf(value);
   const facts = stopFactsOf(value);
+  const answers = stopAnswersOf(value);
   return asset_id &&
     (work_order_id || value.work_order_id == null) &&
     times &&
-    facts
-    ? { asset_id, work_order_id, ...times, ...facts }
+    facts &&
+    answers
+    ? { asset_id, work_order_id, ...times, ...facts, ...answers }
     : null;
 }
 
@@ -157,7 +187,15 @@ export function assetDowntimeOf(value: unknown): AssetDowntime | null {
     typeof value.version === "number" &&
     Number.isInteger(value.version) &&
     value.version >= 0
-    ? { id, site_id, ...input, version: value.version }
+    ? {
+        id,
+        site_id,
+        ...input,
+        version: value.version,
+        ...(isObject(value.answered) && {
+          answered: answerStampsOf(value.answered),
+        }),
+      }
     : null;
 }
 
@@ -178,6 +216,19 @@ export function parseDowntimeCommand(value: unknown): DowntimeCommand | null {
     const work_order_id = uuid(value.work_order_id);
     return work_order_id ? { kind: value.kind, work_order_id } : null;
   }
+  if (value.kind === "downtime_classify") {
+    const answers = stopAnswersOf(value);
+    if (!answers) return null;
+    const { stop_reason, failed, component } = answers;
+    const given = {
+      ...(stop_reason && { stop_reason }),
+      ...(failed && { failed }),
+      ...(component && { component }),
+    };
+    return Object.keys(given).length > 0
+      ? { kind: value.kind, ...given }
+      : null;
+  }
   if (
     (value.kind !== "downtime_correct" && value.kind !== "downtime_unlink") ||
     typeof value.reason !== "string" ||
@@ -193,8 +244,9 @@ export function parseDowntimeCommand(value: unknown): DowntimeCommand | null {
     return { kind: value.kind, reason, from_version };
   const times = downtimeTimesOf(value);
   const facts = stopFactsOf(value);
+  const answers = stopAnswersOf(value);
   // An older client corrects the times alone and leaves the rest as it was.
-  return times && facts
+  return times && facts && answers
     ? {
         kind: value.kind,
         ...times,
@@ -202,6 +254,7 @@ export function parseDowntimeCommand(value: unknown): DowntimeCommand | null {
         ...(value.start_uncertain !== undefined && {
           start_uncertain: facts.start_uncertain,
         }),
+        ...answers,
         reason,
         from_version,
       }

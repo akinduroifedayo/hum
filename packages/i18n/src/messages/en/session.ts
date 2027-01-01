@@ -1999,6 +1999,12 @@ export const session = {
   "session.stop-view.planned": "Planned",
   "session.stop-view.unplanned": "Unplanned",
   "session.stop-view.unknown": "Unknown",
+  "session.stopReasons.unknown": "Unknown reason",
+  "session.stopAnswers.reason": "Why it stopped",
+  "session.stopAnswers.failed": "Did this machine fail?",
+  "session.stopAnswers.failed.yes": "Yes",
+  "session.stopAnswers.failed.no": "No",
+  "session.stopAnswers.failed.unknown": "Unknown",
   "session.role-matrix.stopGrant": "Set for each person at a site, not by role",
   "session.role-matrix.roleMatrixQualifier.3":
     "A Requester only where the site requires sign-in",

@@ -333,7 +333,7 @@ function byType<T>(
   return out as Record<WorkType, T>;
 }
 
-function pickListOf(value: unknown): PickEntry[] | null {
+export function pickListOf(value: unknown): PickEntry[] | null {
   if (!Array.isArray(value)) return null;
   const read = value.map(pickEntryOf);
   return read.every((e) => e !== null) ? read : null;
@@ -379,10 +379,11 @@ export function parseCloseOutSetting(value: unknown): CloseOutSetting | null {
 // The close-out itself.
 
 /** A pick from a list: the entry's name as given, or Other with its words. */
-export interface PickValue {
+// A type, not an interface, so a stop that holds one is JSON to a phone's outbox.
+export type PickValue = {
   key: string;
   text: string;
-}
+};
 
 /** A part typed with a quantity, kept as typed until the catalogue (Q11). */
 export interface PartUsed {
@@ -457,7 +458,8 @@ export const MAX_PART_QUANTITY = 1_000_000;
 export const MAX_CLOSE_OUT_NOTE_LENGTH = 2000;
 export const MAX_CONFIRM_NOTE_LENGTH = 500;
 
-function pickValueOf(value: unknown): PickValue | null | undefined {
+/** Null for none, undefined when it can't be read. */
+export function pickValueOf(value: unknown): PickValue | null | undefined {
   if (value === null) return null;
   if (
     !isObject(value) ||
@@ -470,7 +472,10 @@ function pickValueOf(value: unknown): PickValue | null | undefined {
   return { key: value.key, text: value.text };
 }
 
-function componentOf(value: unknown): FailedComponent | null | undefined {
+/** Null for none, undefined when it can't be read. */
+export function componentOf(
+  value: unknown,
+): FailedComponent | null | undefined {
   if (value === null) return null;
   if (!isObject(value) || !isText(value.text, MAX_OTHER_LENGTH))
     return undefined;
@@ -654,11 +659,19 @@ export function componentChoices(known: ComponentsKnown): ComponentChoice[] {
 }
 
 /** The name a component goes by now, or null when the work order can't name it. */
-function componentName(
+const componentName = (
   component: FailedComponent,
   known: ComponentsKnown | undefined,
+): string | null =>
+  known && componentOffered(known.workType)
+    ? componentNameOn(component, known)
+    : null;
+
+/** The same for any machine: one of its own parts, or a name on the site's list. */
+export function componentNameOn(
+  component: FailedComponent,
+  known: Pick<ComponentsKnown, "assetId" | "assets" | "entries">,
 ): string | null {
-  if (!known || !componentOffered(known.workType)) return null;
   // Retired since it was picked with no signal is still what was picked.
   return component.kind === "asset"
     ? (assetsInside(known.assetId, known.assets).find(
@@ -1359,7 +1372,7 @@ const MAX_PICKS = 100;
 /** The most names a site's component list holds, retired ones too (#1725). */
 export const MAX_COMPONENTS = MAX_PICKS;
 
-function entryInputsOf(value: unknown): PickEntryInput[] | null {
+export function entryInputsOf(value: unknown): PickEntryInput[] | null {
   if (!Array.isArray(value) || value.length > MAX_PICKS) return null;
   const out: PickEntryInput[] = [];
   for (const e of value) {
@@ -1415,7 +1428,7 @@ export type CloseOutSettingError =
   | { error: "closeout_entry_kept" }
   | { error: "closeout_entry_name_taken" };
 
-function savedList(
+export function savedList(
   before: readonly PickEntry[],
   input: readonly PickEntryInput[],
   stamp: { by: string; at: string; newKey: () => string },
