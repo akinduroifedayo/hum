@@ -523,7 +523,10 @@ export function CloseOutEditor({
   const [editingHeight, setEditingHeight] = useState(0);
   const checkRegion = useRef<HTMLDivElement>(null);
   const checkReturn = useRef<{ proposalTop?: number | undefined } | null>(null);
+  // Hum came back while a check begun before that was still pending.
+  const missedReconnect = useRef(false);
   const startCheck = (automatic: boolean) => {
+    missedReconnect.current = false;
     const button = document.getElementById?.(`${base}-check`);
     setByProposal(!finalMove && review?.action?.press === "confirm_draft");
     setEditingHeight(0);
@@ -544,7 +547,8 @@ export function CloseOutEditor({
     startCheck(automatic);
     const latest = await onCheck();
     setChecking(false);
-    if (!latest) checkReturn.current = null;
+    if (latest) missedReconnect.current = false;
+    else checkReturn.current = null;
     return latest;
   };
   useLayoutEffect(() => {
@@ -618,8 +622,17 @@ export function CloseOutEditor({
   reconnect.current = () => {
     if (!review?.check || !onCheck) return onReconnect();
     onRetryLists();
-    if (!checking) void checkChoices(true);
+    if (checking) missedReconnect.current = true;
+    else void checkChoices(true);
   };
+  // The pending check failed, so read once more. This waits for the render
+  // after it, to compare with what the guest has typed by now. Offline, it
+  // sends nothing: the next reconnect checks.
+  useEffect(() => {
+    if (checking || !missedReconnect.current) return;
+    missedReconnect.current = false;
+    void checkChoices(true);
+  }, [checking]);
   const choices =
     review &&
     choiceControls(

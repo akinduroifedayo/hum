@@ -6779,6 +6779,319 @@ describe("guest recovery across visits", () => {
       assert.equal(checkedResult(guest), words.savedForLater);
     });
 
+    it("automatically checks when a pre-reconnect manual read fails after reconnect", async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      server.hold = true;
+      guest.tap("Check again");
+      await guest.settled();
+      const fail = server.waiting.shift();
+      assert.ok(fail);
+      const reads = server.reads;
+      for (const value of [false, true]) {
+        Object.defineProperty(navigator, "onLine", {
+          value,
+          configurable: true,
+        });
+        guest.renderShell();
+        await guest.settled();
+      }
+      server.hold = false;
+      fail(DOWN);
+      for (const accept of server.waiting.splice(0)) accept();
+      await guest.settled();
+      assert.equal(supplied.length, 1);
+      assert.equal(server.stored?.note, NOTE);
+      assert.equal(
+        server.reads,
+        reads + 1,
+        JSON.stringify({
+          warningStillVisible: guest
+            .rows()
+            .some((e) => [e.props.children].flat().includes("Check again")),
+          receipt: checkedResult(guest) ?? null,
+        }),
+      );
+      assert.equal(checkedResult(guest), words.savedForLater);
+    });
+
+    describe("a reconnect while a check is pending", () => {
+      const connection = async (guest: Guest, ...states: boolean[]) => {
+        for (const value of states) {
+          Object.defineProperty(navigator, "onLine", {
+            value,
+            configurable: true,
+          });
+          guest.renderShell();
+          await guest.settled();
+        }
+      };
+      afterEach(() => {
+        Object.defineProperty(navigator, "onLine", {
+          value: true,
+          configurable: true,
+        });
+      });
+      const warned = (guest: Guest) =>
+        guest
+          .rows()
+          .some((e) => [e.props.children].flat().includes("Check again"));
+      /** A save Hum took but never answered, with Check again pressed. */
+      async function pendingCheck() {
+        const { server, outcomes, supplied } = guardedHum();
+        const guest = await open(server);
+        guest.note(NOTE);
+        server.write({ note: "Staff" });
+        guest.ask();
+        await guest.settled();
+        guest.choice("note").onChange();
+        outcomes.push("commit-and-lose");
+        await guest.press(words.saveForLater);
+        server.hold = true;
+        guest.tap("Check again");
+        await guest.settled();
+        assert.equal(server.waiting.length, 1);
+        const before = server.reads;
+        return {
+          server,
+          supplied,
+          guest,
+          /** Detail reads since Check again was pressed. */
+          more: () => server.reads - before,
+          /** Answers the oldest pending read. Later ones aren't held. */
+          answer: async (got?: Answer, hold = false) => {
+            server.hold = hold;
+            const settle = server.waiting.shift();
+            assert.ok(settle);
+            settle(got);
+            await guest.settled();
+          },
+        };
+      }
+
+      it("reads once for several reconnects, only after the pending read fails", async () => {
+        const { guest, server, supplied, more, answer } = await pendingCheck();
+        await connection(guest, false, true, false, true, false, true);
+        assert.equal(more(), 0);
+        await answer(DOWN);
+        assert.equal(more(), 1);
+        assert.equal(supplied.length, 1);
+        assert.equal(server.stored?.note, NOTE);
+        assert.equal(checkedResult(guest), words.savedForLater);
+        assert.equal(warned(guest), false);
+      });
+
+      it("reads no more when the pending read succeeds", async () => {
+        const { guest, supplied, more, answer } = await pendingCheck();
+        await connection(guest, false, true, false, true);
+        await answer();
+        assert.equal(more(), 0);
+        assert.equal(supplied.length, 1);
+        assert.equal(checkedResult(guest), words.savedForLater);
+        // The reconnect was used up: only a new one reads again.
+        await guest.settled();
+        assert.equal(more(), 0);
+        await connection(guest, false, true);
+        assert.equal(more(), 1);
+        assert.equal(supplied.length, 1);
+      });
+
+      it("reads no more when another read finds the job complete first", async () => {
+        const { guest, server, supplied, more, answer } = await pendingCheck();
+        await connection(guest, false, true);
+        server.hold = false;
+        server.become("complete");
+        guest.ask();
+        await guest.settled();
+        assert.ok(!guest.parts.includes("CloseOutEditor"));
+        await answer(DOWN);
+        assert.equal(more(), 1);
+        assert.equal(supplied.length, 1);
+        assert.ok(!guest.parts.includes("CloseOutEditor"));
+      });
+
+      for (const by of ["reconnect", "Check again"])
+        it(`recovers by ${by} after the follow-up fails too`, async () => {
+          const { guest, server, supplied, more, answer } =
+            await pendingCheck();
+          await connection(guest, false, true);
+          server.fail.detail = DOWN;
+          await answer(DOWN);
+          // One follow-up for one reconnect, then it stops.
+          assert.equal(more(), 1);
+          assert.equal(warned(guest), true);
+          assert.equal(guest.control("Check again").disabled, false);
+          assert.equal(checkedResult(guest), undefined);
+          if (by === "reconnect") await connection(guest, false, true);
+          else await guest.press("Check again");
+          assert.equal(more(), 2);
+          assert.equal(supplied.length, 1);
+          assert.equal(checkedResult(guest), words.savedForLater);
+        });
+
+      it("follows up again for a reconnect during the follow-up", async () => {
+        const { guest, supplied, more, answer } = await pendingCheck();
+        await connection(guest, false, true);
+        await answer(DOWN, true);
+        assert.equal(more(), 1);
+        await connection(guest, false, true);
+        assert.equal(more(), 1);
+        await answer(DOWN);
+        assert.equal(more(), 2);
+        assert.equal(supplied.length, 1);
+        assert.equal(checkedResult(guest), words.savedForLater);
+      });
+
+      for (const states of [[false], [false, true, false]])
+        it(`sends nothing offline, then recovers on the next reconnect: ${states}`, async () => {
+          const { guest, supplied, more, answer } = await pendingCheck();
+          await connection(guest, ...states);
+          await answer(DOWN);
+          assert.equal(more(), 0);
+          assert.equal(warned(guest), true);
+          await connection(guest, true);
+          assert.equal(more(), 1);
+          assert.equal(supplied.length, 1);
+          assert.equal(checkedResult(guest), words.savedForLater);
+        });
+
+      it("reads once when the failure and the reconnect render together", async () => {
+        const { guest, server, supplied, more } = await pendingCheck();
+        await connection(guest, false, true, false);
+        server.hold = false;
+        server.waiting.shift()?.(DOWN);
+        // No render until both have landed.
+        for (let i = 0; i < 4; i++) await land();
+        await connection(guest, true);
+        assert.equal(more(), 1);
+        assert.equal(supplied.length, 1);
+        assert.equal(checkedResult(guest), words.savedForLater);
+      });
+
+      for (const to of ["job", "guest"])
+        it(`reads nothing for an editor left for another ${to}`, async () => {
+          const { guest, server, supplied, more, answer } =
+            await pendingCheck();
+          await connection(guest, false, true);
+          server.hold = false;
+          server.blank();
+          if (to === "job") guest.leave();
+          else guest.signIn("g2");
+          await guest.reopen(to === "job" ? OTHER : WO);
+          assert.equal(more(), 1);
+          guest.note("Other typing");
+          await answer(DOWN);
+          assert.equal(more(), 1);
+          assert.equal(supplied.length, 1);
+          assert.equal(guest.shows.note, "Other typing");
+          assert.equal(checkedResult(guest), undefined);
+        });
+
+      for (const end of ["complete", "cancelled", "revoked"])
+        it(`adds no read or result when the check finds the job ${end}`, async () => {
+          const { guest, server, supplied, more, answer } =
+            await pendingCheck();
+          await connection(guest, false, true);
+          if (end === "revoked") await answer(GONE);
+          else {
+            server.become(end);
+            await answer(server.now());
+          }
+          assert.equal(more(), 0);
+          assert.equal(supplied.length, 1);
+          assert.ok(!guest.parts.includes("CloseOutEditor"));
+          assert.equal(guest.parts.includes("Retry"), end === "revoked");
+        });
+
+      it("shows the job complete when only the follow-up finds it so", async () => {
+        const { guest, server, supplied, more, answer } = await pendingCheck();
+        await connection(guest, false, true);
+        server.become("complete");
+        await answer(DOWN);
+        assert.equal(more(), 1);
+        assert.equal(supplied.length, 1);
+        assert.ok(guest.parts.includes("CloseOutSummary"));
+      });
+
+      for (const on of ["a field", "the page"])
+        it(`keeps newer typing, and the focus on ${on}`, async () => {
+          const { guest, server, supplied, more, answer } =
+            await pendingCheck();
+          const body = {};
+          const field = { id: "note", matches: () => true };
+          Object.assign(document, {
+            body,
+            activeElement: field,
+            getElementById: (id: string) => ({
+              focus: () => Object.assign(document, { activeElement: { id } }),
+            }),
+          });
+          await connection(guest, false, true);
+          guest.note("Check the gasket");
+          await answer(DOWN, true);
+          assert.equal(more(), 1);
+          assert.equal(document.activeElement, field);
+          assert.equal(guest.shows.note, "Check the gasket");
+          // The follow-up is automatic, so its result takes no focus either.
+          const focused = on === "a field" ? field : body;
+          Object.assign(document, { activeElement: focused });
+          await answer();
+          assert.equal(document.activeElement, focused);
+          assert.equal(guest.shows.note, "Check the gasket");
+          assert.equal(server.stored?.note, NOTE);
+          assert.equal(supplied.length, 1);
+          assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
+        });
+
+      it("keeps an edit to Hum's proposal typed while the first check was pending", async () => {
+        const { server, supplied } = guardedHum();
+        server.extra = independentProposal();
+        let confirms = 0;
+        Object.assign(server.works, {
+          confirmCloseOut: async () => {
+            confirms++;
+            return DOWN;
+          },
+        });
+        const guest = await open(server);
+        guest.note(NOTE);
+        server.write({ note: "Staff" });
+        guest.ask();
+        await guest.settled();
+        guest.choice("note").onChange();
+        guest.draft("ConfirmAll");
+        await guest.settled();
+        const sent = supplied.length;
+        server.hold = true;
+        guest.tap("Check again");
+        await guest.settled();
+        const reads = server.reads;
+        await connection(guest, false, true);
+        guest.proposal().onEdits({ cause: { key: "other", text: "Grit" } });
+        server.hold = false;
+        server.waiting.shift()?.(DOWN);
+        await guest.settled();
+        assert.equal(server.reads, reads + 1);
+        assert.equal(supplied.length, sent);
+        assert.equal(confirms, 1);
+        assert.equal(
+          checkedResult(guest),
+          "Your note was saved. The proposal wasn’t confirmed.",
+        );
+        assert.deepEqual(guest.proposal().edits.cause, {
+          key: "other",
+          text: "Grit",
+        });
+      });
+    });
+
     it("reports a dropped move when reconnect releases the editor before the check callback", async () => {
       const server = hum();
       const guest = await open(server);
