@@ -193,7 +193,7 @@ export function WorkReportBody({
     return (
       <>
         <Card>
-          <Answer report={report} at={at} />
+          <WorkHeadline report={report} at={at} />
           <MovementChart read={read} report={report} at={at} row={row} />
           <Periods
             key={`${report.from}:${report.to}`}
@@ -418,7 +418,13 @@ function DatesControl({
   );
 }
 
-function Answer({ report, at }: { report: DatedWorkReport; at: WorkDaysAt }) {
+function WorkHeadline({
+  report,
+  at,
+}: {
+  report: DatedWorkReport;
+  at: WorkDaysAt;
+}) {
   const { colors, type } = useShell();
   const why = workWhy(report, at);
   return (
