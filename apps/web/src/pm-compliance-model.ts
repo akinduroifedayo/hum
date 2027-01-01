@@ -10,6 +10,8 @@ import {
   type PmCycleOutcome,
   type PmRecoveryStatus,
   pmComplianceScopeKey,
+  pmCoverageExceptionRole,
+  type Session,
 } from "@hum/session";
 import type { IconId, Layout } from "./shell-model.ts";
 
@@ -22,6 +24,16 @@ export {
   pmComplianceScopeKey,
 } from "@hum/session";
 
+/** Whether a person may document an exception, over the roles the server counts. */
+export const mayExceptPm = (
+  { rolesAt, companyRole }: Pick<Session, "rolesAt" | "companyRole">,
+  siteCode: string,
+): boolean =>
+  pmCoverageExceptionRole([
+    ...(rolesAt[siteCode] ?? []),
+    ...(companyRole ? [companyRole] : []),
+  ]) !== null;
+
 export const PM_COMPLIANCE_MENU = [7, 30, 90] as const;
 
 /** Every outcome's mark, all in neutral ink (DESIGN.md › PM compliance). */
@@ -30,7 +42,7 @@ export const pmComplianceOutcomeIcons: Record<PmCycleOutcome, IconId> = {
   early: "timer",
   late: "clock",
   overdue: "warning",
-  skipped: "ban",
+  skipped: "close",
   paused: "pause",
   switched_off: "power",
 };
@@ -126,11 +138,14 @@ export function pmComplianceListRows(totals: PmComplianceTotals): {
 export interface PmComplianceSheetState {
   list: PmComplianceGroup | null;
   cycles: { scope: PmComplianceScope; count: number } | null;
+  /** Just one cycle, by its key on the page. */
+  one?: string;
 }
 
 export type PmComplianceSheetAction =
   | { kind: "cycles"; scope: PmComplianceScope; count: number }
   | { kind: "list"; group: PmComplianceGroup }
+  | { kind: "one"; one: string; number: PmCycleOutcome }
   | { kind: "back" }
   | { kind: "again"; sheet: PmComplianceSheetState }
   | { kind: "close" };
@@ -147,6 +162,15 @@ export function pmComplianceSheetNext(
       };
     case "list":
       return { list: action.group, cycles: null };
+    case "one":
+      return {
+        list: null,
+        one: action.one,
+        cycles: {
+          scope: { number: action.number, group: { kind: "site" } },
+          count: 1,
+        },
+      };
     case "back":
       return state?.list ? { list: state.list, cycles: null } : null;
     case "again":
@@ -168,12 +192,15 @@ export const pmCompliancePeriodKey = (period: PmCompliancePeriod): string =>
 export const pmComplianceSheetKey = ({
   list,
   cycles,
+  one,
 }: PmComplianceSheetState): string =>
-  list
-    ? pmComplianceListKey(list)
-    : cycles
-      ? pmComplianceScopeKey(cycles.scope)
-      : "";
+  one !== undefined
+    ? one
+    : list
+      ? pmComplianceListKey(list)
+      : cycles
+        ? pmComplianceScopeKey(cycles.scope)
+        : "";
 
 /**
  * Whether the shown numbers are fresh, and which failure sits above them.

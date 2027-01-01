@@ -25763,6 +25763,9 @@
               "counts": {
                "type": "object",
                "properties": {
+                "early": {
+                 "type": "number"
+                },
                 "skipped": {
                  "type": "number"
                 },
@@ -25778,20 +25781,17 @@
                 "on_time": {
                  "type": "number"
                 },
-                "early": {
-                 "type": "number"
-                },
                 "overdue": {
                  "type": "number"
                 }
                },
                "required": [
+                "early",
                 "skipped",
                 "paused",
                 "late",
                 "switched_off",
                 "on_time",
-                "early",
                 "overdue"
                ]
               },
@@ -25799,6 +25799,12 @@
                "description": "Each counted outcome over due, rounded on its own.",
                "type": "object",
                "properties": {
+                "early": {
+                 "type": [
+                  "null",
+                  "number"
+                 ]
+                },
                 "skipped": {
                  "type": [
                   "null",
@@ -25817,12 +25823,6 @@
                   "number"
                  ]
                 },
-                "early": {
-                 "type": [
-                  "null",
-                  "number"
-                 ]
-                },
                 "overdue": {
                  "type": [
                   "null",
@@ -25831,10 +25831,10 @@
                 }
                },
                "required": [
+                "early",
                 "skipped",
                 "late",
                 "on_time",
-                "early",
                 "overdue"
                ]
               },
@@ -25894,6 +25894,9 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
@@ -25909,20 +25912,17 @@
                  "on_time": {
                   "type": "number"
                  },
-                 "early": {
-                  "type": "number"
-                 },
                  "overdue": {
                   "type": "number"
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "paused",
                  "late",
                  "switched_off",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -25930,6 +25930,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -25948,12 +25954,6 @@
                    "number"
                   ]
                  },
-                 "early": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -25962,10 +25962,10 @@
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "late",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -26012,6 +26012,9 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
@@ -26027,20 +26030,17 @@
                  "on_time": {
                   "type": "number"
                  },
-                 "early": {
-                  "type": "number"
-                 },
                  "overdue": {
                   "type": "number"
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "paused",
                  "late",
                  "switched_off",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -26048,6 +26048,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -26066,12 +26072,6 @@
                    "number"
                   ]
                  },
-                 "early": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -26080,10 +26080,10 @@
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "late",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -26122,6 +26122,9 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
@@ -26137,20 +26140,17 @@
                  "on_time": {
                   "type": "number"
                  },
-                 "early": {
-                  "type": "number"
-                 },
                  "overdue": {
                   "type": "number"
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "paused",
                  "late",
                  "switched_off",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -26158,6 +26158,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -26176,12 +26182,6 @@
                    "number"
                   ]
                  },
-                 "early": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -26190,10 +26190,10 @@
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "late",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -26239,6 +26239,9 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
@@ -26254,20 +26257,17 @@
                  "on_time": {
                   "type": "number"
                  },
-                 "early": {
-                  "type": "number"
-                 },
                  "overdue": {
                   "type": "number"
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "paused",
                  "late",
                  "switched_off",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -26275,6 +26275,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "early": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -26293,12 +26299,6 @@
                    "number"
                   ]
                  },
-                 "early": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -26307,10 +26307,10 @@
                  }
                 },
                 "required": [
+                 "early",
                  "skipped",
                  "late",
                  "on_time",
-                 "early",
                  "overdue"
                 ]
                },
@@ -29259,6 +29259,209 @@
     },
     "x-hum-mcp-tools": [
      "get_recovery_plan"
+    ]
+   }
+  },
+  "/api/sites/{siteId}/repeat-breakdowns": {
+   "get": {
+    "operationId": "get-api-sites-siteid-repeat-breakdowns",
+    "tags": [
+     "Planning and performance"
+    ],
+    "summary": "The breakdowns in a period that had an earlier one in the 30 days before, on the same machine with the same recorded problem.",
+    "description": "Each breakdown in `repeats` carries its `earlier` jobs, newest first. A problem recorded as Other, or not at all, never matches, and a different failed component doesn't stop a match. The same problem doesn't mean the same cause. `days` and `day` count on the site's calendar, by the day the work was raised: 30 days earlier matches and 31 doesn't. Imported work has a day and no time, so it never comes before or after other work of the same day. `totals` counts only breakdowns in the period and the component asked for. An earlier job outside either is marked `outside_period` or `outside_component` and is in no total. `component` is null when none was recorded, and `cause` has the key `unknown` when the crew recorded that they couldn't tell. Only records the key can read are looked at, which `history.basis` always says. `history.undated` is how many imported breakdowns may belong here but came with no day, so they are in no total. `history.complete` is false when there are any, or when the days looked at start before the site's records in Hum do.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "The last so many days, ending today. Not together with `from` and `to`. With none of the three, the last 30 days.",
+      "schema": {
+       "type": "integer",
+       "enum": [
+        7,
+        30,
+        90
+       ]
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "description": "The first day counted. Send `to` as well.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "description": "The last day counted, today or earlier. Send `from` as well.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "component",
+      "in": "query",
+      "required": false,
+      "description": "Only breakdowns with this failed component: `asset:` and a component asset's id, or `entry:` and the key of a name on the site's list.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/RepeatBreakdowns"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request",
+        "fields": [
+         "field",
+         "problem"
+        ]
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "list_repeat_breakdowns"
     ]
    }
   },
@@ -56869,6 +57072,138 @@
      "follow_up"
     ]
    },
+   "EarlierBreakdown": {
+    "description": "An earlier job with the same problem. Outside either, it is in no total.",
+    "type": "object",
+    "properties": {
+     "outside_period": {
+      "type": "boolean"
+     },
+     "outside_component": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "day": {
+      "description": "The site's day it was raised, `YYYY-MM-DD`.",
+      "type": "string"
+     },
+     "asset": {
+      "description": "Null for work on a location, which never matches.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "code": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "code",
+       "name"
+      ]
+     },
+     "problem": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PickValue"
+       }
+      ]
+     },
+     "component": {
+      "description": "Null when none was recorded.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "asset"
+          ]
+         },
+         "asset_id": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "asset_id",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "entry"
+          ]
+         },
+         "key": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "key",
+         "text"
+        ]
+       }
+      ]
+     },
+     "cause": {
+      "description": "Null when not answered; \"Cause unknown\" is the key `UNKNOWN_CAUSE_KEY`.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PickValue"
+       }
+      ]
+     }
+    },
+    "required": [
+     "outside_period",
+     "outside_component",
+     "id",
+     "code",
+     "day",
+     "asset",
+     "problem",
+     "component",
+     "cause"
+    ]
+   },
    "EmailDeliveryEntry": {
     "type": "object",
     "properties": {
@@ -67526,6 +67861,249 @@
      "id",
      "serial",
      "part"
+    ]
+   },
+   "RepeatBreakdown": {
+    "description": "A breakdown in the period and filter, with the earlier ones, newest first. They share a recorded problem, which says nothing about a shared cause.",
+    "type": "object",
+    "properties": {
+     "earlier": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/EarlierBreakdown"
+      }
+     },
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "day": {
+      "description": "The site's day it was raised, `YYYY-MM-DD`.",
+      "type": "string"
+     },
+     "asset": {
+      "description": "Null for work on a location, which never matches.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "code": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "code",
+       "name"
+      ]
+     },
+     "problem": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PickValue"
+       }
+      ]
+     },
+     "component": {
+      "description": "Null when none was recorded.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "asset"
+          ]
+         },
+         "asset_id": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "asset_id",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "entry"
+          ]
+         },
+         "key": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "key",
+         "text"
+        ]
+       }
+      ]
+     },
+     "cause": {
+      "description": "Null when not answered; \"Cause unknown\" is the key `UNKNOWN_CAUSE_KEY`.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PickValue"
+       }
+      ]
+     }
+    },
+    "required": [
+     "earlier",
+     "id",
+     "code",
+     "day",
+     "asset",
+     "problem",
+     "component",
+     "cause"
+    ]
+   },
+   "RepeatBreakdowns": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string"
+     },
+     "as_of": {
+      "type": "string"
+     },
+     "time_zone": {
+      "type": "string"
+     },
+     "period": {
+      "description": "Site days, both included.",
+      "type": "object",
+      "properties": {
+       "from": {
+        "type": "string"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "from",
+       "to"
+      ]
+     },
+     "component": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "lookback_days": {
+      "type": "number"
+     },
+     "history": {
+      "description": "What the answer rests on. It comes from the site, the question and work this reader may open, so work they can't open never changes it.",
+      "type": "object",
+      "properties": {
+       "basis": {
+        "description": "Always: only records the reader may open were looked at.",
+        "type": "string",
+        "enum": [
+         "readable_records"
+        ]
+       },
+       "from": {
+        "description": "The first day looked at, before the period.",
+        "type": "string"
+       },
+       "recorded_from": {
+        "description": "When the site's records in Hum start; null with none.",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "undated": {
+        "description": "Imported breakdowns the old system gave no day for, which may belong in this answer and are in none of it.",
+        "type": "number"
+       },
+       "complete": {
+        "description": "Whether Hum was recording from the first day looked at, with none undated.",
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "basis",
+       "from",
+       "recorded_from",
+       "undated",
+       "complete"
+      ]
+     },
+     "totals": {
+      "description": "Jobs in the period and filter only, each counted once.",
+      "type": "object",
+      "properties": {
+       "breakdowns": {
+        "type": "number"
+       },
+       "repeats": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "breakdowns",
+       "repeats"
+      ]
+     },
+     "repeats": {
+      "description": "Newest first.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RepeatBreakdown"
+      }
+     }
+    },
+    "required": [
+     "site_id",
+     "as_of",
+     "time_zone",
+     "period",
+     "component",
+     "lookback_days",
+     "history",
+     "totals",
+     "repeats"
     ]
    },
    "ReportBacklogChart": {
@@ -80251,6 +80829,46 @@
    }
   },
   {
+   "name": "list_repeat_breakdowns",
+   "title": "List repeat breakdowns",
+   "description": "Breakdowns in the chosen dates, by default the last 30 days, that had an earlier one in the 30 days before on the same machine with the same recorded problem. Each comes with those earlier jobs and both failed components. outside_period and outside_component mark an earlier job that no total counts. The same problem doesn't mean the same cause.",
+   "call": "GET /api/sites/:siteId/repeat-breakdowns",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "days": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "component": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "get_pm_recovery",
    "title": "Get pm recovery",
    "description": "Get pm recovery.",
@@ -85612,7 +86230,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "A gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.\n\n`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "New read: `GET /api/sites/:siteId/repeat-breakdowns` answers which breakdowns in a period had an earlier one in the 30 days before, on the same machine with the same recorded problem, with both failed components. Agents get it as the MCP tool `list_repeat_breakdowns`.\n\nA gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.\n\n`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

@@ -6,10 +6,12 @@ import {
   type PmComplianceFilters,
   type PmComplianceRange,
   type PmComplianceScope,
+  type PmCoverageAnswer,
   pmComplianceFilterFields,
   pmComplianceFiltersQuery,
   pmComplianceQuery,
   pmComplianceSummaryQuery,
+  pmScopeChoices,
 } from "@hum/session";
 
 export { pmComplianceLead } from "@hum/session";
@@ -62,6 +64,8 @@ export function pmComplianceFilterChoices(
     "crews" | "assets" | "locations" | "plans"
   > | null,
   filters: PmComplianceFilters,
+  /** Machines no PM looks after are in no PM cycle, so coverage adds them. */
+  coverage: PmCoverageAnswer | null = null,
 ): Choices {
   const found: Choices = {
     crew: (value?.crews ?? []).map(
@@ -83,6 +87,11 @@ export function pmComplianceFilterChoices(
       code: number,
     })),
   };
+  if (coverage)
+    Object.assign(
+      found,
+      pmScopeChoices(coverage, found, t("web.pm-compliance.noLocation")),
+    );
   const of = (field: PmComplianceFilterField): PmComplianceChoice[] => {
     const listed = found[field].sort(
       (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
@@ -94,9 +103,10 @@ export function pmComplianceFilterChoices(
           ...listed,
           {
             id: chosen,
-            name: value
-              ? t("web.pm-compliance.filter.gone")
-              : t("web.pm-compliance.loading"),
+            name:
+              value || coverage
+                ? t("web.pm-compliance.filter.gone")
+                : t("web.pm-compliance.loading"),
           },
         ];
   };

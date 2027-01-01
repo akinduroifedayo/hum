@@ -6,6 +6,10 @@ import {
   pmComplianceCycleLine,
   pmComplianceGroupCode,
   pmComplianceScopeCycles,
+  pmDueText,
+  pmMarkKind,
+  pmMarkOpen,
+  pmPageText,
 } from "@hum/session";
 import {
   type ReactNode,
@@ -30,7 +34,6 @@ import {
   pmComplianceStatusText,
 } from "../pm-compliance-copy.ts";
 import {
-  pmComplianceOutcomeIcons as outcomeIcons,
   type PmComplianceGroup,
   type PmComplianceScope,
   pmComplianceGroupTotals,
@@ -38,6 +41,7 @@ import {
   pmComplianceScopeKey,
   pmComplianceSheetKey,
 } from "../pm-compliance-model.ts";
+import { pmCycleKey, pmMarkIcons } from "../pm-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import {
@@ -96,7 +100,12 @@ export function CyclesSheet({
   onOpenPm,
   place,
 }: {
-  sheet: { list: PmComplianceGroup | null; cycles: SheetCycles | null } | null;
+  sheet: {
+    list: PmComplianceGroup | null;
+    /** The one cycle to show, already on the page. */
+    one: PmComplianceCycle | null;
+    cycles: SheetCycles | null;
+  } | null;
   value: PmComplianceAnswer;
   online: boolean;
   timeZone: string;
@@ -125,6 +134,7 @@ export function CyclesSheet({
     (open: (id: string) => void) => (id: string, cycle: string) => {
       if (sheet) {
         const state = {
+          ...(sheet.one && { one: pmCycleKey(sheet.one) }),
           list: sheet.list,
           cycles: sheet.cycles && {
             scope: sheet.cycles.scope,
@@ -149,18 +159,26 @@ export function CyclesSheet({
   const current = sheet ?? last.sheet;
   const list = current?.list;
   const cycles = current?.cycles;
-  const shown = cycles
-    ? cyclesStep(
-        sheet ? cycles : { ...cycles, saved: undefined },
-        sheet ? value : last.value,
-        sheet ? online : last.online,
-        sheet ? timeZone : last.timeZone,
+  const shown = current?.one
+    ? oneStep(
+        current.one,
+        value.range.today,
+        timeZone,
         leaving(onOpenPm),
         onOpenOrder && leaving(onOpenOrder),
       )
-    : list
-      ? listStep(list, sheet ? value : last.value, onCycles)
-      : null;
+    : cycles
+      ? cyclesStep(
+          sheet ? cycles : { ...cycles, saved: undefined },
+          sheet ? value : last.value,
+          sheet ? online : last.online,
+          sheet ? timeZone : last.timeZone,
+          leaving(onOpenPm),
+          onOpenOrder && leaving(onOpenOrder),
+        )
+      : list
+        ? listStep(list, sheet ? value : last.value, onCycles)
+        : null;
   const active = sheet !== null && shown !== null;
   const step = cycles ? pmComplianceScopeKey(cycles.scope) : "list";
   useLayoutEffect(() => {
@@ -178,7 +196,7 @@ export function CyclesSheet({
       place.current.sheet = null;
     }
   }, [active, step, place]);
-  const ready = active && !!cycles?.saved;
+  const ready = active && (!!current?.one || !!cycles?.saved);
   useEffect(() => {
     const { sheet: left } = place.current;
     if (!ready || !left) return;
@@ -372,6 +390,32 @@ function cyclesStep(
   };
 }
 
+function oneStep(
+  cycle: PmComplianceCycle,
+  today: string,
+  timeZone: string,
+  onOpenPm: OpenRecord,
+  onOpenOrder: OpenRecord | undefined,
+): Step {
+  return {
+    title: cycle.asset.name,
+    sub: [cycle.asset.code, pmPageText.dueDates(pmDueText(cycle, today))]
+      .filter(Boolean)
+      .join(" · "),
+    note: null,
+    body: (
+      <ItemGroup className="pmc-cycle-rows">
+        <CycleRow
+          cycle={cycle}
+          timeZone={timeZone}
+          onOpenPm={onOpenPm}
+          onOpenOrder={onOpenOrder}
+        />
+      </ItemGroup>
+    ),
+  };
+}
+
 type OpenRecord = (id: string, cycle: string) => void;
 
 const cycleKey = (c: PmComplianceCycle) =>
@@ -389,6 +433,7 @@ function CycleRow({
   timeZone: string;
 }) {
   const line = pmComplianceCycleLine(cycle);
+  const kind = pmMarkKind(cycle);
   const status = line.status;
   const reason = status.kind === "act" ? status.reason : null;
   return (
@@ -413,8 +458,10 @@ function CycleRow({
               {pmComplianceRouteText(line.checkpoint.name)}
             </span>
           ) : null}
-          <span className="pmc-cycle-status">
-            <Icon id={outcomeIcons[cycle.outcome]} size={14} />
+          <span
+            className={`pmc-cycle-status${pmMarkOpen(kind) ? " is-open" : ""}`}
+          >
+            <Icon id={pmMarkIcons[kind]} size={14} />
             <span>{pmComplianceStatusText(status, timeZone)}</span>
           </span>
           {status.kind === "late_open" && status.floats ? (

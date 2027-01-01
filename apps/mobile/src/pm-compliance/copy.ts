@@ -237,26 +237,6 @@ export function stateText(state: PmComplianceState): string | null {
   }
 }
 
-export function spokenNumber(
-  rate: number,
-  target: number | null,
-  state: PmComplianceState,
-  part = false,
-): string {
-  if (part) return t("mobile.pm-compliance.spokenPart", { rate });
-  const words = stateText(state);
-  return target === null || words === null
-    ? t("mobile.pm-compliance.spokenNoTarget", { rate })
-    : t("mobile.pm-compliance.spokenWithState", { rate, target, state: words });
-}
-
-export function doneOnTimeText(totals: PmComplianceTotals): string {
-  return t("mobile.pm-compliance.doneOnTime", {
-    onTime: totals.counts.on_time,
-    count: totals.due,
-  });
-}
-
 export function moreText(count: number): string {
   return t("mobile.pm-compliance.more.summary", { count });
 }
@@ -554,17 +534,13 @@ export const complianceCopy = {
     t("mobile.pm-compliance.rangeLabel", { range }),
   howCounted: t("mobile.pm-compliance.howCounted"),
   nothingDue: t("mobile.pm-compliance.nothingDueTitle"),
-  changeRange: t("mobile.pm-compliance.changeRange"),
   counted: t("mobile.pm-compliance.counted"),
   leftOut: t("mobile.pm-compliance.leftOut"),
-  byCrew: t("mobile.pm-compliance.byCrew"),
   crewNote: t("mobile.pm-compliance.crewNote"),
-  offTitle: t("mobile.pm-compliance.off.title"),
   cyclesFailed: t("mobile.pm-compliance.cyclesFailed"),
   cyclesFailedBody: t("mobile.pm-compliance.cyclesFailedBody"),
   cyclesOffline: t("mobile.pm-compliance.cyclesOffline"),
   cyclesNone: t("mobile.pm-compliance.cyclesNone"),
-  loading: t("mobile.pm-compliance.loading"),
   loadFailedPill: t("mobile.pm-compliance.loadFailedPill"),
   loadFailed: t("mobile.pm-compliance.loadFailed"),
   errorBody: (range: string) => t("mobile.pm-compliance.errorBody", { range }),
@@ -587,8 +563,6 @@ export const complianceCopy = {
   },
   openOrder: (code: string) => t("mobile.pmHistory.openOrder", { code }),
   openReport: t("mobile.pm-compliance.home.openReport"),
-  filters: t("mobile.pm-compliance.filters.title"),
-  filtersNote: t("mobile.pm-compliance.filters.note"),
   showFirst: t("mobile.pm-compliance.showFirst"),
   saveView: t("mobile.pm-compliance.views.open"),
   save: t("mobile.pm-compliance.views.save"),

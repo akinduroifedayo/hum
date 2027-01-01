@@ -350,6 +350,21 @@ export function siteWorkers<P extends SitePerson>(people: readonly P[]): P[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * Why a new lead can't take a work order, by the plan trigger's rules
+ * (`hum_work_order_plan_rules`): not one of the others, and a worker at the
+ * site. A lead kept as it was is fine.
+ */
+export function leadProblem(
+  lead: string | null | undefined,
+  order: { lead_id: string | null; assignee_ids: readonly string[] },
+  workers: ReadonlySet<string>,
+): "twice" | "notWorker" | null {
+  if (!lead || lead === order.lead_id) return null;
+  if (order.assignee_ids.includes(lead)) return "twice";
+  return workers.has(lead) ? null : "notWorker";
+}
+
 export interface ShiftInput {
   name: string;
   start_time: string;

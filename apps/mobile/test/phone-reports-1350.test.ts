@@ -78,22 +78,6 @@ const after = (line: string, after?: string) => (lines: Lines) => {
 const noteLast = after(
   "Open PM work by priority. Nothing changes until a Planner confirms.",
 );
-/** Ten dates that all say the same are one sentence. */
-const oneSentence = (lines: Lines) => {
-  const from = lines.indexOf("# This period by date") + 1;
-  const to = lines.indexOf("# Previous period by date");
-  const dates = lines.slice(from, to);
-  assert.equal(dates.length, 10);
-  for (const line of dates) assert.match(line, /, No cycles due$/);
-  return [...lines.slice(0, from), "No PM cycles fell due", ...lines.slice(to)];
-};
-const fourPeriods = [
-  "[Open 16 Dec, 1 of 1 on time · 100%]",
-  "[Open 18 Dec, 1 of 1 on time · 100%]",
-  "[Open 20 Dec, 0 of 1 on time · 0%]",
-  "[Open 22 Dec so far, 1 of 1 on time · 100%]",
-];
-
 /** All that is not as it was, and why. Every other screen says the same. */
 const moved: Record<string, (lines: Lines) => string[]> = {
   "Reports, nothing open": headed("# Open work", "Backlog is clear"),
@@ -113,27 +97,6 @@ const moved: Record<string, (lines: Lines) => string[]> = {
   "A report, its second page": authorsColumns,
   "A report, a crossed group opened": authorsColumns,
   "A report, one priority filtered": chosen("[Priority, P1]"),
-  "PM compliance, nothing due": oneSentence,
-  // Dates read newest first here too.
-  "PM compliance, four periods": said(
-    Object.fromEntries(
-      fourPeriods.map((line, i) => [line, [fourPeriods.at(-1 - i) ?? ""]]),
-    ),
-  ),
-  // The app's own date field says the weekday.
-  "PM compliance, its own dates": said({
-    "[First day, 23 Nov 2026]": ["[First day, Mon 23 Nov 2026]"],
-    "[Last day, 22 Dec 2026]": ["[Last day, Tue 22 Dec 2026]"],
-  }),
-  // What clears the filters stands at their end.
-  "PM compliance, one crew": both(
-    after("[Clear filters]", "[PM, All PMs]"),
-    chosen("[Crew, Packaging crew]"),
-  ),
-  "PM compliance, one crew, no signal": after(
-    "[Clear filters]",
-    "Crew, Packaging crew",
-  ),
   "Suggested plan": noteLast,
   "Suggested plan, reader": noteLast,
   "Suggested plan, nothing to plan": noteLast,
@@ -144,6 +107,15 @@ const moved: Record<string, (lines: Lines) => string[]> = {
 /** A sheet of choices has Cancel on an iPhone; Android closes it with Back. */
 const noCancel = (lines: Lines) =>
   lines.filter((line) => !/^\[(Cancel|Close)?\]$/.test(line));
+
+/** Android's bar has the page's title before its actions. */
+const titleFirst = (lines: Lines) => {
+  const more = lines.indexOf("[More]");
+  const title = lines[more + 1];
+  return more < 0 || !title?.startsWith("# ")
+    ? [...lines]
+    : [...lines.slice(0, more), title, "[More]", ...lines.slice(more + 2)];
+};
 
 describe("Reports and PM compliance keep their words, order and actions", () => {
   it("has every screen it had", () => {
@@ -168,6 +140,11 @@ describe("Reports and PM compliance keep their words, order and actions", () => 
             again,
           ]);
         }
-        assert.deepEqual(noCancel(says), noCancel(before));
+        // An Android sheet with its buttons below has no bar: its heading says it.
+        const title = ["# Document exception", "# Withdraw"];
+        assert.deepEqual(
+          noCancel(says),
+          noCancel(titleFirst(before)).filter((line) => !title.includes(line)),
+        );
       });
 });
