@@ -270,7 +270,7 @@ export function draftSays(
   if (view.kind !== "ready") return view.line;
   return lost.press === "dismiss_draft" &&
     draft?.source_media_id === lost.source
-    ? t("web.guestChoice.notDismissed")
+    ? t("web.guestChoice.stillProposed")
     : words.draft.heading;
 }
 

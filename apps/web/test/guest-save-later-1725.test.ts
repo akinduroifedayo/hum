@@ -6994,7 +6994,7 @@ describe("guest recovery across visits", () => {
     for (const first of ["save", "confirm"] as const)
       for (const [end, says, left] of [
         ["dismissed", words.draft.dismissedToast, false],
-        ["never got it", t("web.guestChoice.notDismissed"), true],
+        ["never got it", t("web.guestChoice.stillProposed"), true],
         ["confirmed by someone", words.draft.confirmedToast, false],
         ["a different proposal", words.draft.heading, true],
       ] as const)
@@ -7067,6 +7067,25 @@ describe("guest recovery across visits", () => {
         assert.deepEqual(sent, before);
         assert.equal(guest.shows.note, NOTE);
       });
+
+    it("stops saying a proposal hasn't been dismissed once it has", async () => {
+      const { server, sent } = recorded();
+      const guest = await compared(server);
+      server.fail.confirm = DOWN;
+      find(guest, words.draft.dismiss)?.onClick();
+      await guest.settled();
+      await guest.press(CHECK);
+      assert.equal(resultOf(guest), t("web.guestChoice.stillProposed"));
+      // The lost Dismiss reaches Hum after the read.
+      server.extra.closeout_draft = {
+        ...server.extra.closeout_draft,
+        state: "dismissed",
+      };
+      await connection(guest, false);
+      await connection(guest, true);
+      assert.equal(resultOf(guest), words.draft.dismissedToast);
+      assert.deepEqual(sent, ["dismiss_draft"]);
+    });
 
     const lostRetry = (sent: string[]) => async () => {
       sent.push("retryDraft");

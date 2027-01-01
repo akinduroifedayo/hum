@@ -434,6 +434,8 @@ export function CloseOutEditor({
     version: number | undefined;
     /** The comparison it was shown with. A newer one replaces it. */
     revision?: number;
+    /** It says what Hum's draft is now, so it changes when the draft does. */
+    lostDraft?: LostDraft | undefined;
   } | null>(null);
   // The external store can release the final move before onCheck returns,
   // including on a reconnect. Render its receipt in the same commit that
@@ -519,7 +521,7 @@ export function CloseOutEditor({
     saveOnly?: boolean;
     confirmed?: boolean;
     /** It is about Hum's draft, whatever the guest has typed since. */
-    draft?: boolean;
+    lostDraft?: LostDraft;
     /** What the unanswered press sent. */
     sent?: CloseOutValues | undefined;
   } | null>(null);
@@ -533,8 +535,9 @@ export function CloseOutEditor({
       checked: true,
       version: held?.version,
       revision: form.review?.revision ?? 0,
+      lostDraft: receipt.lostDraft,
       text: (
-        receipt.draft
+        receipt.lostDraft
           ? false
           : receipt.confirmed
             ? dirty && newer.current
@@ -621,7 +624,7 @@ export function CloseOutEditor({
         checkedDraft(refreshGuest(f, latest.closeout, newId, edits, null)),
       );
       if (latest.work_order.status === "in_progress")
-        setReceipt({ text: draftSays(lost, latest, viewer.id), draft: true });
+        setReceipt({ text: "", lostDraft: lost });
       return;
     }
     // The detail render has the current row edits. This callback
@@ -1446,7 +1449,9 @@ export function CloseOutEditor({
     >
       {!finalMove && result?.checked && (
         <p key={result.press} className="wo-note">
-          {result.text}
+          {result.lostDraft
+            ? draftSays(result.lostDraft, detail, viewer.id)
+            : result.text}
         </p>
       )}
     </div>
