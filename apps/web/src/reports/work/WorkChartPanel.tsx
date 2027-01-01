@@ -199,7 +199,12 @@ export function WorkChartPanel({
   const least = chart.labels[0]?.size === "month" ? 34 : 52;
   // A day in another year has its year too, which takes twice the room. Days
   // of one year all take the widest one's, so they stay evenly apart.
-  const labels = labelsThatFit(chart.labels, slot, ({ day }) =>
+  const inside = chart.labels.map((label) => ({
+    ...label,
+    // Large text would take the newest past the chart's edge.
+    at: Math.min(label.at, plot.at(width - wide(...axisWords(label)) - 2)),
+  }));
+  const labels = labelsThatFit(inside, slot, ({ day }) =>
     Math.max(
       least,
       ...chart.labels

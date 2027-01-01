@@ -309,6 +309,8 @@ describe("One chart, changed while it stays on the page (#1707)", () => {
         });
         const days = at.days();
         assert.ok(days.length > 0, `${from} to ${to} at ${wide}`);
+        for (const { text, from, wide: words } of days)
+          assert.ok(from + words <= wide, `${text} ends inside ${wide}`);
         for (const [n, day] of days.slice(0, -1).entries()) {
           const next = days[n + 1];
           assert.ok(
