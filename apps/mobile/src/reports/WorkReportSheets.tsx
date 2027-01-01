@@ -299,6 +299,9 @@ export function WorkJobsSheet({
       onPress={() => {
         store.refreshJobs();
         // The button goes with the notice, and the list starts again.
+        held.current = null;
+        own.current = 0;
+        scroll.current?.scrollTo({ y: 0, animated: false });
         moveFocus(title.current);
       }}
     />

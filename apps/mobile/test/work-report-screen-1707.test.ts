@@ -571,6 +571,36 @@ describe("the jobs sheet", () => {
     }
   });
 
+  it("starts the list again from its top on Refresh list", async () => {
+    const phone = phoneWork({
+      moves: (query, ask) =>
+        ask === 2 ? refused("records_changed") : ok(movesOf(query, 120)),
+    });
+    const went: unknown[] = [];
+    const { drawn, show } = await page(
+      phone,
+      ["21 to 27 Dec", "Show 20 more"],
+      {},
+      {},
+      {
+        SheetScrollView: ({
+          children,
+          ref,
+        }: {
+          children?: unknown;
+          ref?: { current: unknown };
+        }) => {
+          if (ref) ref.current = { scrollTo: (to: unknown) => went.push(to) };
+          return children ?? null;
+        },
+      },
+    );
+    went.length = 0;
+    press(drawn, "Refresh list");
+    await show();
+    assert.deepEqual(went, [{ y: 0, animated: false }]);
+  });
+
   it("says to connect where a page can’t come", async () => {
     const phone = phoneWork({ moves: (query) => ok(movesOf(query, 120)) });
     const said = await text(phone, ["21 to 27 Dec", goOffline]);
