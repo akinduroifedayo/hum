@@ -28,7 +28,7 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 260,PATCH,/api/sites/:siteId/routes/:id,buildPms,OP-255 OP-059,,not_yet,,Propose Propose,untested,,,buildPms,web unknown | ios unknown | android unknown
 261,GET,/api/sites/:siteId/pm-tolerance,read,OP-256,,read,get_pm_tolerance,Read,untested,pms-api.ts:201,,readSiteRecords,web unverified | ios unknown | android unknown
 262,PUT,/api/sites/:siteId/pm-tolerance,"{ kind: ""action"", action: ""editSites"", }",OP-257,,not_yet,,Guide,untested,pms-api.ts:201,,editSites,web unverified | ios unknown | android unknown
-266,GET,/api/sites/:siteId/work-movement,read,OP-258,,read,get_work_movement,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
+266,GET,/api/sites/:siteId/work-movement,read,OP-258,,read,get_work_movement,Read,untested,work-report-api.ts:8,,readSiteRecords,web unverified | ios unknown | android unknown
 267,GET,/api/sites/:siteId/work-movement/jobs,read,OP-259,,read,list_work_movement_jobs,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 268,GET,/api/sites/:siteId/work-movement/moves,read,OP-260,,read,list_work_movement_moves,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 269,GET,/api/sites/:siteId/backlog,read,OP-173,,read,get_backlog,Read,untested,backlog-api.ts:20,backlog/api.ts:68,readSiteRecords,web unverified | ios unverified | android unverified
