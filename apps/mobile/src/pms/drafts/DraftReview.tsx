@@ -47,7 +47,7 @@ import { ActionButton } from "../../shell/action-button";
 import { useBack } from "../../shell/back-handler.ts";
 import { useBottomInset } from "../../shell/frame";
 import { Icon } from "../../shell/icons";
-import { barShowsTitle } from "../../shell/layout.ts";
+import { barShowsTitle, largeTextScale } from "../../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../../shell/pinned-bar";
 import { useSheetMotion } from "../../shell/sheet-motion";
 import { LoadFailedNote, SkeletonBars } from "../../shell/states";
@@ -661,7 +661,8 @@ function DraftRow({
   onEdit: () => void;
   onSource: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
+  const stacked = fontScale >= largeTextScale;
   const copy = pmDraftReviewCopy;
   const actions = partControl
     ? (["clear", "undo"] as const).filter(
@@ -687,8 +688,12 @@ function DraftRow({
   const link = row.source;
   return (
     <DraftCard>
-      <View style={styles.head}>
-        <HumText type="body" color={colors.textPrimary} style={styles.label}>
+      <View style={stacked ? styles.headStack : styles.head}>
+        <HumText
+          type="body"
+          color={colors.textPrimary}
+          style={stacked ? styles.labelStack : styles.label}
+        >
           {row.label}
         </HumText>
         {row.state === "ai" ? <AiMark label={copy.aiChip} /> : null}
@@ -770,7 +775,8 @@ function SafetyBlock({
   onRemove: () => void;
   onPick: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
+  const stacked = fontScale >= largeTextScale;
   const copy = pmDraftReviewCopy;
   const { procedure } = safety;
   const others = choices - (procedure ? 1 : 0);
@@ -778,11 +784,19 @@ function SafetyBlock({
     <View style={styles.section}>
       <SectionHead title={copy.safety} />
       <DraftCard>
-        <View style={styles.head}>
-          <Icon name="lock" size={18} color={colors.textSecondary} />
-          <HumText type="body" color={colors.textPrimary} style={styles.label}>
-            {procedure ? procedure.title : copy.safety}
-          </HumText>
+        <View style={stacked ? styles.headStack : styles.head}>
+          <View
+            style={[styles.head, stacked ? styles.titleStack : styles.title]}
+          >
+            <Icon name="lock" size={18} color={colors.textSecondary} />
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={styles.label}
+            >
+              {procedure ? procedure.title : copy.safety}
+            </HumText>
+          </View>
           <Tag label={copy.notDrafted} />
         </View>
         {safety.version ? (
@@ -1134,6 +1148,11 @@ const styles = StyleSheet.create({
   section: { gap: spacing.sm },
   head: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   label: { flex: 1, fontWeight: "600" },
+  // At large text the badge goes under the name, which then has the whole width.
+  headStack: { alignItems: "flex-start", gap: spacing.unit },
+  labelStack: { fontWeight: "600" },
+  title: { flex: 1 },
+  titleStack: { alignSelf: "stretch" },
   buttons: { flexDirection: "row", gap: spacing.sm },
   sheet: { gap: spacing.lg },
   page: { gap: spacing.lg },
