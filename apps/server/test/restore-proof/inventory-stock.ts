@@ -185,7 +185,29 @@ async function seedKits(plant: InventoryPlant) {
   );
   const fitted = await issue(plant, bins.bearing, 2, { order: jobs.overhaul });
   await giveBack(plant, fitted, 1);
-  await reserve(jobs.repair, bins.bearing, 40);
+  const short = await reserve(jobs.repair, bins.bearing, 40);
+  // The repair already waits for bearings, so one the alignment holds goes to it.
+  const fill = {
+    fill_id: randomUUID(),
+    source_id: move.reservation_id,
+    demand_id: short,
+    quantity: 1,
+  };
+  const seen = done(
+    await svc.workOrders.fillPartShortage(
+      people.planner,
+      jobs.repair,
+      fill,
+      true,
+    ),
+  );
+  assert.ok(seen.review_token);
+  done(
+    await svc.workOrders.fillPartShortage(people.planner, jobs.repair, {
+      ...fill,
+      review_token: seen.review_token,
+    }),
+  );
 
   await pick(jobs.kit, await reserve(jobs.kit, bins.seal, 1), 1);
   done(

@@ -378,6 +378,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0239_import_work_order_refresh.sql");
   include("0240_report_overview_period.sql");
   include("0245_failed_component.sql");
+  include("0256_part_shortage_fill.sql");
   include("0257_checklist_findings.sql");
   include("0258_stop_without_work_order.sql");
   include("0259_machine_feeds.sql");

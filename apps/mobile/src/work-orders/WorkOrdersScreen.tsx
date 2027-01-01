@@ -44,6 +44,7 @@ import {
   type Priority,
   type PriorityChange,
   type PrioritySetting,
+  partsPanelKey,
   priorities,
   type ReadinessCheckName,
   type ReadinessCommand,
@@ -192,6 +193,7 @@ import {
   sheetLayout,
   wholeWordScale,
 } from "../shell/layout.ts";
+import { barPress } from "../shell/parts-bar.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { ChosenMark } from "../shell/SiteSheet";
@@ -1023,6 +1025,7 @@ function WorkOrderPage({
     data.orders,
     data.refreshReservations,
     data.kitSyncRevision,
+    !isLocked(order.status) && data.may("movePartReservations"),
   );
   const reservations = data.reservations ?? liveReservations;
   const webOnlyOrders = useMemo(
@@ -1970,6 +1973,9 @@ function WorkOrderPage({
     if (result.ok) onMessage(words.markedMet(readinessCheckLabels[check]));
   };
 
+  // Only wrap actions in the pinned bar. The same actions also appear inline.
+  const inBar = <T extends { onPress: (() => void) | undefined }>(action: T) =>
+    action.onPress ? { ...action, onPress: barPress(action.onPress) } : action;
   const pinnedOne =
     pinnedLayout.kind === "one" ? pinnedLayout.action : undefined;
   // Above the buttons, so they stay where they are as it comes and goes.
@@ -1996,10 +2002,10 @@ function WorkOrderPage({
           ? barNote
           : null}
         {pinnedOne === "changeStatus" || pinnedOne === "reopen" ? (
-          <PinnedAction tone="secondary" {...secondaryOf(pinnedOne)} />
+          <PinnedAction tone="secondary" {...inBar(secondaryOf(pinnedOne))} />
         ) : (
           (() => {
-            const primary = primaryOf(pinnedOne);
+            const primary = inBar(primaryOf(pinnedOne));
             return (
               <PinnedAction
                 label={primary.label}
@@ -2022,20 +2028,20 @@ function WorkOrderPage({
                 platform === "android" ||
                 Boolean(recordBar.primary && recordBar.secondary)
               }
-              onPress={() => openActivity()}
+              onPress={barPress(() => openActivity())}
             />
           ) : null}
           {recordBar.secondary ? (
             <View style={recordBar.primary ? null : styles.fill}>
               <PrimaryButton
                 tone="secondary"
-                {...secondaryOf(recordBar.secondary)}
+                {...inBar(secondaryOf(recordBar.secondary))}
               />
             </View>
           ) : null}
           {recordBar.primary ? (
             <View style={styles.fill}>
-              <BarPrimary {...primaryOf(recordBar.primary)} />
+              <BarPrimary {...inBar(primaryOf(recordBar.primary))} />
             </View>
           ) : null}
         </View>
@@ -2339,15 +2345,7 @@ function WorkOrderPage({
       {reservations && (
         <View {...stops.parts}>
           <PartsRequired
-            key={[
-              order.id,
-              reservations.siteId,
-              reservations.viewerId ?? reservations.revision,
-              data.may("kitPartReservations"),
-              data.may("reserveParts"),
-              data.may("movePartReservations"),
-              data.may("readSiteRecords"),
-            ].join("-")}
+            key={partsPanelKey(order, reservations)}
             source={reservations}
             pickList={pickList.target}
             webOnly={webOnlyOrders}

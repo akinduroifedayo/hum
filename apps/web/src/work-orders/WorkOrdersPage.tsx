@@ -31,6 +31,7 @@ import {
   needsDayAndShift,
   type PmOrderSource,
   type Priority,
+  partsPanelKey,
   pmOrderSource,
   pmPartLine,
   priorities,
@@ -163,6 +164,7 @@ import {
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { liftToast } from "../shell/lift-toast.ts";
+import { barTapHandlers } from "../shell/parts-bar.ts";
 import {
   EmptyView,
   LoadFailed,
@@ -845,6 +847,7 @@ export function WorkOrdersPage({
       record?.retry();
       if (order) loadDetail(order.id);
     },
+    !!order && !isLocked(order.status) && may("movePartReservations"),
   );
 
   const [partsRefresh, setPartsRefresh] = useState(0);
@@ -2791,7 +2794,12 @@ export function WorkOrdersPage({
           )}
         </div>
         {order && pinned ? (
-          <div ref={liftToast} className="wo-bar" inert={arrows.waiting}>
+          <div
+            ref={liftToast}
+            className="wo-bar"
+            {...barTapHandlers}
+            inert={arrows.waiting}
+          >
             {barPrimary === "resume" ? (
               resumeAction
             ) : pinnedButton ? (
@@ -3764,15 +3772,7 @@ function WorkOrderSheet({
     });
   const partsSection = reservations && (
     <PartsRequired
-      key={[
-        order.id,
-        reservations.siteId,
-        reservations.viewerId ?? reservations.revision,
-        may("kitPartReservations"),
-        may("reserveParts"),
-        may("movePartReservations"),
-        may("readSiteRecords"),
-      ].join("-")}
+      key={partsPanelKey(order, reservations)}
       source={reservations}
       renderPurchase={renderPurchase}
       order={order}

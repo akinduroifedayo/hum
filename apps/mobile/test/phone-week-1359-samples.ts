@@ -4,6 +4,7 @@ import type {
   SitePerson,
   SiteShift,
   WeekBaseline,
+  WeekConflicts,
   WeekPm,
   WeekScheduleChange,
   WorkOrder,
@@ -406,6 +407,8 @@ export interface Over {
   syncError?: string | null;
   pms?: WeekPm[] | null;
   view?: WeekPmsView;
+  conflicts?: WeekConflicts | null;
+  conflictsNote?: "failed" | "offline";
   api?: Record<string, unknown>;
   props?: Record<string, unknown>;
   data?: Record<string, unknown>;
@@ -509,6 +512,11 @@ export function weekOf(
           retry: false,
         },
       retry: () => asked.push(["ask for the PMs again"]),
+    }),
+    useWeekConflicts: () => ({
+      answer: over.conflicts ?? null,
+      note: over.conflictsNote ?? null,
+      retry: () => asked.push(["check for conflicts again"]),
     }),
     useShellStatus: () => ({
       sync: { kind: "synced", ago: "just-now" },

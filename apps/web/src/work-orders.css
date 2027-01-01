@@ -2900,6 +2900,26 @@ td.wo-muted {
 .wo-kit-dialog .at-dialog-body :is(p, strong) {
   margin: 0;
 }
+/* Off to on in one step: a fading fill would show the light words on a light
+   ground for a moment (#1766). */
+.wo-kit-dialog .at-dialog-foot .hum-btn {
+  transition-property: transform, box-shadow;
+}
+.wo-fill-side + .wo-fill-side {
+  margin-top: var(--space-sm);
+}
+.wo-fill-side .nq-link {
+  max-width: 100%;
+  font-size: inherit;
+  min-height: 24px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .wo-fill-side .nq-link {
+    min-height: 44px;
+  }
+}
 :root {
   --nq-list: 300px;
   --nq-row: 56px;
@@ -3661,6 +3681,25 @@ td.wo-muted {
 .wo-record-left > section > .wo-plan-head + p.nq-synced {
   margin: 0;
 }
+.wo-reservation-pending {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin: 0;
+  padding-bottom: 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.wo-reservation-pending-icon {
+  display: grid;
+  place-items: center;
+  height: 18px;
+}
 .wo-record-left > section > .nq-synced + .nq-none {
   margin-top: -8px;
 }
@@ -3994,6 +4033,12 @@ li[data-met="true"] .nq-check-state {
 .nq-part-actions > .hum-btn {
   white-space: nowrap;
 }
+/* What couldn't be checked, under the parts it is about. */
+.nq-parts + .nq-panel-failed {
+  margin: var(--nq-pad) calc(-1 * var(--nq-pad)) calc(-1 * var(--nq-pad));
+  padding: 8px var(--nq-pad);
+  border-top: 1px solid var(--border-hairline);
+}
 .wo-kit > p {
   margin: 0 0 8px;
 }
@@ -4009,6 +4054,9 @@ li[data-met="true"] .nq-check-state {
 }
 .wo-kit > p:empty {
   display: none;
+}
+.wo-kit > .wo-needs-schedule {
+  white-space: normal;
 }
 /* The issue button shares its header's row. */
 .wo-record-left > .part-issues {
@@ -4370,6 +4418,20 @@ li[data-met="true"] .nq-check-state {
     grid-row: 1;
     grid-column: 5;
     width: auto;
+  }
+  /* Buttons with words go under the counts: a name and they don't fit a line. */
+  .wo-job .nq-parts tbody > tr > .nq-part-actions:has(> .hum-btn) {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+    white-space: normal;
+  }
+  .nq-part-actions > .hum-btn {
+    max-width: 100%;
+    white-space: normal;
   }
 }
 /* Motion ------------------------------------------------------------------ */

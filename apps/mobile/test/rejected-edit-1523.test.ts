@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { t as panelText } from "@hum/i18n/session";
 import type { WorkOrderApproval } from "@hum/session";
@@ -10,6 +10,7 @@ import * as panel from "@hum/session";
 import type { SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import { reservationFixture } from "../../../packages/session/test/reservation-fixture.ts";
 import { correctsWork } from "../src/work-orders/approval.ts";
 import {
@@ -655,6 +656,11 @@ type Move = Extract<
 >;
 
 describe("the parts of rejected work", () => {
+  let clock: ReturnType<typeof heldClock>;
+  before(() => {
+    clock = heldClock();
+  });
+  after(() => clock.restore());
   function parts() {
     const host = reservationFixture();
     const rejected = new Set<string>();
@@ -709,8 +715,12 @@ describe("the parts of rejected work", () => {
         }))
         .at(-1)
         ?.parts.map((p) => p.props) ?? [];
-    const find = (label: string) =>
-      draw().find((p) => p.label === label && p.onPress);
+    const find = (label: string) => {
+      // A review can't be confirmed until it has been up for 600 ms.
+      draw();
+      clock.pass(panel.REVIEW_HOLD_MS);
+      return draw().find((p) => p.label === label && p.onPress);
+    };
     const note = () => draw().some((p) => p.children === ON_WEB);
     return {
       host,
@@ -854,21 +864,22 @@ describe("the parts of rejected work", () => {
     at.tree.unmount();
   });
 
-  it("moves nothing when the job is rejected while Hum checks the move", async () => {
+  it("moves nothing when the job is rejected while its review is on the way", async () => {
     for (const late of [FIRST, "source"]) {
       const at = await moving();
       at.pick(FIRST);
-      await run(at.find(review)?.onPress);
       const gate = Promise.withResolvers<void>();
       const answer = at.host.source.preview;
       at.host.source.preview = async (command) => {
         await gate.promise;
         return answer(command);
       };
-      await run(at.find(move)?.onPress);
+      await run(at.find(review)?.onPress);
       at.rejected.add(late === "source" ? at.host.order.id : late);
       gate.resolve();
       await run(() => {});
+      assert.ok(at.find(move)?.disabled);
+      await run(at.find(move)?.onPress);
       assert.deepEqual(at.sent, [], late);
       assert.ok(at.note());
       at.tree.unmount();

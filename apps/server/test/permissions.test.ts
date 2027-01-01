@@ -55,6 +55,7 @@ const everyService: Record<keyof Services, never> = {
   requestSuggestions: unused,
   weekDrafts: unused,
   weekPms: unused,
+  weekConflicts: unused,
   backlog: unused,
   workMovement: unused,
   backlogViews: unused,
@@ -209,6 +210,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
     "helps a person type an estimate; a key reads the stored estimated cost",
+  ],
+  [
+    /^\/api\/work-orders\/:id\/part-shortage-fills$/,
+    "helps a Planner pick who gives up a part; a key reads the reservations and the week's conflicts",
   ],
   [
     /^\/api\/sites\/:siteId\/work-order-approvals$|^\/api\/work-order-approvals\//,

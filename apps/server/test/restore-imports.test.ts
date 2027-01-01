@@ -1374,6 +1374,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     ...[...MACHINE_TABLES].sort(),
     "pm_coverage_exception",
     "stop_observation",
+    "work_order_part_fill",
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {
@@ -2187,6 +2188,7 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
 
 // Each package comes from a database those migrations built, not from today's
 // with names taken off its list.
+const FILLS = "work_order_part_fill";
 const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
 const STOPS = "stop_observation";
@@ -2197,6 +2199,7 @@ for (const [made, before, missing] of [
     [
       "import_proposal_decision",
       "import_proposal_set",
+      FILLS,
       FINDINGS,
       STOPS,
       ...MACHINE_TABLES,
@@ -2206,7 +2209,12 @@ for (const [made, before, missing] of [
   [
     "before the failed component",
     "0245_",
-    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+  ],
+  [
+    "before the shortage fills",
+    "0256_",
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
   ],
   [
     "before the inspection findings",

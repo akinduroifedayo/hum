@@ -497,7 +497,11 @@ for (const platform of ["ios", "android"] as const)
       const { server, link } = await card(test);
       const off = (label: string, online: boolean) => {
         const { state } = link(label, online).props;
-        return state instanceof Object && "disabled" in state;
+        return (
+          state instanceof Object &&
+          "disabled" in state &&
+          state.disabled === true
+        );
       };
       for (const label of [copy.dismiss, copy.hide]) {
         assert.equal(off(label, false), true);

@@ -624,6 +624,7 @@ describe("#754 premise on main: Planner week", () => {
           bar: unknown;
           children: (clearance: null) => unknown;
         }) => h("View", { children: [p.bar, p.children(null)] }),
+        useWeekConflicts: () => ({ answer: null, note: null, retry: () => {} }),
         useWeekPms: () => ({
           pms: null,
           viewOf: () => ({

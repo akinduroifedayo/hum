@@ -254,6 +254,10 @@ export const MCP_READS: readonly ReadTool[] = [
   { name: "get_recovery_plan", path: `${site}/weeks/:weekStart/recovery-plan` },
   { name: "list_week_pms", path: `${site}/weeks/:weekStart/pms` },
   {
+    name: "list_week_conflicts",
+    path: `${site}/weeks/:weekStart/conflicts`,
+  },
+  {
     name: "get_bin_count_assignment",
     path: "/api/work-orders/:id/bin-count-assignment",
     id: "work_order_id",

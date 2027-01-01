@@ -184,6 +184,7 @@ export * from "./reservation-client.ts";
 export * from "./reservation-panel.ts";
 export * from "./reservation-view.ts";
 export * from "./review.ts";
+export * from "./review-hold.ts";
 export * from "./role-matrix.ts";
 export * from "./roles.ts";
 export * from "./route-view.ts";
@@ -200,6 +201,7 @@ export {
   type SaveView,
 } from "./saved-view.ts";
 export * from "./schedule.ts";
+export * from "./schedule-conflicts.ts";
 export * from "./serial-spares.ts";
 export * from "./session-status.ts";
 export * from "./shift-instants.ts";
@@ -220,6 +222,7 @@ export * from "./vendors.ts";
 export * from "./waveform.ts";
 export * from "./webhook-events.ts";
 export * from "./webhooks.ts";
+export * from "./week-conflicts-view.ts";
 export * from "./week-draft.ts";
 export * from "./week-lock.ts";
 export * from "./week-pm-view.ts";

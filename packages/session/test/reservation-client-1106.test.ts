@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { partKitClient } from "../src/part-kit-client.ts";
 import {
   type ReservationRequest,
   reservationClient,
 } from "../src/reservation-client.ts";
 import { ReservationEditor } from "../src/reservation-panel.ts";
+import { kitFixture } from "./part-kit-fixture.ts";
 import { id, reservationFixture } from "./reservation-fixture.ts";
 
 const host = reservationFixture();
@@ -66,18 +68,22 @@ test("move preview is readable but the HTTP adapter cannot send an unguarded mov
     id(4),
   );
   editor.select(id(3));
-  await editor.submit();
+  await editor.reviewChange();
   assert.equal(editor.review?.losesReadiness, true);
   assert.ok(editor.review);
   assert.deepEqual(editor.view?.command, editor.review.command);
-  assert.equal(await source.commit(editor.review.command), "stale");
-  await editor.submit();
+  const { command } = editor.review;
+  assert.ok(command.kind === "move_part_reservation");
+  assert.equal(await source.commit(command), "stale");
+  await editor.confirmReview(editor.review);
   assert.deepEqual(calls, [orderPath, `${orderPath}/preview`]);
 });
 test("reserve posts requested demand and reads back the actual shortage", async () => {
   let writes = 0;
   const read = async () =>
     load(async (path, _, body) => {
+      // The saved line is short, so the reload asks who could fill it (#1704).
+      if (path === `/api/work-orders/${id(1)}/part-shortage-fills`) return null;
       assert.equal(path, orderPath);
       if (!body) return { reservations: writes ? [saved] : [] };
       assert.deepEqual(body, reserve);
@@ -103,9 +109,9 @@ test("ambiguous reserve checks the same ID without another POST", async () => {
   const editor = new ReservationEditor({ ...host, source }, null);
   editor.select(id(5));
   editor.quantity = "3";
-  await editor.submit();
+  await editor.reserveNow();
   assert.ok(editor.uncertain);
-  assert.deepEqual(await editor.submit(), reserve);
+  assert.deepEqual(await editor.checkOutcome(), reserve);
   assert.equal(writes, 1);
 });
 test("reject wrong job, broken totals, absent data and revoked session", async () => {
@@ -141,10 +147,44 @@ test("missing or malformed review tokens cannot confirm", async () => {
       id(4),
     );
     editor.select(id(3));
-    await editor.submit();
+    await editor.reviewChange();
     assert.equal(editor.review, null);
     assert.equal(editor.stale, true);
-    await editor.submit();
+    await editor.reviewChange();
     assert.equal(writes, 0);
   }
 });
+
+for (const old of ["allowed", "refused", "aborted"]) {
+  test(`a replaced ${old} catalog read cannot change the new offline copy`, async () => {
+    let finish!: (answer: unknown) => void;
+    const delayed = new Promise<unknown>((done) => {
+      finish = done;
+    });
+    const denied = { error: "not_found" };
+    const kit = kitFixture();
+    let parts: unknown = catalog;
+    const client = reservationClient(
+      async (path) =>
+        path === orderPath ? { reservations: kit.reservations } : parts,
+      () => id(9),
+      partKitClient(async () => ({ value: kit })),
+    );
+    const read = (viewer: string, signal = new AbortController().signal) =>
+      client(id(2), id(1), signal, () => {}, viewer);
+    const cached = (viewer: string) => client.cached?.(id(2), id(1), viewer);
+    await read("priya");
+    await read("omar");
+    parts = delayed;
+    const controller = new AbortController();
+    const prior = read("priya", controller.signal);
+    if (old === "aborted") controller.abort();
+    parts = old === "allowed" ? denied : catalog;
+    await read("priya");
+    assert.equal(!!cached("priya"), old !== "allowed");
+    finish(old === "allowed" ? catalog : denied);
+    assert.ok(!(await prior).lostSite);
+    assert.equal(!!cached("priya"), old !== "allowed");
+    assert.ok(cached("omar"));
+  });
+}

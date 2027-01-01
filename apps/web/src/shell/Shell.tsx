@@ -772,6 +772,9 @@ export function Shell({
     [],
   );
   const toastWaits = useCallback(() => setToasts(toastWaited), []);
+  const warningWait = useCallback((message: ToastMessage | null) => {
+    setToasts((line) => ({ ...line, covered: message?.id ?? null }));
+  }, []);
   const clearExportToast = useCallback((text: string) => {
     setToasts((line) =>
       eachToast(line, (each) => (each.text === text ? null : each)),
@@ -5539,6 +5542,7 @@ export function Shell({
           <Toast
             message={toastFor(toasts.now, visitKey)}
             onWait={toastsWait ? toastWaits : undefined}
+            onWarningWait={warningWait}
             onDone={clearToast}
           />
         </div>

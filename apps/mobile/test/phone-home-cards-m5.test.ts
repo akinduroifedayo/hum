@@ -641,7 +641,10 @@ describe("arranging", () => {
     const { state } = found.props;
     return {
       ...found,
-      off: state instanceof Object && "disabled" in state,
+      off:
+        state instanceof Object &&
+        "disabled" in state &&
+        state.disabled === true,
       filled:
         Object.assign({}, ...[found.props.style].flat(3)).backgroundColor ===
         colors.ctaPrimaryBg,
