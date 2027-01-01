@@ -37,6 +37,8 @@ const look = (over: Look = {}): Look => ({
 });
 /** Where a screen reader was sent, newest last. */
 const focused: unknown[] = [];
+/** What it was told to say. */
+const said: string[] = [];
 const words = {
   ...movement,
   ...report,
@@ -48,7 +50,7 @@ const words = {
   DetentSheet: ({ children }: { children?: unknown }) => children ?? null,
   AccessibilityInfo: {
     sendAccessibilityEvent: (node: unknown) => focused.push(node),
-    announceForAccessibility: () => {},
+    announceForAccessibility: (words: string) => said.push(words),
     setAccessibilityFocus: () => {},
   },
 };
@@ -140,6 +142,43 @@ describe("the Work report on a phone", () => {
     });
     assert.match(await text(phone), /This report didn’t load/);
     assert.match(await text(phone, ["Try again"]), /28 unfinished, up 10/);
+  });
+
+  it("keeps Try again, busy, until its answer, and then goes to Work", async () => {
+    for (const again of [down, null]) {
+      const held = later<void>();
+      const phone = phoneWork({
+        report: async (query, ask) => {
+          if (ask === 1) return down;
+          await held.answer;
+          return again ?? ok(sent(reportOf(asked(query))));
+        },
+      });
+      const heading = { current: { heading: true } };
+      const { drawn, show } = await page(phone, [], { heading });
+      const button = (of: typeof drawn) =>
+        of.parts.find(({ props }) => props.label === "Try again" && props.state)
+          ?.props.state as
+          | { busy?: boolean; disabled?: boolean }
+          | undefined;
+      assert.equal(button(drawn)?.busy, false);
+      press(drawn, "Try again");
+      const reading = await show();
+      assert.equal(button(reading)?.busy, true, "it stays, and says so");
+      assert.match(heard(reading).join("\n"), /This report didn’t load/);
+      focused.length = 0;
+      said.length = 0;
+      held.come();
+      const after = await show();
+      if (again) {
+        assert.equal(button(after)?.busy, false);
+        assert.deepEqual(focused, [], "focus stays on it");
+        assert.match(said.join(), /This report didn’t load/, "said again");
+      } else {
+        assert.match(heard(after).join("\n"), /28 unfinished, up 10/);
+        assert.deepEqual(focused, [heading.current]);
+      }
+    }
   });
 
   it("offline, shows the report it holds, or says to connect", async () => {
@@ -444,6 +483,94 @@ describe("the jobs sheet", () => {
       await text(phone, ["Refresh list"]),
       /Work changed while loading/,
     );
+  });
+
+  it("says over the rows that work changed, when Show more didn’t find it", async () => {
+    let changed = false;
+    const phone = phoneWork({
+      moves: (query, ask) =>
+        changed && ask > 1
+          ? refused("records_changed")
+          : ok(movesOf(query, 120)),
+    });
+    const { show, props } = await page(phone, ["21 to 27 Dec"]);
+    changed = true;
+    props.covered = true;
+    await show();
+    props.covered = false;
+    const words = heard(await show()).join("\n");
+    assert.match(words, /Work changed while loading/);
+    assert.ok(
+      words.indexOf("Work changed while loading") <
+        words.indexOf("Replace the infeed belt"),
+    );
+    assert.equal(words.split("Refresh list").length, 2, "one of them");
+  });
+
+  it("moves focus on from a button that has gone, unless the person has", async () => {
+    for (const [ends, press1, press2] of [
+      ["more", "Show 20 more", null],
+      ["failed", "Show 20 more", null],
+      ["retried", "Show 20 more", "Try again"],
+      ["refreshed", "Show 20 more", "Refresh list"],
+      ["scrolled", "Show 20 more", null],
+    ] as const) {
+      const lists: Record<string, unknown>[] = [];
+      const held = later<void>();
+      const phone = phoneWork({
+        moves: async (query, ask) => {
+          if (ask === 2) await held.answer;
+          return ask !== 2 || ends === "more" || ends === "scrolled"
+            ? ok(movesOf(query, 120))
+            : ends === "refreshed"
+              ? refused("records_changed")
+              : down;
+        },
+      });
+      const { drawn, show } = await page(
+        phone,
+        ["21 to 27 Dec"],
+        {},
+        {},
+        {
+          SheetScrollView: ({
+            children,
+            ...props
+          }: Record<string, unknown> & { children?: unknown }) => {
+            lists.push(props);
+            return children ?? null;
+          },
+        },
+      );
+      await after(450);
+      focused.length = 0;
+      press(drawn, press1);
+      await show();
+      if (ends === "scrolled") {
+        const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
+        onScroll({ nativeEvent: { contentOffset: { x: 0, y: 900 } } });
+      }
+      held.come();
+      const then = await show();
+      if (press2) {
+        press(then, press2);
+        await show();
+      }
+      const last = await show();
+      const at = focused.map((node) => {
+        const part = last.parts.find(
+          ({ path }) => path === (node as { host: string }).host,
+        )?.props;
+        const label = part?.label ?? part?.accessibilityLabel;
+        return typeof label === "string" ? label : "the title";
+      });
+      const [first] = at;
+      if (ends === "more")
+        assert.match(first ?? "", /^Replace the infeed belt/, "the 101st");
+      else if (ends === "failed") assert.deepEqual(at, ["Try again"]);
+      else if (ends === "scrolled") assert.deepEqual(at, []);
+      else assert.equal(at.at(-1), "the title", ends);
+    }
   });
 
   it("says to connect where a page can’t come", async () => {

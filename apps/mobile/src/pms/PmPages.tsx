@@ -16,7 +16,12 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
-import { type ScrollViewInstance, StyleSheet, View } from "react-native";
+import {
+  type HostInstance,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import type { AskParts } from "../ask/AskHum";
 import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
 import type { Answer } from "../auth/api.ts";
@@ -81,6 +86,7 @@ const swallowBack = () => {};
  */
 export function PushedPage({
   title,
+  titleRef,
   detail,
   back,
   done,
@@ -92,6 +98,8 @@ export function PushedPage({
   children,
 }: {
   title: string;
+  /** For moving screen reader focus to the title. */
+  titleRef?: Ref<HostInstance>;
   detail?: string;
   /** For a page that goes to one of its rows. */
   scroll?: Ref<ScrollViewInstance>;
@@ -124,6 +132,7 @@ export function PushedPage({
       <ScreenBar
         kind="screen"
         title={titleInBar ? title : null}
+        titleRef={titleInBar ? titleRef : undefined}
         back={back}
         trailing={
           done ? (
@@ -168,7 +177,11 @@ export function PushedPage({
           ) : null
         ) : (
           <View style={[styles.titleBlock, ios ? null : styles.margin]}>
-            <LargeTitle kind="record" text={title} />
+            <LargeTitle
+              kind="record"
+              text={title}
+              {...(titleRef ? { ref: titleRef } : {})}
+            />
             {detail ? (
               <HumText type="body" color={colors.textSecondary}>
                 {detail}

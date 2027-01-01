@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { siteDayBoundary } from "@hum/session";
 import { NO_WORK_FILTERS } from "@hum/session/work-report";
-import { workDaysAt } from "@hum/session/work-report-words";
+import { workDaysAt, workNote, workWhy } from "@hum/session/work-report-words";
 import {
   calendarWeeks,
   chartText,
@@ -343,6 +343,86 @@ describe("the jobs behind a figure", () => {
     assert.equal(store.jobs()?.notice, null);
   });
 
+  it("stay with Try again while it reads, and count each failure", async () => {
+    const waits = [later<void>(), later<void>()];
+    const { store } = await opened({
+      moves: async (query, ask) => {
+        if (ask === 1) return down;
+        await waits[ask - 2]?.answer;
+        return ask === 2 ? down : ok(movesOf(query, 3));
+      },
+    });
+    store.openJobs({ row: null, kind: null });
+    await settle();
+    assert.equal(store.jobs()?.failures, 1);
+    store.retryJobs();
+    await settle();
+    assert.deepEqual(
+      [store.jobs()?.notice, store.jobs()?.busy],
+      ["failed", true],
+    );
+    waits[0]?.come();
+    await settle();
+    assert.deepEqual(
+      [store.jobs()?.notice, store.jobs()?.busy, store.jobs()?.failures],
+      ["failed", false, 2],
+    );
+    store.retryJobs();
+    waits[1]?.come();
+    await settle();
+    assert.equal(store.jobs()?.notice, null);
+  });
+
+  it("never show under other dates than they were read for", async () => {
+    let asOf = AS_OF;
+    const held = later<void>();
+    const { store } = await opened({
+      report: (query) => {
+        const read = reportOf(asked(query), { asOf });
+        // Past midnight the same choice is for other days.
+        if (asOf !== AS_OF && read.report) read.report.from = "2026-12-01";
+        return ok(sent(read));
+      },
+      moves: async (query, ask) => {
+        if (ask > 1) await held.answer;
+        return ok(movesOf(query, 3));
+      },
+    });
+    store.openJobs({ row: null, kind: null });
+    await settle();
+    assert.equal(store.jobs()?.list?.rows.length, 3);
+    asOf = "2026-12-29T13:20:00.000Z";
+    store.reload();
+    await settle();
+    assert.equal(store.jobs()?.list, null);
+    assert.equal(store.jobs()?.totals, null);
+    held.come();
+    await settle();
+    assert.equal(store.jobs()?.list?.rows.length, 3);
+  });
+
+  it("go at once when Hum refuses them, before the figures are read", async () => {
+    const held = later<void>();
+    const { store, reports } = await opened({
+      report: async (query, ask) => {
+        if (ask > 1) await held.answer;
+        return ask > 1 ? down : ok(sent(reportOf(asked(query))));
+      },
+      moves: (query, ask) =>
+        ask === 2 ? refused("access_ended") : ok(movesOf(query, 150)),
+    });
+    store.openJobs({ row: null, kind: null });
+    await settle();
+    store.moreJobs();
+    await settle();
+    assert.equal(reports.length, 2, "Hum is asked again");
+    assert.equal(store.jobs()?.list, null);
+    assert.equal(store.jobs()?.totals, null);
+    held.come();
+    await settle();
+    assert.equal(store.jobs()?.list, null, "nor do they come back");
+  });
+
   it("mark the row they came from until the dates change", async () => {
     const { store } = await opened();
     store.openJobs({ row: "2026-12-28", kind: null });
@@ -622,6 +702,38 @@ describe("before the records start", () => {
     );
   });
 
+  it("counts as the board does from the first recorded day, and no earlier", () => {
+    const { report, at } = dated(MONTH, { recorded: "2026-12-03" });
+    const { figures } = report;
+    assert.equal(figures.opening, null);
+    assert.equal(figures.returned, 2);
+    const sum = sumRows(report, at).map(({ figure }) => figure);
+    assert.deepEqual(sum, ["Not known", "45", "2", "33", "1", "28"]);
+    assert.equal(
+      workNote(report, at),
+      "Opening balance isn’t known before Thu 3 Dec. Moves are counted from then: 81 moves by 55 jobs, 33 finishes by 32 jobs.",
+    );
+    assert.equal(
+      workWhy(report, at)
+        ?.map(({ text }) => text)
+        .join(""),
+      "Since Thu 3 Dec, 47 came in and 34 went out",
+    );
+    const rows = periodRows(report, at);
+    assert.deepEqual(
+      rows
+        .filter(({ spoken }) => /known|No record/.test(spoken))
+        .map(({ period, split, figure }) => [period, split, figure]),
+      [
+        [
+          "3 to 6 Dec, from first record",
+          "6 new, 6 finished, returned not known, cancelled not known",
+          "15",
+        ],
+      ],
+    );
+  });
+
   it("one kind Hum can't count is named beside those it can", () => {
     const row = early.report.series.sizes.at(-1)?.buckets.at(-1);
     assert.ok(row);
@@ -753,6 +865,28 @@ describe("the words on the chart", () => {
           const ids = words.map(({ id }) => id);
           assert.equal(new Set(ids).size, ids.length, ids.join());
         }
+      }
+  });
+
+  it("always end on the last date, with every other clear of it", () => {
+    for (const [name, choice] of Object.entries(choices))
+      for (const size of [...sizes, { width: 262, scale: 2 }]) {
+        const { plot, room } = drawn(choice, size);
+        const boxes = plot.labels.map((each) => ({
+          ...room(each, 7.2, 17 * size.scale),
+          ...each,
+        }));
+        const at = `${name} ${size.width} ×${size.scale}`;
+        const last = boxes.at(-1);
+        assert.equal(last?.id, "last", at);
+        boxes.reduce((before, each) => {
+          const from = size.width - (each.right ?? 0);
+          const left = each.left ?? from - each.text.length * 7.2 * size.scale;
+          const end =
+            (before.left ?? 0) + before.text.length * 7.2 * size.scale;
+          assert.ok(end < left, `${at}: ${before.text} | ${each.text}`);
+          return each;
+        });
       }
   });
 

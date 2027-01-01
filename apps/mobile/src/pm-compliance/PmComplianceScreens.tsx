@@ -262,6 +262,7 @@ export function OfflineLines({
 export function LoadFailed({
   inside = false,
   refused = false,
+  busy = false,
   title,
   body,
   onRetry,
@@ -269,6 +270,8 @@ export function LoadFailed({
   /** It stands in its section's card, under the section's name. */
   inside?: boolean;
   refused?: boolean;
+  /** `Try again` is reading, and stays. */
+  busy?: boolean;
   title: string;
   body: string;
   onRetry?: () => void;
@@ -316,6 +319,7 @@ export function LoadFailed({
           tone="secondary"
           size="list"
           icon="sync"
+          busy={busy}
           label={complianceCopy.tryAgain}
           style={styles.retry}
           onPress={onRetry}

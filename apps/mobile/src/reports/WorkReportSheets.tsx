@@ -26,6 +26,7 @@ import {
 } from "@hum/session/work-report-words";
 import { phoneSizes, spacing } from "@hum/tokens";
 import {
+  type Ref,
   type RefObject,
   useCallback,
   useEffect,
@@ -77,6 +78,22 @@ import {
 const moveFocus = (node: HostInstance | null) => {
   if (node) AccessibilityInfo.sendAccessibilityEvent(node, "focus");
 };
+
+/**
+ * Says each failure that shows, though its words are the same. Android says the
+ * first by itself as it comes on screen; an iPhone says none. 0 is no failure.
+ */
+export function useSaid(words: string, failures: number) {
+  const { platform } = useShell();
+  const last = useRef(0);
+  useEffect(() => {
+    const was = last.current;
+    last.current = failures;
+    if (failures === 0 || failures === was) return;
+    if (was !== 0 || platform === "ios")
+      AccessibilityInfo.announceForAccessibility(words);
+  }, [words, failures, platform]);
+}
 
 /** How far down a list was left, and where its row then stood on screen. */
 export interface JobsPlace {
@@ -148,11 +165,43 @@ export function WorkJobsSheet({
   useEffect(() => settle(back), [back, settle]);
 
   const { list, kind, notice, busy } = jobs;
+  useSaid(
+    sessionText("session.work-report.listFailed"),
+    notice === "failed" ? jobs.failures : 0,
+  );
+  /** What was pressed, until its answer: that button goes with it. */
+  const pressed = useRef<
+    | { what: "more"; y: number; rows: number }
+    | { what: "again"; y: number }
+    | null
+  >(null);
+  const noticeButton = useRef<HostInstance>(null);
+  /** The first of the rows `Show more` brought last. */
+  const added = useRef<HostInstance>(null);
+  const [from, setFrom] = useState<string | null>(null);
   const openOrder = useRef(onOpenOrder);
   useEffect(() => {
     openOrder.current = onOpenOrder;
   });
   const rows = list?.rows;
+  useEffect(() => {
+    const was = pressed.current;
+    if (!was || busy) return;
+    if (was.what === "more" && !notice) {
+      // `Show more` itself stays while there are more to come.
+      const first = list?.cursor === null ? rows?.[was.rows] : undefined;
+      const key = first ? moveKey(first) : null;
+      // Drawn once more, so that row is there to go to.
+      if (key !== null && key !== from) return setFrom(key);
+    }
+    pressed.current = null;
+    // They have gone on by themselves, so focus is theirs.
+    if (Math.abs(was.y - y.current) > 1) return;
+    if (was.what === "again") {
+      if (notice !== "failed") moveFocus(title.current);
+    } else if (notice) moveFocus(noticeButton.current);
+    else if (list?.cursor === null) moveFocus(added.current);
+  }, [busy, notice, from, list, rows]);
   /** The person moved the list, so it keeps what they look at from here. */
   const look = () => {
     if (!busy) {
@@ -189,7 +238,13 @@ export function WorkJobsSheet({
               job={job}
               by={each.title_by}
               spoken={creditedWords(job.spoken, each.title_by)}
-              rowRef={job.key === back ? backRow : undefined}
+              rowRef={
+                job.key === from
+                  ? added
+                  : job.key === back
+                    ? backRow
+                    : undefined
+              }
               onPress={
                 openable?.has(job.id)
                   ? () => {
@@ -207,7 +262,7 @@ export function WorkJobsSheet({
           </View>
         );
       }),
-    [rows, kind, timeZone, at.today, openable, back, left, store, settle],
+    [rows, kind, timeZone, at.today, openable, back, from, left, store, settle],
   );
   const more = list
     ? Math.min(WORK_MOVES_PAGE, list.total - list.rows.length)
@@ -229,9 +284,24 @@ export function WorkJobsSheet({
         radio
         wrap={large}
         chosen={each === kind}
-        onPress={() => store.chooseKind(each)}
+        onPress={() => {
+          pressed.current = null;
+          store.chooseKind(each);
+        }}
       />
     ),
+  );
+  const changed = (
+    <Told
+      words={sessionText("session.work-report.changed")}
+      action={sessionText("session.work-report.refreshList")}
+      buttonRef={noticeButton}
+      onPress={() => {
+        store.refreshJobs();
+        // The button goes with the notice, and the list starts again.
+        moveFocus(title.current);
+      }}
+    />
   );
   return (
     <DetentSheet kept background={colors.surface} onClose={onClose}>
@@ -288,6 +358,7 @@ export function WorkJobsSheet({
             {kinds}
           </ScrollView>
         )}
+        {notice === "changed" && !jobs.foundByMore && online ? changed : null}
         <View
           onLayout={({ nativeEvent }) => {
             rowsTop.current = nativeEvent.layout.y;
@@ -307,7 +378,7 @@ export function WorkJobsSheet({
             {workJobsEmpty(list.totals, kind)}
           </HumText>
         ) : null}
-        {!list && busy ? (
+        {!list && busy && notice === null ? (
           <SkeletonRows
             rows={6}
             label={sessionText("session.work-report.loadingJobs")}
@@ -317,16 +388,19 @@ export function WorkJobsSheet({
           <Told words={t("mobile.workReport.connectJobs")} />
         ) : notice === "changed" ? (
           // In the place of the button that was pressed for more.
-          <Told
-            words={sessionText("session.work-report.changed")}
-            action={sessionText("session.work-report.refreshList")}
-            onPress={store.refreshJobs}
-          />
+          jobs.foundByMore ? (
+            changed
+          ) : null
         ) : notice === "failed" ? (
           <Told
             words={sessionText("session.work-report.listFailed")}
             action={t("mobile.workReport.tryAgain")}
-            onPress={busy ? undefined : store.retryJobs}
+            buttonRef={noticeButton}
+            busy={busy}
+            onPress={() => {
+              pressed.current = { what: "again", y: y.current };
+              store.retryJobs();
+            }}
           />
         ) : list && more > 0 && notice === null ? (
           <View style={styles.more}>
@@ -335,7 +409,18 @@ export function WorkJobsSheet({
               tone="secondary"
               size="list"
               busy={busy}
-              onPress={busy ? undefined : store.moreJobs}
+              onPress={
+                busy
+                  ? undefined
+                  : () => {
+                      pressed.current = {
+                        what: "more",
+                        y: y.current,
+                        rows: list.rows.length,
+                      };
+                      store.moreJobs();
+                    }
+              }
             />
           </View>
         ) : null}
@@ -348,10 +433,15 @@ export function WorkJobsSheet({
 function Told({
   words,
   action,
+  buttonRef,
+  busy = false,
   onPress,
 }: {
   words: string;
   action?: string;
+  buttonRef?: Ref<HostInstance>;
+  /** It is reading, and its button stays. */
+  busy?: boolean;
   onPress?: (() => void) | undefined;
 }) {
   const { colors, type } = useShell();
@@ -367,7 +457,9 @@ function Told({
       </HumText>
       {action ? (
         <ActionButton
+          {...(buttonRef ? { ref: buttonRef } : {})}
           label={action}
+          busy={busy}
           tone="secondary"
           size="list"
           style={styles.start}
@@ -477,7 +569,12 @@ function Job({
       {body}
     </Press>
   ) : (
-    <View accessible accessibilityLabel={spokenText(spoken)} style={look}>
+    <View
+      {...(rowRef ? { ref: rowRef } : {})}
+      accessible
+      accessibilityLabel={spokenText(spoken)}
+      style={look}
+    >
       {body}
     </View>
   );

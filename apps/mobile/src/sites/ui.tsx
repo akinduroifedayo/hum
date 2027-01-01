@@ -667,6 +667,8 @@ export function ScreenBar(props: ScreenBarProps) {
 type ScreenBarProps = {
   kind: "screen" | "sheet";
   title: string | null;
+  /** For moving screen reader focus to the title. */
+  titleRef?: Ref<HostInstance> | undefined;
   /** Keep the navigation label visible when the content already has a heading. */
   titleIsLabel?: boolean;
   placeholder?: string;
@@ -710,6 +712,7 @@ function PillBar(props: ScreenBarProps) {
 function Bar({
   kind,
   title,
+  titleRef,
   titleIsLabel,
   placeholder,
   leading,
@@ -779,6 +782,7 @@ function Bar({
       <View style={ios ? styles.iosLead : null}>{start}</View>
       {shown ? (
         <HumText
+          ref={titleRef}
           type={ios || sheet ? "title-section" : "title-page"}
           color={placeholder ? colors.textMuted : colors.textPrimary}
           accessibilityRole={titleIsLabel ? undefined : "header"}

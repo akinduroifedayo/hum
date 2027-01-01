@@ -299,6 +299,7 @@ curl -X POST 127.0.0.1:4868/state/early
 | `changed` | **Work changed while loading.** at the second page |
 | `churn` | Figures that never settle: one retry, then **Refresh list** |
 | `hold`, `fail`, `gone` | First load, **This report didn’t load.**, and no access |
+| `nojobs` | The report, with **These jobs didn’t load.** in its sheet. **Try again** stays, busy, until its answer |
 | `real` | Hum's own answer |
 
 Wiring: [WorkReportScreen.tsx](../../../../apps/mobile/src/reports/WorkReportScreen.tsx), [work-report-store.ts](../../../../apps/mobile/src/reports/work-report-store.ts).

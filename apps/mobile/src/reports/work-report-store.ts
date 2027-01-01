@@ -60,6 +60,9 @@ export interface JobsList {
   key: string;
   /** The dates, row and kind it was opened on, whatever the figures say since. */
   selection: string;
+  /** The days it is for. */
+  from: string;
+  to: string;
   asOf: string;
   totals: WorkMoveTotalsRead;
   total: number;
@@ -76,6 +79,10 @@ export interface JobsState extends JobsChoice {
   totals: WorkMoveTotalsRead | null;
   busy: boolean;
   notice: JobsNotice;
+  /** `Show more` found what the notice says. */
+  foundByMore: boolean;
+  /** How many times the jobs failed to load, so each is said. */
+  failures: number;
   /** The row to come back to after a job. Null for a list newly opened. */
   back: string | null;
 }
@@ -91,6 +98,10 @@ export interface WorkReportStore {
   choose(change: Partial<WorkChoice>): void;
   shift(way: "earlier" | "later"): void;
   status(): WorkStatus;
+  /** `Try again` is reading, so what failed still shows. */
+  retrying(): boolean;
+  /** How many times the report failed to load, so each is said. */
+  failures(): number;
   /** The last report loaded. It stays while another loads or fails. */
   answer(): WorkAnswer | null;
   /** The last report answers what is chosen now. */
@@ -222,6 +233,12 @@ export function workReportStore({
   let totals: WorkMoveTotalsRead | null = null;
   let list: JobsList | null = null;
   let notice: JobsNotice = null;
+  let foundByMore = false;
+  let jobFailures = 0;
+  /** `Try again` under the jobs is reading, so its notice stays. */
+  let again = false;
+  let failures = 0;
+  let retrying = false;
   /** The row a job was opened from, until the list has been read again. */
   let left: WorkMoveRead | null = null;
   /** The row to come back to: that one, or the next where it has gone. */
@@ -250,12 +267,14 @@ export function workReportStore({
     asking = null;
     stopList();
     if (status === "loading") status = "idle";
+    retrying = false;
   };
   const shut = () => {
     opened = null;
     list = null;
     totals = null;
     notice = null;
+    again = false;
     left = null;
     back = null;
     returning = false;
@@ -300,8 +319,19 @@ export function workReportStore({
     list?.rows.find((each) => moveKey(each) === key) ?? null;
   const selection = () => JSON.stringify([keyOf(choice), opened]);
 
+  /** The list, unless the figures are for other days since. */
+  const listed = () => {
+    const report = answer?.read.report;
+    if (!opened || !report || list?.selection !== selection()) return null;
+    const { from, to } = chosenRow(report, opened.row) ?? wholeStretch(report);
+    return list.from === from && list.to === to ? list : null;
+  };
+
   /** What a refused list does next. */
-  const refused = (result: Answer<unknown, ComplianceError>) => {
+  const refused = (
+    result: Answer<unknown, ComplianceError>,
+    byMore: boolean,
+  ) => {
     const error = errorOf(result);
     const read = readStatus(result);
     if (read === "signed_out") return lost(error);
@@ -320,7 +350,10 @@ export function workReportStore({
         return void load();
       }
     }
+    again = false;
+    foundByMore = byMore;
     notice = error !== null && CHANGED.includes(error) ? "changed" : "failed";
+    if (notice === "failed") jobFailures += 1;
   };
 
   const loadJobs = async () => {
@@ -329,7 +362,7 @@ export function workReportStore({
     stopList();
     const mine = new AbortController();
     listing = mine;
-    notice = null;
+    if (!again) notice = null;
     const selected = selection();
     // As far down as before if nothing changed. After a job, as far as its
     // row, or as where it would be: newer moves may have pushed it down.
@@ -351,7 +384,7 @@ export function workReportStore({
       if (listing !== mine) return;
       if (result.kind !== "ok") {
         listing = null;
-        refused(result);
+        refused(result, false);
         return changed();
       }
       const { totals: counts, total, moves, next_cursor } = result.value;
@@ -363,6 +396,8 @@ export function workReportStore({
         : {
             key: ask.key,
             selection: selected,
+            from: ask.stretch.from,
+            to: ask.stretch.to,
             asOf: ask.asOf,
             totals: counts,
             total,
@@ -388,6 +423,8 @@ export function workReportStore({
     }
     list = next;
     totals = next.totals;
+    notice = null;
+    again = false;
     sentBack = { key: "", times: 0 };
     changed();
   };
@@ -399,7 +436,7 @@ export function workReportStore({
     if (!was || was.cursor === null || was.key !== ask.key) return;
     const mine = new AbortController();
     listing = mine;
-    notice = null;
+    if (!again) notice = null;
     changed();
     const result = await api.moves(
       workMovesQuery({ ...ask, asOf: was.asOf, cursor: was.cursor }),
@@ -407,13 +444,15 @@ export function workReportStore({
     );
     if (listing !== mine) return;
     listing = null;
-    if (result.kind === "ok")
+    if (result.kind === "ok") {
+      notice = null;
+      again = false;
       list = {
         ...was,
         rows: [...was.rows, ...result.value.moves],
         cursor: result.value.next_cursor,
       };
-    else refused(result);
+    } else refused(result, true);
     changed();
   };
 
@@ -429,6 +468,7 @@ export function workReportStore({
     const result = await api.report(query, mine.signal);
     if (asking !== mine) return;
     asking = null;
+    retrying = false;
     const read = readStatus(result);
     if (result.kind === "ok") {
       status = "idle";
@@ -447,7 +487,13 @@ export function workReportStore({
       lost(errorOf(result));
     } else {
       status = "failed";
-      if (opened) notice = "failed";
+      failures += 1;
+      again = false;
+      if (opened) {
+        notice = "failed";
+        foundByMore = false;
+        jobFailures += 1;
+      }
     }
     changed();
   };
@@ -478,6 +524,8 @@ export function workReportStore({
       if (dates) choose({ dates });
     },
     status: () => status,
+    retrying: () => retrying,
+    failures: () => failures,
     answer: () => answer,
     current,
     follow: (next) => {
@@ -489,16 +537,27 @@ export function workReportStore({
         changed();
       }
     },
-    reload: () => void load(),
+    reload: () => {
+      const failed = status === "failed";
+      if (failed && notice === "failed") again = true;
+      void load();
+      retrying = failed && asking !== null;
+      changed();
+    },
     row: () => row,
     jobs: () => {
       if (!opened) return null;
+      const shown = listed();
       return {
         ...opened,
-        list: list?.selection === selection() ? list : null,
-        totals,
+        list: shown,
+        // Another kind of the same days has the same counts of each.
+        totals:
+          shown || !list || list.selection !== selection() ? totals : null,
         busy: listing !== null || (status === "loading" && on),
         notice,
+        foundByMore,
+        failures: jobFailures,
         back,
       };
     },
@@ -528,6 +587,7 @@ export function workReportStore({
       opened = { ...opened, kind };
       stopList();
       notice = null;
+      again = false;
       void loadJobs();
       changed();
     },
@@ -539,12 +599,14 @@ export function workReportStore({
     },
     moreJobs: () => void moreJobs(),
     retryJobs: () => {
+      again = notice === "failed";
       if (!settled()) return void load();
       if (list && list.key === asked()?.key) void moreJobs();
       else void loadJobs();
     },
     refreshJobs: () => {
       notice = null;
+      again = false;
       sentBack = { key: "", times: 0 };
       void load();
     },

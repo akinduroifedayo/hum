@@ -22,7 +22,14 @@ import {
   workWhy,
 } from "@hum/session/work-report-words";
 import { phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
@@ -45,6 +52,7 @@ import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   type JobsPlace,
+  useSaid,
   WorkDatesSheet,
   WorkJobsSheet,
 } from "./WorkReportSheets";
@@ -83,14 +91,18 @@ export function WorkReportScreen({
   backLabel: string;
   onClose: () => void;
 }) {
+  const heading = useRef<HostInstance>(null);
+  const scrollY = useRef(0);
   return (
     <Layer covered={view.covered}>
       <PushedPage
         title={sessionText("session.work-report.title")}
+        titleRef={heading}
+        scrollY={scrollY}
         detail={siteName}
         back={{ label: backLabel, onPress: onClose }}
       >
-        <WorkReportBody {...view} />
+        <WorkReportBody {...view} heading={heading} scrollY={scrollY} />
       </PushedPage>
     </Layer>
   );
@@ -104,7 +116,14 @@ export function WorkReportBody({
   openable,
   onOpenOrder,
   nowOpener,
-}: WorkReportProps) {
+  heading,
+  scrollY,
+}: WorkReportProps & {
+  /** The page's own title. */
+  heading?: RefObject<HostInstance | null>;
+  /** How far down the page is. */
+  scrollY?: RefObject<number>;
+}) {
   useComplianceStore(store);
   const pad = usePad();
   const [dating, setDating] = useState(false);
@@ -141,6 +160,25 @@ export function WorkReportBody({
   };
   // The shell draws again far more often than these figures change, and a
   // slow phone would lose a press while it drew them all.
+  /** Where the page was as `Try again` was pressed. */
+  const tried = useRef<number | null>(null);
+  const failures = store.failures();
+  const trying = store.retrying();
+  useSaid(
+    sessionText("session.work-report.failed"),
+    online && (status === "failed" || trying) ? failures : 0,
+  );
+  const elsewhere = dating || jobs !== null || covered;
+  useEffect(() => {
+    if (tried.current === null || trying) return;
+    const at = tried.current;
+    tried.current = null;
+    // The button has gone with its answer. Where the person has gone on by
+    // then, focus is theirs.
+    if (answer && status === "idle" && !elsewhere)
+      if (heading?.current && at === (scrollY?.current ?? 0))
+        AccessibilityInfo.sendAccessibilityEvent(heading.current, "focus");
+  }, [trying, answer, status, elsewhere, heading, scrollY]);
   const figures = useMemo(() => {
     if (!read || !report) return null;
     const row = chosenRow(report, from);
@@ -185,7 +223,7 @@ export function WorkReportBody({
         />
       </View>
     );
-  const failed = online && status === "failed";
+  const failed = online && (status === "failed" || trying);
   return (
     <View style={[styles.page, pad]}>
       <DatesControl
@@ -200,7 +238,11 @@ export function WorkReportBody({
         <LoadFailed
           title={sessionText("session.work-report.failed")}
           body={backlogCopy.errorBody}
-          onRetry={store.reload}
+          busy={trying}
+          onRetry={() => {
+            tried.current = scrollY?.current ?? 0;
+            store.reload();
+          }}
         />
       ) : null}
       {!shown && !online ? (

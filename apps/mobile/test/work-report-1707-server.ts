@@ -35,6 +35,8 @@ const states = {
   slow: "late answers",
   hold: "no answer",
   fail: "a failed answer",
+  /** The report comes and its jobs don't. */
+  nojobs: "a report whose jobs fail",
   gone: "a site the person can’t see",
 } as const;
 type State = keyof typeof states;
@@ -55,6 +57,7 @@ function answer(path: string, query: string): [number, unknown] | null {
   if (state === "gone") return [404, { error: "not_found" }];
   if (path.endsWith("/work-movement"))
     return [200, wire(reportOf(asked(query), site))];
+  if (state === "nojobs") return [503, { error: "unavailable" }];
   const paged = new URLSearchParams(query).has("cursor");
   if (state === "changed" && paged) return [409, { error: "records_changed" }];
   if (state === "churn") return [409, { error: "figures_changed" }];
