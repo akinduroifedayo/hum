@@ -3,10 +3,13 @@ import {
   type CloseOutValues,
   closeOutValueFields,
   type DraftEdits,
+  type DraftProposal,
   type CloseOutValueField as Field,
   type PartUsed,
   pickLists,
+  proposalFields,
   seenMatches,
+  type WorkOrderDetail,
 } from "@hum/session";
 import {
   type CloseOutDraft,
@@ -252,5 +255,95 @@ export function checkedChoices(form: CloseOutForm): CloseOutForm {
     review: Object.keys(fields).length
       ? { ...review, fields, check: false, revision: review.revision + 1 }
       : undefined,
+  };
+}
+
+export interface Confirmation {
+  source: string;
+  offer: DraftProposal;
+  edits: DraftEdits;
+}
+
+/** A confirmation settles the proposal as sent. Later row decisions belong
+ * to the editable close-out, including explicit blanks and No parts used. */
+export function readGuest(
+  form: CloseOutForm,
+  detail: WorkOrderDetail,
+  id: () => string,
+  edits: DraftEdits,
+  action: Attempt | null,
+  readAfterPatch?: CloseOutValues,
+): CloseOutForm {
+  const sent = form.confirmation;
+  const decision = detail.closeout_draft;
+  if (
+    !sent ||
+    decision?.state !== "confirmed" ||
+    decision.source_media_id !== sent.source
+  )
+    return refreshGuest(
+      form,
+      detail.closeout,
+      id,
+      edits,
+      action,
+      readAfterPatch,
+    );
+
+  const next = checkedChoices(
+    refreshGuest(
+      { ...form, confirmation: undefined },
+      detail.closeout,
+      id,
+      {},
+      null,
+    ),
+  );
+  const saved = seenOf(next.held);
+  const local = closeOutChanges(next.held, valuesOfDraft(next.draft));
+  const changes: DraftEdits = {};
+  for (const key of proposalFields) {
+    const original = sent.offer[key];
+    if (original === null || key in local || form.review?.moved.includes(key))
+      continue;
+    const before = key in sent.edits ? sent.edits[key] : original;
+    const after = key in edits ? edits[key] : original;
+    if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    if (key === "follow_up") {
+      next.followUpEdit =
+        "follow_up" in edits ? (edits.follow_up ?? null) : sent.offer.follow_up;
+      continue;
+    }
+    Object.assign(changes, {
+      [key]: key === "parts_used" && after === null ? [] : after,
+    });
+  }
+  const wanted = { ...saved, ...changes };
+  const fields = Object.keys(closeOutChanges(next.held, wanted)) as Field[];
+  if (!fields.length) return next;
+  const draft = { ...next.draft };
+  const replacement = draftOfCloseOut(wanted, id);
+  const review: Review = next.review ?? {
+    fields: {},
+    saved: draftOfCloseOut(saved, id),
+    moved: [],
+    proposedRows: [],
+    action: null,
+    consent: [],
+    revision: 0,
+    check: false,
+  };
+  for (const key of fields) {
+    copyField(draft, replacement, key);
+    review.fields[key] = { again: false };
+  }
+  if (fields.includes("parts_used")) {
+    review.consent = [];
+    review.proposedRows = draft.parts.map((row) => row.id);
+  }
+  return {
+    ...editCloseOutForm(next, draft),
+    reviewed: saved,
+    review: { ...review, revision: review.revision + 1 },
   };
 }

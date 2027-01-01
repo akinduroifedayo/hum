@@ -304,6 +304,10 @@ interface Submission {
 
 /** What is typed, with the saved close-out it was typed over. */
 export interface CloseOutForm {
+  confirmation?:
+    | import("./guest/close-out-choices.ts").Confirmation
+    | undefined;
+  followUpEdit?: { title: string } | null;
   review?: import("./guest/close-out-choices.ts").Review | undefined;
   held: CloseOut | null;
   /** The server values actually shown before typing, by field. */
@@ -712,7 +716,14 @@ export function withSaved(
     draft.parts = saved.parts;
     draft.noParts = saved.noParts;
   }
-  if (sent !== undefined) return { held, draft };
+  if (sent !== undefined)
+    return {
+      held,
+      draft,
+      ...(form.followUpEdit !== undefined && {
+        followUpEdit: form.followUpEdit,
+      }),
+    };
   if (!sameValue(form.held?.parts_used, held?.parts_used)) {
     let beforeParts: readonly PartRow[] | undefined;
     const receipt = receiptFor("parts_used");

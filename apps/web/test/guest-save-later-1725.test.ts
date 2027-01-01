@@ -6388,6 +6388,118 @@ describe("guest recovery across visits", () => {
     );
   });
 
+  for (const change of [
+    "none",
+    "same",
+    "omit",
+    "replace",
+    "parts",
+    "follow-up",
+    "reopen",
+    "denied",
+  ]) {
+    it(`checks the submitted proposal separately from later edits: ${change}`, async () => {
+      const server = hum();
+      server.extra = independentProposal();
+      server.extra.closeout_draft.proposal.remedy = replaced;
+      server.extra.closeout_draft.proposal.follow_up = {
+        title: "Inspect guard",
+      };
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      let calls = 0;
+      Object.assign(server.works, {
+        confirmCloseOut: async (_: string, command: Props) => {
+          calls++;
+          const result = draftConfirmation(
+            command.proposal,
+            server.stored as CloseOutValues,
+            command.edits,
+            defaultCloseOutSetting.lists.breakdown,
+          );
+          assert.ok("values" in result);
+          server.extra.closeout_draft.state = "confirmed";
+          server.write({
+            ...result.values,
+            confirmed_at: "2026-12-30T09:05:00.000Z",
+          });
+          return DOWN;
+        },
+      });
+      guest.draft("ConfirmAll");
+      await guest.settled();
+      server.hold = true;
+      guest.tap("Check again");
+      await guest.settled();
+      assert.equal(server.waiting.length, 1);
+      const edits = guest.proposal().edits;
+      const newer = { key: "other", text: "Reset the guard" };
+      if (change === "follow-up")
+        guest
+          .proposal()
+          .onEdits({ ...edits, follow_up: { title: "Check guard fit" } });
+      else if (change !== "none")
+        guest
+          .proposal()
+          .onEdits(
+            change === "same"
+              ? { ...edits }
+              : change === "parts"
+                ? { ...edits, parts_used: null }
+                : { ...edits, remedy: change === "replace" ? newer : null },
+          );
+      server.hold = false;
+      if (change === "reopen") {
+        await guest.settled();
+        guest.leave();
+        await guest.reopen();
+      }
+      server.waiting.shift()?.(change === "denied" ? GONE : undefined);
+      await guest.settled();
+      assert.equal(calls, 1);
+      assert.equal(server.patches.length, 1);
+      assert.deepEqual(server.stored?.remedy, replaced);
+      if (change === "denied") {
+        assert.ok(guest.parts.includes("Retry"));
+        assert.ok(!guest.parts.includes("CloseOutEditor"));
+        return;
+      }
+      if (change === "none" || change === "same") {
+        assert.equal(guest.notice?.text, words.draft.confirmedToast);
+        assert.equal(unsavedDraft(), null);
+        return;
+      }
+      if (change !== "reopen")
+        assert.match(guest.notice?.text ?? "", /newer edits aren’t saved/);
+      if (change === "follow-up") {
+        assert.match(String(guest.alert()), /Check guard fit/);
+        await guest.press(words.saveForLater);
+        assert.equal(server.patches.length, 1);
+        guest.leave();
+        await guest.reopen();
+        assert.match(String(guest.alert()), /Check guard fit/);
+        return;
+      }
+      const field = change === "parts" ? "parts_used" : "remedy";
+      assert.equal(guest.choice(field).checked, false);
+      assert.equal(guest.control(words.saveForLater).disabled, true);
+      assert.equal(unsavedDraft(), "close-out");
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.choice(field).checked, false);
+      guest.choice(field).onChange();
+      await guest.press(words.saveForLater);
+      assert.deepEqual(
+        server.stored?.[field],
+        change === "parts" ? [] : change === "replace" ? newer : null,
+      );
+      assert.equal(calls, 1);
+    });
+  }
   it("checks a lost proposal confirmation against the decision", async () => {
     const server = hum();
     server.extra = independentProposal();

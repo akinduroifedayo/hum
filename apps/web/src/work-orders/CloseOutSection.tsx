@@ -113,6 +113,7 @@ import {
 import {
   type Attempt,
   checkedChoices,
+  readGuest,
   refreshGuest,
   selectedDraft,
 } from "../guest/close-out-choices.ts";
@@ -296,11 +297,11 @@ export function CloseOutEditor({
     if (resume) {
       // Opening the job is a fresh read. Compare before retiring the
       // unanswered requests, keeping edits typed after the last press.
-      const next = refreshGuest(
+      const next = readGuest(
         resume.form,
-        detail.closeout,
+        detail,
         newId,
-        edits,
+        resume.form.confirmation ? resume.edits : edits,
         null,
         resume.form.recovered?.compareUntil,
       );
@@ -330,9 +331,9 @@ export function CloseOutEditor({
     setForm((form) => {
       const next =
         guest && !pendingSave
-          ? refreshGuest(
+          ? readGuest(
               form,
-              detail.closeout,
+              detail,
               newId,
               edits,
               refused.current,
@@ -389,7 +390,10 @@ export function CloseOutEditor({
   const review = guest && !submitted ? form.review : undefined;
   const selected = review ? selectedDraft(form) : draft;
   const failed = recoveryFailure(form);
-  const dirty = isCloseOutDirty(held, form.draft) || reenteredParts(form);
+  const dirty =
+    isCloseOutDirty(held, form.draft) ||
+    reenteredParts(form) ||
+    form.followUpEdit !== undefined;
   useUnsavedDraft("close-out", dirty || Object.keys(edits).length > 0);
   useLayoutEffect(() => {
     if (!memory || pendingSave || saving) return;
@@ -401,6 +405,11 @@ export function CloseOutEditor({
   }, [memory, pendingSave, form, saving, dirty, edits, proposalKey]);
   const inline =
     problem ??
+    (form.followUpEdit !== undefined
+      ? t("web.guestChoice.followUpUnsent", {
+          value: form.followUpEdit?.title ?? words.draft.leftOut,
+        })
+      : null) ??
     (failed ? refusalText(failed, codeOf(order), null, checklistFor) : null);
   const [savingLater, setSavingLater] = useState(false);
   const savingGuest = (!!submitted && !finalMove) || savingLater;
@@ -436,9 +445,10 @@ export function CloseOutEditor({
   const [receipt, setReceipt] = useState<{
     text: string;
     saveOnly?: boolean;
+    confirmed?: boolean;
   } | null>(null);
   useEffect(() => {
-    if (!receipt) return;
+    if (!receipt || (receipt.confirmed && form.confirmation)) return;
     setReceipt(null);
     notify(
       dirty
@@ -450,7 +460,7 @@ export function CloseOutEditor({
         : receipt.text,
       !dirty,
     );
-  }, [receipt, dirty, notify]);
+  }, [receipt, dirty, notify, form.confirmation]);
   const checkReturn = useRef<string | null>(null);
   useEffect(() => {
     if (finalMove === "check") {
@@ -487,9 +497,20 @@ export function CloseOutEditor({
         setChecking(false);
         if (!latest) return;
         setProblem(null);
-        setForm((f) =>
-          checkedChoices(refreshGuest(f, latest.closeout, newId, edits, null)),
-        );
+        // The detail render has the current row edits. This callback
+        // still has the edits from when Check again was pressed.
+        if (
+          !(
+            review.action?.press === "confirm_draft" &&
+            latest.closeout_draft?.state === "confirmed" &&
+            form.confirmation
+          )
+        )
+          setForm((f) =>
+            checkedChoices(
+              refreshGuest(f, latest.closeout, newId, edits, null),
+            ),
+          );
         const action = review.action;
         const decided = latest.closeout_draft;
         if (
@@ -498,7 +519,7 @@ export function CloseOutEditor({
           decided.source_media_id === detail.closeout_draft?.source_media_id
         ) {
           checkReturn.current = `${base}-complete`;
-          setReceipt({ text: words.draft.confirmedToast });
+          setReceipt({ text: words.draft.confirmedToast, confirmed: true });
         } else if (
           action &&
           review.unanswered &&
@@ -930,6 +951,8 @@ export function CloseOutEditor({
     const incomplete = quantityWaits(selected);
     if (Object.keys(changes).length === 0) {
       if (incomplete) return setProblem(words.partBlank);
+      // Save for later cannot revise a follow-up created by Confirm all.
+      if (form.followUpEdit !== undefined) return setProblem(null);
       if (!Object.values(offered).includes(null)) return onCancel();
       // A choice of the saved value needs no PATCH. Cancel would remount
       // the editor and forget which proposal fields were left out.
@@ -975,7 +998,15 @@ export function CloseOutEditor({
       order.id,
       confirmDraftCommand(proposal.proposal, saved.seen, offered),
     );
-    if (!result.ok) return fail(result.error);
+    if (!result.ok) {
+      const source = detail.closeout_draft?.source_media_id;
+      if (guest && source && unansweredSave(result.error))
+        setForm((f) => ({
+          ...f,
+          confirmation: { source, offer: proposal.offer, edits: offered },
+        }));
+      return fail(result.error);
+    }
     sending.current = false;
     setDraftBusy(null);
     settle(result.value.closeout);
