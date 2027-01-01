@@ -110,6 +110,7 @@ describe("schema contract", () => {
         "machine_event_repeat",
         "machine_feed",
         "machine_heartbeat",
+        "machine_heartbeat_sent",
         "machine_mapping",
         "machine_period",
         "machine_signal",

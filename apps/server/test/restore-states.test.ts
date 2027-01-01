@@ -200,7 +200,7 @@ checklist_finding_response checklist_result checklist_signoff checklist_step che
 closeout_ai_field comment comment_version document document_note document_part
 document_version equipment_flag equipment_flag_photo first_week_list home_default home_filter home_layout
 home_layout_name home_pin home_start_choice home_starting_layout import_batch import_batch_kept import_batch_missing import_batch_refresh import_batch_row import_matches import_person import_proposal_decision import_proposal_set label_print labour_rate
-location machine_event machine_event_repeat machine_heartbeat machine_mapping machine_period machine_signal media media_part meter meter_decision meter_reading notification
+location machine_event machine_event_repeat machine_heartbeat machine_heartbeat_sent machine_mapping machine_period machine_signal media media_part meter meter_decision meter_reading notification
 notification_item organisation part part_bin part_bin_count part_bin_count_movement
 part_bin_count_reversal part_issue_hole part_movement part_opening_balance part_site_cost
 part_stock_alert part_stock_target part_transfer part_transfer_site part_vendor person
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "996", tables: "183" }],
+    [{ triggers: "996", tables: "184" }],
   );
   for (const name of [
     "hum_undone_link()",

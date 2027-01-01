@@ -22,7 +22,7 @@ Preconditions: use `HUM_FIXTURE=meter-pms`. Add an integration with the role Tec
 4. Compute a checksum of every table except `machine_*`, `agent_key`, `auth_session` and `audit_entry`. Turn the feed on, send one event, then the same again. Verify one row, `repeated: true`, and that no checksum changed.
 5. Send another value under the same ID: `refused`, `event_id_reused`. Send with another integration's key and to another site: 404.
 6. Leave the page open. Within about 10 seconds the event and `Last good reading` appear. Open the event and compare both times.
-7. Change the signal's unit. The next event is refused with `signal_not_approved`, and a retry of an old one still answers. Turn the change on: the next event keeps version 2 and the old one version 1. Send a new event read before the change: it is `late` and keeps version 1.
+7. Change the signal's unit. The next event is refused with `signal_not_approved`, and a retry of an old one still answers. Turn the change on: the next event keeps version 2 and the old one version 1. Send a new event read before the change: its `result` and `mapping` are version 2's, and its `evidence` is `late` with `evidence_mapping` 1. While the change waits, such an event is refused like any other, and saves nothing.
 8. Restart the server and send the first event again: `repeated: true`.
 9. Revoke the key and send it again: 401. A new key answers.
 10. As Priya or Dana: no row in Settings, `GET …/machine-feeds` answers 403, and the asset shows its signals.
@@ -38,14 +38,17 @@ Use the API. Each answer with a `message` says what to do.
 3. Stop for more than 10 seconds. Coverage says `missing`, with a gap whose `until` is null.
 4. Send heartbeats again. The gap has an end, `can_fill` is true, and `reconnects` went up. Send a new event, then the events of the gap in reverse: each of those is `late`, and the signal's current value stays the newest one read. The gap is still there.
 5. Send a heartbeat with `periods: [{"period_id":"p-1","from":…,"until":…,"says":"sent"}]` for the gap. The gap goes. `says: "lost"` leaves it with the cause `lost` and `can_fill` false.
-6. Send an event and a period from 8 days ago: `rejected` with `time_too_old`, and `refused` with `period_too_old`.
-7. Restart the server and send step 4's events and step 5's period again: the same receipts, with `repeated: true`.
+6. Send an event and a period from 8 days ago: the event is `accepted` with `evidence` `not_eligible` and `time_too_old`, and is no signal's current value. The period is `refused` with `period_too_old`.
+7. Send one delivery with a newer event before an older one: `live`, then `late`.
+8. Send a heartbeat with a `sent_at` a minute ahead, wait longer than the feed's heartbeat, and send it again: `repeated: true`, and coverage still says `missing`.
+9. Turn the feed off and on. Coverage says `missing` until a new heartbeat, and the time from on to that heartbeat is a gap.
+10. Restart the server and send step 4's events and step 5's period again: the same receipts, with `repeated: true`.
 
 Readback: `GET /api/sites/:siteId/machine-feeds`, `…/:id/events`, `…/assets/:id/machine-signals`, and `machine_event` with `machine_event_repeat`.
 
 ## Gotchas
 
-- `observed_at` more than 5 minutes ahead of Hum is rejected, and so is one more than 7 days old. One from before the feed was first on, or from while it was off, is held.
+- `observed_at` more than 5 minutes ahead of Hum is rejected. One more than 7 days old, from before the feed was first on, or from while it was off, answers as any other, and is `not_eligible` as evidence.
 - A time in a request is one from this run. A fixed date goes stale after 7 days.
 - React warns about two children with one key on an asset's page. `main` does too.
 - `apps/server/test/machine-feeds-1735.test.ts` restores a package and finds every feed off. `machine-gaps-1737.test.ts` does the same for coverage.

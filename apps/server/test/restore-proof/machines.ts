@@ -12,8 +12,9 @@ import { callHeaders, type SyncHarness } from "../sync-harness.ts";
 
 /**
  * Machine feeds (#1735) at an invented mill: one in each state, a signal of each
- * meaning, and an accepted, a late, a held and a rejected event, one of them sent again.
- * The feed also promises a heartbeat, sent one, says it lost a minute, and that it sent the rest (#1737).
+ * meaning, and an accepted, a late, a held and a rejected event, one of them sent again,
+ * and one from before the feed was on, which is no evidence. The feed also promises a
+ * heartbeat, sent one of each kind, says it lost a minute, and that it sent the rest (#1737).
  * Returns the gateway's key, which no package may hold.
  */
 export async function seedMachines(h: SyncHarness): Promise<string[]> {
@@ -148,9 +149,27 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
   const late = await send("", [
     { ...good, event_id: "g-0", value: 69, observed_at: earlier },
   ]);
-  assert.equal(late.receipts[0]?.result, "accepted");
+  assert.equal(late.receipts[0]?.evidence, "late");
+  const old = await send("", [
+    {
+      ...good,
+      event_id: "g-before",
+      observed_at: new Date(Date.now() - 3_600_000).toISOString(),
+    },
+  ]);
+  assert.equal(old.receipts[0]?.evidence, "not_eligible");
   await send("/test", [good]);
 
+  const beats = (body: { sent_at: string; periods?: unknown[] }) =>
+    ask<MachineHeartbeatReceipt>(
+      gateway,
+      `/api/sites/${site}/machine-events/${on.id}/heartbeat`,
+      body,
+    );
+  const beatAt = async (ago: number) =>
+    (await beats({ sent_at: new Date(Date.now() - ago).toISOString() }))
+      .heartbeat;
+  assert.equal(await beatAt(0), "not_expected");
   const { version } = await ask<MachineFeedView>(
     admin,
     `${base}/${on.id}/heartbeat`,
@@ -158,28 +177,28 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
     "PUT",
   );
   assert.equal(version, on.version + 1);
+  assert.equal(await beatAt(120_000), "late");
+  assert.equal(await beatAt(-600_000), "ahead");
+  await setTimeout(5);
   const now = Date.now();
-  const beat = await ask<MachineHeartbeatReceipt>(
-    gateway,
-    `/api/sites/${site}/machine-events/${on.id}/heartbeat`,
-    {
-      sent_at: new Date(now).toISOString(),
-      periods: [
-        {
-          period_id: "lost-1",
-          from: new Date(now - 60_000).toISOString(),
-          until: new Date(now).toISOString(),
-          says: "lost",
-        },
-        {
-          period_id: "sent-1",
-          from: earlier,
-          until: new Date(now).toISOString(),
-          says: "sent",
-        },
-      ],
-    },
-  );
+  const beat = await beats({
+    sent_at: new Date(now).toISOString(),
+    periods: [
+      {
+        period_id: "lost-1",
+        from: new Date(now - 60_000).toISOString(),
+        until: new Date(now).toISOString(),
+        says: "lost",
+      },
+      {
+        period_id: "sent-1",
+        from: earlier,
+        until: new Date(now).toISOString(),
+        says: "sent",
+      },
+    ],
+  });
+  assert.equal(beat.heartbeat, "counted");
   assert.deepEqual(
     beat.periods.map(({ result }) => result),
     ["saved", "saved"],

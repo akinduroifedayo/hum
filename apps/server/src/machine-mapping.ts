@@ -2,7 +2,6 @@ import {
   isKnownMachineUnit,
   MACHINE_LIVE_MS,
   MACHINE_PERIODS_MAX,
-  MACHINE_REPLAY_MS,
   MACHINE_TEXT_MAX,
   type MachineMapping,
   type MachinePeriodSays,
@@ -202,19 +201,11 @@ export interface Interpreted {
   observedAt: Date | null;
 }
 
-/**
- * `mapping` is null for a signal nobody set up. `inForce` is false when no
- * approved one is known to have been in force when it happened (#1737).
- * Everything wrong is looked for before anything in doubt.
- */
+/** `mapping` is null for a signal nobody set up. Everything wrong is looked for before anything in doubt. */
 export function interpret(
   sent: MachineSent,
   mapping: MachineMapping | null,
-  {
-    receivedAt,
-    assetInUse,
-    inForce = true,
-  }: { receivedAt: Date; assetInUse: boolean; inForce?: boolean },
+  { receivedAt, assetInUse }: { receivedAt: Date; assetInUse: boolean },
 ): Interpreted {
   const observedAt = timeOf(sent.observed_at);
   const rejected = (reason: MachineReason): Interpreted => ({
@@ -228,16 +219,6 @@ export function interpret(
   if (!observedAt) return rejected("time_invalid");
   if (observedAt.getTime() > receivedAt.getTime() + AHEAD_MS)
     return rejected("time_ahead");
-  if (observedAt.getTime() < receivedAt.getTime() - MACHINE_REPLAY_MS)
-    return rejected("time_too_old");
-  // Not read at all: what it meant then is what isn't known.
-  if (!inForce)
-    return {
-      result: "held",
-      reason: "mapping_not_in_force",
-      reading: null,
-      observedAt,
-    };
   const unit = unitProblem(sent, mapping);
   if (unit === "unit_wrong") return rejected(unit);
   const read = readValue(sent, mapping);

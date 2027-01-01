@@ -185,7 +185,7 @@ describe("reading a machine event", () => {
       "a clock a minute fast",
     );
     assert.equal(
-      read({ observed_at: "2026-11-29T00:00:00.123456Z" }).result,
+      read({ observed_at: "2026-11-01T00:00:00.123456Z" }).result,
       "accepted",
       "an event sent late keeps its own time",
     );

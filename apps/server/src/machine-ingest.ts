@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { withActor } from "@hum/db";
 import {
   MACHINE_BATCH_MAX,
+  MACHINE_REPLAY_MS,
+  type MachineEvidence,
+  type MachineEvidenceReason,
   type MachineHeartbeatReceipt,
   type MachineMapping,
   type MachinePeriodReceipt,
@@ -17,14 +20,19 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, personRoles } from "./access.ts";
 import type { AgentCaller } from "./agents.ts";
-import { arrivalOf, countedPart, inForceAt } from "./machine-coverage.ts";
+import {
+  arrivalOf,
+  countedPart,
+  inForceAt,
+  type SetupHistory,
+} from "./machine-coverage.ts";
 import {
   AHEAD_MS,
+  type Interpreted,
   interpret,
   readHeartbeat,
   readSent,
   type SentPeriod,
-  timeOf,
 } from "./machine-mapping.ts";
 import { setupOf } from "./machine-setup.ts";
 
@@ -46,7 +54,7 @@ interface SignalRow extends MachineMapping {
   mapping_id: string;
   approved: boolean;
   asset_in_use: boolean;
-  /** When its newest accepted event happened. */
+  /** When its newest valid event happened. */
   newest: Date | null;
 }
 
@@ -64,6 +72,19 @@ interface SavedRow {
   reason: MachineReason | null;
   mapping: number | null;
   unit: string | null;
+  /** Null from before it was kept (#1737). */
+  evidence: SavedEvidence | null;
+  evidence_reason: MachineEvidenceReason | null;
+  evidence_mapping: number | null;
+  evidence_unit: string | null;
+}
+type SavedEvidence = Exclude<MachineEvidence, "unrecorded" | "test">;
+
+/** What evidence an event is, and the mapping it was judged by. */
+interface Judged {
+  evidence: SavedEvidence;
+  reason: MachineEvidenceReason | null;
+  as: SignalRow | null;
 }
 
 class Refusal extends Error {
@@ -160,6 +181,11 @@ async function hold(
   return found;
 }
 
+/** That an event `e` is valid evidence. One from before #1737 counts as its sender was answered. */
+export const VALID = `(e.evidence IN ('live', 'late') OR (e.evidence IS NULL AND e.result = 'accepted'))`;
+/** The mapping whose evidence an event `e` is. */
+export const EVIDENCE_MAPPING = "coalesce(e.evidence_mapping_id, e.mapping_id)";
+
 /** The live signals of a feed among `names`, each with its current mapping. */
 export async function signalsNamed(
   client: PoolClient,
@@ -170,9 +196,11 @@ export async function signalsNamed(
     `SELECT s.id, s.name, s.asset_id, s.meaning, s.measures, s.unit, s.words, s.mapping,
             m.id AS mapping_id, s.approved IS NOT DISTINCT FROM s.mapping AS approved,
             a.deleted_at IS NULL AND a.state <> 'retired' AS asset_in_use,
-            (SELECT e.observed_at FROM machine_event e
-             WHERE e.signal_id = s.id AND e.asset_id = s.asset_id AND e.result = 'accepted'
-             ORDER BY e.observed_at DESC LIMIT 1) AS newest
+            (SELECT max(e.observed_at) FROM machine_mapping was CROSS JOIN LATERAL (
+               SELECT e.observed_at FROM machine_event e
+               WHERE ${EVIDENCE_MAPPING} = was.id AND ${VALID}
+               ORDER BY e.observed_at DESC LIMIT 1) e
+             WHERE was.signal_id = s.id) AS newest
      FROM machine_signal s JOIN asset a ON a.id = s.asset_id
      JOIN machine_mapping m ON m.signal_id = s.id AND m.number = s.mapping
      WHERE s.feed_id = $1 AND s.deleted_at IS NULL AND s.name = ANY($2::text[])`,
@@ -198,7 +226,20 @@ async function mappingWas(
   return { ...signal, ...rows[0] };
 }
 
-const receiptOf = (row: SavedRow, repeated: boolean): MachineReceipt => ({
+/** What the sender is told of its event, read with the setup of when it came. */
+const answerOf = (
+  row: Pick<
+    SavedRow,
+    | "event_id"
+    | "sent"
+    | "received_at"
+    | "result"
+    | "reason"
+    | "mapping"
+    | "unit"
+  >,
+  repeated: boolean,
+) => ({
   event_id: row.event_id,
   result: row.result,
   reason: row.reason,
@@ -209,6 +250,37 @@ const receiptOf = (row: SavedRow, repeated: boolean): MachineReceipt => ({
   mapping: row.mapping,
   repeated,
 });
+
+/**
+ * What evidence a saved event is. One from before it was kept is as its sender
+ * was answered, and never live.
+ */
+export const evidenceOf = (
+  row: Pick<SavedRow, "result" | "reason" | "evidence" | "evidence_reason">,
+) =>
+  row.evidence
+    ? { evidence: row.evidence, evidence_reason: row.evidence_reason }
+    : {
+        evidence:
+          row.result === "accepted" ? ("unrecorded" as const) : row.result,
+        evidence_reason: row.reason,
+      };
+
+function receiptOf(row: SavedRow, repeated: boolean): MachineReceipt {
+  const { evidence, evidence_reason } = evidenceOf(row);
+  return {
+    ...answerOf(row, repeated),
+    evidence,
+    evidence_reason,
+    evidence_message:
+      evidence_reason &&
+      machineReasonText(evidence_reason, {
+        sent: row.sent.unit,
+        setUp: row.evidence ? row.evidence_unit : row.unit,
+      }),
+    evidence_mapping: row.evidence_mapping,
+  };
+}
 
 const refusedOf = (
   event_id: string | null,
@@ -221,7 +293,61 @@ const refusedOf = (
   received_at: null,
   mapping: null,
   repeated: false,
+  evidence: null,
+  evidence_reason: null,
+  evidence_message: null,
+  evidence_mapping: null,
 });
+
+/**
+ * Judges events as evidence, one after another (#1737): each with the mapping
+ * that was approved when it happened, whatever its sender is answered.
+ */
+function judging(client: PoolClient, setup: SetupHistory) {
+  const earlier = new Map<string, SignalRow>();
+  return async (
+    sent: MachineSent,
+    signal: SignalRow | undefined,
+    receivedAt: Date,
+    now: Pick<Interpreted, "result" | "reason" | "observedAt">,
+  ): Promise<Judged> => {
+    const judged = (
+      evidence: SavedEvidence,
+      reason: MachineEvidenceReason | null = null,
+      as: SignalRow | null = null,
+    ) => ({ evidence, reason, as });
+    const received = receivedAt.getTime();
+    const at = now.observedAt?.getTime();
+    if (!signal) return judged("rejected", "unknown_signal");
+    if (at === undefined) return judged("rejected", "time_invalid");
+    if (at > received + AHEAD_MS) return judged("rejected", "time_ahead");
+    if (at < received - MACHINE_REPLAY_MS)
+      return judged("not_eligible", "time_too_old");
+    const then = inForceAt(setup, signal.id, at);
+    if (!then) return judged("not_eligible", "mapping_not_in_force");
+    let as = signal;
+    if (then.mapping !== signal.mapping) {
+      const key = `${signal.id} ${then.mapping}`;
+      as = earlier.get(key) ?? (await mappingWas(client, signal, then.mapping));
+      earlier.set(key, as);
+    }
+    const { result, reason } =
+      as === signal
+        ? now
+        : interpret(sent, as, { receivedAt, assetInUse: as.asset_in_use });
+    if (result !== "accepted") return judged(result, reason, as);
+    const evidence = arrivalOf({
+      observed: at,
+      received,
+      current: then.until === Infinity,
+      newest: signal.newest?.getTime() ?? null,
+    });
+    // The next one in this delivery comes after it.
+    if (now.observedAt && !(signal.newest && signal.newest > now.observedAt))
+      signal.newest = now.observedAt;
+    return judged(evidence, null, as);
+  };
+}
 
 /** Saves one test, read with the feed as it is set up now. It names no record. */
 export async function saveTest(
@@ -256,43 +382,58 @@ export async function saveTest(
       id,
     ],
   );
-  return receiptOf(
-    {
-      id,
-      event_id: eventId,
-      sent,
-      received_at: receivedAt,
-      result,
-      reason,
-      mapping: signal?.mapping ?? null,
-      unit: signal?.unit ?? null,
-    },
-    false,
-  );
+  return {
+    ...answerOf(
+      {
+        event_id: eventId,
+        sent,
+        received_at: receivedAt,
+        result,
+        reason,
+        mapping: signal?.mapping ?? null,
+        unit: signal?.unit ?? null,
+      },
+      false,
+    ),
+    evidence: "test",
+    evidence_reason: null,
+    evidence_message: null,
+    evidence_mapping: null,
+  };
 }
 
-/** Moves the ends of the stretch this heartbeat came in time for, or starts one. */
-async function saveHeartbeat(
+type HeartbeatAnswer = MachineHeartbeatReceipt["heartbeat"];
+
+/** What a heartbeat shows, and the stretch it is part of when it counts. */
+async function countHeartbeat(
   client: PoolClient,
   siteId: string,
   feedId: string,
   seconds: number | null,
   sentAt: Date,
   receivedAt: Date,
-): Promise<MachineHeartbeatReceipt["heartbeat"]> {
+): Promise<HeartbeatAnswer> {
   if (seconds === null) return "not_expected";
   const ahead = sentAt.getTime() - receivedAt.getTime();
   if (ahead > AHEAD_MS) return "ahead";
   // One kept back during an outage doesn't show the sender is there now.
   if (-ahead > seconds * 1000) return "late";
   const at = ahead > 0 ? receivedAt : sentAt;
+  // It is part of the time the feed was on that it was sent in, and no other.
+  const { expected } = await setupOf(client, feedId, []);
+  const within = expected.find(
+    (s) => s.from <= at.getTime() && at.getTime() < s.until,
+  );
+  if (!within) return "not_expected";
+  const until = within.until === Infinity ? null : new Date(within.until);
   const { rowCount } = await client.query(
     `UPDATE machine_heartbeat SET from_at = least(from_at, $2), until_at = greatest(until_at, $2),
        seconds = CASE WHEN $2 >= until_at THEN $3 ELSE seconds END
      WHERE feed_id = $1 AND until_at >= $2::timestamptz - interval '1 day'
        AND until_at + make_interval(secs => seconds) >= $2
-       AND from_at - make_interval(secs => $3) <= $2`,
-    [feedId, at, seconds],
+       AND from_at - make_interval(secs => $3) <= $2
+       AND from_at >= $4 AND ($5::timestamptz IS NULL OR from_at < $5)`,
+    [feedId, at, seconds, new Date(within.from), until],
   );
   if (!rowCount)
     await client.query(
@@ -301,6 +442,50 @@ async function saveHeartbeat(
       [siteId, feedId, at, seconds],
     );
   return "counted";
+}
+
+/**
+ * Takes a heartbeat once. Its sender's own time says which it is, so one sent
+ * again changes nothing and answers as it first did, whenever it comes.
+ */
+async function saveHeartbeat(
+  client: PoolClient,
+  siteId: string,
+  feedId: string,
+  seconds: number | null,
+  sentAt: Date,
+  receivedAt: Date,
+): Promise<Omit<MachineHeartbeatReceipt, "periods">> {
+  const { rows } = await client.query<{
+    answer: HeartbeatAnswer;
+    received_at: Date;
+  }>(
+    `SELECT answer, received_at FROM machine_heartbeat_sent
+     WHERE feed_id = $1 AND sent_at = $2`,
+    [feedId, sentAt],
+  );
+  const [before] = rows;
+  if (before)
+    return {
+      heartbeat: before.answer,
+      received_at: before.received_at.toISOString(),
+      repeated: true,
+    };
+  const heartbeat = await countHeartbeat(
+    client,
+    siteId,
+    feedId,
+    seconds,
+    sentAt,
+    receivedAt,
+  );
+  await client.query(
+    `INSERT INTO machine_heartbeat_sent (feed_id, site_id, sent_at, received_at, answer)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [feedId, siteId, sentAt, receivedAt, heartbeat],
+  );
+  await client.query("SELECT hum_prune_machine_heartbeats($1)", [feedId]);
+  return { heartbeat, received_at: receivedAt.toISOString(), repeated: false };
 }
 
 /** Saves what the sender says of each period, each once. */
@@ -477,8 +662,10 @@ export function createMachineIngest({
           if (feed.state !== "on") return refuse("feed_off");
           const { rows } = await client.query<SavedRow>(
             `SELECT e.id, e.event_id, e.sent, e.received_at, e.result, e.reason,
-                    m.number AS mapping, m.unit
+                    m.number AS mapping, m.unit, e.evidence, e.evidence_reason,
+                    v.number AS evidence_mapping, v.unit AS evidence_unit
              FROM machine_event e LEFT JOIN machine_mapping m ON m.id = e.mapping_id
+             LEFT JOIN machine_mapping v ON v.id = e.evidence_mapping_id
              WHERE e.feed_id = $1 AND e.event_id = ANY($2::text[])`,
             [feedId, events.flatMap((e) => e.eventId ?? [])],
           );
@@ -494,7 +681,7 @@ export function createMachineIngest({
             feedId,
             [...signals.values()].map((signal) => signal.id),
           );
-          const earlier = new Map<string, SignalRow>();
+          const judge = judging(client, setup);
           for (const { eventId, sent } of events) {
             if (!sent) {
               receipts.push(refusedOf(eventId, "event_invalid"));
@@ -521,32 +708,22 @@ export function createMachineIngest({
               receipts.push(refusedOf(eventId, "signal_not_approved"));
               continue;
             }
-            // Read as it was set up when it happened, whenever it comes (#1737).
-            const at = timeOf(sent.observed_at)?.getTime();
-            const then =
-              signal && at !== undefined
-                ? inForceAt(setup, signal.id, at)
-                : null;
-            let as = signal;
-            if (signal && then && then.mapping !== signal.mapping) {
-              const key = `${signal.id} ${then.mapping}`;
-              as =
-                earlier.get(key) ??
-                (await mappingWas(client, signal, then.mapping));
-              earlier.set(key, as);
-            }
-            const { result, reason, observedAt } = interpret(sent, as ?? null, {
-              receivedAt,
-              assetInUse: as?.asset_in_use ?? false,
-              inForce: then !== null,
+            const { result, reason, observedAt } = interpret(
+              sent,
+              signal ?? null,
+              { receivedAt, assetInUse: signal?.asset_in_use ?? false },
+            );
+            const judged = await judge(sent, signal, receivedAt, {
+              result,
+              reason,
+              observedAt,
             });
-            // None was in force then, so it was read with none.
-            const mapped = at !== undefined && !then ? undefined : as;
             const id = ids.shift() ?? randomUUID();
             await client.query(
               `INSERT INTO machine_event (id, site_id, feed_id, event_id, sent, observed_at,
-                 received_at, result, reason, signal_id, mapping_id, asset_id, arrival)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+                 received_at, result, reason, signal_id, mapping_id, asset_id,
+                 evidence, evidence_reason, evidence_mapping_id)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
               [
                 id,
                 siteId,
@@ -557,17 +734,12 @@ export function createMachineIngest({
                 receivedAt,
                 result,
                 reason,
-                mapped?.id ?? null,
-                mapped?.mapping_id ?? null,
-                mapped?.asset_id ?? null,
-                result === "accepted" && at !== undefined
-                  ? arrivalOf({
-                      observed: at,
-                      received: receivedAt.getTime(),
-                      current: then?.until === Infinity,
-                      newest: signal?.newest?.getTime() ?? null,
-                    })
-                  : null,
+                signal?.id ?? null,
+                signal?.mapping_id ?? null,
+                signal?.asset_id ?? null,
+                judged.evidence,
+                judged.reason,
+                judged.as?.mapping_id ?? null,
               ],
             );
             const row: SavedRow = {
@@ -577,8 +749,12 @@ export function createMachineIngest({
               received_at: receivedAt,
               result,
               reason,
-              mapping: mapped?.mapping ?? null,
-              unit: mapped?.unit ?? null,
+              mapping: signal?.mapping ?? null,
+              unit: signal?.unit ?? null,
+              evidence: judged.evidence,
+              evidence_reason: judged.reason,
+              evidence_mapping: judged.as?.mapping ?? null,
+              evidence_unit: judged.as?.unit ?? null,
             };
             saved.set(eventId, row);
             receipts.push(receiptOf(row, false));
@@ -617,15 +793,14 @@ export function createMachineIngest({
           if (feed.state !== "on") return refuse("feed_off");
           const receivedAt = now();
           return {
-            heartbeat: await saveHeartbeat(
+            ...(await saveHeartbeat(
               client,
               siteId,
               feedId,
               feed.heartbeat_seconds,
               read.sentAt,
               receivedAt,
-            ),
-            received_at: receivedAt.toISOString(),
+            )),
             periods: await savePeriods(
               client,
               siteId,

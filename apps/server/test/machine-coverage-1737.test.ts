@@ -303,6 +303,125 @@ describe("what a window covers", () => {
     assert.deepEqual(cover(20.5, { ...given, window: [14, 18] }).waiting, null);
   });
 
+  it("starts over each time the feed is turned on, or expects heartbeats again", () => {
+    // Two stretches on either side of a short time off: no reconnect, and the
+    // time until the first heartbeat is a gap.
+    const off = cover(4.5, {
+      setup: [turned(0, true), turned(2, false), turned(3, true)],
+      beats: [beats(1, 1), beats(4, 4)],
+    });
+    assert.deepEqual(off.covered, [], "one heartbeat covers no time");
+    assert.deepEqual(off.gaps, [
+      [0, 2, "missed", true],
+      [2, 3, "off", false],
+      [3, 4, "missed", true],
+    ]);
+    assert.deepEqual([off.health, off.reconnects], ["connected", []]);
+    // Cleared and set again while it stays on.
+    const cleared = {
+      setup: [turned(0, true), turned(5, true, null), turned(6, true)],
+      beats: [beats(0, 5)],
+    };
+    assert.equal(
+      cover(6.5, cleared).health,
+      "missing",
+      "a heartbeat from before it was cleared shows nothing now",
+    );
+    const again = cover(8, { ...cleared, beats: [beats(0, 5), beats(7, 8)] });
+    assert.deepEqual(again.gaps, [
+      [5, 6, "not_expected", true],
+      [6, 7, "missed", true],
+    ]);
+    assert.deepEqual(again.reconnects, [], "an Admin changed what Hum expects");
+  });
+
+  describe("before the next heartbeat is due", () => {
+    // The last heartbeat was at 5, and the next is due at 6.
+    const given = { beats: [beats(0, 5)] };
+    const look = (now: number, from: number, until: number, more = {}) => {
+      const { covered, gaps, waiting, health } = cover(now, {
+        ...given,
+        ...more,
+        window: [from, until],
+      });
+      return { covered, gaps, waiting, health };
+    };
+
+    it("says nothing is missing yet, wherever the window ends", () => {
+      const health = "connected";
+      const covered = [[2, 5]];
+      for (const [until, answer] of [
+        [4, { covered: [[2, 4]], gaps: [], waiting: null, health }],
+        [5, { covered, gaps: [], waiting: null, health }],
+        [5.25, { covered, gaps: [], waiting: 5, health }],
+        [5.5, { covered, gaps: [], waiting: 5, health }],
+      ] as const)
+        assert.deepEqual(look(5.5, 2, until), answer, `until ${until}`);
+      // Exactly when it is due it isn't late.
+      assert.deepEqual(look(6, 2, 6), {
+        covered,
+        gaps: [],
+        waiting: 5,
+        health,
+      });
+      assert.deepEqual(look(6, 5.2, 5.4), {
+        covered: [],
+        gaps: [],
+        waiting: 5.2,
+        health,
+      });
+    });
+
+    it("shows the same window as a gap once that heartbeat is missed", () => {
+      assert.deepEqual(look(6.5, 2, 5.25), {
+        covered: [[2, 5]],
+        gaps: [[5, 5.25, "missed", true]],
+        waiting: null,
+        health: "missing",
+      });
+    });
+
+    it("still shows what the sender lost in it", () => {
+      const more = { periods: [period(5.2, 5.3, "lost", 5.4)] };
+      const answer = {
+        covered: [[2, 5]],
+        gaps: [[5.2, 5.3, "lost", false]],
+        waiting: 5,
+        health: "connected",
+      };
+      assert.deepEqual(look(5.5, 2, 5.4, more), answer);
+      assert.deepEqual(look(5.5, 2, 5.5, more), answer);
+      assert.equal(look(5.5, 5.2, 5.5, more).waiting, 5.3);
+    });
+  });
+
+  it("keeps a sender's word apart on each side of a time off or a restore", () => {
+    for (const between of [
+      [turned(8, false), turned(12, true)],
+      [{ of: "restore", at: at(10), backup: at(8) } as const, turned(12, true)],
+    ]) {
+      const setup = [turned(0, true), ...between];
+      const sent = cover(20, { setup, periods: [period(5, 15)] });
+      assert.deepEqual(sent.covered, [
+        [5, 8],
+        [12, 15],
+      ]);
+      assert.deepEqual(sent.gaps, [
+        [0, 5, "missed", true],
+        [8, 12, "off", false],
+        [15, null, "missed", true],
+      ]);
+      const lost = cover(20, { setup, periods: [period(5, 15, "lost")] });
+      assert.deepEqual(lost.gaps, [
+        [0, 5, "missed", true],
+        [5, 8, "lost", false],
+        [8, 12, "off", false],
+        [12, 15, "lost", false],
+        [15, null, "missed", true],
+      ]);
+    }
+  });
+
   it("judges silence by what was promised at the last heartbeat", () => {
     const setup = [turned(0, true, 60), turned(13, true, 600)];
     const answer = cover(14, { setup, beats: [beats(0, 10, 60)] });

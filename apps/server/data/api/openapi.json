@@ -16471,7 +16471,7 @@
      "Machine feeds"
     ],
     "summary": "Send what a gateway read from its machines.",
-    "description": "Only the key of the integration the feed belongs to can send, and only once an Admin turned the feed on in Settings: until then it is refused with `feed_off`. A role or another permission gives no feed. Send 1 to 100 events in `events`, each with an `event_id`, the `signal` name, `observed_at` with its UTC offset, a `value`, its `unit` where the signal has one, and `quality`: `good`, `uncertain` or `bad`. Hum answers each event in `receipts`, in the order sent. `accepted` is saved as the signal's reading. `held` is saved, not used, because it leaves a doubt: no quality, a quality other than good, no value, or no unit. `rejected` is saved, not used, because it is wrong: another unit, an unknown signal or a value that isn't one. Hum never converts a unit. `refused` isn't saved: the signal's setup changed and no Admin turned the change on yet, or the event ID was used for other values. After a lost answer, send the same events again with the same `event_id`: Hum saves each once and answers as before, with `repeated` true. An event ID belongs to its feed, so another feed can use the same one. After an outage, send what was kept in any order: each event is read with the setup an Admin had approved for the time it happened. It is `held` with `mapping_not_in_force` when Hum has no record of one, and `rejected` with `time_too_old` when it happened more than 7 days before. A late event repairs the history and never replaces a newer reading. An accepted event changes no meter, PM, job or stop.",
+    "description": "Only the key of the integration the feed belongs to can send, and only once an Admin turned the feed on in Settings: until then it is refused with `feed_off`. A role or another permission gives no feed. Send 1 to 100 events in `events`, each with an `event_id`, the `signal` name, `observed_at` with its UTC offset, a `value`, its `unit` where the signal has one, and `quality`: `good`, `uncertain` or `bad`. Hum answers each event in `receipts`, in the order sent. `accepted` is saved as the signal's reading. `held` is saved, not used, because it leaves a doubt: no quality, a quality other than good, no value, or no unit. `rejected` is saved, not used, because it is wrong: another unit, an unknown signal or a value that isn't one. Hum never converts a unit. `refused` isn't saved: the signal's setup changed and no Admin turned the change on yet, or the event ID was used for other values. After a lost answer, send the same events again with the same `event_id`: Hum saves each once and answers as before, with `repeated` true. An event ID belongs to its feed, so another feed can use the same one. `result`, `reason` and `mapping` read each event with the signal's setup of now. `evidence` says what it counts as in the history, read with the setup an Admin had approved for the time it happened, which `evidence_mapping` names. It is `live` when it reached Hum within 5 minutes and nothing newer had come from its signal, and `late` when it is good but older: it repairs the history and never replaces a newer reading. `held` and `rejected` are as in `result`, with `evidence_reason`. `not_eligible` counts for nothing, whatever `result` says: `mapping_not_in_force` when Hum has no record of an approved setup for that time, and `time_too_old` when it happened more than 7 days before it arrived. `unrecorded` was accepted before Hum kept this, and a `refused` event has none. So after an outage, send what was kept, in any order, within 7 days. An accepted event changes no meter, PM, job or stop.",
     "parameters": [
      {
       "name": "siteId",
@@ -16556,7 +16556,11 @@
            "message": null,
            "received_at": "2026-12-03T14:05:02.000Z",
            "mapping": 1,
-           "repeated": false
+           "repeated": false,
+           "evidence": "live",
+           "evidence_reason": null,
+           "evidence_message": null,
+           "evidence_mapping": 1
           }
          ]
         }
@@ -16670,7 +16674,7 @@
      "Machine feeds"
     ],
     "summary": "Show that the gateway is there, whether or not its machines have news.",
-    "description": "Takes the same key as the events, and is refused with `feed_off` while the feed isn't on. Send `sent_at`, the time now with its UTC offset, more often than the time an Admin set for the feed. `heartbeat` is `counted` when it shows the gateway is there, `late` when it was sent longer ago than that time, `ahead` when its clock is more than 5 minutes ahead, and `not_expected` when no Admin set a time. A missed heartbeat leaves a gap, which a later heartbeat doesn't fill. To fill one, send the events of the gap, then name it in `periods`, up to 100 in one call. Each has a `period_id`, `from`, `until` and `says`: `sent` when the gateway was collecting all through it and every event has been sent, `lost` when what happened then can't be sent any more. `lost` stays. `sent` counts from 7 days before it arrives, and `counts` says which part that is. Hum answers each in `periods`, in the order sent. After a lost answer, send the same period again with the same `period_id`: it is saved once. A heartbeat says nothing about a machine, and changes no meter, PM, job or stop.",
+    "description": "Takes the same key as the events, and is refused with `feed_off` while the feed isn't on. Send `sent_at`, the time now with its UTC offset, more often than the time an Admin set for the feed. `heartbeat` is `counted` when it shows the gateway is there, `late` when it was sent longer ago than that time, `ahead` when its clock is more than 5 minutes ahead, and `not_expected` when no Admin had set a time, or turned the feed on, when it was sent. Its `sent_at` says which heartbeat it is, to the millisecond: one sent again changes nothing and answers as it first did, with `repeated` true, and its `periods` are still read. So give each new heartbeat a later `sent_at`. Each time an Admin turns the feed on, Hum waits for the first heartbeat sent since. A missed heartbeat leaves a gap, which a later heartbeat doesn't fill. To fill one, send the events of the gap, then name it in `periods`, up to 100 in one call. Each has a `period_id`, `from`, `until` and `says`: `sent` when the gateway was collecting all through it and every event has been sent, `lost` when what happened then can't be sent any more. `lost` stays. `sent` counts from 7 days before it arrives, and `counts` says which part that is. Hum answers each in `periods`, in the order sent. After a lost answer, send the same period again with the same `period_id`: it is saved once. A heartbeat says nothing about a machine, and changes no meter, PM, job or stop.",
     "parameters": [
      {
       "name": "siteId",
@@ -16749,6 +16753,7 @@
         "example": {
          "heartbeat": "counted",
          "received_at": "2026-12-03T14:05:02.000Z",
+         "repeated": false,
          "periods": [
           {
            "period_id": "gw3-gap-12",
@@ -16874,7 +16879,7 @@
      "Machine feeds"
     ],
     "summary": "Send events as a test.",
-    "description": "Takes and answers what the live address does, whether or not the feed is on. Hum keeps tests apart for 7 days and shows them only to the site's Admins. They never reach a machine, meter, PM, report, notification, webhook or export, and turning the feed on doesn't bring them in.",
+    "description": "Takes and answers what the live address does, whether or not the feed is on, with `evidence` always `test`. Hum keeps tests apart for 7 days and shows them only to the site's Admins. They never reach a machine, meter, PM, report, notification, webhook or export, and turning the feed on doesn't bring them in.",
     "parameters": [
      {
       "name": "siteId",
@@ -61009,7 +61014,7 @@
       }
      },
      "waiting_from": {
-      "description": "From here to now the next heartbeat isn't due yet: neither covered nor a gap.",
+      "description": "From here, what is in neither `covered` nor `gaps` is still open: as of `as_of`, the next heartbeat wasn't due yet. Null when the window holds no such time. It is never after `until`, also when the window ends before now, and once that heartbeat is missed the same window shows a gap instead.",
       "type": [
        "null",
        "string"
@@ -61052,6 +61057,9 @@
        },
        "unrecorded": {
         "type": "number"
+       },
+       "not_eligible": {
+        "type": "number"
        }
       },
       "required": [
@@ -61059,7 +61067,8 @@
        "rejected",
        "live",
        "late",
-       "unrecorded"
+       "unrecorded",
+       "not_eligible"
       ]
      },
      "signals": {
@@ -61145,16 +61154,6 @@
        "rejected"
       ]
      },
-     "evidence": {
-      "type": "string",
-      "enum": [
-       "held",
-       "late",
-       "live",
-       "rejected",
-       "unrecorded"
-      ]
-     },
      "reason": {
       "type": [
        "string",
@@ -61162,13 +61161,11 @@
       ],
       "enum": [
        "asset_unavailable",
-       "mapping_not_in_force",
        "quality_bad",
        "quality_missing",
        "quality_uncertain",
        "time_ahead",
        "time_invalid",
-       "time_too_old",
        "unit_missing",
        "unit_uncertain",
        "unit_wrong",
@@ -61283,6 +61280,149 @@
        }
       ]
      },
+     "evidence": {
+      "type": "string",
+      "enum": [
+       "held",
+       "late",
+       "live",
+       "not_eligible",
+       "rejected",
+       "unrecorded"
+      ]
+     },
+     "evidence_reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "asset_unavailable",
+       "mapping_not_in_force",
+       "quality_bad",
+       "quality_missing",
+       "quality_uncertain",
+       "time_ahead",
+       "time_invalid",
+       "time_too_old",
+       "unit_missing",
+       "unit_uncertain",
+       "unit_wrong",
+       "unknown_signal",
+       "value_invalid",
+       "value_not_set_up",
+       null
+      ]
+     },
+     "original": {
+      "description": "As it was read with the mapping approved when it happened, which is what counts. Null when none is known. `read_with` and `reading` above say what its sender was answered.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "read_with": {
+        "$ref": "#/components/schemas/MachineReadWith"
+       },
+       "asset": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "code",
+         "name"
+        ]
+       },
+       "reading": {
+        "anyOf": [
+         {
+          "type": "null"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "state"
+            ]
+           },
+           "state": {
+            "type": "string",
+            "enum": [
+             "running",
+             "stopped"
+            ]
+           }
+          },
+          "required": [
+           "kind",
+           "state"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "fault"
+            ]
+           },
+           "code": {
+            "type": "string"
+           },
+           "text": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind",
+           "code",
+           "text"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "number"
+            ]
+           },
+           "value": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind",
+           "value",
+           "unit"
+          ]
+         }
+        ]
+       }
+      },
+      "required": [
+       "read_with",
+       "asset",
+       "reading"
+      ]
+     },
      "times_sent": {
       "description": "Deliveries of it, the first included.",
       "type": "number"
@@ -61299,11 +61439,13 @@
      "observed_at",
      "received_at",
      "result",
-     "evidence",
      "reason",
      "read_with",
      "asset",
      "reading",
+     "evidence",
+     "evidence_reason",
+     "original",
      "times_sent",
      "conflicts"
     ]
@@ -61447,7 +61589,7 @@
     "type": "object",
     "properties": {
      "heartbeat": {
-      "description": "`counted` shows the sender was there. `late` was sent longer ago than the time Hum expects a heartbeat in, and `ahead` by a clock more than 5 minutes ahead, so neither shows it is there now. `not_expected`: no Admin set how often this feed sends one.",
+      "description": "`counted` shows the sender was there. `late` was sent longer ago than the time Hum expects a heartbeat in, and `ahead` by a clock more than 5 minutes ahead, so neither shows it is there now. `not_expected`: no Admin had set how often this feed sends one, or had turned it on, when this was sent.",
       "type": "string",
       "enum": [
        "ahead",
@@ -61457,7 +61599,12 @@
       ]
      },
      "received_at": {
+      "description": "When this heartbeat first arrived.",
       "type": "string"
+     },
+     "repeated": {
+      "description": "One with this `sent_at` had already come, so it changed nothing and answers as it first did. Its `periods` are each judged by their own IDs.",
+      "type": "boolean"
      },
      "periods": {
       "type": "array",
@@ -61469,6 +61616,7 @@
     "required": [
      "heartbeat",
      "received_at",
+     "repeated",
      "periods"
     ]
    },
@@ -61701,14 +61849,12 @@
        "asset_unavailable",
        "event_id_reused",
        "event_invalid",
-       "mapping_not_in_force",
        "quality_bad",
        "quality_missing",
        "quality_uncertain",
        "signal_not_approved",
        "time_ahead",
        "time_invalid",
-       "time_too_old",
        "unit_missing",
        "unit_uncertain",
        "unit_wrong",
@@ -61741,6 +61887,59 @@
      "repeated": {
       "description": "This ID and payload were already saved, so nothing was saved again.",
       "type": "boolean"
+     },
+     "evidence": {
+      "description": "What evidence it is. Null when it was refused, so nothing is saved.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "held",
+       "late",
+       "live",
+       "not_eligible",
+       "rejected",
+       "test",
+       "unrecorded",
+       null
+      ]
+     },
+     "evidence_reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "asset_unavailable",
+       "mapping_not_in_force",
+       "quality_bad",
+       "quality_missing",
+       "quality_uncertain",
+       "time_ahead",
+       "time_invalid",
+       "time_too_old",
+       "unit_missing",
+       "unit_uncertain",
+       "unit_wrong",
+       "unknown_signal",
+       "value_invalid",
+       "value_not_set_up",
+       null
+      ]
+     },
+     "evidence_message": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "evidence_mapping": {
+      "description": "The mapping that was approved when it happened. Null when none is known.",
+      "type": [
+       "null",
+       "number"
+      ]
      }
     },
     "required": [
@@ -61750,7 +61949,11 @@
      "message",
      "received_at",
      "mapping",
-     "repeated"
+     "repeated",
+     "evidence",
+     "evidence_reason",
+     "evidence_message",
+     "evidence_mapping"
     ]
    },
    "MachineReceipts": {
@@ -61897,8 +62100,7 @@
         "type": "string",
         "enum": [
          "late",
-         "live",
-         "unrecorded"
+         "live"
         ]
        },
        "mapping": {
@@ -62062,13 +62264,11 @@
       ],
       "enum": [
        "asset_unavailable",
-       "mapping_not_in_force",
        "quality_bad",
        "quality_missing",
        "quality_uncertain",
        "time_ahead",
        "time_invalid",
-       "time_too_old",
        "unit_missing",
        "unit_uncertain",
        "unit_wrong",
@@ -86229,7 +86429,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "A gateway can show that it is there with `POST /api/sites/{siteId}/machine-events/{feedId}/heartbeat`, and say there that it has sent, or lost, every event of a period. An Admin sets how often Hum expects one. Without that, and for a gateway that sends none, nothing changes.\n\nMachine events are now read with the setup that was approved when they happened, not today's. Three answers in `receipts` follow from that. An event from a time with no approved setup, such as before the feed was first turned on, is `held` with the new reason `mapping_not_in_force`. One that happened more than 7 days before it arrived is `rejected` with the new reason `time_too_old`. `mapping` is null for the first, and can be for the second. Events sent as they happen answer as before.\n\nA gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.\n\n`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "A gateway can show that it is there with `POST /api/sites/{siteId}/machine-events/{feedId}/heartbeat`, and say there that it has sent, or lost, every event of a period. An Admin sets how often Hum expects one. Without that, and for a gateway that sends none, nothing changes.\n\nEach of the `receipts` for machine events also has `evidence`, `evidence_reason`, `evidence_message` and `evidence_mapping`. They say what Hum can take the event as evidence of, read with the setup that was approved when it happened. An event from a time with no approved setup, such as before the feed was first turned on, or from more than 7 days before it arrived, is `not_eligible`. Every other field answers as before, so an event can be `accepted` and `not_eligible`.\n\nA gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.\n\n`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

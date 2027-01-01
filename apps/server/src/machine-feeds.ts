@@ -51,7 +51,13 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { type Beats, coverageOf, type Period } from "./machine-coverage.ts";
-import { saveTest, signalsNamed } from "./machine-ingest.ts";
+import {
+  EVIDENCE_MAPPING,
+  evidenceOf,
+  saveTest,
+  signalsNamed,
+  VALID,
+} from "./machine-ingest.ts";
 import { readingOf, readSent, timeOf } from "./machine-mapping.ts";
 import { setupOf } from "./machine-setup.ts";
 import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
@@ -85,7 +91,10 @@ interface EventRow {
   observed_at: Date | null;
   received_at: Date;
   result: MachineResult;
-  arrival: MachineArrival | null;
+  evidence: Exclude<MachineEventView["evidence"], "unrecorded"> | null;
+  evidence_reason: MachineEventView["evidence_reason"];
+  original_with: MachineReadWith | null;
+  original_asset: MachineEventView["asset"];
   reason: MachineReason | null;
   read_with: MachineReadWith | null;
   asset: MachineEventView["asset"];
@@ -95,7 +104,7 @@ interface EventRow {
 type LastGood = {
   sent: MachineSent;
   observed_at: string;
-  arrival: MachineArrival | null;
+  evidence: MachineArrival | null;
   read_with: MachineMapping & { number: number };
 };
 
@@ -124,19 +133,26 @@ async function answered<T>(
 }
 
 /** A mapping `m` as an event keeps it. */
-const MAPPING = `jsonb_build_object('asset_id', m.asset_id, 'meaning', m.meaning,
-  'measures', m.measures, 'unit', m.unit, 'words', m.words, 'number', m.number,
-  'created_at', m.created_at)`;
+const mappingFrom = (m: "m" | "o") => `jsonb_build_object(
+  'asset_id', ${m}.asset_id, 'meaning', ${m}.meaning, 'measures', ${m}.measures,
+  'unit', ${m}.unit, 'words', ${m}.words, 'number', ${m}.number,
+  'created_at', ${m}.created_at)`;
+const MAPPING = mappingFrom("m");
 
 /**
- * The latest accepted event `e` of what `where` names, by when it happened. Of
- * two at one moment it is the same one whichever came first.
+ * The latest valid event `e` of a signal `s`, by when it happened, read with
+ * the mapping `m` of its evidence, among the mappings `where` names. Each
+ * mapping's latest is one look at an index. Of two at one moment it is the same
+ * one whichever came first.
  */
-const lastGood = (where: string) => `LEFT JOIN LATERAL (
+const lastGood = (where: string, events = "true") => `LEFT JOIN LATERAL (
     SELECT jsonb_build_object('sent', e.sent, 'observed_at', e.observed_at,
-      'arrival', e.arrival, 'read_with', ${MAPPING}) AS good
-    FROM machine_event e JOIN machine_mapping m ON m.id = e.mapping_id
-    WHERE e.signal_id = s.id AND e.asset_id = s.asset_id AND e.result = 'accepted' AND ${where}
+      'evidence', e.evidence, 'read_with', ${MAPPING}) AS good
+    FROM machine_mapping m CROSS JOIN LATERAL (
+      SELECT e.sent, e.observed_at, e.evidence, e.event_id FROM machine_event e
+      WHERE ${EVIDENCE_MAPPING} = m.id AND ${VALID} AND ${events}
+      ORDER BY e.observed_at DESC, e.event_id COLLATE "C" DESC LIMIT 1) e
+    WHERE m.signal_id = s.id AND m.asset_id = s.asset_id AND ${where}
     ORDER BY e.observed_at DESC, e.event_id COLLATE "C" DESC LIMIT 1) last ON true`;
 
 function goodOf(good: LastGood | null): MachineSignalView["last_good"] {
@@ -278,15 +294,51 @@ async function viewOf(db: Db, siteId: string, feedId: string) {
 }
 
 const EVENT = `SELECT e.id, e.event_id, e.sent, e.observed_at, e.received_at, e.result,
-    e.arrival, e.reason,
+    e.reason, e.evidence, e.evidence_reason,
     CASE WHEN m.id IS NULL THEN NULL ELSE ${MAPPING} END AS read_with,
     CASE WHEN a.id IS NULL THEN NULL ELSE jsonb_build_object(
       'id', a.id, 'code', coalesce(a.code, ''), 'name', a.name) END AS asset,
+    CASE WHEN o.id IS NULL THEN NULL ELSE ${mappingFrom("o")} END AS original_with,
+    CASE WHEN b.id IS NULL THEN NULL ELSE jsonb_build_object(
+      'id', b.id, 'code', coalesce(b.code, ''), 'name', b.name) END AS original_asset,
     1 + coalesce(r.repeats, 0) AS times_sent, coalesce(r.conflicts, 0) AS conflicts
   FROM machine_event e
   LEFT JOIN machine_mapping m ON m.id = e.mapping_id
   LEFT JOIN asset a ON a.id = e.asset_id
+  LEFT JOIN machine_mapping o ON o.id = e.evidence_mapping_id
+  LEFT JOIN asset b ON b.id = o.asset_id
   LEFT JOIN machine_event_repeat r ON r.machine_event_id = e.id`;
+
+const readWithOf = (read: MachineReadWith): MachineReadWith => ({
+  ...tidyMapping(read),
+  number: read.number,
+  created_at: new Date(read.created_at).toISOString(),
+});
+
+/** An event as its evidence was read. */
+function originalOf({
+  sent,
+  evidence,
+  evidence_reason,
+  original_with: read_with,
+  original_asset: asset,
+}: EventRow): MachineEventView["original"] {
+  if (!read_with || !asset || !evidence) return null;
+  const valid = evidence === "live" || evidence === "late";
+  return {
+    read_with: readWithOf(read_with),
+    asset,
+    reading:
+      valid || evidence === "held"
+        ? readingOf(
+            valid ? "accepted" : "held",
+            evidence_reason as MachineReason | null,
+            sent,
+            read_with,
+          )
+        : null,
+  };
+}
 
 const eventOf = (row: EventRow): MachineEventView => ({
   id: row.id,
@@ -295,16 +347,12 @@ const eventOf = (row: EventRow): MachineEventView => ({
   observed_at: row.observed_at?.toISOString() ?? null,
   received_at: row.received_at.toISOString(),
   result: row.result,
-  evidence:
-    row.result === "accepted" ? (row.arrival ?? "unrecorded") : row.result,
   reason: row.reason,
-  read_with: row.read_with && {
-    ...tidyMapping(row.read_with),
-    number: row.read_with.number,
-    created_at: new Date(row.read_with.created_at).toISOString(),
-  },
+  read_with: row.read_with && readWithOf(row.read_with),
   asset: row.asset,
   reading: readingOf(row.result, row.reason, row.sent, row.read_with),
+  ...evidenceOf(row),
+  original: originalOf(row),
   times_sent: row.times_sent,
   conflicts: row.conflicts,
 });
@@ -382,21 +430,21 @@ async function coverageAt(
     evidence: keyof MachineCoverage["events"];
     n: string;
   }>(
-    `SELECT CASE WHEN result = 'accepted' THEN coalesce(arrival, 'unrecorded') ELSE result END AS evidence,
+    `SELECT coalesce(evidence, CASE result WHEN 'accepted' THEN 'unrecorded' ELSE result END) AS evidence,
             count(*) AS n
-     FROM (SELECT result, arrival FROM machine_event
+     FROM (SELECT result, evidence FROM machine_event
            WHERE feed_id = $1 AND observed_at >= $2 AND observed_at < $3
-             AND reason IS DISTINCT FROM 'time_ahead'
+             AND coalesce(evidence_reason, reason) IS DISTINCT FROM 'time_ahead'
            UNION ALL
-           SELECT result, arrival FROM machine_event
+           SELECT result, evidence FROM machine_event
            WHERE feed_id = $1 AND received_at >= $2 AND received_at < $3
-             AND (observed_at IS NULL OR reason = 'time_ahead')) e
+             AND (observed_at IS NULL OR coalesce(evidence_reason, reason) = 'time_ahead')) e
      GROUP BY 1`,
     span,
   );
   const goods = await db.query<{ id: string; good: LastGood | null }>(
     `SELECT s.id, last.good FROM machine_signal s
-     ${lastGood("e.observed_at < $2")}
+     ${lastGood("true", "e.evidence IS NOT NULL AND e.observed_at < $2")}
      WHERE s.feed_id = $1 AND s.deleted_at IS NULL`,
     [feedId, window.until],
   );
@@ -432,7 +480,14 @@ async function coverageAt(
       }),
     ),
   });
-  const events = { live: 0, late: 0, unrecorded: 0, held: 0, rejected: 0 };
+  const events = {
+    live: 0,
+    late: 0,
+    unrecorded: 0,
+    held: 0,
+    rejected: 0,
+    not_eligible: 0,
+  };
   for (const { evidence, n } of counted.rows) events[evidence] = Number(n);
   const signals = feed.signals.map(({ id, name }) => {
     const good = goods.rows.find((row) => row.id === id)?.good ?? null;
@@ -451,10 +506,10 @@ async function coverageAt(
           until: s.until === Infinity ? null : iso(s.until),
         })),
       last_valid:
-        good && last
+        good?.evidence && last
           ? {
               ...last,
-              evidence: good.arrival ?? ("unrecorded" as const),
+              evidence: good.evidence,
               mapping: good.read_with.number,
             }
           : null,

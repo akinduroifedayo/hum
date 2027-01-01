@@ -181,16 +181,12 @@ export type MachineHeldReason =
   | "quality_uncertain"
   | "quality_bad"
   | "unit_missing"
-  | "unit_uncertain"
-  /** No approved mapping is known to have been in force when it happened. */
-  | "mapping_not_in_force";
+  | "unit_uncertain";
 export type MachineRejectedReason =
   | "unknown_signal"
   | "asset_unavailable"
   | "time_invalid"
   | "time_ahead"
-  /** It happened longer ago than `MACHINE_REPLAY_MS`. */
-  | "time_too_old"
   | "value_invalid"
   | "value_not_set_up"
   | "unit_wrong";
@@ -201,22 +197,33 @@ export type MachineRefusedReason =
   | "event_id_reused"
   | "signal_not_approved";
 
+/** Why an event is no evidence of anything, though its sender may be told it was accepted (#1737). */
+export type MachineNotEligibleReason =
+  /** No approved mapping is known to have been in force when it happened. */
+  | "mapping_not_in_force"
+  /** It happened longer ago than `MACHINE_REPLAY_MS` when it came. */
+  | "time_too_old";
+export type MachineEvidenceReason = MachineReason | MachineNotEligibleReason;
+
 /**
- * Whether an accepted event was the signal's newest and recent when it came.
- * Only a `live` one may ever start an action. A `late` one is history.
+ * Whether a valid event was the signal's newest and recent when it came. Only
+ * a `live` one may ever start an action. A `late` one is history.
  */
 export type MachineArrival = "live" | "late";
 
 /**
- * What kind of evidence an event is. Only `live` and `late` are valid.
- * `unrecorded` was accepted before Hum kept which of the two it was, so it is
- * never live. `test` never reaches a machine's records.
+ * What evidence an event is, read with the mapping that was approved when it
+ * happened. Only `live` and `late` are valid. It is apart from `result`, which
+ * reads it with the setup of when it came: an `accepted` event can be
+ * `not_eligible`, and a `rejected` one `late`. `unrecorded` was accepted before
+ * Hum kept this, so it is never live. `test` never reaches a machine's records.
  */
 export type MachineEvidence =
   | MachineArrival
   | "unrecorded"
   | "held"
   | "rejected"
+  | "not_eligible"
   | "test";
 
 /** An event as it came, but for its ID. */
@@ -247,6 +254,12 @@ export interface MachineReceipt {
   mapping: number | null;
   /** This ID and payload were already saved, so nothing was saved again. */
   repeated: boolean;
+  /** What evidence it is. Null when it was refused, so nothing is saved. */
+  evidence: MachineEvidence | null;
+  evidence_reason: MachineEvidenceReason | null;
+  evidence_message: string | null;
+  /** The mapping that was approved when it happened. Null when none is known. */
+  evidence_mapping: number | null;
 }
 export interface MachineReceipts {
   receipts: MachineReceipt[];
@@ -296,11 +309,22 @@ export interface MachineEventView {
   observed_at: string | null;
   received_at: string;
   result: MachineResult;
-  evidence: Exclude<MachineEvidence, "test">;
   reason: MachineReason | null;
   read_with: MachineReadWith | null;
   asset: { id: string; code: string; name: string } | null;
   reading: MachineReading | null;
+  evidence: Exclude<MachineEvidence, "test">;
+  evidence_reason: MachineEvidenceReason | null;
+  /**
+   * As it was read with the mapping approved when it happened, which is what
+   * counts. Null when none is known. `read_with` and `reading` above say what
+   * its sender was answered.
+   */
+  original: {
+    read_with: MachineReadWith;
+    asset: { id: string; code: string; name: string };
+    reading: MachineReading | null;
+  } | null;
   /** Deliveries of it, the first included. */
   times_sent: number;
   /** Deliveries of other values under its ID, none of them saved. */
@@ -396,11 +420,17 @@ export interface MachineHeartbeatReceipt {
   /**
    * `counted` shows the sender was there. `late` was sent longer ago than the
    * time Hum expects a heartbeat in, and `ahead` by a clock more than 5 minutes
-   * ahead, so neither shows it is there now. `not_expected`: no Admin set how
-   * often this feed sends one.
+   * ahead, so neither shows it is there now. `not_expected`: no Admin had set how
+   * often this feed sends one, or had turned it on, when this was sent.
    */
   heartbeat: "counted" | "late" | "ahead" | "not_expected";
+  /** When this heartbeat first arrived. */
   received_at: string;
+  /**
+   * One with this `sent_at` had already come, so it changed nothing and answers
+   * as it first did. Its `periods` are each judged by their own IDs.
+   */
+  repeated: boolean;
   periods: MachinePeriodReceipt[];
 }
 
@@ -440,7 +470,7 @@ export interface MachineSignalCoverage {
   last_valid: {
     reading: MachineReading;
     observed_at: string;
-    evidence: MachineArrival | "unrecorded";
+    evidence: MachineArrival;
     mapping: number;
   } | null;
 }
@@ -458,7 +488,12 @@ export interface MachineCoverage extends MachineSpan {
   };
   covered: MachineSpan[];
   gaps: MachineGap[];
-  /** From here to now the next heartbeat isn't due yet: neither covered nor a gap. */
+  /**
+   * From here, what is in neither `covered` nor `gaps` is still open: as of
+   * `as_of`, the next heartbeat wasn't due yet. Null when the window holds no
+   * such time. It is never after `until`, also when the window ends before now,
+   * and once that heartbeat is missed the same window shows a gap instead.
+   */
   waiting_from: string | null;
   /** The sender was heard again at `at`. It proves nothing about a machine. */
   reconnects: { lost_at: string; at: string }[];
@@ -492,7 +527,7 @@ export interface AssetMachineSignals {
 
 /** Why, in plain words. `units` say what a unit reason is about: the event's, and the one set up. */
 export function machineReasonText(
-  reason: MachineReason | MachineRefusedReason,
+  reason: MachineEvidenceReason | MachineRefusedReason,
   units: { sent?: string | null; setUp?: string | null } = {},
 ): string {
   switch (reason) {

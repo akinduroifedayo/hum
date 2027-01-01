@@ -189,6 +189,12 @@ describe("feed gaps and late data", () => {
     assert.equal(status, 200, JSON.stringify(body));
     return body.receipts;
   }
+  const judged = async (feed: string, events: Event[]) =>
+    (await sent(feed, events)).map((r) => [
+      r.event_id,
+      r.evidence,
+      r.evidence_reason,
+    ]);
   const outcomes = async (feed: string, events: Event[]) =>
     (await sent(feed, events)).map((r) => [r.event_id, r.result, r.reason]);
   const beat = (feed: string, body: object, from = bridge) =>
@@ -226,7 +232,7 @@ describe("feed gaps and late data", () => {
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
          AND table_name NOT IN ('machine_event', 'machine_event_repeat', 'machine_heartbeat',
-           'machine_period', 'agent_key', 'auth_session', 'sync_transaction')
+           'machine_heartbeat_sent', 'machine_period', 'agent_key', 'auth_session', 'sync_transaction')
        ORDER BY table_name`,
     );
     const names = rows.map((r) => r.table_name);
@@ -309,6 +315,7 @@ describe("feed gaps and late data", () => {
       unrecorded: 0,
       held: 0,
       rejected: 0,
+      not_eligible: 0,
     });
     assert.equal(quiet.last_valid_at, null, "a heartbeat is no observation");
     assert.equal(quiet.health.last_received_at, null);
@@ -508,16 +515,15 @@ describe("feed gaps and late data", () => {
       (await listed(feed))
         .map((e) => ({
           id: e.event_id,
-          result: e.result,
-          reason: e.reason,
           evidence: e.evidence,
-          mapping: e.read_with?.number ?? null,
-          asset: e.asset?.id ?? null,
-          reading: e.reading,
+          reason: e.evidence_reason,
+          mapping: e.original?.read_with.number ?? null,
+          asset: e.original?.asset.id ?? null,
+          reading: e.original?.reading ?? null,
         }))
         .sort((a, b) => a.id.localeCompare(b.id));
 
-    it("are read with the mapping in force when they happened, in any order", async () => {
+    it("are evidence read with the mapping in force when they happened, in any order", async () => {
       const answers: unknown[] = [];
       for (const order of [
         [0, 1, 2, 3, 4],
@@ -535,15 +541,14 @@ describe("feed gaps and late data", () => {
         ];
         for (const n of order) await sent(feed.id, [all[n] as Event]);
         const list = await facts(feed.id);
-        const hold = {
-          result: "held",
+        const none = {
+          evidence: "not_eligible",
           reason: "mapping_not_in_force",
-          evidence: "held",
           mapping: null,
           asset: null,
           reading: null,
         };
-        const late = { result: "accepted", reason: null, evidence: "late" };
+        const late = { evidence: "late", reason: null };
         assert.deepEqual(list, [
           {
             id: "a",
@@ -552,7 +557,7 @@ describe("feed gaps and late data", () => {
             asset: motor,
             reading: { kind: "number", value: 71.5, unit: "°C" },
           },
-          { id: "b", ...hold },
+          { id: "b", ...none },
           {
             id: "c",
             ...late,
@@ -567,7 +572,7 @@ describe("feed gaps and late data", () => {
             asset: spare,
             reading: { kind: "number", value: 161, unit: "°F" },
           },
-          { id: "e", ...hold },
+          { id: "e", ...none },
         ]);
         const view = await ok<MachineFeedView>("GET", at(`/${feed.id}`));
         assert.deepEqual(view.signals[0]?.last_good?.reading, {
@@ -593,15 +598,15 @@ describe("feed gaps and late data", () => {
       await asAda((tx) =>
         updateRecord(tx, "asset", worn, { state: "retired" }),
       );
-      assert.deepEqual(await outcomes(feed.id, [event("a", first)]), [
+      assert.deepEqual(await judged(feed.id, [event("a", first)]), [
         ["a", "rejected", "asset_unavailable"],
       ]);
-      assert.deepEqual(await outcomes(feed.id, [event("b", now())]), [
+      assert.deepEqual(await judged(feed.id, [event("b", now())]), [
         ["b", "rejected", "unit_wrong"],
       ]);
     });
 
-    it("are held for a time the feed was off", async () => {
+    it("are no evidence for a time the feed was off", async () => {
       const feed = await feedOn();
       await pause();
       const off = await turn(feed, "off");
@@ -609,8 +614,8 @@ describe("feed gaps and late data", () => {
       const during = now();
       await pause();
       await turn(off, "on");
-      assert.deepEqual(await outcomes(feed.id, [event("x", during)]), [
-        ["x", "held", "mapping_not_in_force"],
+      assert.deepEqual(await judged(feed.id, [event("x", during)]), [
+        ["x", "not_eligible", "mapping_not_in_force"],
       ]);
     });
 
@@ -675,10 +680,10 @@ describe("feed gaps and late data", () => {
         event("kept", reach + MINUTE),
       ]);
       assert.deepEqual(
-        [old?.result, old?.reason, kept?.result],
-        ["rejected", "time_too_old", "accepted"],
+        [old?.result, old?.evidence, old?.evidence_reason, kept?.evidence],
+        ["accepted", "not_eligible", "time_too_old", "late"],
       );
-      assert.match(old?.message ?? "", /more than 7 days/);
+      assert.match(old?.evidence_message ?? "", /more than 7 days/);
       const say = (id: string, from: number, until: number) => ({
         period_id: id,
         from: iso(from),
@@ -704,7 +709,7 @@ describe("feed gaps and late data", () => {
         ],
         "past the bound for good, then what can still come",
       );
-      assert.equal(answer.events.rejected, 1);
+      assert.equal(answer.events.not_eligible, 1);
       assert.equal(answer.last_valid_at, iso(reach + MINUTE));
       // Kept answers don't age.
       ahead += 2 * HOUR;
@@ -974,7 +979,8 @@ describe("feed gaps and late data", () => {
       Buffer.from(files.get(`records/${name}.jsonl`) ?? []).toString();
     assert.match(text("machine_period"), /"period_id":"gone"/);
     assert.match(text("machine_heartbeat"), new RegExp(feed.id));
-    assert.match(text("machine_event"), /"arrival":"live"/);
+    assert.match(text("machine_heartbeat_sent"), /"answer":"counted"/);
+    assert.match(text("machine_event"), /"evidence":"live"/);
 
     const db = await restoreDatabase();
     t.after(() => db.close());

@@ -135,9 +135,9 @@ export function inForceAt(
 }
 
 /**
- * Whether an accepted event may ever start an action. `newest` is the signal's
- * newest accepted time from before this delivery, and `current` says it was
- * read with the mapping in force now.
+ * Whether a valid event may ever start an action. `newest` is the newest valid
+ * time its signal had before it, in this delivery or an earlier one, and
+ * `current` says it was read with the mapping in force now.
  */
 export function arrivalOf({
   observed,
@@ -217,35 +217,40 @@ export function coverageOf({
       periods.flatMap((p) => (p.says === says ? (countedPart(p) ?? []) : [])),
     );
   const lost = said("lost");
-  const heard = union(beats);
+  // Each time the feed is turned on, or expects heartbeats again, starts over.
+  const heardIn = expected.map((s) =>
+    union(beats.filter((b) => s.from <= b.from && b.from < s.until)),
+  );
 
+  const nowOn = on.find((s) => s.from <= now && now < s.until);
+  const nowExpected = expected.find((s) => s.from <= now && now < s.until);
   const last = beats.reduce<Beats | null>(
-    (latest, b) => (latest && latest.until >= b.until ? latest : b),
+    (latest, b) =>
+      !nowExpected ||
+      b.until < nowExpected.from ||
+      (latest && latest.until >= b.until)
+        ? latest
+        : b,
     null,
   );
-  const nowOn = on.find((s) => s.from <= now && now < s.until);
-  const nowExpected = expected.some((s) => s.from <= now && now < s.until);
   const health: MachineHealthState = !nowOn
     ? "off"
     : !nowExpected
       ? "unknown"
-      : last &&
-          last.until >= nowOn.from &&
-          now <= last.until + last.seconds * 1000
+      : last && now <= last.until + last.seconds * 1000
         ? "connected"
         : "missing";
 
   // Said to be lost wins over every sign that it was there.
-  const covered = without(
-    both(both([...heard, ...said("sent")], on), [window]),
-    lost,
-  );
+  const shown = without(both([...heardIn.flat(), ...said("sent")], on), lost);
+  const covered = both(shown, [window]);
+  // Worked out up to now and only then cut: a window that ends sooner is
+  // waiting for the same heartbeat.
   const waiting =
     health === "connected" && last
-      ? without(both([{ from: last.until, until: now }], [window]), [
-          ...covered,
-          ...lost,
-        ]).filter((s) => s.until === now)
+      ? both(without([{ from: last.until, until: now }], [...shown, ...lost]), [
+          window,
+        ])
       : [];
 
   const open = without([window], [...covered, ...waiting]);
@@ -270,15 +275,12 @@ export function coverageOf({
     .sort((a, b) => a.from - b.from)
     .map((gap) => ({ ...gap, until: gap.until === now ? null : gap.until }));
 
-  const reconnects = heard.slice(1).flatMap(({ from: at }, before) => {
-    const lostAt = heard[before]?.until ?? at;
-    return at >= window.from &&
-      at <= window.until &&
-      // Not one an Admin made by turning the feed off and on.
-      on.some((s) => s.from <= lostAt && at < s.until)
-      ? [{ lostAt, at }]
-      : [];
-  });
+  const reconnects = heardIn.flatMap((heard) =>
+    heard.slice(1).flatMap(({ from: at }, before) => {
+      const lostAt = heard[before]?.until ?? at;
+      return at >= window.from && at <= window.until ? [{ lostAt, at }] : [];
+    }),
+  );
   return {
     health,
     covered,

@@ -1,8 +1,8 @@
 -- Feed gaps and late data (#1737): how often a machine feed's sender shows that
--- it is there, what it says of a period it lost, and whether each event was live
--- or late when it came. When a mapping was approved, and a feed on, is read from
--- their audit trail, which has every step since 0259, so nothing is filled in
--- here. None of it is in the sync registry, and no table here holds a credential.
+-- it is there, what it says of a period it lost, and what evidence each event is,
+-- apart from what its sender was answered. When a mapping was approved, and a
+-- feed on, is read from their audit trail, which has every step since 0259, so
+-- nothing is filled in here. None of it is in the sync registry, and no table here holds a credential.
 
 -- The longest time between heartbeats an Admin expects. Null is none expected,
 -- which every feed from before this has: Hum then can't tell silence from a
@@ -10,18 +10,37 @@
 ALTER TABLE machine_feed ADD COLUMN heartbeat_seconds integer
   CHECK (heartbeat_seconds BETWEEN 10 AND 86400);
 
--- Whether an accepted event was its signal's newest and recent when it came. Only
--- a `live` one may ever start an action. Null on an accepted one means it is from
--- before this, and never live.
-ALTER TABLE machine_event ADD COLUMN arrival text CHECK (arrival IN ('live', 'late')),
-  ADD CONSTRAINT machine_event_arrival CHECK (arrival IS NULL OR result = 'accepted');
+-- What evidence an event is, read with the mapping that was approved when it
+-- happened. `result`, `reason` and `mapping_id` stay what its sender is answered:
+-- version 1 of the API reads every event with the setup of when it came. Only a
+-- `live` one may ever start an action, and a `not_eligible` one shows nothing:
+-- no approved mapping covers its time, or it came too late. All three are null
+-- on an event from before this, which is never live.
+ALTER TABLE machine_event
+  ADD COLUMN evidence text
+    CHECK (evidence IN ('live', 'late', 'held', 'rejected', 'not_eligible')),
+  ADD COLUMN evidence_reason text,
+  ADD COLUMN evidence_mapping_id uuid REFERENCES machine_mapping (id),
+  ADD CONSTRAINT machine_event_evidence CHECK (CASE
+    WHEN evidence IS NULL THEN evidence_reason IS NULL AND evidence_mapping_id IS NULL
+    WHEN evidence IN ('live', 'late') THEN evidence_reason IS NULL
+      AND evidence_mapping_id IS NOT NULL AND observed_at IS NOT NULL
+    WHEN evidence = 'not_eligible' THEN evidence_reason IS NOT NULL AND evidence_mapping_id IS NULL
+    ELSE evidence_reason IS NOT NULL END),
+  ADD CONSTRAINT machine_event_live CHECK (
+    evidence IS DISTINCT FROM 'live' OR (result = 'accepted' AND evidence_mapping_id = mapping_id));
 
 -- What happened in a window, whenever it came.
 CREATE INDEX machine_event_observed_idx ON machine_event (feed_id, observed_at);
+-- The newest valid reading of each mapping.
+CREATE INDEX machine_event_valid_idx ON machine_event
+  ((coalesce(evidence_mapping_id, mapping_id)), observed_at DESC, event_id COLLATE "C" DESC)
+  WHERE evidence IN ('live', 'late') OR (evidence IS NULL AND result = 'accepted');
 
 -- Each stretch in which every heartbeat came in time. A heartbeat moves its ends,
 -- so a feed has a row for each time it was lost, not for each heartbeat. Two that
--- a late heartbeat joined both stay, and overlap.
+-- a late heartbeat joined both stay, and overlap. None crosses a time the feed was
+-- off, or expected no heartbeat.
 CREATE TABLE machine_heartbeat (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),
@@ -34,6 +53,28 @@ CREATE TABLE machine_heartbeat (
   CONSTRAINT machine_heartbeat_span CHECK (from_at <= until_at)
 );
 CREATE INDEX machine_heartbeat_feed_idx ON machine_heartbeat (feed_id, until_at DESC);
+
+-- The heartbeats of the last 2 days, each by the time its sender gave it, so one
+-- sent again changes nothing. Hum counts none sent more than a day ago or 5
+-- minutes ahead, so an older one can't count again and is deleted.
+CREATE TABLE machine_heartbeat_sent (
+  feed_id uuid NOT NULL,
+  site_id uuid NOT NULL REFERENCES site (id),
+  sent_at timestamptz NOT NULL,
+  received_at timestamptz NOT NULL,
+  answer text NOT NULL CHECK (answer IN ('counted', 'late', 'ahead', 'not_expected')),
+  PRIMARY KEY (feed_id, sent_at),
+  CONSTRAINT machine_heartbeat_sent_feed FOREIGN KEY (feed_id, site_id)
+    REFERENCES machine_feed (id, site_id)
+);
+CREATE INDEX machine_heartbeat_sent_received_idx ON machine_heartbeat_sent (feed_id, received_at);
+
+-- The app may not delete, so this does.
+CREATE FUNCTION hum_prune_machine_heartbeats(feed uuid)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  DELETE FROM machine_heartbeat_sent
+  WHERE feed_id = feed AND received_at <= now() - interval '2 days';
+$$;
 
 -- What a sender said of a period, once for each ID the feed gave: everything from
 -- it was `sent`, or it is `lost` for good.

@@ -6,7 +6,7 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 A gateway can show that it is there with `POST /api/sites/{siteId}/machine-events/{feedId}/heartbeat`, and say there that it has sent, or lost, every event of a period. An Admin sets how often Hum expects one. Without that, and for a gateway that sends none, nothing changes.
 
-Machine events are now read with the setup that was approved when they happened, not today's. Three answers in `receipts` follow from that. An event from a time with no approved setup, such as before the feed was first turned on, is `held` with the new reason `mapping_not_in_force`. One that happened more than 7 days before it arrived is `rejected` with the new reason `time_too_old`. `mapping` is null for the first, and can be for the second. Events sent as they happen answer as before.
+Each of the `receipts` for machine events also has `evidence`, `evidence_reason`, `evidence_message` and `evidence_mapping`. They say what Hum can take the event as evidence of, read with the setup that was approved when it happened. An event from a time with no approved setup, such as before the feed was first turned on, or from more than 7 days before it arrived, is `not_eligible`. Every other field answers as before, so an event can be `accepted` and `not_eligible`.
 
 A gateway can send what it reads from machines with `POST /api/sites/{siteId}/machine-events/{feedId}`, and test with `…/test`. The key's integration needs a machine feed that a site Admin turned on; without one Hum answers with the new code `feed_off`.
 

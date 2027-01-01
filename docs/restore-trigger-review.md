@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 996 user triggers on 183 public tables through migration 0263. It uses the names from PostgreSQL, grouped by table. The ten exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 996 user triggers on 184 public tables through migration 0263. It uses the names from PostgreSQL, grouped by table. The 11 exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `machine_heartbeat_sent`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -42,7 +42,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
 
-0263 adds `machine_period` and `machine_heartbeat`. Keep each as stored. When a feed was on, and a mapping approved, is read from the audit trail, and a restore's own entry there ends both at the time the backup was made. So nothing after the backup is covered, or read, until an Admin turns the feed on again.
+0263 adds `machine_period`, `machine_heartbeat` and `machine_heartbeat_sent`. Keep each as stored: with the last, a heartbeat sent again after a restore still shows nothing new. When a feed was on, and a mapping approved, is read from the audit trail, and a restore's own entry there ends both at the time the backup was made. So nothing after the backup is covered, or read, until an Admin turns the feed on again.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 

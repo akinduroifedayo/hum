@@ -254,7 +254,11 @@ export function before0221(m: About, files: Map<string, Uint8Array>) {
 }
 
 /** What feed gaps added to machine feeds (#1737). */
-export const FEED_GAP_TABLES = ["machine_heartbeat", "machine_period"];
+export const FEED_GAP_TABLES = [
+  "machine_heartbeat",
+  "machine_heartbeat_sent",
+  "machine_period",
+];
 /** What machine feeds added (#1735), each after what it names. */
 export const MACHINE_TABLES = [
   ...FEED_GAP_TABLES,

@@ -49,7 +49,8 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * being asked now, and is deleted with its answer.
  * `machine_event_repeat` (#1735) counts how often a machine's event came again,
  * and `machine_test` holds an Admin's test events for 7 days, apart from
- * every record. `machine_heartbeat` (#1737) is when a feed's sender was there.
+ * every record. `machine_heartbeat` (#1737) is when a feed's sender was there,
+ * and `machine_heartbeat_sent` tells one sent again for 2 days.
  */
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
@@ -59,6 +60,7 @@ export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "import_proposal_claim",
   "machine_event_repeat",
   "machine_heartbeat",
+  "machine_heartbeat_sent",
   "machine_test",
   "pm_interval_look",
   "restore_completion",
