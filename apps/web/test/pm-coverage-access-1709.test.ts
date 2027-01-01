@@ -23,6 +23,7 @@ import {
 
 const { openingPmPage } = await import("../src/pm-page-model.ts");
 const { usePmCoverage } = await import("../src/reports/usePmCoverage.ts");
+const { usePmCompliance } = await import("../src/reports/usePmCompliance.ts");
 const { PmComplianceReport } = await import(
   "../src/reports/PmComplianceReport.tsx"
 );
@@ -80,6 +81,10 @@ const LOSSES: [string, Reply, string][] = [
   ["a sign-out", no("signed_out", 401), "signed_out"],
 ];
 
+/** As the shell writes it: who, their roles at the site, their company role. */
+const PLANNER = "p1:Planner:null";
+const SUPERVISOR = "p1:Supervisor:null";
+
 const { fetch } = globalThis;
 let held: { method: string; reply: (said: Response) => void }[] = [];
 beforeEach(() => {
@@ -102,15 +107,26 @@ const reply = (method: string, said: Reply, nth = 0) => {
   asked.reply(said());
 };
 
+type Use = (props: never) => ReturnType<typeof usePmCoverage>;
 /** The hook, with what draws from it drawn again after each answer. */
-function hook(redraw: () => void = nothing) {
+function hook(
+  redraw: () => void = nothing,
+  use: Use = usePmCoverage,
+  accessKey = SUPERVISOR,
+) {
   let coverage = {} as ReturnType<typeof usePmCoverage>;
-  let given = { may: true, siteId: "s1", active: true, online: true };
+  let given = {
+    may: true,
+    siteId: "s1",
+    accessKey,
+    active: true,
+    online: true,
+  };
   let signedOut = 0;
   const onSignedOut = () => signedOut++;
   const drawn = mount(
     (props) => {
-      coverage = usePmCoverage(props as never);
+      coverage = use(props as never);
       return null;
     },
     { ...given, onSignedOut },
@@ -310,120 +326,121 @@ describe("web coverage that was lost under a save (#1709)", () => {
   });
 });
 
-describe("the web page when coverage is lost under a save (#1709)", () => {
-  /** The page over the hook, with the form it opens, as a browser has them. */
-  async function draft() {
-    const said: string[] = [];
-    let report: Mounted | undefined;
-    let dialog: { drawn: Mounted; props: Props } | undefined;
-    let page: Hook | undefined;
-    const props = (): Props => {
-      const coverage = (page as Hook).now();
-      const { may, online } = (page as Hook).given();
-      return {
-        pmc: {
-          place: {
-            current: { ask: "", tables: {}, top: null, sheet: null, row: null },
-          },
-          may,
-          online,
-          range: openingPmComplianceView.range,
-          settings: openingPmComplianceView,
-          filtered: false,
-          choices: { crew: [], asset: [], location: [], plan: [] },
-          filterResets: 0,
-          page: openingPmPage,
-          setPage: nothing,
-          coverage,
-          report: {
-            site: "s1",
-            ...openingPmComplianceView,
-            ...dueWork([cycle(1, "2026-12-01", { outcome: "late" })]),
-            at,
-          },
-          recovery: {},
-          loading: false,
-          failed: null,
-          askFailed: null,
-          refreshFailed: null,
-          announced: "",
-          sheet: null,
-          retry: nothing,
-        },
-        timeZone: "UTC",
-        narrow: false,
-        views: null,
-        recoveryPlan: () => null,
-        onExport: nothing,
-        notify: (words: string) => said.push(words),
-        onOpenPm: nothing,
-        onOpenOrder: nothing,
-        onOpenAsset: nothing,
-      };
-    };
-    const part = (name: string) =>
-      elements(report?.tree()).find((e) => nameOf(e) === name)?.props;
-    const draw = () => {
-      if (!page) return;
-      report ??= mount(PmComplianceReport as Drawn["type"], props());
-      report.update(props());
-      const form = part("PmExceptionDialog");
-      if (!form) {
-        dialog?.drawn.unmount();
-        dialog = undefined;
-      } else if (dialog) dialog.drawn.update(form);
-      else
-        dialog = {
-          drawn: mount(PmExceptionDialog as Drawn["type"], form),
-          props: form,
-        };
-      dialog?.drawn.tree();
-    };
-    page = hook(draw);
-    const live = page;
-    await live.settle();
-    await live.read(fresh);
-    const open = async () => {
-      part("PmMachinesNow")?.onExcept({ kind: "write", machine: machine(1) });
-      await live.settle();
-    };
-    const modal = () =>
-      elements(dialog?.drawn.tree()).find((e) => nameOf(e) === "Modal")?.props;
-    const field = () =>
-      elements(modal()?.body).find((e) => e.type === "textarea")?.props;
-    await open();
-    field()?.onChange({ target: { value: "Leased out" } });
-    await live.change({ online: false });
-    await live.change({ online: true });
-    modal()?.onSubmit({
-      preventDefault: nothing,
-      currentTarget: { elements: [] },
-      target: null,
-    });
-    await live.settle();
-    assert.equal(held.length, 2, "a read and the save are out");
+/** The page over the hook, with the form it opens, as a browser has them. */
+async function draft(use?: Use, accessKey = SUPERVISOR) {
+  const said: string[] = [];
+  let report: Mounted | undefined;
+  let dialog: { drawn: Mounted; props: Props } | undefined;
+  let page: Hook | undefined;
+  const props = (): Props => {
+    const coverage = (page as Hook).now();
+    const { may, online } = (page as Hook).given();
     return {
-      ...live,
-      said,
-      /** Access is back: no button asks for it, the page's own reads do. */
-      returns: async () => {
-        await live.change({ online: false });
-        await live.change({ online: true });
+      pmc: {
+        place: {
+          current: { ask: "", tables: {}, top: null, sheet: null, row: null },
+        },
+        may,
+        online,
+        range: openingPmComplianceView.range,
+        settings: openingPmComplianceView,
+        filtered: false,
+        choices: { crew: [], asset: [], location: [], plan: [] },
+        filterResets: 0,
+        page: openingPmPage,
+        setPage: nothing,
+        coverage,
+        report: {
+          site: "s1",
+          ...openingPmComplianceView,
+          ...dueWork([cycle(1, "2026-12-01", { outcome: "late" })]),
+          at,
+        },
+        recovery: {},
+        loading: false,
+        failed: null,
+        askFailed: null,
+        refreshFailed: null,
+        announced: "",
+        sheet: null,
+        retry: nothing,
       },
-      leave: () => {
-        page = undefined;
-        report?.unmount();
-        dialog?.drawn.unmount();
-      },
-      open,
-      words: () => field()?.value,
-      form: () => part("PmExceptionDialog") !== undefined,
-      failed: () => part("LoadFailed"),
-      cover: () => part("PmMachinesNow") !== undefined,
-      due: () => part("PmDueWork") !== undefined,
+      timeZone: "UTC",
+      narrow: false,
+      views: null,
+      recoveryPlan: () => null,
+      onExport: nothing,
+      notify: (words: string) => said.push(words),
+      onOpenPm: nothing,
+      onOpenOrder: nothing,
+      onOpenAsset: nothing,
     };
-  }
+  };
+  const part = (name: string) =>
+    elements(report?.tree()).find((e) => nameOf(e) === name)?.props;
+  const draw = () => {
+    if (!page) return;
+    report ??= mount(PmComplianceReport as Drawn["type"], props());
+    report.update(props());
+    const form = part("PmExceptionDialog");
+    if (!form) {
+      dialog?.drawn.unmount();
+      dialog = undefined;
+    } else if (dialog) dialog.drawn.update(form);
+    else
+      dialog = {
+        drawn: mount(PmExceptionDialog as Drawn["type"], form),
+        props: form,
+      };
+    dialog?.drawn.tree();
+  };
+  page = hook(draw, use, accessKey);
+  const live = page;
+  await live.settle();
+  await live.read(fresh);
+  const open = async () => {
+    part("PmMachinesNow")?.onExcept({ kind: "write", machine: machine(1) });
+    await live.settle();
+  };
+  const modal = () =>
+    elements(dialog?.drawn.tree()).find((e) => nameOf(e) === "Modal")?.props;
+  const field = () =>
+    elements(modal()?.body).find((e) => e.type === "textarea")?.props;
+  await open();
+  field()?.onChange({ target: { value: "Leased out" } });
+  await live.change({ online: false });
+  await live.change({ online: true });
+  modal()?.onSubmit({
+    preventDefault: nothing,
+    currentTarget: { elements: [] },
+    target: null,
+  });
+  await live.settle();
+  assert.equal(held.length, 2, "a read and the save are out");
+  return {
+    ...live,
+    said,
+    /** Access is back: no button asks for it, the page's own reads do. */
+    returns: async () => {
+      await live.change({ online: false });
+      await live.change({ online: true });
+    },
+    leave: () => {
+      page = undefined;
+      report?.unmount();
+      dialog?.drawn.unmount();
+    },
+    open,
+    words: () => field()?.value,
+    form: () => part("PmExceptionDialog") !== undefined,
+    failed: () => part("LoadFailed"),
+    cover: () => part("PmMachinesNow") !== undefined,
+    may: () => part("PmMachinesNow")?.shown.may_except,
+    due: () => part("PmDueWork") !== undefined,
+  };
+}
 
+describe("the web page when coverage is lost under a save (#1709)", () => {
   it("starts from a draft with both answers out", async () => {
     const page = await draft();
     assert.deepEqual(
@@ -552,5 +569,287 @@ describe("the web page when coverage is lost under a save (#1709)", () => {
     await page.save(landed);
     assert.equal(page.form(), true);
     assert.deepEqual(page.said, []);
+  });
+});
+
+describe("web coverage when roles change at the same site (#1709)", () => {
+  /** A planner can't except a machine and a supervisor can. */
+  const WAYS = [
+    ["Planner to Supervisor", PLANNER, SUPERVISOR],
+    ["Supervisor to Planner", SUPERVISOR, PLANNER],
+  ] as const;
+  const answer =
+    (accessKey: string, ...machines: ReturnType<typeof machine>[]): Reply =>
+    () =>
+      Response.json(
+        coverageOf(
+          machines.length ? machines : [machine(1), machine(2)],
+          accessKey === SUPERVISOR,
+        ),
+      );
+  const READS: [string, (was: string) => Reply][] = [
+    ["a success", (was) => answer(was, excepted(1), machine(2))],
+    ["a role refusal", () => denied],
+    ["a lost site", () => no("not_found", 404)],
+    ["a server error", () => down],
+    ["a session that ended", () => no("session_ended", 401)],
+    ["a sign-out", () => no("signed_out", 401)],
+  ];
+  const LATE = ["before", "after"] as const;
+
+  /** Every coverage request sent, and what each render since `mark` showed. */
+  let paths: string[] = [];
+  let frames: { view: unknown; failed: string | null }[] = [];
+  beforeEach(() => {
+    paths = [];
+    frames = [];
+    const hold = globalThis.fetch;
+    // Due work answers by itself: only coverage is held.
+    globalThis.fetch = (path, init) => {
+      if (String(path).includes("/pm-coverage")) {
+        paths.push(String(path));
+        return hold(path, init);
+      }
+      const { value, work } = dueWork([cycle(1, "2026-12-01")]);
+      return Promise.resolve(
+        Response.json(String(path).includes("/cycles") ? work : value),
+      );
+    };
+  });
+  /** As the shell does it, so what the report hands on is tested too. */
+  const handed: Use = (props) => {
+    const { coverage } = usePmCompliance(props);
+    frames.push({ view: coverage.view, failed: coverage.failed });
+    return coverage;
+  };
+  const clean = (name: string) => {
+    for (const frame of frames)
+      assert.deepEqual(frame, { view: null, failed: null }, name);
+  };
+  const settled = (page: Hook, accessKey: string, name = "") => {
+    assert.equal(
+      page.now().view?.may_except,
+      accessKey === SUPERVISOR,
+      `${name} leaves the new access's controls`,
+    );
+    assert.equal(page.now().view?.counts.excepted, 0, name);
+    assert.equal(page.now().failed, null, name);
+    assert.equal(reads(), 0, `${name} starts no read`);
+  };
+  async function opened(accessKey: string) {
+    const page = hook(nothing, handed, accessKey);
+    await page.settle();
+    await page.read(answer(accessKey));
+    settled(page, accessKey);
+    return page;
+  }
+  const each = () => {
+    unmountAll();
+    held = [];
+  };
+
+  for (const [way, from, to] of WAYS) {
+    it(`drops the old view at once and reads once, ${way}`, async () => {
+      const page = await opened(from);
+      paths = [];
+      frames = [];
+      await page.change({ accessKey: to });
+      clean("until the new answer");
+      assert.deepEqual(paths, ["/api/sites/s1/pm-coverage"]);
+      await page.read(answer(to));
+      settled(page, to);
+      await page.change({});
+      assert.equal(paths.length, 1, "and no more");
+    });
+
+    it(`takes no read from before, ${way}`, async () => {
+      for (const [name, said] of READS)
+        for (const late of LATE) {
+          const which = `${name} ${late}`;
+          const page = await opened(from);
+          await page.retry();
+          frames = [];
+          await page.change({ accessKey: to });
+          assert.equal(reads(), 2, "the old one and the new");
+          if (late === "before") {
+            await page.read(said(from));
+            clean(which);
+            assert.equal(reads(), 1, `${which} starts no read`);
+            await page.read(answer(to));
+          } else {
+            await page.read(answer(to), 1);
+            await page.read(said(from));
+          }
+          settled(page, to, which);
+          assert.equal(page.signedOut(), 0, which);
+          each();
+        }
+    });
+
+    it(`takes no save from before, ${way}`, async () => {
+      for (const [name, said, good] of SAVES)
+        for (const late of LATE) {
+          const which = `${name} ${late}`;
+          const page = await opened(from);
+          const saved = page.now().write(request(1));
+          frames = [];
+          await page.change({ accessKey: to });
+          if (late === "before") {
+            await page.save(said);
+            clean(which);
+            assert.equal(reads(), 1, `${which} starts no read`);
+            await page.read(answer(to));
+          } else {
+            await page.read(answer(to));
+            await page.save(said);
+          }
+          settled(page, to, which);
+          const result = await saved;
+          if (result.ok) assert.ok(good && result.lost, which);
+          else assert.equal(result.now, null, which);
+          assert.ok(paths.every((path) => path.startsWith("/api/sites/s1/")));
+          each();
+        }
+    });
+
+    it(`never shows the first view again there and back, ${way}`, async () => {
+      for (const first of [answer(from), denied, down])
+        for (const last of [answer(from), denied, down]) {
+          const page = await opened(from);
+          await page.retry();
+          await page.read(first);
+          frames = [];
+          await page.change({ accessKey: to });
+          await page.change({ accessKey: from });
+          clean("while the third read waits");
+          assert.equal(reads(), 2);
+          await page.read(answer(to));
+          clean("after the second's late answer");
+          await page.read(last);
+          if (last !== denied && last !== down) settled(page, from);
+          else {
+            assert.ok(frames.every(({ view }) => view === null));
+            assert.equal(
+              page.now().failed,
+              last === denied ? "role_refused" : "server_error",
+            );
+          }
+          assert.equal(reads(), 0);
+          each();
+        }
+    });
+
+    it(`waits offline with nothing old and reads once after, ${way}`, async () => {
+      for (const last of [answer(from), denied, down]) {
+        const page = await opened(from);
+        await page.retry();
+        await page.read(last);
+        await page.change({ online: false });
+        paths = [];
+        frames = [];
+        await page.change({ accessKey: to });
+        clean("offline");
+        assert.deepEqual(paths, []);
+        await page.change({ online: true });
+        clean("while it is read");
+        assert.equal(paths.length, 1);
+        await page.read(answer(to));
+        settled(page, to);
+        each();
+      }
+    });
+  }
+
+  it("drops a refusal that came just before the change was drawn", async () => {
+    const page = await opened(PLANNER);
+    await page.retry();
+    reply("GET", denied);
+    await new Promise((go) => setTimeout(go));
+    frames = [];
+    await page.change({ accessKey: SUPERVISOR });
+    clean("with the change");
+    assert.equal(reads(), 1);
+    await page.read(answer(SUPERVISOR));
+    settled(page, SUPERVISOR);
+  });
+
+  it("reads nothing again for the same access", async () => {
+    const page = await opened(SUPERVISOR);
+    const { view } = page.now();
+    paths = [];
+    for (let turn = 0; turn < 3; turn++)
+      await page.change({ accessKey: ["p1", "Supervisor", "null"].join(":") });
+    assert.deepEqual(paths, []);
+    assert.equal(page.now().view, view);
+  });
+
+  /** A form with words in it, opened as `from`, with a read and its save out. */
+  const typedAs = (from: string) => draft(handed, from);
+
+  for (const [way, from, to] of WAYS) {
+    it(`closes the form without a word, whatever comes late, ${way}`, async () => {
+      for (const [name, said] of SAVES)
+        for (const late of LATE) {
+          const which = `${name} ${late}`;
+          const page = await typedAs(from);
+          await page.change({ accessKey: to });
+          const gone = () =>
+            assert.deepEqual([page.form(), page.said], [false, []], which);
+          gone();
+          assert.equal(page.cover(), false);
+          await page.read(answer(from));
+          gone();
+          assert.equal(page.cover(), false, "the old read");
+          if (late === "before") await page.save(said);
+          gone();
+          await page.read(answer(to));
+          if (late === "after") await page.save(said);
+          gone();
+          assert.equal(page.may(), to === SUPERVISOR, which);
+          assert.equal(page.due(), true);
+          assert.equal(reads(), 0);
+          each();
+        }
+    });
+
+    it(`doesn't open the form again on the way back, ${way}`, async () => {
+      const page = await typedAs(from);
+      await page.change({ accessKey: to });
+      await page.change({ accessKey: from });
+      assert.equal(page.form(), false);
+      held = held.slice(-1);
+      await page.read(answer(from));
+      assert.deepEqual([page.form(), page.cover()], [false, true]);
+    });
+
+    it(`closes the form offline too, ${way}`, async () => {
+      const page = await typedAs(from);
+      await page.change({ online: false });
+      assert.equal(page.words(), "Leased out");
+      await page.change({ accessKey: to });
+      assert.deepEqual([page.form(), page.said], [false, []]);
+    });
+
+    it(`keeps the Admin card to the access it was refused under, ${way}`, async () => {
+      const page = await typedAs(from);
+      await page.read(denied);
+      assert.match(page.failed()?.body, /^Ask an Admin/);
+      await page.change({ accessKey: to });
+      assert.equal(page.failed(), undefined, "while it is read");
+      await page.read(answer(to));
+      assert.deepEqual([page.failed(), page.cover()], [undefined, true]);
+      await page.returns();
+      await page.read(denied);
+      assert.match(page.failed()?.body, /^Ask an Admin/);
+      assert.equal(page.failed()?.onRetry, undefined);
+    });
+  }
+
+  it("keeps an open draft while the access is the same", async () => {
+    const page = await typedAs(SUPERVISOR);
+    for (let turn = 0; turn < 3; turn++)
+      await page.change({ accessKey: ["p1", "Supervisor", "null"].join(":") });
+    assert.equal(page.words(), "Leased out");
+    assert.equal(held.length, 2, "only what was already out");
   });
 });

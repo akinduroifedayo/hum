@@ -18,6 +18,7 @@ import {
   type FirstWeekQuestion,
   type Flag,
   firstWeekProgress,
+  inRoleOrder,
   type LabelKind,
   type LabelRecord,
   mayHere,
@@ -1541,7 +1542,8 @@ export function Shell({
   const pmCompliance = usePmCompliance({
     may: pms.may.read,
     siteId: site.id,
-    accessKey: `${assetTypes.identity.personId}:${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`,
+    // In one order: an edit can store the same roles in another.
+    accessKey: `${assetTypes.identity.personId}:${inRoleOrder(session.rolesAt[site.code] ?? []).join(",")}:${session.companyRole}`,
     active:
       settings === "reports" && !reportPage && reportView === "pm-compliance",
     online: sites.online,

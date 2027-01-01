@@ -144,7 +144,11 @@ export function PmComplianceReport({
   const [changes, setChanges] = useState(0);
   // The form outlives the view it was opened from, with what was typed.
   const [act, setAct] = useState<
-    | (PmExceptionAct & { siteId: string; as_of: PmCoverageAnswer["as_of"] })
+    | (PmExceptionAct & {
+        siteId: string;
+        accessKey: string;
+        as_of: PmCoverageAnswer["as_of"];
+      })
     | null
   >(null);
   // Access that is lost takes the form with it, so no draft waits for it to
@@ -153,6 +157,7 @@ export function PmComplianceReport({
     act &&
     (!pmc.may ||
       act.siteId !== coverage.siteId ||
+      act.accessKey !== coverage.accessKey ||
       pmComplianceRefused(coverage.failed))
   )
     setAct(null);
@@ -439,7 +444,12 @@ export function PmComplianceReport({
             onOpen={openMachine}
             onExcept={(next) => {
               keepPlace(next.kind, next.machine.asset.id);
-              setAct({ ...next, siteId: coverage.siteId, as_of: cover.as_of });
+              setAct({
+                ...next,
+                siteId: coverage.siteId,
+                accessKey: coverage.accessKey,
+                as_of: cover.as_of,
+              });
             }}
           />
         ) : null}

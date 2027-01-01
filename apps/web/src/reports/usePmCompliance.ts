@@ -302,6 +302,7 @@ export function usePmCompliance({
   const coverage = usePmCoverage({
     may: may && !refused,
     siteId,
+    accessKey,
     active,
     online,
     onSignedOut,

@@ -610,6 +610,7 @@ describe("reading coverage (#1709)", () => {
       coverage = usePmCoverage({
         may: true,
         siteId: "s1",
+        accessKey: "me",
         active: true,
         online,
         onSignedOut,
@@ -756,7 +757,13 @@ describe("coverage that stopped being now (#1709)", () => {
   /** The hook and the page drawn from it, with every request held. */
   function open() {
     let coverage = {} as ReturnType<typeof usePmCoverage>;
-    let given = { may: true, siteId: "s1", active: true, online: true };
+    let given = {
+      may: true,
+      siteId: "s1",
+      accessKey: "me",
+      active: true,
+      online: true,
+    };
     let signedOut = 0;
     const onSignedOut = () => signedOut++;
     const drawn = mount(

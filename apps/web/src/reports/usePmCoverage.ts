@@ -27,19 +27,23 @@ interface Read {
 }
 
 /**
- * Coverage is only ever about now. A lost connection, another site, lost access
- * or a failed read ends the view's life, and only an answer asked for since then
- * brings one back: never an earlier view, also while a retry waits.
+ * Coverage is only ever about now. A lost connection, another site, other roles,
+ * lost access or a failed read ends the view's life, and only an answer asked
+ * for since then brings one back: never an earlier view, also while a retry
+ * waits.
  */
 export function usePmCoverage({
   may,
   siteId,
+  accessKey,
   active,
   online,
   onSignedOut,
 }: {
   may: boolean;
   siteId: string;
+  /** Who is asking and the roles they hold, which decide what it answers. */
+  accessKey: string;
   active: boolean;
   online: boolean;
   onSignedOut: () => void;
@@ -47,11 +51,18 @@ export function usePmCoverage({
   const api = useMemo(() => createPmCoverageApi(), []);
   const [losses, setLosses] = useState(0);
   const [denials, setDenials] = useState(0);
+  /** New with each change of `accessKey`, also back to one held before. */
+  const visits = useRef(0);
+  const visit = useMemo(() => {
+    void accessKey;
+    visits.current += 1;
+    return visits.current;
+  }, [accessKey]);
   /** Outlives a lost connection or a failed read, but not lost access. */
   const access = useMemo<object>(() => {
-    void [siteId, may, denials];
+    void [siteId, may, visit, denials];
     return {};
-  }, [siteId, may, denials]);
+  }, [siteId, may, visit, denials]);
   const life = useMemo<object>(() => {
     void [access, online, losses];
     return {};
@@ -63,25 +74,30 @@ export function usePmCoverage({
     life: object;
     access: object;
   } | null>(null);
-  /** Why access was lost, until the next read asks again. */
-  const [denied, setDenied] = useState<string | null>(null);
+  /** Why this visit's access was lost, until the next read asks again. */
+  const [denied, setDenied] = useState<{ visit: number; error: string } | null>(
+    null,
+  );
   /**
    * The view stops being valid. It counts at once: an answer that comes before
    * the page is drawn again is from before it too.
    */
-  const lose = useCallback((error?: string) => {
-    const open = current.current;
-    if (open)
-      current.current = {
-        siteId: open.siteId,
-        life: {},
-        access: error === undefined ? open.access : {},
-      };
-    setLosses((n) => n + 1);
-    if (error === undefined) return;
-    setDenials((n) => n + 1);
-    setDenied(error);
-  }, []);
+  const lose = useCallback(
+    (error?: string) => {
+      const open = current.current;
+      if (open)
+        current.current = {
+          siteId: open.siteId,
+          life: {},
+          access: error === undefined ? open.access : {},
+        };
+      setLosses((n) => n + 1);
+      if (error === undefined) return;
+      setDenials((n) => n + 1);
+      setDenied({ visit, error });
+    },
+    [visit],
+  );
   /** Loads and saves in the order they were sent. */
   const sent = useRef(0);
   const newest = useRef(0);
@@ -144,7 +160,13 @@ export function usePmCoverage({
       return { ok: true as const, value };
     }
   }, [api, siteId, lose, settle]);
-  const read = usePmRead(siteId, active && may, online, load, onSignedOut);
+  const read = usePmRead(
+    `${siteId}/${visit}`,
+    active && may,
+    online,
+    load,
+    onSignedOut,
+  );
   const { saved, put, reload } = read;
   const view =
     online && saved?.value.life === life ? saved.value.coverage : null;
@@ -202,9 +224,13 @@ export function usePmCoverage({
 
   return {
     siteId,
+    accessKey,
     online,
     view,
-    failed: view ? null : (denied ?? read.failed),
+    failed: view
+      ? null
+      : ((denied && denied.visit === visit ? denied.error : null) ??
+        read.failed),
     busy: read.busy,
     reload,
     write,
