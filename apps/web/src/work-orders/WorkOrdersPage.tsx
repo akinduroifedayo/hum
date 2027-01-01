@@ -31,6 +31,7 @@ import {
   needsDayAndShift,
   type PmOrderSource,
   type Priority,
+  partsPanelKey,
   pmOrderSource,
   pmPartLine,
   priorities,
@@ -91,6 +92,7 @@ import {
   type RecordActivityState,
   useRecordActivity,
 } from "../audit/RecordActivity.tsx";
+import { pageRead } from "../audit-model.ts";
 import {
   checklistBlock,
   stateOf as checklistStateOf,
@@ -164,6 +166,7 @@ import {
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { liftToast } from "../shell/lift-toast.ts";
+import { barTapHandlers } from "../shell/parts-bar.ts";
 import {
   EmptyView,
   LoadFailed,
@@ -822,6 +825,46 @@ export function WorkOrdersPage({
     order !== null,
     restored?.kind ?? null,
   );
+  // Activity can find first that the job is gone, or back: the page reads it
+  // again and says so itself, unless that would drop what someone is typing.
+  const goneAsked = useRef<{ id: string; read: number | null } | null>(null);
+  const hadFocus = useRef(false);
+  useEffect(() => {
+    if (!record || selected !== record.recordId) return;
+    const was =
+      goneAsked.current?.id === selected ? goneAsked.current.read : null;
+    const typing =
+      unsavedDraft() !== null ||
+      typedInWindow() ||
+      record.thread?.writing === true;
+    const next = pageRead(was, {
+      gone: record.goneRead,
+      loaded: !record.gone && record.state.status === "loaded",
+      typing,
+    });
+    // Leaving the box is what lets the read go, and then nothing has focus yet.
+    if (record.goneRead === null) hadFocus.current = false;
+    else if (typing || document.activeElement !== document.body)
+      hadFocus.current = true;
+    goneAsked.current = { id: selected, read: next.asked };
+    if (next.read) void loadDetail(selected, true);
+  });
+  // What they were on can go with the job: focus then goes to the page's
+  // heading. Nobody's focus is moved when they were on nothing.
+  const goneHeading = useRef<HTMLHeadingElement>(null);
+  const tookOver =
+    state?.kind === "failed" &&
+    state.failure.error === "not_found" &&
+    goneAsked.current?.id === selected &&
+    goneAsked.current.read !== null;
+  useEffect(() => {
+    if (
+      tookOver &&
+      hadFocus.current &&
+      document.activeElement === document.body
+    )
+      goneHeading.current?.focus();
+  }, [tookOver]);
   const liveReservations = useLiveReservations(
     reservations ? undefined : reservationClient,
     may("readSiteRecords") ? order?.id : undefined,
@@ -834,6 +877,7 @@ export function WorkOrdersPage({
       record?.retry();
       if (order) loadDetail(order.id);
     },
+    !!order && !isLocked(order.status) && may("movePartReservations"),
   );
 
   const [partsRefresh, setPartsRefresh] = useState(0);
@@ -1872,6 +1916,7 @@ export function WorkOrdersPage({
       ? {
           detail,
           setting: closeOutSetting,
+          assets,
           siteName: site.name,
           siteCode: site.code,
           timeZone: site.time_zone,
@@ -2777,6 +2822,7 @@ export function WorkOrdersPage({
               {!titleInHeader ? title : null}
               <OpenFailed
                 notHere={state.failure.error === "not_found"}
+                heading={goneHeading}
                 tried={clockTime(state.tried, site.time_zone, true)}
                 offline={!online}
                 onRetry={() => selected !== null && loadDetail(selected)}
@@ -2794,7 +2840,12 @@ export function WorkOrdersPage({
           )}
         </div>
         {order && pinned ? (
-          <div ref={liftToast} className="wo-bar" inert={arrows.waiting}>
+          <div
+            ref={liftToast}
+            className="wo-bar"
+            {...barTapHandlers}
+            inert={arrows.waiting}
+          >
             {barPrimary === "resume" ? (
               resumeAction
             ) : pinnedButton ? (
@@ -3783,15 +3834,7 @@ function WorkOrderSheet({
     });
   const partsSection = reservations && (
     <PartsRequired
-      key={[
-        order.id,
-        reservations.siteId,
-        reservations.viewerId ?? reservations.revision,
-        may("kitPartReservations"),
-        may("reserveParts"),
-        may("movePartReservations"),
-        may("readSiteRecords"),
-      ].join("-")}
+      key={partsPanelKey(order, reservations)}
       source={reservations}
       renderPurchase={renderPurchase}
       order={order}
@@ -4383,11 +4426,13 @@ function CancelledBlock({
 
 function OpenFailed({
   notHere,
+  heading,
   tried,
   offline,
   onRetry,
 }: {
   notHere: boolean;
+  heading: RefObject<HTMLHeadingElement | null>;
   tried: string;
   offline: boolean;
   onRetry: () => void;
@@ -4395,7 +4440,9 @@ function OpenFailed({
   if (notHere)
     return (
       <div className="wo-empty" role="alert">
-        <h2 className="hum-type-title-section">{words.gone}</h2>
+        <h2 ref={heading} tabIndex={-1} className="hum-type-title-section">
+          {words.gone}
+        </h2>
       </div>
     );
   return (

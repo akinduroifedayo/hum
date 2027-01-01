@@ -69,6 +69,7 @@ const people = { kind: "action", action: "managePeople" } as const;
 const agents = { kind: "action", action: "connectAgents" } as const;
 const imports = { kind: "action", action: "importRecords" } as const;
 const webhooks = { kind: "action", action: "setUpWebhooks" } as const;
+const machineFeeds = { kind: "action", action: "setUpMachineFeeds" } as const;
 const heldAmendment = {
   kind: "anyOf",
   actions: ["resolvePurchaseDelivery", "decidePurchases"],
@@ -456,6 +457,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/pm-compliance/dismissal": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-coverage": read,
+  "GET /api/sites/:siteId/repeat-breakdowns": read,
   "POST /api/sites/:siteId/pm-coverage/exceptions": pmCoverageExceptions,
   "PUT /api/sites/:siteId/pm-coverage/exceptions/:exceptionId":
     pmCoverageExceptions,
@@ -875,6 +877,18 @@ export const ROUTE_RULES = {
   "GET /api/work-orders/:id/part-reservations": read,
   "POST /api/work-orders/:id/part-reservations": reservationCommand,
   "POST /api/work-orders/:id/part-reservations/preview": reservationCommand,
+  // Settling one's own change moves nothing (#1766).
+  "POST /api/work-orders/:id/part-reservations/resolve": read,
+  "GET /api/work-orders/:id/part-shortage-fills": read,
+  "POST /api/work-orders/:id/part-shortage-fills": {
+    kind: "action",
+    action: "movePartReservations",
+  },
+  "POST /api/work-orders/:id/part-shortage-fills/preview": {
+    kind: "action",
+    action: "movePartReservations",
+  },
+  "POST /api/work-orders/:id/part-shortage-fills/resolve": read,
   "GET /api/work-orders/:id/part-kit": read,
   "POST /api/work-orders/:id/part-kit/picks": kitParts,
   "POST /api/work-orders/:id/part-kit/ready": kitParts,
@@ -898,6 +912,7 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/schedule-setup": read,
   "GET /api/sites/:siteId/weeks/:weekStart": read,
   "GET /api/sites/:siteId/weeks/:weekStart/pms": read,
+  "GET /api/sites/:siteId/weeks/:weekStart/conflicts": read,
   "POST /api/sites/:siteId/weeks/:weekStart/lock": {
     kind: "action",
     action: "lockWeek",
@@ -951,6 +966,25 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/webhooks/:id/new-secret": webhooks,
   "POST /api/sites/:siteId/webhooks/:id/switch-on": webhooks,
   "DELETE /api/sites/:siteId/webhooks/:id": webhooks,
+  "GET /api/sites/:siteId/machine-feeds": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/senders": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id": machineFeeds,
+  "PUT /api/sites/:siteId/machine-feeds/:id": machineFeeds,
+  "DELETE /api/sites/:siteId/machine-feeds/:id": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/signals": machineFeeds,
+  "PUT /api/sites/:siteId/machine-feeds/:id/signals/:signalId": machineFeeds,
+  "DELETE /api/sites/:siteId/machine-feeds/:id/signals/:signalId": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/turn-on": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/turn-off": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id/events": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id/events/:eventId": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id/tests": machineFeeds,
+  "POST /api/sites/:siteId/machine-feeds/:id/tests": machineFeeds,
+  // A gateway's key alone sends here, and only to its own feed (`machine-ingest.ts`).
+  "POST /api/sites/:siteId/machine-events/:feedId": read,
+  "POST /api/sites/:siteId/machine-events/:feedId/test": read,
+  "GET /api/sites/:siteId/assets/:id/machine-signals": read,
   "GET /api/notifications": ownInbox,
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,

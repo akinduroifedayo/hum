@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type JobConflict,
   type WeekGroupedPmTile,
   weekPmGroupLines,
   weekPmKind,
@@ -21,6 +22,7 @@ import {
 import { OrderStatePill } from "../work-orders/OrderApproval.tsx";
 import { workOrdersCopy } from "../work-orders-copy.ts";
 import { codeOf, reasonError } from "../work-orders-model.ts";
+import { ConflictList } from "./Conflicts.tsx";
 import { WeekDialog } from "./WeekLockDialogs.tsx";
 import { hoursText, PmKind, READING_ICON } from "./WeekPmTiles.tsx";
 import { WeekSheet } from "./WeekSheet.tsx";
@@ -36,6 +38,7 @@ export function PmGroupSheet({
   place,
   weekStart,
   actions,
+  conflicts,
   onClose,
   onOpenOrder,
   onOpenPm,
@@ -49,6 +52,8 @@ export function PmGroupSheet({
   weekStart: string;
   /** `Back to backlog` and `Move both`: hidden, never disabled. */
   actions: boolean;
+  /** Everything its members clash with this week (#1704). */
+  conflicts: readonly JobConflict[];
   onClose: (from: HTMLElement | null) => void;
   onOpenOrder: (id: string) => void;
   onOpenPm?: (id: string) => void;
@@ -105,6 +110,7 @@ export function PmGroupSheet({
         <p>{groupNoteText(tile.pms, tile.shared, day, weekStart)}</p>
         <p>{countedOnceText(tile.orders.map((o) => o.estimated_hours ?? 0))}</p>
       </div>
+      <ConflictList conflicts={conflicts} onOpenOrder={onOpenOrder} />
       <section className="wk-section">
         <h3 className="wk-section-title">
           {t("web.week-pm.workOrders", { count })}

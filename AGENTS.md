@@ -69,3 +69,17 @@ CI runs all of `pnpm check` on every pull request, merged with its base branch a
 - **If CI fails on `main`,** every lane stops merging. Rerun only the failing test, to rule out a machine glitch. If it still fails, one lane finds the PR and fixes it quickly or reverts it with a normal revert PR, never a force-push. Merging restarts when CI passes on `main`.
 - **Reviews.** Don't request or wait for the Codex review on GitHub.
 - **On the shared build Mac,** lint and small test files that start no database, server or browser run without `slot`, one at a time per lane. Typecheck, database tests, builds, installs and full runs go through `slot`.
+
+## Agent skills
+
+### Issue tracker
+
+Track approved ticket splits and native dependencies in GitHub Issues. See [issue tracker](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Use the five default triage labels alongside Hum's work-type labels. See [triage labels](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Use one root glossary and the relevant architecture decisions. See [domain docs](docs/agents/domain.md).

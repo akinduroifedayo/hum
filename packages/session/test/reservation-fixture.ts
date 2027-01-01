@@ -69,6 +69,7 @@ export function reservationFixture(): ReservationHost {
       current: () => true,
       refresh: () => {},
       preview: async (command) => ({
+        review_token: "a".repeat(64),
         before: { work_orders: [fromJob, toJob] },
         work_orders: [
           {

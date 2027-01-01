@@ -294,6 +294,10 @@ export const PATH_WORDS = {
     "The export's id, from `GET /api/sites/{siteId}/time-sheet/exports`.",
     id,
   ],
+  "machine-events": [
+    "The machine feed's id, in the address its page in Settings shows.",
+    id,
+  ],
   labels: ["The token in the QR label's link.", text],
   "public/requests": ["The token in the request's own status link.", text],
 };
@@ -582,6 +586,29 @@ export const AREAS = {
     },
     "GET /api/flag-photos/:id": { is: "A flag's photo.", file: FILE.picture },
   },
+  "Machine feeds": {
+    "POST /api/sites/:siteId/machine-events/:feedId": {
+      is: "Send what a gateway read from its machines.",
+      more: "Only the key of the integration the feed belongs to can send, and only once an Admin turned the feed on in Settings: until then it is refused with `feed_off`. A role or another permission gives no feed. Send 1 to 100 events in `events`, each with an `event_id`, the `signal` name, `observed_at` with its UTC offset, a `value`, its `unit` where the signal has one, and `quality`: `good`, `uncertain` or `bad`. Hum answers each event in `receipts`, in the order sent. `accepted` is saved as the signal's reading. `held` is saved, not used, because it leaves a doubt: no quality, a quality other than good, no value, or no unit. `rejected` is saved, not used, because it is wrong: another unit, an unknown signal or a value that isn't one. Hum never converts a unit. `refused` isn't saved: the signal's setup changed and no Admin turned the change on yet, or the event ID was used for other values. After a lost answer, send the same events again with the same `event_id`: Hum saves each once and answers as before, with `repeated` true. An event ID belongs to its feed, so another feed can use the same one. An accepted event changes no meter, PM, job or stop.",
+      example: {
+        receipts: [
+          {
+            event_id: "gw3-000184",
+            result: "accepted",
+            reason: null,
+            message: null,
+            received_at: "2026-12-03T14:05:02.000Z",
+            mapping: 1,
+            repeated: false,
+          },
+        ],
+      },
+    },
+    "POST /api/sites/:siteId/machine-events/:feedId/test": {
+      is: "Send events as a test.",
+      more: "Takes and answers what the live address does, whether or not the feed is on. Hum keeps tests apart for 7 days and shows them only to the site's Admins. They never reach a machine, meter, PM, report, notification, webhook or export, and turning the feed on doesn't bring them in.",
+    },
+  },
   Locations: {
     "GET /api/sites/:siteId/locations": { is: "The site's locations." },
     "GET /api/sites/:siteId/locations/:id": {
@@ -751,11 +778,25 @@ export const AREAS = {
     "GET /api/sites/:siteId/weeks/:weekStart/pms": {
       is: "The PMs due in a week.",
     },
+    "GET /api/sites/:siteId/weeks/:weekStart/conflicts": {
+      is: "People planned on two jobs at once in a week, or who may be, and parts that several jobs want and free stock doesn't cover.",
+    },
     "GET /api/sites/:siteId/weeks/:weekStart/draft": {
       is: "Whether Hum can draft this week's schedule now.",
     },
     "GET /api/sites/:siteId/weeks/:weekStart/recovery-plan": {
       is: "Suggested days for the overdue PM work, highest priority first.",
+    },
+    "GET /api/sites/:siteId/repeat-breakdowns": {
+      is: "The breakdowns in a period that had an earlier one in the 30 days before, on the same machine with the same recorded problem.",
+      more: "Each breakdown in `repeats` carries its `earlier` jobs, newest first. A problem recorded as Other, or not at all, never matches, and a different failed component doesn't stop a match. The same problem doesn't mean the same cause. `days` and `day` count on the site's calendar, by the day the work was raised: 30 days earlier matches and 31 doesn't. Imported work has a day and no time, so it never comes before or after other work of the same day. `totals` counts only breakdowns in the period and the component asked for. An earlier job outside either is marked `outside_period` or `outside_component` and is in no total. `component` is null when none was recorded, and `cause` has the key `unknown` when the crew recorded that they couldn't tell. Only records the key can read are looked at, which `history.basis` always says. `history.undated` is how many imported breakdowns may belong here but came with no day, so they are in no total. `history.complete` is false when there are any, or when the days looked at start before the site's records in Hum do.",
+      query: {
+        ...range,
+        component: may(
+          text,
+          "Only breakdowns with this failed component: `asset:` and a component asset's id, or `entry:` and the key of a name on the site's list.",
+        ),
+      },
     },
     "GET /api/sites/:siteId/work-movement": {
       is: "How unfinished work changed over a period, and what is unfinished now.",

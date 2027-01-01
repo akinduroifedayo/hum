@@ -1,9 +1,15 @@
 import { isObject, str } from "./parse.ts";
 import type { PartKitClient } from "./part-kit-client.ts";
-import type { PartReservationCommand } from "./part-reservation-command.ts";
+import type {
+  PartReservationCommand,
+  PartShortageFill,
+  PartShortageSource,
+  ReviewedShortageFill,
+} from "./part-reservation-command.ts";
 import { parsePartsError, parsePartsList } from "./parts.ts";
-import type { ReservationSource } from "./reservation-panel.ts";
+import type { ReservationSource, ShortageFills } from "./reservation-panel.ts";
 import { partsRequired } from "./reservation-view.ts";
+import { titleByOf } from "./words-by.ts";
 import { isReadinessCheck, readinessOf } from "./work-order-readiness.ts";
 
 function amount(value: unknown) {
@@ -86,12 +92,111 @@ function snapshot(body: unknown, ids: string[]) {
     }),
   };
 }
+/** Who holds, unpicked, what this job lacks. */
+function shortageSources(body: unknown): PartShortageSource[] {
+  if (!isObject(body) || !Array.isArray(body.sources))
+    throw Error("shortage_sources");
+  return body.sources.map((s: unknown) => {
+    if (!isObject(s) || !isObject(s.work_order)) throw Error("shortage_source");
+    const reserved = amount(s.reserved);
+    const quantity = amount(s.quantity);
+    if (quantity <= 0 || quantity > reserved) throw Error("shortage_source");
+    const job = s.work_order;
+    return {
+      demand_id: str(s.demand_id, "demand_id"),
+      source_id: str(s.source_id, "source_id"),
+      part_bin_id: str(s.part_bin_id, "part_bin_id"),
+      reserved,
+      quantity,
+      work_order: {
+        id: str(job.id, "work_order.id"),
+        code: job.code === null ? null : str(job.code, "work_order.code"),
+        title: str(job.title, "work_order.title"),
+        ...titleByOf(job),
+      },
+    };
+  });
+}
+/**
+ * What came of a fill or move already sent, by its own id (#1766). `stale`
+ * only once Hum has made sure no copy of it can be saved later. The change
+ * itself is never sent again. `null` when Hum answered neither.
+ */
+function resolved(answer: unknown): "saved" | "stale" | null {
+  if (!isObject(answer)) return null;
+  if (answer.outcome === "saved") return "saved";
+  return answer.outcome === "not_saved" ? "stale" : null;
+}
+/** Filling a shortage (#1704). */
+function shortageFills(
+  orderId: string,
+  read: { sources: readonly PartShortageSource[]; failed: boolean },
+  send: (path: string, body: PartShortageFill) => Promise<unknown>,
+  current: () => boolean,
+  reread: () => Promise<ShortageFills>,
+): ShortageFills {
+  const path = `/api/work-orders/${encodeURIComponent(orderId)}/part-shortage-fills`;
+  const wire = (c: ReviewedShortageFill): PartShortageFill => ({
+    fill_id: c.reservation_id,
+    demand_id: c.demand_id,
+    source_id: c.source_id,
+    quantity: c.quantity,
+  });
+  const both = (c: ReviewedShortageFill) => [c.source_work_order_id, orderId];
+  let reviewed: { token: string; command: string } | undefined;
+  const outcome: ShortageFills["outcome"] = async (command) => {
+    if (!current()) return "unknown";
+    const answer = await send(`${path}/resolve`, wire(command));
+    if (!current()) return "unknown";
+    return resolved(answer) ?? "refused";
+  };
+  return {
+    ...read,
+    reread,
+    async preview(command) {
+      reviewed = undefined;
+      if (!current()) return null;
+      const result = await send(`${path}/preview`, wire(command));
+      if (!current() || !isObject(result)) return null;
+      const token = result.review_token;
+      if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token))
+        return null;
+      const preview = {
+        review_token: token,
+        ...snapshot(result, both(command)),
+        before: snapshot(result.before, both(command)),
+      };
+      reviewed = { token, command: JSON.stringify(wire(command)) };
+      return preview;
+    },
+    async commit(command, token) {
+      const prior = reviewed;
+      reviewed = undefined;
+      const body = wire(command);
+      if (
+        !current() ||
+        !prior ||
+        prior.token !== token ||
+        prior.command !== JSON.stringify(body)
+      )
+        return "stale";
+      const result = await send(path, { ...body, review_token: prior.token });
+      // Another copy could still be saved once the figures are as they were.
+      if (result === null) return outcome(command);
+      snapshot(result, both(command));
+      return "saved";
+    },
+    outcome,
+  };
+}
 export function parseReservationError(body: unknown) {
   if (isObject(body) && body.error === "part_reservation_review_required")
     return { error: "part_reservation_review_required" } as const;
   return parsePartsError(body);
 }
-type WireCommand = PartReservationCommand & { review_token?: string };
+type WireCommand =
+  | (PartReservationCommand & { review_token?: string })
+  | (PartShortageFill & { kind?: undefined });
 export type ReservationRequest = (
   path: string,
   signal: AbortSignal,
@@ -103,6 +208,10 @@ export type ReservationClient = ((
   signal: AbortSignal,
   refresh: () => void,
   viewerId?: string,
+  /** The reader may fill a shortage, so ask who can give the part. */
+  mayFill?: boolean,
+  /** The catalog denied access after a sibling had already failed the load. */
+  onLateSiteLoss?: (source: ReservationSource) => void,
 ) => Promise<ReservationSource>) & {
   cached?: (
     siteId: string,
@@ -116,6 +225,7 @@ export function reservationClient(
   kitApi?: PartKitClient,
 ): ReservationClient {
   const cache = new Map<string, ReservationSource>();
+  const latest = new Map<string, symbol>();
   const cacheKey = (siteId: string, orderId: string, viewerId?: string) =>
     JSON.stringify([siteId, orderId, viewerId]);
   const load: ReservationClient = async (
@@ -124,21 +234,68 @@ export function reservationClient(
     signal: AbortSignal,
     refresh: () => void,
     viewerId?: string,
+    mayFill = false,
+    onLateSiteLoss?: (source: ReservationSource) => void,
   ): Promise<ReservationSource> => {
     const path = `/api/work-orders/${encodeURIComponent(orderId)}/part-reservations`;
     const key = cacheKey(siteId, orderId, viewerId);
-    const [raw, parts, kit] = await Promise.all([
-      request(path, signal),
-      request(`/api/sites/${encodeURIComponent(siteId)}/parts`, signal),
-      kitApi?.read(orderId, signal),
-    ]);
-    if (
-      !signal.aborted &&
-      (raw === null || (kit && "error" in kit && kit.error === "unavailable"))
-    ) {
+    // A retry can supersede a still-running read of the same job. Only the
+    // latest read for this viewer may evict or refill the offline copy.
+    const mine = Symbol();
+    if (!signal.aborted) latest.set(key, mine);
+    const active = () => !signal.aborted && latest.get(key) === mine;
+    const release = () => {
+      if (latest.get(key) === mine) latest.delete(key);
+      signal.removeEventListener("abort", release);
+    };
+    signal.addEventListener("abort", release, { once: true });
+    const forget = () => {
       cache.delete(key);
       if (viewerId) kitApi?.forget({ siteId, orderId, viewerId });
+    };
+    // Never wait for siblings to establish loss of access. Conversely, a
+    // failed reservation read must surface even if the catalog never answers.
+    let failed = false;
+    let lost: ReservationSource | undefined;
+    const readCatalog = async () => {
+      const parts = await request(
+        `/api/sites/${encodeURIComponent(siteId)}/parts`,
+        signal,
+      );
+      if (parsePartsError(parts)?.error !== "not_found") return parts;
+      lost = {
+        ...pendingReservations(siteId, orderId, refresh),
+        failed: true,
+        lostSite: active(),
+      };
+      if (active()) {
+        forget();
+        if (failed) onLateSiteLoss?.(lost);
+      }
+      throw Error("reservation_site_lost");
+    };
+    const catalogRead = readCatalog();
+    const answers = await Promise.all([
+      request(path, signal),
+      catalogRead,
+      kitApi?.read(orderId, signal),
+    ]).catch((error: unknown) => {
+      // A sibling may have rejected in the same turn as the catalog.
+      if (lost) return lost;
+      failed = true;
+      void catalogRead.then(release, release);
+      throw error;
+    });
+    if (!Array.isArray(answers)) {
+      release();
+      return answers;
     }
+    const [raw, parts, kit] = answers;
+    if (
+      active() &&
+      (raw === null || (kit && "error" in kit && kit.error === "unavailable"))
+    )
+      forget();
     const catalog = parsePartsList(parts).parts.filter(
       (p) => p.site_id === null || p.site_id === siteId,
     );
@@ -156,6 +313,29 @@ export function reservationClient(
       )
         refresh();
       return response;
+    };
+    // The parts, stock and kit stand on their own: this look-up fails alone.
+    const readFills = async (): Promise<ShortageFills> => {
+      let sources: PartShortageSource[] = [];
+      let failed = false;
+      if (rows.some((r) => r.shortage > 0))
+        try {
+          // Null from a server that can't fill a shortage: nothing is offered.
+          const held = await request(
+            `/api/work-orders/${encodeURIComponent(orderId)}/part-shortage-fills`,
+            signal,
+          );
+          if (held !== null) sources = shortageSources(held);
+        } catch {
+          failed = true;
+        }
+      return shortageFills(
+        orderId,
+        { sources, failed },
+        send,
+        current,
+        readFills,
+      );
     };
     const confirmed = (command: PartReservationCommand, body: unknown) =>
       reservationLines(body, orderId).some(
@@ -190,6 +370,17 @@ export function reservationClient(
       lines: rows,
       catalog,
       accessibleOrders: [],
+      // Someone who may not fill one is offered none, but one they sent before
+      // can still be asked after.
+      fills: mayFill
+        ? await readFills()
+        : shortageFills(
+            orderId,
+            { sources: [], failed: false },
+            send,
+            current,
+            readFills,
+          ),
       current,
       newId,
       refresh,
@@ -230,7 +421,7 @@ export function reservationClient(
             ...command,
             review_token: prior.token,
           });
-          if (result === null) return "stale";
+          if (result === null) return source.outcome(command);
           const [, target] = snapshot(result, [
             orderId,
             command.destination_work_order_id,
@@ -243,20 +434,30 @@ export function reservationClient(
         return confirmed(command, job) ? "saved" : "unknown";
       },
       async outcome(command) {
-        if (!current()) return "stale";
         if (command.kind === "move_part_reservation") {
+          if (!current()) return "unknown";
+          // No answer there may be a Hum from before #1766, which can still show
+          // that it was saved. If it is the connection, this read says so too.
+          const answer = resolved(
+            await send(`${path}/resolve`, command).catch(() => null),
+          );
+          if (!current()) return "unknown";
+          if (answer) return answer;
           const target = await send(
             `/api/work-orders/${encodeURIComponent(command.destination_work_order_id)}/part-reservations`,
           );
-          if (target === null) return "stale";
-          return moved(command, target) ? "saved" : "unknown";
+          if (!current()) return "unknown";
+          return target !== null && moved(command, target)
+            ? "saved"
+            : "refused";
         }
+        if (!current()) return "stale";
         const result = await send(path);
         if (result === null) return "stale";
         return confirmed(command, result) ? "saved" : "unknown";
       },
     };
-    if (!signal.aborted && viewerId && kit && "kit" in kit)
+    if (active() && viewerId && kit && "kit" in kit)
       cache.set(key, {
         ...pendingReservations(siteId, orderId, () => {}),
         revision: source.revision,
@@ -265,6 +466,7 @@ export function reservationClient(
         newId,
         ...(source.kit && { kit: source.kit }),
       });
+    release();
     return source;
   };
   load.cached = (siteId, orderId, viewerId) =>

@@ -2337,6 +2337,18 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.correctAndResend": "Correct and resend",
   "mobile.inbox.copy.inboxCopy.correctHelp":
     "Fix what you entered and send it again.",
+  "mobile.inbox.copy.inboxCopy.correctComponentHelp":
+    "Choose another component or leave it out. Everything else you entered goes again with it.",
+  "mobile.inbox.copy.inboxCopy.correctComponentCompletes":
+    "Choose another component or leave it out. Everything else you entered goes again with it, and the job is completed.",
+  "mobile.inbox.copy.inboxCopy.correctComponentReview":
+    "Choose another component or leave it out. Everything else you entered goes again with it. Someone else changed this close-out too, so check it on the work order before you complete the job.",
+  "mobile.inbox.copy.inboxCopy.correctComponentChanged":
+    "This job changed while you were here, so nothing was sent. Check what happens now, then try again.",
+  "mobile.inbox.copy.inboxCopy.correctComponentGone":
+    "This job changed while you were here, so nothing was sent. The close-out can’t be corrected here any more.",
+  "mobile.inbox.copy.inboxCopy.componentNotPicked":
+    "Choose a component, or leave it out.",
   "mobile.inbox.copy.inboxCopy.discard": "Discard",
   "mobile.inbox.copy.inboxCopy.discardHelp":
     "Drop your change. Hum keeps what it has.",
@@ -2495,6 +2507,9 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedTitle.4":
     "Your change to {toLowerCase} wasn’t applied",
   "mobile.inbox.copy.notAppliedTitle.5": "Your change wasn’t applied",
+  "mobile.inbox.copy.notAppliedTitle.closeOut": "Your close-out wasn’t applied",
+  "mobile.inbox.copy.notAppliedTitle.closeOutConfirm":
+    "Your close-out wasn’t confirmed",
   "mobile.inbox.copy.DECIDED_WORDS.approved": "approved it into a work order",
   "mobile.inbox.copy.DECIDED_WORDS.merged": "merged it into a work order",
   "mobile.inbox.copy.DECIDED_WORDS.rejected": "rejected it",
@@ -2523,6 +2538,12 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedReason.3":
     "Your role doesn’t allow settling this conflict.",
   "mobile.inbox.copy.notAppliedReason.4": "Hum couldn’t apply this choice.",
+  "mobile.inbox.copy.notAppliedReason.component":
+    "{name} is no longer part of this machine or on the site’s list.",
+  "mobile.inbox.copy.notAppliedReason.closeOutChanged":
+    "The close-out in Hum wasn’t the one you confirmed.",
+  "mobile.inbox.copy.notAppliedReason.jobMoved":
+    "The job’s status had already changed, so this step no longer fits.",
   "mobile.inbox.copy.notAppliedReason.gone":
     "This record is no longer available at this site.",
   "mobile.inbox.copy.settledFirstTitle": "Someone",
@@ -3685,6 +3706,8 @@ export const mobile = {
     "That step was taken off the checklist.",
   "mobile.work-orders.copy.workOrderCopy.why.signedOff":
     "The checklist was already signed off.",
+  "mobile.work-orders.copy.workOrderCopy.why.closeOut":
+    "Hum didn’t have its confirmed close-out yet.",
   "mobile.work-orders.copy.workOrderCopy.readiness": "Readiness",
   "mobile.work-orders.copy.workOrderCopy.ready": "Ready",
   "mobile.work-orders.copy.workOrderCopy.notReady": "Not ready",
@@ -4071,6 +4094,11 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.fieldName.time": "Time",
   "mobile.work-orders.copy.closeOutCopy.fieldName.parts": "Parts used",
   "mobile.work-orders.copy.closeOutCopy.fieldName.checklist": "Checklist",
+  "mobile.failedComponent.choose": "Choose a component",
+  "mobile.failedComponent.intro":
+    "Components inside {asset}, then {site}’s own list. Pick one only if you know which failed.",
+  "mobile.failedComponent.introList":
+    "{site}’s own list. Pick one only if you know which failed.",
   "mobile.work-orders.copy.closeOutCopy.listIntro":
     "{site}’s list for {types} work. An admin edits it in work settings.",
   "mobile.work-orders.copy.closeOutCopy.otherPlaceholder":
@@ -4194,6 +4222,12 @@ export const mobile = {
     "Recorded as “Confirmed by {me} for {name}{value}” in Activity and the audit trail.",
   "mobile.work-orders.copy.closeOutCopy.confirmForAct": "Confirm for {first}",
   "mobile.work-orders.copy.closeOutCopy.confirmedFor": "Confirmed for {name}.",
+  "mobile.work-orders.copy.closeOutCopy.cantDecide":
+    "This close-out can’t be confirmed now. Check the work order.",
+  "mobile.work-orders.copy.closeOutCopy.cantConfirmFor":
+    "You can’t confirm for {first} now. Check the work order.",
+  "mobile.work-orders.copy.closeOutCopy.nothingFilledIn":
+    "Nothing is filled in yet.",
   "mobile.work-orders.copy.closeOutCopy.confirmChanged":
     "The close-out changed since you opened it. Read it again, then confirm.",
   "mobile.work-orders.copy.closeOutCopy.lateTitle":
@@ -6066,17 +6100,12 @@ export const mobile = {
   "mobile.pm-compliance.siteScope": "{site} · Whole site",
   "mobile.pm-compliance.partOfSite": "part of the site",
   "mobile.pm-compliance.partScope": "{site} · Part of the site",
-  "mobile.pm-compliance.spokenPart":
-    "PM compliance for part of the site is {rate}%. Targets apply to the whole site.",
-  "mobile.pm-compliance.filters.title": "Filters",
   "mobile.pm-compliance.filters.crew": "Crew",
   "mobile.pm-compliance.filters.asset": "Asset",
   "mobile.pm-compliance.filters.location": "Location",
   "mobile.pm-compliance.filters.plan": "PM",
   "mobile.pm-compliance.filters.gone": "Not in these dates",
   "mobile.pm-compliance.filters.unread": "Name not loaded",
-  "mobile.pm-compliance.filters.note":
-    "PM work needing attention still covers the whole site.",
   "mobile.pm-compliance.filters.allCrews": "All crews",
   "mobile.pm-compliance.filters.allAssets": "All assets",
   "mobile.pm-compliance.filters.allLocations": "All locations",
@@ -6097,18 +6126,10 @@ export const mobile = {
   "mobile.pm-compliance.onTarget": "On target",
   "mobile.pm-compliance.noTargetSet": "No target set",
   "mobile.pm-compliance.rate": "{rate}%",
-  "mobile.pm-compliance.doneOnTime": {
-    one: "{onTime} of {count} due cycle was done on time.",
-    other: "{onTime} of {count} due cycles were done on time.",
-  },
   "mobile.pm-compliance.more.summary": {
     one: "{count} on-time cycle short of target",
     other: "{count} on-time cycles short of target",
   },
-  "mobile.pm-compliance.spokenWithState":
-    "PM compliance for the whole site is {rate}%, target at least {target}%: {state}.",
-  "mobile.pm-compliance.spokenNoTarget":
-    "PM compliance for the whole site is {rate}%. No target set.",
   "mobile.pm-compliance.howCounted": "How this is counted",
   "mobile.pm-compliance.nothingDueTitle": "No PM cycles fell due",
   "mobile.pm-compliance.nothingDueBody":
@@ -6123,7 +6144,6 @@ export const mobile = {
   },
   "mobile.pm-compliance.leftBoth":
     "{count} cycles were left out because their PMs were paused or switched off.",
-  "mobile.pm-compliance.changeRange": "Change range",
   "mobile.pm-compliance.cycles": {
     one: "{count} cycle",
     other: "{count} cycles",
@@ -6143,7 +6163,6 @@ export const mobile = {
   "mobile.pm-compliance.note.paused":
     "The PM was paused because its asset was not in service",
   "mobile.pm-compliance.note.switched_off": "The PM was switched off",
-  "mobile.pm-compliance.byCrew": "By crew",
   "mobile.pm-compliance.crewNote":
     "The PM’s default crew at the due point. Targets apply to the whole site.",
   "mobile.pm-compliance.byAsset": "By asset",
@@ -6164,7 +6183,6 @@ export const mobile = {
   "mobile.pm-compliance.showAllPms": "Show all {total} PMs",
   "mobile.pm-compliance.rowOnTime": "{onTime} of {due} on time",
   "mobile.pm-compliance.rowLeftOut": "{count} left out",
-  "mobile.pm-compliance.off.title": "PMs switched off",
   "mobile.pm-compliance.off.note": "{pms} · {cycles} left out",
   "mobile.pm-compliance.off.pms": {
     one: "{count} PM",
@@ -6205,7 +6223,6 @@ export const mobile = {
     "This PM floats from the last completion, so it shows as late, not overdue.",
   "mobile.pm-compliance.status.route":
     "Route checkpoint on {asset}. Counted against that asset, not against the route.",
-  "mobile.pm-compliance.loading": "Loading PM compliance",
   "mobile.pm-compliance.loadFailedPill": "Load failed",
   "mobile.pm-compliance.loadFailed": "Couldn’t load PM compliance",
   "mobile.pm-compliance.errorBody":

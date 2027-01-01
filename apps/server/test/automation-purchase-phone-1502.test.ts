@@ -151,18 +151,19 @@ async function phone(
 }
 const suggestion = (id: string) => ({ kind: "suggestion", id });
 
-/** Draws until this line is there. */
-async function until(shown: Shown, line: string) {
+/** Draws until all the requested lines are present together. */
+async function until(shown: Shown, ...expected: string[]) {
   for (let turn = 0; turn < 80; turn++) {
     const lines = heard((await settle(shown, 25)).drawn);
-    if (lines.includes(line)) return lines;
+    if (expected.every((line) => lines.includes(line))) return lines;
   }
-  return assert.fail(`${line}\nnot in ${heard(shown.drawn).join(" | ")}`);
+  return assert.fail(
+    `${expected.join(" | ")}\nnot in ${heard(shown.drawn).join(" | ")}`,
+  );
 }
 const submit = `[${w.submit}]`;
 async function fill(shown: Shown) {
-  await until(shown, "[Main store, A1]");
-  await until(shown, "[Example Seal Trade]");
+  await until(shown, "[Main store, A1]", "[Example Seal Trade]");
   press("Main store")(shown);
   press("Example Seal Trade")(shown);
   return until(shown, submit);
@@ -191,10 +192,17 @@ for (const platform of ["ios", "android"] as const)
     assert.deepEqual(target, suggestion(run));
 
     const shown = stella.open(target);
-    const opened = await until(shown, "[Example Seal Trade]");
+    // Part detail (including the bin) and vendor offers load independently.
+    const part = `[Shaft seal, ${rows[0]?.code}] chosen dimmed`;
+    const opened = await until(
+      shown,
+      "[Example Seal Trade]",
+      part,
+      "[Main store, A1]",
+    );
     for (const line of [
       "Suggested by rule “Seal kits”, by Priya Sample",
-      `[Shaft seal, ${rows[0]?.code}] chosen dimmed`,
+      part,
       "[Main store, A1]",
       `${w.units} = 7`,
       `${submit} dimmed`,

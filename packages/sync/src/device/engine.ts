@@ -155,6 +155,7 @@ export class SyncEngine {
     const restarted = new Set<string>();
     for (;;) {
       const pending = this.store.readablePmStatuses();
+      const unavailable = this.store.refusedRecordsNow();
       let response: Awaited<ReturnType<Transport["pull"]>>;
       try {
         response = await this.transport.pull(
@@ -183,7 +184,7 @@ export class SyncEngine {
         )
       )
         return false;
-      this.store.applyPull(response, pending);
+      this.store.applyPull(response, pending, unavailable);
       if (!response.pages.some((p) => p.more)) return true;
     }
   }

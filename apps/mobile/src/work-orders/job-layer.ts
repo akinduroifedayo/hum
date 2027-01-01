@@ -22,13 +22,16 @@ export const sameLayer = (from: Open, to: Open): Open =>
     : to;
 
 /**
- * Whether the job drawn in the app's own window has left this phone. One it
- * never had yet, as a follow-up just saved, hasn't left it.
+ * Whether the open job has left this phone. An unavailable list tells us
+ * nothing, as does a follow-up just saved that hasn't appeared yet.
  */
-export function useJobLeft(id: string | null, here: boolean): boolean {
+export function useJobLeft(
+  id: string | null,
+  here: boolean | undefined,
+): boolean {
   const seen = useRef<string | null>(null);
   useEffect(() => {
     if (here || id === null) seen.current = id;
   });
-  return id !== null && !here && seen.current === id;
+  return id !== null && here === false && seen.current === id;
 }

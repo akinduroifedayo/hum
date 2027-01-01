@@ -324,6 +324,8 @@ interface Dependent {
   key?: string;
   /** Why an undone import kept it, hidden. */
   kept?: string;
+  /** Rows never taken away, so they have no `deleted_at`. */
+  addOnly?: true;
   /** A refreshed one is judged where the undo puts it back, given in `$5`. */
   moves?: true;
   where?: string;
@@ -441,7 +443,8 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
     },
     {
       from: "work_order_closeout x JOIN work_order w ON w.id = x.id",
-      links: "x.confirmed_for::text, x.confirmed_by",
+      links:
+        "x.confirmed_for::text, x.confirmed_by, x.component ->> 'asset_id'",
       id: "w.id",
       code: "w.code",
       name: "w.title",
@@ -512,6 +515,25 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       where: "x.id::text <> ALL ($3::text[])",
     },
   ],
+  // One that sends from it now, or whose readings were accepted for it before.
+  machine_signal: [
+    {
+      from: "machine_signal x",
+      links: "x.asset_id",
+      code: "NULL",
+      name: "x.name",
+    },
+    {
+      from: "machine_mapping x JOIN machine_signal s ON s.id = x.signal_id",
+      links: "x.asset_id",
+      id: "s.id",
+      code: "NULL",
+      name: "s.name",
+      addOnly: true,
+      where: `EXISTS (SELECT 1 FROM machine_event e
+        WHERE e.mapping_id = x.id AND e.result = 'accepted')`,
+    },
+  ],
   asset_downtime: [
     { from: "asset_downtime x JOIN asset a ON a.id = x.asset_id", ...ON_ASSET },
     {
@@ -520,7 +542,11 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
     },
   ],
   comment: [
-    { from: "comment x JOIN asset a ON a.id = x.asset_id", ...ON_ASSET },
+    {
+      from: "comment x JOIN asset a ON a.id = x.asset_id",
+      ...ON_ASSET,
+      addOnly: true,
+    },
   ],
   asset_part: [
     {
@@ -617,9 +643,6 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
   work_order_use: [],
 };
 
-/** Rows never taken away, so they have no `deleted_at`. */
-const ADD_ONLY: readonly ImportDependentKind[] = ["comment"];
-
 const DEPENDENTS_SQL = importDependentKinds
   .flatMap((kind) =>
     DEPENDENTS[kind].map(
@@ -632,6 +655,7 @@ const DEPENDENTS_SQL = importDependentKinds
         key = "NULL",
         kept = "NULL",
         moves,
+        addOnly,
         where = "true",
       }) =>
         `SELECT '${kind}' AS kind, ${id}::text AS id, ${code} AS code,
@@ -646,7 +670,7 @@ const DEPENDENTS_SQL = importDependentKinds
              : `CROSS JOIN LATERAL unnest(ARRAY[${links}]) link`
          }
          WHERE x.site_id = $1 AND link::text = ANY ($2::text[])
-           ${ADD_ONLY.includes(kind) ? "" : "AND x.deleted_at IS NULL"}
+           ${addOnly ? "" : "AND x.deleted_at IS NULL"}
            AND ${where}
            ${kind === "work_order" ? `AND NOT ((${id}::text = ANY ($8::text[]) OR ${stillHidden(id)}) AND link::text = ANY ($9::text[]))` : ""}`,
     ),

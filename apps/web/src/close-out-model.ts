@@ -11,14 +11,20 @@ import {
   type CloseOutRule,
   type CloseOutValueField,
   type CloseOutValues,
+  type ComponentChoice,
+  type ComponentsKnown,
   type ConfirmReason,
   checklistGate,
   closeOutChangesProblem,
   closeOutFieldLabels,
   closeOutFields,
   closeOutMissing,
+  componentChoices,
+  componentId,
   confirmProblem,
   confirmReasonLabels,
+  type FailedComponent,
+  failedComponentLabel,
   type LateCloseOut,
   OTHER_KEY,
   type PartUsed,
@@ -66,6 +72,8 @@ export interface CloseOutDraft {
   noParts: boolean;
   parts: PartRow[];
   note: string;
+  /** The part of the machine that failed (#1725); never required. */
+  component: FailedComponent | null;
 }
 
 export function draftOfCloseOut(
@@ -84,15 +92,17 @@ export function draftOfCloseOut(
       quantity: String(p.quantity),
     })),
     note: closeOut?.note ?? "",
+    component: closeOut?.component ?? null,
   };
 }
 
-/** A select's options: the live entries, then Other, plus a retired pick kept on this close-out. */
+/** A select's options: what the list offers, plus a retired pick kept on this close-out. */
 export function pickChoices(
   list: readonly PickEntry[],
+  which: PickList,
   current: PickValue | null,
 ): PickOption[] {
-  const offered = pickOptions(list);
+  const offered = pickOptions(list, which);
   if (!current || offered.some((o) => o.key === current.key)) return offered;
   return [
     { key: current.key, name: words.retiredOption(current.text), hint: null },
@@ -100,7 +110,7 @@ export function pickChoices(
   ];
 }
 
-/** Picking from a select: none, a list entry with its name, or Other with any words typed. */
+/** Picking from a select: none, a choice with its name, or Other with any words typed. */
 export function choosePick(
   draft: CloseOutDraft,
   which: PickList,
@@ -115,8 +125,67 @@ export function choosePick(
       [which]: { key, text: was?.key === OTHER_KEY ? was.text : "" },
     };
   if (was?.key === key) return draft;
-  const entry = list.find((e) => e.key === key);
-  return entry ? { ...draft, [which]: { key, text: entry.name } } : draft;
+  const picked = pickOptions(list, which).find((o) => o.key === key);
+  return picked ? { ...draft, [which]: { key, text: picked.name } } : draft;
+}
+
+export interface ComponentField {
+  /** The machine's own components, then the site's list; an empty group is left out. */
+  groups: { label: string; choices: ComponentChoice[] }[];
+  /** The recorded one, once it can no longer be picked. */
+  kept: ComponentChoice | null;
+}
+
+/**
+ * The failed component's select (#1725), or null where there is nothing to
+ * pick and nothing recorded: work that doesn't ask, or a machine with no
+ * components at a site with no list.
+ */
+export function componentField(
+  known: ComponentsKnown | null,
+  current: FailedComponent | null,
+): ComponentField | null {
+  const choices = known ? componentChoices(known) : [];
+  if (choices.length === 0 && !current) return null;
+  return {
+    groups: [
+      {
+        label: words.componentsInside,
+        choices: choices.filter((c) => c.value.kind === "asset"),
+      },
+      {
+        label: words.componentsListed,
+        choices: choices.filter((c) => c.value.kind === "entry"),
+      },
+    ].filter((g) => g.choices.length > 0),
+    kept:
+      current && !choices.some((c) => c.id === componentId(current))
+        ? {
+            id: componentId(current),
+            value: current,
+            name: words.retiredOption(current.text),
+            code: null,
+          }
+        : null,
+  };
+}
+
+export const componentText = (c: Pick<ComponentChoice, "name" | "code">) =>
+  c.code ? words.componentCode(c.name, c.code) : c.name;
+
+/** Picking a component: none, the recorded one as it was, or one now offered. */
+export function chooseComponent(
+  draft: CloseOutDraft,
+  id: string,
+  field: ComponentField,
+): CloseOutDraft {
+  if (id === "") return { ...draft, component: null };
+  if (draft.component && componentId(draft.component) === id) return draft;
+  const picked = [
+    ...(field.kept ? [field.kept] : []),
+    ...field.groups.flatMap((g) => g.choices),
+  ].find((c) => c.id === id);
+  return picked ? { ...draft, component: picked.value } : draft;
 }
 
 export function typeOther(
@@ -178,6 +247,7 @@ export function valuesOfDraft(draft: CloseOutDraft): CloseOutValues {
     remedy: draft.remedy,
     parts_used,
     note: draft.note.trim() === "" ? null : draft.note,
+    ...(draft.component ? { component: draft.component } : {}),
   };
 }
 
@@ -195,7 +265,11 @@ const valueKeys = [
   "remedy",
   "parts_used",
   "note",
+  "component",
 ] as const satisfies readonly CloseOutValueField[];
+
+const sameValue = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Only the fields that differ from what Hum holds, for one PATCH. */
 export function closeOutChanges(
@@ -205,16 +279,55 @@ export function closeOutChanges(
   const was = saved ?? EMPTY;
   const out: CloseOutChanges = {};
   for (const key of valueKeys)
-    if (
-      JSON.stringify(was[key] ?? null) !== JSON.stringify(values[key] ?? null)
-    )
-      (out as Record<string, unknown>)[key] = values[key];
+    if (!sameValue(was[key], values[key]))
+      (out as Record<string, unknown>)[key] = values[key] ?? null;
   return out;
 }
 
 /** Whether a quantity is typed for a part with no name yet: not an answer. */
 export const quantityWaits = (draft: CloseOutDraft): boolean =>
   draft.parts.some((p) => p.name.trim() === "" && p.quantity !== "1");
+
+/** What is typed, with the saved close-out it was typed over. */
+export interface CloseOutForm {
+  held: CloseOut | null;
+  draft: CloseOutDraft;
+}
+
+/** Whether `was` is a later save than `now`, so `now` was read before it. */
+export const savedSince = (
+  was: CloseOut | null,
+  now: CloseOut | null,
+): boolean => (was?.version ?? 0) > (now?.version ?? 0);
+
+/**
+ * The form once Hum answers with the close-out as saved: a field left as it
+ * was takes the saved answer, and one typed in since keeps its typing, an
+ * emptied one too. `sent` is what a save sent, which its answer replaces. An
+ * answer read before the last save changes nothing.
+ */
+export function withSaved(
+  form: CloseOutForm,
+  answer: CloseOut | null,
+  newId: () => string,
+  sent: CloseOutValues | null = form.held,
+): CloseOutForm {
+  const held = savedSince(form.held, answer) ? form.held : answer;
+  const typed = valuesOfDraft(form.draft);
+  const saved = draftOfCloseOut(held, newId);
+  const draft = { ...form.draft };
+  const takes = (key: CloseOutValueField) =>
+    sameValue(typed[key], sent?.[key]) && !sameValue(typed[key], held?.[key]);
+  for (const key of ["problem", "cause", "remedy"] as const)
+    if (takes(key)) draft[key] = saved[key];
+  if (takes("note")) draft.note = saved.note;
+  if (takes("component")) draft.component = saved.component;
+  if (takes("parts_used") && !quantityWaits(form.draft)) {
+    draft.parts = saved.parts;
+    draft.noParts = saved.noParts;
+  }
+  return { held, draft };
+}
 
 export function isCloseOutDirty(
   saved: CloseOutValues | null,
@@ -489,6 +602,7 @@ export function seenOf(closeOut: CloseOut | null): CloseOutValues {
     remedy: closeOut.remedy,
     parts_used: closeOut.parts_used,
     note: closeOut.note,
+    ...(closeOut.component ? { component: closeOut.component } : {}),
   };
 }
 
@@ -634,6 +748,7 @@ export function closeOutSummary(
   layout: CloseOutLayout,
   provenance: Partial<Record<PickList | "parts", string>> = {},
   pendingFields: readonly ProposalField[] = [],
+  components: ComponentsKnown | null = null,
 ): CloseOutSummaryRow[] {
   const rows: CloseOutSummaryRow[] = [];
   if (layout.failure) {
@@ -658,6 +773,21 @@ export function closeOutSummary(
               : parts.map((p) => words.partLine(p.name, p.quantity)).join(", "),
       });
     }
+  }
+  const component = closeOut?.component ?? null;
+  if (componentField(components, component)) {
+    const code =
+      component?.kind === "asset"
+        ? (components?.assets.find((a) => a.id === component.asset_id)?.code ??
+          null)
+        : null;
+    rows.push({
+      label: failedComponentLabel(),
+      value: component
+        ? componentText({ name: component.text, code })
+        : words.notGiven,
+      provenance: null,
+    });
   }
   if (closeOut?.note)
     rows.push({ label: words.note, value: closeOut.note, provenance: null });

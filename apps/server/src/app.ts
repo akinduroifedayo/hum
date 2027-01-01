@@ -60,6 +60,8 @@ import {
   newStepFields,
   normalisePassword,
   notificationFilters,
+  type PartReservationCommand,
+  type PartShortageFill,
   type PeopleError,
   parseAddAgentRequest,
   parseAddPersonRequest,
@@ -98,6 +100,7 @@ import {
   parseOtherCostInput,
   parsePartKitCommand,
   parsePartReservationCommand,
+  parsePartShortageFill,
   parsePriorityChange,
   parsePrioritySetting,
   parseQuietHours,
@@ -260,6 +263,9 @@ import {
   parseTimeSheetQuery,
 } from "./labour.ts";
 import { type LocationsService, readLocationFields } from "./locations.ts";
+import type { MachineFeedsService } from "./machine-feeds.ts";
+import type { MachineIngest } from "./machine-ingest.ts";
+import { MACHINE_PATHS, mountMachineRoutes } from "./machine-routes.ts";
 import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
@@ -322,6 +328,8 @@ import {
   type PushService,
   pushLogStatuses,
 } from "./push.ts";
+import { mountRepeatBreakdownRoutes } from "./repeat-breakdown-routes.ts";
+import type { RepeatBreakdownsService } from "./repeat-breakdowns.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
 import { mountReportCombinationRoutes } from "./report-combination-routes.ts";
 import {
@@ -410,6 +418,7 @@ import type {
 import { isAssetPath, type WebApp, type WebAppFile } from "./web-app.ts";
 import { mountWebhookRoutes, webhookNoStore } from "./webhook-routes.ts";
 import type { WebhookSetup } from "./webhook-setup.ts";
+import type { WeekConflictsService } from "./week-conflicts.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import type { WeekPmsService } from "./week-pms.ts";
@@ -1235,6 +1244,7 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
+    weekConflicts?: WeekConflictsService;
     backlog?: BacklogService;
     workMovement?: WorkMovementService;
     backlogViews?: BacklogViewsService;
@@ -1258,6 +1268,7 @@ export function createApp({
     reportLibrary?: ReportLibraryService;
     reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
+    repeatBreakdowns?: RepeatBreakdownsService;
     reportRelationships?: ReportRelationshipsService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
@@ -1292,6 +1303,9 @@ export function createApp({
     deliveryLog?: DeliveryLogService;
     mailSetup?: MailSetup;
     webhookSetup?: WebhookSetup;
+    /** Without them, the machine feed routes don't exist (#1735). */
+    machineFeeds?: MachineFeedsService;
+    machineIngest?: MachineIngest;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
     /** Without it, the agents routes don't exist and every agent key is refused (#571). */
@@ -1349,6 +1363,7 @@ export function createApp({
     requestSuggestions,
     weekDrafts,
     weekPms,
+    weekConflicts,
     backlog,
     workMovement,
     backlogViews,
@@ -1370,6 +1385,7 @@ export function createApp({
     reportLibrary,
     reportOverviewViews,
     reportOwnership,
+    repeatBreakdowns,
     reportRelationships,
     reportRuns,
     chartInsights,
@@ -1396,6 +1412,8 @@ export function createApp({
     deliveryLog,
     mailSetup,
     webhookSetup,
+    machineFeeds,
+    machineIngest,
     push,
     agents,
     agentProposals,
@@ -1403,6 +1421,7 @@ export function createApp({
   } = services;
 
   app.use("/api/sites/:siteId/webhooks/*", webhookNoStore);
+  for (const path of MACHINE_PATHS) app.use(path, webhookNoStore);
   app.use(
     "/api/*",
     keyAnswers((request) => agentCallers.has(request) || sendsKey(request)),
@@ -3767,6 +3786,58 @@ export function createApp({
       reservationCommand(c, true),
     );
 
+    // A save whose answer was lost: it was saved, or it never can be (#1766).
+    const resolveChange = async (
+      c: Context,
+      parse: (
+        body: unknown,
+      ) => PartReservationCommand | PartShortageFill | null,
+    ) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const change = parse(await readBody(c));
+      if (!change) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.resolvePartChange(
+        req.personId,
+        req.id,
+        change,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    };
+    app.post("/api/work-orders/:id/part-reservations/resolve", (c) =>
+      resolveChange(c, parsePartReservationCommand),
+    );
+    app.post("/api/work-orders/:id/part-shortage-fills/resolve", (c) =>
+      resolveChange(c, parsePartShortageFill),
+    );
+
+    app.get("/api/work-orders/:id/part-shortage-fills", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.partShortageSources(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    const shortageFill = async (c: Context, preview: boolean) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const fill = parsePartShortageFill(await readBody(c));
+      if (!fill) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.fillPartShortage(
+        req.personId,
+        req.id,
+        fill,
+        preview,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    };
+    app.post("/api/work-orders/:id/part-shortage-fills", (c) =>
+      shortageFill(c, false),
+    );
+    app.post("/api/work-orders/:id/part-shortage-fills/preview", (c) =>
+      shortageFill(c, true),
+    );
+
     app.get("/api/work-orders/:id/part-kit", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -4339,6 +4410,19 @@ export function createApp({
     });
   }
 
+  if (weekConflicts) {
+    app.get("/api/sites/:siteId/weeks/:weekStart/conflicts", async (c) => {
+      const req = await weekPathRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await weekConflicts.conflicts(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+      );
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
+  }
+
   const reportRoute =
     (run: (person: string, site: string, c: Context) => Promise<object>) =>
     async (c: Context) => {
@@ -4445,6 +4529,8 @@ export function createApp({
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (pmCoverage) mountPmCoverageRoutes(gate.routes, pmCoverage);
+  if (repeatBreakdowns)
+    mountRepeatBreakdownRoutes(gate.routes, repeatBreakdowns);
   if (reportOverviewViews)
     mountReportOverviewViewRoutes(gate.routes, reportOverviewViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
@@ -5508,6 +5594,12 @@ export function createApp({
   }
 
   if (webhookSetup) mountWebhookRoutes(gate.routes, webhookSetup);
+  if (machineFeeds && machineIngest)
+    mountMachineRoutes(gate.routes, {
+      feeds: machineFeeds,
+      ingest: machineIngest,
+      callerOf: (c) => agentCallers.get(c.req.raw),
+    });
 
   if (notificationSettings) {
     // Notification settings (#413, Notifications rules 4 and 5): a person's

@@ -9,6 +9,7 @@ export const t = createTranslator({ ...session, ...partUsage });
 type RecordKey = Extract<
   keyof typeof session,
   | "session.records.nameplatePhoto"
+  | "session.failedComponent.causeUnknown"
   | "session.records.unplacedAssets"
   | "session.records.automaticClose"
   | "session.records.assetRetired"
@@ -28,7 +29,7 @@ function isRecordKey(key: unknown): key is RecordKey {
   return (
     typeof key === "string" &&
     Object.hasOwn(session, key) &&
-    /^(?:session\.records\.(?:automaticClose|assetRetired|routePaused|procedureGone|procedureReplaced|unplacedAssets|nameplatePhoto)$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.labour-cost\.DEFAULT_TIME_CATEGORIES\.|session\.other-cost\.DEFAULT_OTHER_COST_CATEGORIES\.|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
+    /^(?:session\.records\.(?:automaticClose|assetRetired|routePaused|procedureGone|procedureReplaced|unplacedAssets|nameplatePhoto)$|session\.failedComponent\.causeUnknown$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.labour-cost\.DEFAULT_TIME_CATEGORIES\.|session\.other-cost\.DEFAULT_OTHER_COST_CATEGORIES\.|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
       key,
     )
   );

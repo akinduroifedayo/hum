@@ -120,6 +120,9 @@ const outbox = () => {
       record: () => null,
     },
     write: () => sent.push(["write"]),
+    mayQueue: () => true,
+    queue: (table: string, fields: unknown, as?: string) =>
+      note("create")(table, "s-1", fields, undefined, as).record_id,
   };
 };
 

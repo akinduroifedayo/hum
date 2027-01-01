@@ -3057,8 +3057,11 @@ test("an export holds the people an import brought in, before and after its undo
   t.after(() => h.close());
   const token = (await h.signIn(h.admin)).token;
   const site = (await h.createSite("Dallas Plant 02", [])).id;
+  // No clock shows 73 seconds, so a timestamp can't look like the rate. A leaked
+  // number loses its last zero once parsed.
+  const withheld = /birch@example|moss\.example|73\.5/;
   const csv =
-    "Name,Email,Rate\nBirch Hale,birch@example.test,31.50\nFern Lowe,,0\nMoss Reed,moss.example,28\n";
+    "Name,Email,Rate\nBirch Hale,birch@example.test,73.50\nFern Lowe,,0\nMoss Reed,moss.example,28\n";
   const { report } = await importFiles(h, token, site, {
     files: [
       {
@@ -3091,15 +3094,8 @@ test("an export holds the people an import brought in, before and after its undo
     for (const table of ["person", "import_batch", "import_batch_row"])
       await sameAsStored(h, made, table);
     for (const { path: name } of made.about.copies)
-      assert.doesNotMatch(
-        made.read(name).toString("utf8"),
-        /birch@example|moss\.example|31\.50/,
-        name,
-      );
-    assert.doesNotMatch(
-      JSON.stringify(made.records("audit_entry")),
-      /birch@example|moss\.example|31\.50/,
-    );
+      assert.doesNotMatch(made.read(name).toString("utf8"), withheld, name);
+    assert.doesNotMatch(JSON.stringify(made.records("audit_entry")), withheld);
     return (await sameAsStored(h, made, "import_person")).map((p) => [
       p.id,
       p.email,
@@ -3112,7 +3108,7 @@ test("an export holds the people an import brought in, before and after its undo
     rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const held = (gone: boolean) =>
     byId([
-      [birch, "birch@example.test", "31.50", report.id, gone],
+      [birch, "birch@example.test", "73.50", report.id, gone],
       [fern, null, "0.00", report.id, gone],
     ]);
   assert.deepEqual(byId(await exported()), held(false));

@@ -54,6 +54,7 @@ import {
   optionalText,
   type PartKitCommand,
   type PartReservationCommand,
+  type PartShortageFill,
   type PlanChanges,
   PmScheduleError,
   type Priority,
@@ -146,11 +147,14 @@ import {
 import {
   applyPartKitCommand,
   applyPartReservationCommand,
+  applyPartShortageFill,
   lockPartReservations,
   readPartKit,
   readPartReservations,
+  readShortageSources,
   readSitePartKitting,
   readSitePickList,
+  resolvePartChange,
   setReserveAsKitted,
 } from "./part-reservation-store.ts";
 import { checkPmCompletion, endPmWorkOrder } from "./pms.ts";
@@ -275,6 +279,22 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
       { error: "wrong_site" }
     >
   >;
+  partShortageSources(
+    personId: string,
+    id: string,
+  ): ReturnType<typeof readShortageSources>;
+  fillPartShortage(
+    personId: string,
+    id: string,
+    fill: PartShortageFill,
+    preview?: boolean,
+  ): ReturnType<typeof applyPartShortageFill>;
+  /** Whether a fill or move already sent was saved. If not, it never can be. */
+  resolvePartChange(
+    personId: string,
+    id: string,
+    change: PartShortageFill | PartReservationCommand,
+  ): ReturnType<typeof resolvePartChange>;
   partKit(personId: string, id: string): ReturnType<typeof readPartKit>;
   sitePickList(
     personId: string,
@@ -1885,6 +1905,22 @@ export function createWorkOrdersService({
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
         : result;
+    },
+
+    partShortageSources(personId, id) {
+      return readShortageSources(pool, personId, id);
+    },
+
+    fillPartShortage(personId, id, fill, preview) {
+      return write(personId, (tx) =>
+        applyPartShortageFill(tx, personId, id, fill, preview),
+      );
+    },
+
+    resolvePartChange(personId, id, change) {
+      return write(personId, (tx) =>
+        resolvePartChange(tx, personId, id, change),
+      );
     },
 
     partKit(personId, id) {

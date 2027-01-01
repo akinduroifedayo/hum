@@ -313,7 +313,11 @@ describe("the Now plate's buttons (#820)", () => {
       draw("ios", 1, false, { unmet: ["parts_kitted"] }),
       "Start work",
     );
-    assert.equal(warned.props.state, undefined, "a warning doesn't lock it");
+    assert.deepEqual(
+      warned.props.state,
+      { disabled: false, busy: false },
+      "a warning doesn't lock it",
+    );
   });
 
   it("locks Start work while an approval waits, and says who for (#1521)", () => {
@@ -342,7 +346,10 @@ describe("the Now plate's buttons (#820)", () => {
     const emergency = draw("ios", 1, false, {
       approval: { ...wait, emergency: true },
     });
-    assert.equal(pressOf(emergency, "Start work").props.state, undefined);
+    assert.deepEqual(pressOf(emergency, "Start work").props.state, {
+      disabled: false,
+      busy: false,
+    });
     assert.ok(words(emergency).includes("Waiting for approval"));
   });
 

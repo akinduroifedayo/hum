@@ -186,7 +186,18 @@ test("upgrade preserves legacy records byte-for-byte for rollback and translates
   );
   for (const seed of seeds)
     assert.equal(recordText(seed.message, ""), seed.original);
-  assert.deepEqual((await legacy()).rows, before);
+  // 0245 gives each its own default (#1725). Every field there was is untouched.
+  const added: Record<string, object> = {
+    site_closeout_setting: { components: [] },
+    work_order_closeout: { component: null },
+  };
+  assert.deepEqual(
+    (await legacy()).rows,
+    before.map(({ table_name, row }) => ({
+      table_name,
+      row: { ...row, ...added[table_name] },
+    })),
+  );
   await forReader("pseudo", async () => {
     const setting = parseCloseOutSetting(
       (await db.pool.query("SELECT * FROM site_closeout_setting")).rows[0],

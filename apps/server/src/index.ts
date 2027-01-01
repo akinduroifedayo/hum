@@ -60,6 +60,8 @@ import { pruneKeyCalls } from "./key-requests.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
+import { createMachineFeeds } from "./machine-feeds.ts";
+import { createMachineIngest } from "./machine-ingest.ts";
 import { createMailDispatcher } from "./mail-dispatch.ts";
 import { createMailSetup } from "./mail-setup.ts";
 import { createMediaService } from "./media.ts";
@@ -99,6 +101,7 @@ import { createPmsService, runPmSweep } from "./pms.ts";
 import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
+import { createRepeatBreakdownsService } from "./repeat-breakdowns.ts";
 import { createReportBuilderService } from "./report-builder.ts";
 import { createReportDraftAsks } from "./report-draft-asks.ts";
 import { createReportExports } from "./report-exports.ts";
@@ -139,6 +142,7 @@ import { workspaceMaySend } from "./webhook-seams.ts";
 import { createWebhookPoster, createWebhookSaveCheck } from "./webhook-send.ts";
 import { createWebhookSetup } from "./webhook-setup.ts";
 import { startWebhookWorker } from "./webhook-worker.ts";
+import { createWeekConflictsService } from "./week-conflicts.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkMovementService } from "./work-movement.ts";
@@ -489,6 +493,7 @@ const services = databaseUrl
         }),
       }),
       weekPms: createWeekPmsService({ pool }),
+      weekConflicts: createWeekConflictsService({ pool }),
       backlog,
       workMovement,
       backlogViews: createBacklogViewsService({ pool }),
@@ -567,6 +572,7 @@ const services = databaseUrl
       pmCompliance,
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       pmCoverage: createPmCoverageService({ pool }),
+      repeatBreakdowns: createRepeatBreakdownsService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,
@@ -614,6 +620,8 @@ const services = databaseUrl
           webhookPayload,
         },
       }),
+      machineFeeds: createMachineFeeds({ pool }),
+      machineIngest: createMachineIngest({ pool }),
       push,
       agents: createAgentsService({
         pool,
@@ -932,11 +940,15 @@ const pushDispatch =
   services && push ? setInterval(dispatchPush, 1000).unref() : undefined;
 void dispatchPush();
 
-const pruneOld = () =>
-  services &&
-  pruneNotifications(pool).catch((err) =>
+const pruneOld = () => {
+  if (!services) return;
+  void pruneNotifications(pool).catch((err) =>
     console.error("could not remove old notifications:", err),
   );
+  void services.machineFeeds
+    .prune()
+    .catch((err) => console.error("could not remove old machine tests:", err));
+};
 const notificationPrune = services
   ? setInterval(pruneOld, 24 * 60 * 60 * 1000).unref()
   : undefined;

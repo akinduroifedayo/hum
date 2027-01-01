@@ -26,6 +26,7 @@ export function BinCountDialog({
   balanceVersion,
   assignmentId,
   online,
+  send,
   onClose,
   onSaved,
   onSignedOut,
@@ -38,6 +39,9 @@ export function BinCountDialog({
   assignmentId?: string;
   balanceVersion: number;
   online: boolean;
+  /** For a page that can lose the count while this is open: `begin` may stop a
+   *  send, and `end` hears that it is over, with what a refusal said. */
+  send?: { begin: () => boolean; end: (refusal: string | null) => void };
   onClose: () => void;
   onSaved: (queued: boolean) => void;
   onSignedOut: () => void;
@@ -72,7 +76,9 @@ export function BinCountDialog({
     if (!online || inFlight.current || refused) return;
     check.askAll();
     if (Object.keys(now).length > 0) return;
+    if (send && !send.begin()) return;
     inFlight.current = true;
+    let refusal: string | null = null;
     setSaving(true);
     setMessage("");
     const request = attempt ?? {
@@ -99,7 +105,8 @@ export function BinCountDialog({
         onSignedOut();
       } else if (result.status >= 400 && result.status < 500) {
         setRefused(true);
-        setMessage(body?.outcome === "recount" ? words.recount : words.blocked);
+        refusal = body?.outcome === "recount" ? words.recount : words.blocked;
+        setMessage(refusal);
       } else {
         setMessage(words.failed);
       }
@@ -108,6 +115,7 @@ export function BinCountDialog({
     } finally {
       inFlight.current = false;
       if (active.current) setSaving(false);
+      send?.end(refusal);
     }
   }
 

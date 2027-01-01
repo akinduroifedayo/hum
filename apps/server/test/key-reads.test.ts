@@ -100,6 +100,7 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_performance: ["as_of"],
   get_performance_measure: ["as_of"],
   get_pm_coverage: ["as_of.at"],
+  list_repeat_breakdowns: ["as_of"],
   get_stock_target_suggestion: ["observed_at"],
   get_report_numbers: ["combined.*.as_of"],
   get_agent: ["keys.*.last_used_at"],
@@ -954,6 +955,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
     );
     assert.deepEqual(
       [suggestion.status, suggestion.body.error],
+      [403, "person_only"],
+    );
+    const sources = await call(key, "GET", `${url}/part-shortage-fills`);
+    assert.deepEqual(
+      [sources.status, sources.body.error],
       [403, "person_only"],
     );
   });

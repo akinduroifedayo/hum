@@ -9,6 +9,7 @@ const plural = (n: number, one: string, many: string) =>
 /** Every word the audit trail and record Activity show on the phone (DESIGN.md #56). */
 export const trail = {
   title: t("mobile.audit.copy.trail.title"),
+  gone: t("mobile.inbox.copy.notAppliedReason.gone"),
   back: t("mobile.audit.copy.trail.back"),
   subtitle: (site: string) => t("mobile.audit.copy.trail.subtitle", { site }),
   entries: (n: number) =>

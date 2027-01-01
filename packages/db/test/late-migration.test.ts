@@ -162,12 +162,15 @@ const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
 ];
+const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
+// Guards a link with a function 0169 makes, so an install without that lacks this too.
+const FAILED_COMPONENT = "0245_failed_component.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
 // In the order they run: 0258 comes between the other two.
@@ -181,6 +184,10 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0240_report_overview_period.sql",
+    "0256_part_shortage_fill.sql",
+    ...FINDINGS_AND_STOPS,
+    EXCEPTIONS,
   ],
   // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
@@ -193,6 +200,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
   ],
   "main before webhooks": [
@@ -225,6 +233,7 @@ const ORDERS = {
     WEBHOOK_DISPATCH,
     WEBHOOK_CLAIMS,
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the first-run restore alone": [
@@ -252,6 +261,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the after-restore list alone": [
@@ -282,6 +292,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
   ],
   "main from before 0185": [
@@ -329,7 +340,11 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    FAILED_COMPONENT,
+    "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    // Uses 0169's guard.
+    MACHINE_FEEDS,
     EXCEPTIONS,
   ],
 };
@@ -347,9 +362,96 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...files, ...PM_IMPORTS].sort(),
     })),
     {
-      // 0257 and 0260 ran on a findings install before main had 0240 (#1701).
+      name: "the inspection findings before the failed component",
+      missing: [FAILED_COMPONENT],
+    },
+    {
+      name: "the failed component before the inspection findings",
+      missing: FINDINGS,
+    },
+    {
+      name: "the inspection findings before the failed component and the shortage fills",
+      missing: [FAILED_COMPONENT, "0256_part_shortage_fill.sql"],
+    },
+    {
+      name: "the inspection findings before the failed component, the shortage fills, the stops, the machine feeds and the coverage exceptions",
+      missing: [
+        FAILED_COMPONENT,
+        "0256_part_shortage_fill.sql",
+        STOPS,
+        MACHINE_FEEDS,
+        EXCEPTIONS,
+      ],
+    },
+    {
+      // 0257 and 0260 ran on a findings install before main had 0240 (#1701), 0256, 0258 or 0261.
       name: "the inspection findings before the saved report dates",
-      missing: ["0240_report_overview_period.sql"],
+      missing: [
+        "0240_report_overview_period.sql",
+        "0256_part_shortage_fill.sql",
+        STOPS,
+        EXCEPTIONS,
+      ],
+    },
+    {
+      // Main had 0257, 0260 and 0261 before 0256 (#1704).
+      name: "main with the inspection findings, before the shortage fills",
+      missing: ["0256_part_shortage_fill.sql"],
+    },
+    {
+      name: "main with the inspection findings, before the shortage fills and the coverage exceptions",
+      missing: ["0256_part_shortage_fill.sql", EXCEPTIONS],
+    },
+    {
+      // Main had 0257, 0260 and 0261 before 0258 (#1734) as well.
+      name: "main with the inspection findings and the coverage exceptions, before the shortage fills and the stops",
+      missing: ["0256_part_shortage_fill.sql", STOPS],
+    },
+    {
+      name: "main with the inspection findings, before the shortage fills, the stops and the coverage exceptions",
+      missing: ["0256_part_shortage_fill.sql", STOPS, EXCEPTIONS],
+    },
+    {
+      // Main from before 0259 (#1735) never had 0256 either.
+      name: "main with everything but the shortage fills and the machine feeds",
+      missing: ["0256_part_shortage_fill.sql", MACHINE_FEEDS],
+    },
+    {
+      name: "main with the inspection findings and the coverage exceptions, before the shortage fills, the stops and the machine feeds",
+      missing: ["0256_part_shortage_fill.sql", STOPS, MACHINE_FEEDS],
+    },
+    {
+      name: "main with the inspection findings, before the shortage fills, the stops, the machine feeds and the coverage exceptions",
+      missing: [
+        "0256_part_shortage_fill.sql",
+        STOPS,
+        MACHINE_FEEDS,
+        EXCEPTIONS,
+      ],
+    },
+    {
+      name: "the inspection findings before the machine feeds",
+      missing: [MACHINE_FEEDS, EXCEPTIONS],
+    },
+    {
+      name: "the machine feeds before the inspection findings",
+      missing: [...FINDINGS],
+    },
+    {
+      name: "neither the inspection findings nor the machine feeds",
+      missing: [...FINDINGS, MACHINE_FEEDS].sort(),
+    },
+    {
+      name: "main's findings, stops and coverage exceptions before the machine feeds",
+      missing: [MACHINE_FEEDS],
+    },
+    {
+      name: "the machine feeds before main's findings, stops and coverage exceptions",
+      missing: [...FINDINGS_AND_STOPS, EXCEPTIONS],
+    },
+    {
+      name: "a Hum from before the findings, the stops, the machine feeds and the coverage exceptions",
+      missing: [...FINDINGS_AND_STOPS, MACHINE_FEEDS, EXCEPTIONS].sort(),
     },
     {
       name: "the coverage exceptions before the inspection findings",
@@ -369,6 +471,7 @@ describe("every order the restore's files can land in ends the same", () => {
         ORDERS_BACK,
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
+        "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
       ],
     },
@@ -413,6 +516,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0236_import_part_refresh.sql",
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
+        "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
       ],
     },

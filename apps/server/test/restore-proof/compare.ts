@@ -34,6 +34,8 @@ const EMPTY = [
   "full_export_part",
   "hum_event_read",
   "import_proposal_claim",
+  // Tests stay apart, for 7 days (#1735).
+  "machine_test",
   "mail_queue",
   "push_device",
   "push_wake",
@@ -237,6 +239,12 @@ const SETTLED: Record<string, Record<string, string>> = {
       off_since: "x.at",
     }),
   },
+  // A feed that was on waits for an Admin to turn it on here.
+  machine_feed: when("r.state = 'on'", {
+    state: "'restored'",
+    state_since: "x.at",
+    state_by: "NULL",
+  }),
   // Nothing old is sent. A run that says it called a webhook is listed while
   // no try is written down, so that Hum corrects what the run says.
   webhook_delivery: {

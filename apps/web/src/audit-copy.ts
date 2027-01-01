@@ -1,6 +1,14 @@
 // Every word the audit trail shows (#74, DESIGN.md "Audit Trail (#56)").
 import { t } from "@hum/i18n/web";
 
+/** A record that isn't available any more, in the words its screens use. */
+export function recordGoneText(table: string): string {
+  if (table === "work_order")
+    return t("web.work-orders-copy.workOrdersCopy.gone");
+  if (table === "request") return t("web.triage-copy.triageCopy.gone");
+  return t("web.conflicts-copy.conflictsCopy.refusedMissing");
+}
+
 const n = (value: number) => value.toLocaleString("en-US");
 const plural = (value: number, one: string, many: string) =>
   `${n(value)} ${value === 1 ? one : many}`;

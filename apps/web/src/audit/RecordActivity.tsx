@@ -42,7 +42,7 @@ import {
 } from "../activity-return-dom.ts";
 import { writeSignal } from "../api-call.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
-import { auditCopy as words } from "../audit-copy.ts";
+import { recordGoneText, auditCopy as words } from "../audit-copy.ts";
 import {
   type ActivityTable,
   activityAsk,
@@ -54,6 +54,7 @@ import {
   groupBySiteDay,
   maySeeActivity,
   type RecordRef,
+  recordGone,
   requestKey,
   shownTime,
   type TrailState,
@@ -74,6 +75,7 @@ import {
 } from "../request-ways-in-model.ts";
 import type { ActivityOrigin } from "../shell/activity-history.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useAvailability } from "../useAvailability.ts";
 import { ActivityEntry, ChangeEntry } from "./AuditEntry.tsx";
 
 /** What a record's Activity needs from the shell; absent, rails keep their own lists. */
@@ -111,6 +113,10 @@ export interface RecordActivityState {
   recordId: string;
   label: string;
   state: TrailState;
+  /** Hum said the record isn't available: nothing of it shows. */
+  gone: boolean;
+  /** Which refusal that was (`pageRead`); null while it is asked again. */
+  goneRead: number | null;
   kind: string | null;
   kinds: readonly string[];
   /** For `Activity · N`: every entry on the record, whatever kind is picked. */
@@ -169,6 +175,8 @@ export function useRecordActivity(
   const [allCount, setAllCount] = useState<{
     key: string;
     total: number;
+    /** The ask it answers. */
+    read: number;
   } | null>(null);
   const [reloads, setReloads] = useState({ asked: 0, again: 0 });
   const writes = useSyncExternalStore(
@@ -182,6 +190,14 @@ export function useRecordActivity(
     (table === "work_order" || table === "asset" || table === "request")
       ? { table, id: recordId }
       : null;
+  const scope = context?.scope ?? "";
+  const recordKey = requestKey(scope, activityFilter(table, recordId, null));
+  // Without the role its scope ends in: a new role doesn't undo a refusal.
+  const who = scope.split("/").slice(0, 3).join("/");
+  const available = useAvailability(`${who} ${table} ${recordId}`, {
+    reads: commentRef ? ["history", "comments"] : ["history"],
+    together: table === "work_order",
+  });
   const thread = useCommentThread(
     commentRef,
     {
@@ -189,31 +205,40 @@ export function useRecordActivity(
       name: context?.session.person.name ?? "",
       roles: context?.session.rolesAt[context.session.currentSiteCode] ?? [],
     },
-    context?.scope ?? "",
+    scope,
     context?.online ?? false,
     writes,
+    available,
   );
   const api = context?.api;
-  const scope = context?.scope ?? "";
   const siteId = context?.siteId ?? "";
   const online = context?.online ?? false;
   const onSignedOut = context?.onSignedOut;
   const filter = activityFilter(table, recordId, kind);
   const key = requestKey(scope, filter);
   const ask = activityAsk(key, writes);
-  const recordAsk = activityAsk(
-    requestKey(scope, activityFilter(table, recordId, null)),
-    writes,
-  );
-  const currentAsk = useRef(ask);
-  currentAsk.current = ask;
+  const recordAsk = activityAsk(recordKey, writes);
+  const current = useRef({ ask, available });
+  current.current = { ask, available };
+  /** The newest page this Activity took. */
+  const newest = useRef(0);
   /** What the person last asked for, and the last of it Hum answered. */
   const opened = useRef("");
   const answered = useRef("");
-  const readAgain = useCallback(
-    () => setReloads((n) => ({ ...n, again: n.again + 1 })),
-    [],
-  );
+  const latestThread = useRef(thread);
+  latestThread.current = thread;
+  const readAgain = useCallback(() => {
+    setReloads((n) => ({ ...n, again: n.again + 1 }));
+    if (latestThread.current?.gone) latestThread.current.reload();
+  }, []);
+  // A refusal takes every Kind, the count and any open entry with it.
+  const dropped = available.dropped("history");
+  const [cleared, setCleared] = useState({ recordKey, dropped });
+  if (cleared.recordKey !== recordKey || cleared.dropped !== dropped) {
+    setCleared({ recordKey, dropped });
+    setAllCount(null);
+    if (cleared.recordKey === recordKey) dispatch({ type: "gone", key });
+  }
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
 
@@ -223,13 +248,36 @@ export function useRecordActivity(
       const asking = opened.current;
       const wanted = activityFilter(table, recordId, kind);
       if (append && cursor.current) wanted.cursor = cursor.current;
+      const read = available.ask();
       api.page(siteId, wanted, automatic).then((result) => {
-        if (currentAsk.current !== ask) return;
+        // It is about the record, whatever Kind was asked for.
+        if (!result.ok && recordGone(result.error))
+          return available.refuse("history", read);
+        // A first page counts for the record wherever it lands, so an older
+        // refusal can't undo it; only this opening's own page may show.
+        const usable = append
+          ? !available.refusedSince("history", read)
+          : result.ok
+            ? available.confirm("history", read)
+            : available.usable("history", read);
+        const { current: now } = current;
+        if (now.ask !== ask || now.available !== available) return;
+        if (!usable) {
+          // Overtaken by an answer this Activity never saw: ask again.
+          if (!append && !available.gone("history") && newest.current < read)
+            readAgain();
+          return;
+        }
         if (result.ok) {
           answered.current = asking;
+          if (!append) newest.current = read;
           dispatch({ type: "loaded", key, page: result.value, append });
           if (kind === null && !append)
-            setAllCount({ key: recordAsk, total: result.value.total });
+            setAllCount({
+              key: recordAsk,
+              total: result.value.total,
+              read,
+            });
           return;
         }
         if (failureEffect(result.error) === "signed_out") onSignedOut?.();
@@ -246,7 +294,9 @@ export function useRecordActivity(
       key,
       ask,
       recordAsk,
+      available,
       onSignedOut,
+      readAgain,
     ],
   );
 
@@ -258,6 +308,19 @@ export function useRecordActivity(
     fetchPage(false, answered.current === own);
   }, [allowed, key, fetchPage, reloads]);
 
+  // Another view of the record brought it back: this one has nothing of it yet.
+  const gone = available.gone("history");
+  const wasGone = useRef(gone);
+  useEffect(() => {
+    if (
+      wasGone.current &&
+      !gone &&
+      available.refusedSince("history", newest.current)
+    )
+      readAgain();
+    wasGone.current = gone;
+  }, [gone, available, readAgain]);
+
   // Comes back with the link: what loaded stays until the new page answers.
   const wasOnline = useRef(online);
   useEffect(() => {
@@ -267,8 +330,11 @@ export function useRecordActivity(
 
   if (!context || !allowed) return null;
   const kinds = activityKinds(table);
-  const shownTotal =
-    allCount?.key === recordAsk
+  const mine = state.key === key ? state : { ...EMPTY_TRAIL, key };
+  const shownTotal = gone
+    ? null
+    : allCount?.key === recordAsk &&
+        !available.refusedSince("history", allCount.read)
       ? allCount.total
       : kind === null && state.key === key && state.status === "loaded"
         ? state.total
@@ -279,7 +345,9 @@ export function useRecordActivity(
     table,
     recordId,
     label,
-    state: state.key === key ? state : { ...EMPTY_TRAIL, key },
+    state: gone ? { ...EMPTY_TRAIL, key, status: "failed" } : mine,
+    gone,
+    goneRead: gone && mine.status !== "loading" ? dropped : null,
     kind,
     kinds,
     total:
@@ -546,8 +614,12 @@ export function RecordActivity({
   const headRef = useRef<HTMLDivElement>(null);
   const thread = activity.thread;
   // When both reads fail, one failure shows, with one Try again for both.
+  // Comments Hum said aren't available say so, whatever failed beside them.
   const bothFailed =
-    state.status === "failed" && !!thread?.failed && !thread.rows;
+    state.status === "failed" &&
+    !!thread?.failed &&
+    !thread.rows &&
+    !thread.gone;
   const showComments =
     thread && !bothFailed && (kind === null || kind === "Comments");
   const combined = commentActivity(
@@ -746,13 +818,39 @@ export function RecordActivity({
     ) : null;
   // The helper sits under the composer, and the two pin together (#706).
   const composer =
-    thread && helper && thread.rows?.viewer.may_comment ? (
-      <div className="comment-foot">
+    thread && helper && (thread.rows?.viewer.may_comment || thread.gone) ? (
+      // Keyed, so the box and its caret stay when what is above it goes.
+      <div className="comment-foot" key="foot">
         {composerBox}
-        <p className="comment-meta comment-helper">{helper}</p>
+        {thread.gone ? null : (
+          <p className="comment-meta comment-helper">{helper}</p>
+        )}
       </div>
     ) : (
       composerBox
+    );
+  if (activity.gone)
+    return (
+      <>
+        <div
+          className="at-rail-failed"
+          role="alert"
+          data-record-gone
+          tabIndex={-1}
+        >
+          <p>{recordGoneText(activity.table)}</p>
+          {activity.online ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={activity.retry}
+            >
+              {words.tryAgain}
+            </button>
+          ) : null}
+        </div>
+        {composer}
+      </>
     );
   if (kind === "Comments" && combined.length === 0)
     return (
@@ -776,6 +874,15 @@ export function RecordActivity({
             <span key={w} className="hum-skeleton" style={{ width: w }} />
           ))}
         </div>
+        {composer}
+      </>
+    );
+  // Hum's answer about the comments stands for what failed beside them.
+  if (entriesFailed && showComments && thread.gone)
+    return (
+      <>
+        {head}
+        <CommentThreadState thread={{ ...thread, reload: activity.retry }} />
         {composer}
       </>
     );

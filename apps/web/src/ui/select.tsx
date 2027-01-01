@@ -110,7 +110,9 @@ const styles = {
     "ui-focus:ui-focus-ring aria-invalid:border-border-error-default",
     "ui-locked",
   ].join(" "),
-  value: "min-w-0 flex-1 truncate text-start",
+  // `relative`: the hidden words a screen reader hears are cut here too, or a
+  // long name's would sit past the field and scroll the sheet sideways.
+  value: "relative min-w-0 flex-1 truncate text-start",
   chevron: "text-text-tertiary",
 } as const;
 

@@ -1,18 +1,22 @@
 import { t } from "@hum/i18n/web";
 import {
   type ChecklistState,
+  type CloseOut,
   type CloseOutRole,
   type CloseOutSetting,
+  type ComponentsKnown,
   type ConfirmReason,
   closeOutFieldLabels,
   closeOutMissing,
   closeOutRowsView,
   closeOutRuleFor,
+  componentId,
   confirmReasonLabels,
   confirmReasons,
   type DraftEdits,
   defaultCloseOutSetting,
   draftHoldsClose,
+  failedComponentLabel,
   isLocked,
   madeFromPm,
   moveFrom,
@@ -23,7 +27,7 @@ import {
   type SitePerson,
   type WorkOrderDetail,
 } from "@hum/session";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
@@ -47,14 +51,18 @@ import {
   afterCompleteLine,
   type CloseOutDraft,
   type CloseOutErrorField,
+  type CloseOutForm,
   type CloseOutTimeRow,
   changePartRow,
   checkCloseOut,
+  chooseComponent,
   choosePick,
   closeOutChanges,
   closeOutCheckpointLine,
   closeOutLayout,
   closeOutSummary,
+  componentField,
+  componentText,
   confirmedLine,
   confirmForCommand,
   confirmForError,
@@ -70,6 +78,7 @@ import {
   typeOther,
   valuesOfDraft,
   waitingForConfirmation,
+  withSaved,
   workedMsOf,
 } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -112,7 +121,24 @@ interface Shared {
   checklist: ChecklistState | null;
   /** The viewer may add a checklist (`buildChecklists`, #400). */
   mayBuildChecklists: boolean;
+  /** The site's assets, to name the component that failed (#1725); a guest has none. */
+  assets?: ComponentsKnown["assets"];
 }
+
+const NO_ASSETS: ComponentsKnown["assets"] = [];
+
+/** What the failed component can name on this work order, once the site's list is read. */
+const componentsOf = (
+  setting: CloseOutSetting | null,
+  order: WorkOrderDetail["work_order"],
+  assets = NO_ASSETS,
+): ComponentsKnown | null =>
+  setting && {
+    workType: order.work_type,
+    assetId: order.asset_id,
+    assets,
+    entries: setting.components,
+  };
 
 const settingOf = (state: CloseOutSettingState) =>
   state.kind === "loaded" ? state.setting : null;
@@ -141,6 +167,7 @@ export function CloseOutEditor({
   mayDecideDraft,
   saveForLater = false,
   catalogueParts = false,
+  onPress,
   ...shared
 }: Shared & {
   /**
@@ -159,6 +186,8 @@ export function CloseOutEditor({
   checklistReady: boolean;
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
+  /** A press is about to send its first step: all three can save first. */
+  onPress?: (press: "save" | "complete" | "confirm_draft") => void;
 }) {
   const {
     detail,
@@ -192,9 +221,16 @@ export function CloseOutEditor({
   const base = useId();
   const nextRow = useRef(1);
   const newId = () => `${base}-part-${nextRow.current++}`;
-  const [draft, setDraft] = useState<CloseOutDraft>(() =>
-    draftOfCloseOut(detail.closeout, newId),
-  );
+  const [{ held, draft }, setForm] = useState<CloseOutForm>(() => ({
+    held: detail.closeout,
+    draft: draftOfCloseOut(detail.closeout, newId),
+  }));
+  // Each later answer joins the form, so a blank never reads as a clear (#1725).
+  const [read, setRead] = useState(detail.closeout);
+  if (read !== detail.closeout) {
+    setRead(detail.closeout);
+    setForm((form) => withSaved(form, detail.closeout, newId));
+  }
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -204,7 +240,7 @@ export function CloseOutEditor({
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   useUnsavedDraft(
     "close-out",
-    isCloseOutDirty(detail.closeout, draft) || Object.keys(edits).length > 0,
+    isCloseOutDirty(held, draft) || Object.keys(edits).length > 0,
   );
   const busy = saving || draftBusy === "confirm" || draftBusy === "dismiss";
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -215,6 +251,14 @@ export function CloseOutEditor({
     order.work_type,
   );
   const lists = known?.lists[order.work_type] ?? null;
+  const components = useMemo(
+    () =>
+      componentField(
+        componentsOf(known, order, shared.assets),
+        draft.component,
+      ),
+    [known, order, shared.assets, draft.component],
+  );
   const values = valuesOfDraft(draft);
   const workedMs = workedMsOf(detail, nowIso);
   const layout = closeOutLayout(
@@ -272,9 +316,13 @@ export function CloseOutEditor({
   }, [typing, online]);
 
   const edit = (next: CloseOutDraft) => {
-    setDraft(next);
+    setForm((form) => ({ ...form, draft: next }));
     setProblem(null);
   };
+
+  /** `values`, as sent, are saved now; typing since then stays. */
+  const settle = (saved: CloseOut | null) =>
+    setForm((form) => withSaved(form, saved, newId, values));
 
   const goTo = (field: CloseOutErrorField) => {
     document.getElementById(fieldId(field))?.focus();
@@ -319,13 +367,15 @@ export function CloseOutEditor({
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
+    onPress?.("complete");
     setBusy(true);
     setProblem(null);
     let current = detail;
-    const changes = closeOutChanges(detail.closeout, values);
+    const changes = closeOutChanges(held, values);
     if (Object.keys(changes).length > 0) {
       const edited = await works.editCloseOut(order.id, changes);
       if (!edited.ok) return fail(edited.error);
+      settle(edited.value.closeout);
       current = edited.value;
     }
     const state = closeOutMissing({
@@ -361,14 +411,18 @@ export function CloseOutEditor({
 
   const saveLater = async () => {
     if (!online || busy) return;
-    const changes = closeOutChanges(detail.closeout, values);
+    const changes = closeOutChanges(held, values);
     if (Object.keys(changes).length === 0) return onCancel();
+    onPress?.("save");
     setBusy(true);
     setProblem(null);
     const edited = await works.editCloseOut(order.id, changes);
     if (!edited.ok) return fail(edited.error);
+    settle(edited.value.closeout);
     setBusy(false);
+    setShowErrors(false);
     notify(words.savedForLater, true);
+    firstFieldRef.current?.focus();
     onCompleted();
   };
 
@@ -376,13 +430,15 @@ export function CloseOutEditor({
   // Hum fills only the fields still empty.
   const confirmAll = async () => {
     if (!online || busy || draftBusy || proposal?.kind !== "ready") return;
+    onPress?.("confirm_draft");
     setDraftBusy("confirm");
     setProblem(null);
     let current = detail;
-    const changes = closeOutChanges(detail.closeout, values);
+    const changes = closeOutChanges(held, values);
     if (Object.keys(changes).length > 0) {
       const edited = await works.editCloseOut(order.id, changes);
       if (!edited.ok) return fail(edited.error);
+      settle(edited.value.closeout);
       current = edited.value;
     }
     const result = await works.confirmCloseOut(
@@ -392,7 +448,7 @@ export function CloseOutEditor({
     if (!result.ok) return fail(result.error);
     setDraftBusy(null);
     setEdits({});
-    setDraft(draftOfCloseOut(result.value.closeout, newId));
+    settle(result.value.closeout);
     notify(words.draft.confirmedToast, true);
   };
 
@@ -444,7 +500,7 @@ export function CloseOutEditor({
             }
           >
             <option value="">{words.choose}</option>
-            {pickChoices(lists[which], current).map((o) => (
+            {pickChoices(lists[which], which, current).map((o) => (
               <option key={o.key} value={o.key}>
                 {o.name}
               </option>
@@ -474,6 +530,37 @@ export function CloseOutEditor({
       </div>
     );
   };
+
+  const componentPick = components ? (
+    <div className="co-field">
+      <label htmlFor={`${base}-component`} className="hum-label">
+        {words.optionalLabel(failedComponentLabel())}
+      </label>
+      <Select
+        id={`${base}-component`}
+        className="hum-input co-select"
+        value={draft.component ? componentId(draft.component) : ""}
+        disabled={busy}
+        onChange={(e) =>
+          edit(chooseComponent(draft, e.target.value, components))
+        }
+      >
+        <option value="">{words.choose}</option>
+        {components.kept ? (
+          <option value={components.kept.id}>{components.kept.name}</option>
+        ) : null}
+        {components.groups.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.choices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {componentText(c)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </Select>
+    </div>
+  ) : null;
 
   const partsError = errors.parts;
   const settingFailed = setting.kind === "failed";
@@ -591,7 +678,10 @@ export function CloseOutEditor({
           {layout.pickCount && !(showErrors && check?.summary) ? (
             <p className="co-count">{layout.pickCount}</p>
           ) : null}
-          <div className="co-picks">{pickLists.map(pickField)}</div>
+          <div className="co-picks">
+            {pickLists.map(pickField)}
+            {componentPick}
+          </div>
 
           <fieldset
             className="co-parts"
@@ -685,6 +775,8 @@ export function CloseOutEditor({
             <Provenance line={provenance.parts} />
           </fieldset>
         </>
+      ) : componentPick ? (
+        <div className="co-picks">{componentPick}</div>
       ) : null}
 
       {route ? (
@@ -931,6 +1023,7 @@ export function CloseOutSummary({
     layout,
     provenance,
     proposal?.kind === "ready" ? proposal.rows.map((row) => row.field) : [],
+    componentsOf(known, order, shared.assets),
   );
   const person = candidates.find((c) => c.id === forId) ?? candidate;
   const followUp = proposal?.kind === "ready" ? proposal.offer.follow_up : null;

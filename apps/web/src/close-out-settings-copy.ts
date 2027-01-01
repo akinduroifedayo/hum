@@ -38,6 +38,7 @@ export const closeOutSettingsCopy = {
     remedy: t(
       "web.close-out-settings-copy.closeOutSettingsCopy.listHeading.remedy",
     ),
+    component: t("web.failedComponent.list"),
   },
   listCount: (live: number, max: number) =>
     t("web.close-out-settings-copy.closeOutSettingsCopy.listCount", {
@@ -54,6 +55,7 @@ export const closeOutSettingsCopy = {
     remedy: t(
       "web.close-out-settings-copy.closeOutSettingsCopy.addLabel.remedy",
     ),
+    component: t("web.failedComponent.add"),
   },
   addPlaceholder: {
     problem: t(
@@ -65,6 +67,7 @@ export const closeOutSettingsCopy = {
     remedy: t(
       "web.close-out-settings-copy.closeOutSettingsCopy.addPlaceholder.remedy",
     ),
+    component: t("web.failedComponent.example"),
   },
   add: t("web.close-out-settings-copy.closeOutSettingsCopy.add"),
   listFull: (max: number) =>
@@ -135,6 +138,15 @@ export const closeOutSettingsCopy = {
   nameTakenError: t(
     "web.close-out-settings-copy.closeOutSettingsCopy.nameTakenError",
   ),
+  /** The failed component list (#1725). */
+  componentHelp: t("web.failedComponent.listHelp"),
+  componentFull: (max: number) => t("web.failedComponent.listFull", { max }),
+  componentBlank: t("web.failedComponent.listBlank"),
+  componentLong: t("web.failedComponent.listLong"),
+  componentDuplicate: t("web.failedComponent.listDuplicate"),
+  unknownHelp: t("web.failedComponent.unknownHelp"),
+  unknownTaken: (type: string) =>
+    t("web.failedComponent.unknownTaken", { type }),
   keptError: t("web.close-out-settings-copy.closeOutSettingsCopy.keptError"),
   genericError: t(
     "web.close-out-settings-copy.closeOutSettingsCopy.genericError",

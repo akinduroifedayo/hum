@@ -70,6 +70,7 @@ type Open = {
   /** The keyboard takes its time, as an iPhone's does. */
   clock?: (ms: number) => void;
   phone?: Phone;
+  fontScale?: number;
   name?: string;
   props?: Record<string, unknown>;
   more?: Record<string, unknown>;
@@ -83,11 +84,12 @@ const open = (
     more = {},
     clock,
     phone = phones[platform],
+    fontScale = 1,
   }: Open = {},
 ): Scene => {
   const scene: Scene = reportScene({
     platform,
-    fontScale: 1,
+    fontScale,
     file: "work-orders/CloseOutSheet.tsx",
     name,
     props,
@@ -307,4 +309,112 @@ describe("and once an iPhone's keyboard has taken its time to come", () => {
           clear(scene, drawn, then.button, buttonOf(drawn, then.button));
         scene.unmount();
       });
+});
+
+// Hum's proposal or the close-out changes under a reason being typed (#1725):
+// the refusal and its review came after the field, under the keyboard's bar.
+describe("a reason typed over the keyboard shows why it wasn't confirmed", () => {
+  before(() => {
+    mock.timers.reset();
+    mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  });
+  after(() => mock.timers.reset());
+  const REASON = "Reason, Required";
+  const REVIEW = "Review close-out";
+  const whys = {
+    draft: /^Hum’s voice proposal changed/,
+    closeOut: /^The close-out changed since you opened it/,
+  };
+  const on = [
+    ["an iPhone 17", "ios", phones.ios],
+    ["a short iPhone", "ios", shortPhone],
+    ["Android", "android", phones.android],
+  ] as const;
+  for (const [size, platform, phone] of on)
+    for (const fontScale of [1, 2])
+      for (const changed of ["draft", "closeOut"] as const)
+        for (const arrives of ["while typing", "with the press"]) {
+          const what = `${changed} changed ${arrives}, ${size}, ${fontScale * 100}% text`;
+          const typing = () => {
+            const said: string[] = [];
+            const sent: unknown[] = [];
+            const props: Record<string, unknown> = {
+              ...reasonProps([]),
+              confirmsDraft: changed === "draft",
+              onReview: (typed: unknown) => sent.push(typed),
+              onSubmit: () => {
+                props.changed = changed;
+                return {
+                  ok: false,
+                  problem: `${changed.toLowerCase()}_changed`,
+                };
+              },
+            };
+            const scene = open(platform, {
+              name: "ConfirmForScreen",
+              props,
+              phone,
+              fontScale,
+              ...(platform === "ios"
+                ? { clock: (ms: number) => mock.timers.tick(ms) }
+                : {}),
+              more: {
+                AccessibilityInfo: {
+                  announceForAccessibility: (text: string) => said.push(text),
+                },
+              },
+            });
+            scene.show();
+            scene.press("Other");
+            scene.focus(REASON);
+            scene.type("Off sick today");
+            scene.keyboardUp();
+            if (arrives === "while typing") props.changed = changed;
+            const warning = (drawn: Drawn) =>
+              only(
+                drawn,
+                "warnings",
+                (p) =>
+                  p.type === "HumText" &&
+                  whys[changed].test([p.props.children].flat().join("")),
+              );
+            const confirm =
+              changed === "draft" ? "Confirm all for Ana" : "Confirm for Ana";
+            return { scene, said, sent, warning, confirm };
+          };
+
+          it(`by itself: ${what}`, () => {
+            const { scene, said, sent, warning, confirm } = typing();
+            scene.show();
+            // Wherever they scrolled to between two presses.
+            for (const press of [1, 2]) {
+              said.length = 0;
+              const drawn = scene.press(confirm);
+              clear(scene, drawn, `why, press ${press}`, warning(drawn));
+              if (fontScale === 1)
+                clear(scene, drawn, REVIEW, buttonOf(drawn, REVIEW));
+              assert.deepEqual(
+                said.map((text) => whys[changed].test(text)),
+                [true],
+                `press ${press} says why once`,
+              );
+              scene.scrollTo(0);
+            }
+            scene.press(REVIEW);
+            assert.deepEqual(sent, [
+              { reason: "other", note: "Off sick today" },
+            ]);
+            scene.unmount();
+          });
+
+          it(`by scrolling: ${what}`, () => {
+            const { scene, confirm } = typing();
+            scene.show();
+            scene.press(confirm);
+            scene.scrollTo(0);
+            const drawn = scene.scrollTo(10_000);
+            clear(scene, drawn, REVIEW, buttonOf(drawn, REVIEW));
+            scene.unmount();
+          });
+        }
 });

@@ -731,6 +731,12 @@ const hosts: Record<string, Host[]> = {
       /shell-tray|loc-tree/,
     ]),
   ],
+  "machine-feeds/EventsPanel.tsx": [
+    settingsPanel("Machine feed events", "machine-feeds/MachineFeedsPage.tsx"),
+  ],
+  "machine-feeds/MachineFeedsPage.tsx": [
+    settingsPanel("Machine feeds", "machine-feeds/MachineFeedsPage.tsx"),
+  ],
   "mail-service/MailServicePage.tsx": [
     settingsPanel("Mail service", "mail-service/MailServicePage.tsx"),
   ],

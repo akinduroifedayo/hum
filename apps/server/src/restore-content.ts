@@ -69,6 +69,12 @@ export const replacements: Record<string, Record<string, string>> = {
       "CASE WHEN r.deleted_at IS NULL THEN 'restore' ELSE r.off_reason END",
     off_since: "CASE WHEN r.deleted_at IS NULL THEN now() ELSE r.off_since END",
   },
+  // Each waits for an Admin to turn it on here. Its integration's key is refused too.
+  machine_feed: {
+    state: "CASE WHEN r.state = 'on' THEN 'restored' ELSE r.state END",
+    state_since: "CASE WHEN r.state = 'on' THEN now() ELSE r.state_since END",
+    state_by: "CASE WHEN r.state = 'on' THEN NULL ELSE r.state_by END",
+  },
   webhook_delivery: {
     // i18n-ignore: SQL codes
     state: queued("'skipped'", "r.state"),

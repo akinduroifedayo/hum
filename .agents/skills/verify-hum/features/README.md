@@ -50,6 +50,7 @@ Start each journey on the named site and check the role before acting. On a phon
 | [AI settings](ai-settings.md) | Inspect site controls and the persisted provider mode |
 | [Describe a rule](describe-a-rule.md) | Draft an automation rule from words with the stand-in provider, then confirm or reject it |
 | [Webhooks](webhooks.md) | Add a webhook, see its signing secret once, and read the row back |
+| [Machine feeds](machine-feeds.md) | Test a feed, turn it on, send one event and read it back |
 | [Full export](full-export.md) | Make one, download it and check its files against Hum |
 | [Work orders](work-orders.md) | Create work on the motor and advance its status |
 | [PMs](pms.md) | Create a PM, check its due dates, skip a cycle and switch it off |

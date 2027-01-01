@@ -53,6 +53,7 @@ import { managesSites } from "../sites-model.ts";
 import { HumMark } from "./HumMark.tsx";
 import { Icon, NAV_STROKE } from "./Icon.tsx";
 import { ProfileContext } from "./Profile.tsx";
+import { barTapHandlers } from "./parts-bar.ts";
 import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 18;
@@ -812,6 +813,7 @@ export function Dock({
         </header>
         <nav
           className="shell-bar"
+          {...barTapHandlers}
           aria-label={copy.modulesNav}
           onKeyDown={moveBetween}
         >

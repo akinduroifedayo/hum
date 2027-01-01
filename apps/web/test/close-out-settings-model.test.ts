@@ -74,14 +74,14 @@ describe("close-out settings draft", () => {
   it("holds 8 choices with Other, so a full list adds nothing until one retires", () => {
     let draft = draftOfSetting(setting);
     assert.equal(
-      listCountLine(draft.corrective.lists.cause),
+      listCountLine(draft.corrective.lists.cause, "cause"),
       `8 of ${MAX_CHOICES} choices · Other is always last`,
     );
-    assert.equal(hasRoom(draft.corrective.lists.cause), false);
+    assert.equal(hasRoom(draft.corrective.lists.cause, "cause"), false);
     const full = addPick(draft, "corrective", "cause", "Overload", "n1");
     assert.equal(full, draft);
     draft = toggleRetired(draft, "corrective", "cause", "operation");
-    assert.equal(hasRoom(draft.corrective.lists.cause), true);
+    assert.equal(hasRoom(draft.corrective.lists.cause, "cause"), true);
     draft = addPick(draft, "corrective", "cause", "  Overload ", "n1");
     const { live, retired } = splitRows(draft.corrective.lists.cause);
     assert.equal(live.at(-1)?.name, "Overload");
@@ -111,14 +111,18 @@ describe("close-out settings draft", () => {
 
   it("names blank, duplicate and Other-shaped names by type and list", () => {
     const draft = draftOfSetting(setting);
-    assert.equal(settingDraftError(draft), null);
+    assert.equal(settingDraftError(draft, setting), null);
     assert.equal(
-      settingDraftError(renamePick(draft, "corrective", "cause", "wear", "  ")),
+      settingDraftError(
+        renamePick(draft, "corrective", "cause", "wear", "  "),
+        setting,
+      ),
       "Give every choice on the Corrective cause list a name.",
     );
     assert.match(
       settingDraftError(
         renamePick(draft, "safety", "remedy", "reset", "other"),
+        setting,
       ) ?? "",
       /Safety remedy list read the same/,
     );

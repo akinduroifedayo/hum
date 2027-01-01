@@ -416,6 +416,17 @@ function compiler(
       currentState: "active",
       addEventListener: () => ({ remove() {} }),
     },
+    // What is drawn is on the screen at once.
+    // As with frames, what is drawn is on the screen at once.
+    whenShown: (run: () => void) => {
+      run();
+      return () => {};
+    },
+    requestAnimationFrame: (run: () => void) => {
+      run();
+      return 0;
+    },
+    cancelAnimationFrame: () => {},
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),
     useTopInset: () => 0,
@@ -731,6 +742,7 @@ function draw(
       {
         node: { value: node, configurable: true },
         measure: { value: measureOf(node), configurable: true },
+        focus: { value: () => {}, configurable: true },
         measureLayout: { value: measureLayoutOf(node), configurable: true },
       },
     );
@@ -787,6 +799,7 @@ export function mount(
         const root = box({ width: world.width }, top ? [top] : []);
         root.calculateLayout(world.width, undefined);
         frames.push({ root, parts });
+        everyFrame.see?.({ root, parts });
         const before = hooks.snapshot();
         for (const run of hooks.due.splice(0)) run();
         for (const part of parts) {
@@ -816,6 +829,11 @@ export function mount(
   };
 }
 
+/** Told each frame as a phone could paint it: laid out, before its onLayout. */
+export const everyFrame: { see: ((frame: Drawn) => void) | null } = {
+  see: null,
+};
+
 /** `mount` and one `show`. */
 export const render = (
   world: World,
@@ -823,3 +841,11 @@ export const render = (
   name: string,
   props: (component: (name: string) => unknown) => Record<string, unknown>,
 ): Drawn[] => mount(world, file, name).show(props);
+
+/** Keep the native dismissal callback while the closing sheet is no longer interactive. */
+export function testModal(props: Record<string, unknown>) {
+  return h(
+    "View",
+    props.visible === false ? { ...props, children: null } : props,
+  );
+}

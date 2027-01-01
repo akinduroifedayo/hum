@@ -103,10 +103,13 @@ describe("close-out draft", () => {
   });
 
   it("offers live entries then Other last, keeping a retired pick on this close-out", () => {
-    const offered = pickChoices(lists.cause, null);
+    const offered = pickChoices(lists.cause, "cause", null);
     assert.equal(offered.at(-1)?.key, "other");
     assert.equal(offered.at(-1)?.hint, "Say it in your own words");
-    const kept = pickChoices(lists.cause, { key: "gone", text: "Old cause" });
+    const kept = pickChoices(lists.cause, "cause", {
+      key: "gone",
+      text: "Old cause",
+    });
     assert.equal(kept[0]?.key, "gone");
     assert.match(kept[0]?.name ?? "", /Old cause/);
   });

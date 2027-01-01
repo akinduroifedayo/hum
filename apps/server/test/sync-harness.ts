@@ -60,6 +60,8 @@ import { createImportsService } from "../src/imports.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
+import { createMachineFeeds } from "../src/machine-feeds.ts";
+import { createMachineIngest } from "../src/machine-ingest.ts";
 import { createMediaService } from "../src/media.ts";
 import { createMetersService } from "../src/meters.ts";
 import { createNameplateService } from "../src/nameplate.ts";
@@ -80,6 +82,7 @@ import { createPurchasingService } from "../src/purchasing.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
+import { createRepeatBreakdownsService } from "../src/repeat-breakdowns.ts";
 import { createReportBuilderService } from "../src/report-builder.ts";
 import { createReportExports } from "../src/report-exports.ts";
 import { createReportFormulasService } from "../src/report-formulas.ts";
@@ -99,6 +102,7 @@ import { createSitePerformanceService } from "../src/site-performance.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createVendorsService } from "../src/vendors.ts";
+import { createWeekConflictsService } from "../src/week-conflicts.ts";
 import { createWeekPmsService } from "../src/week-pms.ts";
 import { createWorkMovementService } from "../src/work-movement.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
@@ -273,6 +277,8 @@ export function services(
     people: createPeopleService({ pool, auth }),
     agents: createAgentsService({ pool }),
     agentProposals: createAgentProposalsService({ pool, now }),
+    machineFeeds: createMachineFeeds({ pool }),
+    machineIngest: createMachineIngest({ pool }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
     workOrders: createWorkOrdersService({
@@ -290,6 +296,7 @@ export function services(
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
+    weekConflicts: createWeekConflictsService({ pool }),
     backlog,
     workMovement: createWorkMovementService({ pool, now }),
     backlogViews: createBacklogViewsService({ pool }),
@@ -357,6 +364,7 @@ export function services(
     pmCompliance,
     pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     pmCoverage: createPmCoverageService({ pool, now }),
+    repeatBreakdowns: createRepeatBreakdownsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

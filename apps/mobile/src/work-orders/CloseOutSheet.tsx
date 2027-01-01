@@ -12,17 +12,20 @@ import {
   type CloseOutValueField,
   type CloseOutValues,
   type CloseOutView,
+  type ComponentsKnown,
   type ConfirmReason,
   checklistCountLine,
   closeOutChangesProblem,
   closeOutRuleFor,
-  closeOutValueFields,
   closeOutView,
+  componentId,
   confirmReasonLabels,
   confirmReasons,
   type DraftEdits,
   type DraftProposal,
+  failedComponentLabel,
   followUpTitleProblem,
+  isLocked,
   isWorkType,
   OTHER_KEY,
   type PickValue,
@@ -39,7 +42,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -70,9 +73,11 @@ import {
   useSentDraft,
 } from "../sites/leave-form.ts";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import { BarGap } from "./BarGap";
 import type { ChecklistOnPhone } from "./checklist.ts";
 import {
   afterSyncLine,
+  attemptOf,
   completeFieldGaps,
   type DraftRecording,
   type DraftSource,
@@ -92,6 +97,8 @@ import {
   closeOutLayoutOf,
   closeOutPanelOf,
   closeOutRoleOf,
+  componentOptionsOf,
+  componentRowOf,
   confirmForProblemOf,
   draftChanges,
   draftOf,
@@ -99,6 +106,7 @@ import {
   gapSummaryOf,
   gapsFromMissing,
   gapText,
+  isValueField,
   listIntroOf,
   listOptionsOf,
   type PickField,
@@ -111,10 +119,12 @@ import {
   type SummaryRow,
   slideReasonOf,
   stepPart,
+  summaryRowsOf,
   timeRowsOf,
   toggleNoParts,
   type WaitingFor,
 } from "./close-out-model.ts";
+import type { CloseOutRead } from "./close-out-read.ts";
 import { checklistCopy, closeOutCopy as words } from "./copy.ts";
 import { codeOf } from "./model.ts";
 import { CompleteBar } from "./SlideToComplete";
@@ -123,6 +133,7 @@ import type {
   CloseOutResult,
   CompleteResult,
   ConfirmResult,
+  confirmWithCloseOut,
   DraftCommandResult,
   DraftIdentity,
   MoveResult,
@@ -146,10 +157,26 @@ export interface PhoneCloseOut {
     order: CloseOutOrder,
     move: WorkOrderMove,
   ) => MoveResult | { ok: false; closeout: CloseOutState };
-  confirmTyped: (id: string) => ConfirmResult;
+  /**
+   * Whether the job takes a confirm or Complete as the phone holds it now, or
+   * a confirm in `confirmFor`'s place. Every press asks it first, before it
+   * checks or saves anything: a sync can land before the page redraws (#1725).
+   */
+  takes: (id: string, confirmFor?: string) => boolean;
+  /** Whether the close-out still says what was on screen, null for none. */
+  unchanged: (id: string, reviewed: CloseOut | null) => boolean;
+  /** Confirm or Done on a completed job; `reviewed` was on screen before `changes`. */
+  confirmTyped: (
+    order: CloseOutOrder,
+    reviewed: CloseOut | null,
+    changes: CloseOutChanges,
+    nowIso: string,
+    known: ComponentsKnown,
+  ) => ReturnType<typeof confirmWithCloseOut>;
   confirmDraft: (
     order: CloseOutOrder,
     expected: DraftIdentity,
+    reviewed: CloseOut | null,
     edits: DraftEdits,
     standIn?: { for: string; reason: ConfirmReason; note: string | null },
   ) => DraftCommandResult;
@@ -159,21 +186,30 @@ export interface PhoneCloseOut {
   discardDraftRefusal: (id: string) => void;
   /** The site's lists and required fields as the phone last pulled them. */
   setting: CloseOutSetting;
+  /** What a failed component can name on this work order (#1725). */
+  components: (order: CloseOutOrder) => ComponentsKnown;
   /** False until the site's first pull lands: then each field is typed (P6, P7). */
   listsKnown: boolean;
   siteCode: string;
   suggestions: (typed: string) => string[];
   lateOf: (workOrderId: string) => boolean;
-  save: (order: CloseOutOrder, changes: CloseOutChanges) => CloseOutResult;
+  save: (
+    order: CloseOutOrder,
+    changes: CloseOutChanges,
+    known: ComponentsKnown,
+  ) => CloseOutResult;
   complete: (
     order: CloseOutOrder & { status: string },
+    reviewed: CloseOut | null,
     changes: CloseOutChanges,
     nowIso: string,
+    known: ComponentsKnown,
   ) => CompleteResult | CloseOutResult;
   confirmFor: (
     workOrderId: string,
     input: { for: string; reason: ConfirmReason; note: string | null },
-  ) => ConfirmResult;
+    reviewed: CloseOut | null,
+  ) => ConfirmResult | { ok: false; problem: "draft_changed" };
 }
 
 /** The shared close-out view (web and phone read it the same way) for this work order. */
@@ -210,9 +246,6 @@ export function closeOutViewFor(input: {
 const typeLabel = (workType: string) =>
   isWorkType(workType) ? workTypeLabels[workType] : workType;
 
-const isValueField = (field: unknown): field is CloseOutValueField =>
-  (closeOutValueFields as readonly unknown[]).includes(field);
-
 /**
  * The close-out sheet (#145 capture-first sheet A, #162 boards P1 to P11):
  * capture, What happened, Parts used, the note and Time, with slide to
@@ -225,6 +258,7 @@ export function CloseOutSheet({
   rule,
   view,
   shown,
+  read,
   sheet,
   personId,
   source,
@@ -250,6 +284,7 @@ export function CloseOutSheet({
   rule: CloseOutRule;
   view: CloseOutView;
   shown: CloseOut | null;
+  read: CloseOutRead;
   sheet: TimeSheet;
   personId: string;
   source: DraftSource;
@@ -264,7 +299,7 @@ export function CloseOutSheet({
   onGoToChecklist?: (id?: string, number?: number, remaining?: number) => void;
   onChecklistBlocked?: () => void;
   mayDecideDraft: boolean;
-  onConfirmForDraft?: (edits: DraftEdits) => void;
+  onConfirmForDraft?: (edits: DraftEdits, reviewed: CloseOut | null) => void;
   draftWaitingFor?: WaitingFor;
   mayKeepFollowUp: boolean;
   onCompleted: () => void;
@@ -284,13 +319,28 @@ export function CloseOutSheet({
   };
   const [tried, setTried] = useState(false);
   const [draftChanged, setDraftChanged] = useState(false);
+  // Opening this is reading it: it shows the whole close-out and the draft.
+  useEffect(() => read.opened(shown, closeOut.draft(order.id)), []);
+  const [stale, setStale] = useState(false);
   const [hubGaps, setHubGaps] = useState<CloseOutGap[]>([]);
   const [saveError, setSaveError] = useState<{
     field: CloseOutValueField;
     text: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [picking, setPicking] = useState<PickField | null>(null);
+  // Opened to confirm a completed job, it never turns into Complete, even if
+  // someone reopens the job under it (#1725).
+  const [toConfirm] = useState(order.status === "complete");
+  const confirming = toConfirm || order.status === "complete";
+  /** The status a confirm or Complete was refused at, till the page hears why. */
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
+  const locked = isLocked(order.status) || refusedAt === order.status;
+  useEffect(() => {
+    if (locked) AccessibilityInfo.announceForAccessibility(words.cantDecide);
+  }, [locked]);
+  const [picking, setPicking] = useState<PickField | "component" | null>(null);
+  const known = useMemo(() => closeOut.components(order), [closeOut, order]);
+  const componentOptions = componentOptionsOf(known, draft.component);
   const scroll = useRef<ScrollViewInstance>(null);
   const at = useRef<Record<string, number>>({});
   const [barHeight, setBarHeight] = useState<number | null>(null);
@@ -356,11 +406,12 @@ export function CloseOutSheet({
     setHubGaps([]);
     setSaveError(null);
     setError(null);
+    setStale(false);
   };
   const keepTyped = () => {
     const keep = draftChanges(draft, shown, true);
     if (Object.keys(keep).length === 0) return true;
-    const saved = closeOut.save(order, keep);
+    const saved = read.write(() => closeOut.save(order, keep, known));
     if (!saved.ok) {
       setSaveError({
         field: saved.field,
@@ -388,6 +439,7 @@ export function CloseOutSheet({
     closeOutChangesProblem(
       draftChanges(draft, shown, true),
       closeOut.setting.lists[order.work_type],
+      known,
     ) !== null;
   const leaveForm = useLeaveForm(wouldLose(), null, keepTyped);
   const leavePick = useLeaveForm(typingOther, null);
@@ -419,7 +471,7 @@ export function CloseOutSheet({
   const showGaps = (summary: ReturnType<typeof gapSummaryOf>) => {
     if (!summary) return;
     const text = `${summary.title}. ${summary.body}`;
-    if (order.status !== "complete") {
+    if (!confirming) {
       goTo(summary.first);
       AccessibilityInfo.announceForAccessibility(text);
     } else toTop(text);
@@ -437,9 +489,29 @@ export function CloseOutSheet({
       });
   };
 
+  /**
+   * What was confirmed isn't what Hum holds now (#1725). Saying so isn't
+   * reading it: they leave, which keeps what they typed, and open this again.
+   */
+  const readAgain = () => {
+    setStale(true);
+    toTop(words.confirmChanged);
+  };
+  /** Says so in the bar when the job takes no confirm or Complete now. */
+  const refused = () => {
+    if (closeOut.takes(order.id)) return false;
+    setRefusedAt(order.status);
+    return true;
+  };
   /** Completes, or shows what stops it; answers whether it completed. */
   const attempt = (): boolean => {
+    if (refused()) return false;
     if (voiceBusy.current) return false;
+    if (!read.stands("closeOut")) {
+      readAgain();
+      return false;
+    }
+    setStale(false);
     if (noChecklist) {
       setTried(true);
       keepTyped();
@@ -463,10 +535,14 @@ export function CloseOutSheet({
       showGaps(gapSummaryOf(local, order.work_type));
       return false;
     }
-    const result = closeOut.complete(
-      order,
-      draftChanges(draft, shown),
-      new Date().toISOString(),
+    const result = read.write(() =>
+      closeOut.complete(
+        order,
+        read.reviewed(),
+        draftChanges(draft, shown),
+        new Date().toISOString(),
+        known,
+      ),
     );
     if (result.ok) {
       onCompleted();
@@ -498,6 +574,8 @@ export function CloseOutSheet({
         field: result.field,
         text: problemText(result.field, result.problem as CloseOutProblem),
       });
+    else if ("problem" in result && result.problem === "cant_confirm")
+      setRefusedAt(order.status);
     else setError(words.completeFailed);
     return false;
   };
@@ -553,6 +631,7 @@ export function CloseOutSheet({
           }
         : null;
   const button = () => {
+    if (refused()) return;
     if (voiceBusy.current) return;
     if (local.length > 0) {
       attempt();
@@ -580,7 +659,12 @@ export function CloseOutSheet({
         <PinnedBarScope
           onBarHeight={setBarHeight}
           bar={
-            order.status === "complete" ? (
+            locked ? (
+              // Nothing to press: Cancel keeps what they typed.
+              <PinnedActionBar>
+                <BarGap title={words.cantDecide} />
+              </PinnedActionBar>
+            ) : confirming ? (
               <PinnedActionBar style={styles.footer}>
                 <PrimaryButton
                   label={
@@ -590,27 +674,39 @@ export function CloseOutSheet({
                   }
                   disabled={voiceBusy.current}
                   onPress={() => {
-                    if (!keepTyped()) return;
-                    const state = closeOut.state(
-                      order,
-                      new Date().toISOString(),
-                    );
-                    if (!state.draftOpen && state.unconfirmed) {
-                      if (state.missing.length > 0) {
-                        setTried(true);
-                        const found = gapsFromMissing(state.missing);
-                        setHubGaps(found);
-                        const first = gapSummaryOf(found, order.work_type);
-                        if (first) toTop(`${first.title}. ${first.body}`);
-                        else setError(words.completeFailed);
-                        return;
-                      }
-                      if (!closeOut.confirmTyped(order.id).ok) {
-                        setError(words.confirmChanged);
-                        return;
-                      }
+                    if (refused()) return;
+                    if (!read.stands("closeOut")) {
+                      readAgain();
+                      return;
                     }
-                    onClose();
+                    const result = read.write(() =>
+                      closeOut.confirmTyped(
+                        order,
+                        read.reviewed(),
+                        draftChanges(draft, shown, true),
+                        new Date().toISOString(),
+                        known,
+                      ),
+                    );
+                    if (result.ok) onClose();
+                    else if ("closeout" in result) {
+                      setTried(true);
+                      const found = gapsFromMissing(result.closeout.missing);
+                      setHubGaps(found);
+                      const first = gapSummaryOf(found, order.work_type);
+                      if (first) toTop(`${first.title}. ${first.body}`);
+                      else setError(words.completeFailed);
+                    } else if ("field" in result && isValueField(result.field))
+                      setSaveError({
+                        field: result.field,
+                        text: problemText(
+                          result.field,
+                          result.problem as CloseOutProblem,
+                        ),
+                      });
+                    else if (result.problem === "cant_confirm")
+                      setRefusedAt(order.status);
+                    else readAgain();
                   }}
                 />
               </PinnedActionBar>
@@ -673,7 +769,8 @@ export function CloseOutSheet({
               </View>
 
               {tried &&
-              order.status === "complete" &&
+              confirming &&
+              !locked &&
               (requiredSteps > 0 || checklistUnknown || noChecklist) ? (
                 <View
                   style={[
@@ -705,7 +802,7 @@ export function CloseOutSheet({
                   ) : null}
                 </View>
               ) : null}
-              {summary && order.status === "complete" ? (
+              {summary && confirming && !locked ? (
                 <View
                   accessibilityLiveRegion="polite"
                   style={[
@@ -771,16 +868,21 @@ export function CloseOutSheet({
                   </HumText>
                 </InfoLine>
               ) : null}
+              {stale && !locked ? (
+                <FieldError text={words.confirmChanged} />
+              ) : null}
               {draftChanged ? (
                 <FieldError text={words.ai.refusalChanged} />
               ) : null}
               {aiDraft ? (
                 <CloseOutAiProposal
-                  key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+                  key={attemptOf(aiDraft)}
                   closeOut={closeOut}
                   order={order}
                   draft={aiDraft}
                   values={values}
+                  read={read}
+                  onChanged={readAgain}
                   source={source}
                   siteName={siteName}
                   timeZone={timeZone}
@@ -788,7 +890,8 @@ export function CloseOutSheet({
                   mayDecide={mayDecideDraft}
                   onConfirmFor={
                     onConfirmForDraft &&
-                    ((edits) => askThenLeave(() => onConfirmForDraft(edits)))
+                    ((edits, reviewed) =>
+                      askThenLeave(() => onConfirmForDraft(edits, reviewed)))
                   }
                   waitingFor={draftWaitingFor}
                   mayKeepFollowUp={mayKeepFollowUp}
@@ -823,7 +926,8 @@ export function CloseOutSheet({
                     {words.aiOff(siteName)}
                   </HumText>
                 </InfoLine>
-              ) : !layout.failure &&
+              ) : !locked &&
+                !layout.failure &&
                 (routineNote || rule.close_automatically) ? (
                 <InfoLine icon="info">
                   <HumText type="body" color={colors.textSecondary}>
@@ -870,9 +974,10 @@ export function CloseOutSheet({
                               }
                             >
                               <PickRow
-                                field={field}
-                                pick={draft[field]}
-                                required={rule.required.includes(field)}
+                                row={pickRowOf(field, draft[field], {
+                                  required: rule.required.includes(field),
+                                  typed: lists === "typed",
+                                })}
                                 typed={lists === "typed"}
                                 gap={gapOf(field)}
                                 refusal={
@@ -882,6 +987,7 @@ export function CloseOutSheet({
                                 }
                                 first={i === 0}
                                 onOpen={() => setPicking(field)}
+                                text={draft[field]?.text ?? ""}
                                 onType={(text) =>
                                   change({
                                     ...draft,
@@ -895,6 +1001,17 @@ export function CloseOutSheet({
                             </View>
                           ),
                         )}
+                        {lists === "lists" && componentOptions ? (
+                          <PickRow
+                            row={componentRowOf(draft.component)}
+                            refusal={
+                              saveError?.field === "component"
+                                ? saveError.text
+                                : null
+                            }
+                            onOpen={() => setPicking("component")}
+                          />
+                        ) : null}
                       </Answers>
                     </View>
                   )}
@@ -1020,14 +1137,45 @@ export function CloseOutSheet({
                 </Box>
               </View>
 
-              {error ? <FieldError text={error} /> : null}
+              {error && !locked ? <FieldError text={error} /> : null}
             </SheetScrollView>
           )}
         </PinnedBarScope>
       </View>
-      {picking ? (
+      {picking === "component" ? (
         <PickListScreen
-          field={picking}
+          title={failedComponentLabel()}
+          options={componentOptions ?? []}
+          intro={words.componentIntro(
+            componentOptions?.some((o) => o.value.kind === "asset")
+              ? (asset?.name ?? null)
+              : null,
+            siteName,
+          )}
+          value={
+            draft.component && {
+              key: componentId(draft.component),
+              text: draft.component.text,
+            }
+          }
+          onPick={({ key }) => {
+            const picked = componentOptions?.find((o) => o.key === key);
+            if (picked) change({ ...draft, component: picked.value });
+            setPicking(null);
+          }}
+          onLeaveOut={
+            draft.component
+              ? () => {
+                  change({ ...draft, component: null });
+                  setPicking(null);
+                }
+              : undefined
+          }
+          onBack={() => setPicking(null)}
+        />
+      ) : picking ? (
+        <PickListScreen
+          title={words.fieldName[picking]}
           options={listOptionsOf(closeOut.setting, order.work_type, picking)}
           intro={listIntroOf(
             closeOut.setting,
@@ -1189,29 +1337,26 @@ function Skeleton() {
 }
 
 function PickRow({
-  field,
-  pick,
-  required,
-  typed,
-  gap,
+  row,
+  typed = false,
+  gap = null,
   refusal,
-  first,
+  first = false,
   onOpen,
+  text = "",
   onType,
 }: {
-  field: PickField;
-  pick: PickValue | null;
-  required: boolean;
-  typed: boolean;
-  gap: CloseOutGap | null;
+  row: ReturnType<typeof pickRowOf>;
+  typed?: boolean;
+  gap?: CloseOutGap | null;
   refusal: string | null;
-  first: boolean;
+  first?: boolean;
   onOpen: () => void;
-  onType: (text: string) => void;
+  text?: string;
+  onType?: (text: string) => void;
 }) {
   const { colors, platform } = useShell();
   const line = useDivider();
-  const row = pickRowOf(field, pick, { required, typed });
   const wrong = gap !== null || refusal !== null;
   const labelColor = wrong ? colors.redlineText : colors.textSecondary;
   const label = (
@@ -1242,7 +1387,7 @@ function PickRow({
         label={row.label.map((s) => s.text).join(" · ")}
         wraps="always"
         submitBehavior="newline"
-        value={pick?.text ?? ""}
+        value={text}
         onChangeText={onType}
         placeholder={row.placeholder}
         error={message ?? undefined}
@@ -1595,9 +1740,11 @@ function Layer({
 /** Room over the keyboard for the line under an empty answer. */
 const emptyLineRoom = spacing["3xl"];
 
+const nothingTyped = () => {};
+
 /** P2: a site list in a stacked sheet, ending in Other, which asks for the words. */
 function PickListScreen({
-  field,
+  title,
   options,
   intro,
   value,
@@ -1607,14 +1754,14 @@ function PickListScreen({
   onBack,
   over = "sheet",
 }: {
-  field: PickField;
+  title: string;
   over?: "page" | "sheet" | "proposal";
   options: ReturnType<typeof listOptionsOf>;
   intro: string;
   value: PickValue | null;
   onPick: (pick: PickValue) => void;
   onLeaveOut?: () => void;
-  onChanged: (changed: boolean) => void;
+  onChanged?: (changed: boolean) => void;
   onBack: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -1623,7 +1770,7 @@ function PickListScreen({
   const [other, setOther] = useState(value?.key === OTHER_KEY);
   const [text, setText] = useState(value?.key === OTHER_KEY ? value.text : "");
   const { changed } = useSentDraft(text);
-  useFormChanged(changed, onChanged);
+  useFormChanged(changed, onChanged ?? nothingTyped);
   const [blank, setBlank] = useState(false);
   const [doneHeight, setDoneHeight] = useState(0);
   useBack(onBack);
@@ -1660,7 +1807,7 @@ function PickListScreen({
               color={colors.textPrimary}
               accessibilityRole="header"
             >
-              {words.fieldName[field]}
+              {title}
             </HumText>
             <HumText type="body" color={colors.textSecondary}>
               {intro}
@@ -1685,8 +1832,8 @@ function PickListScreen({
                   {isOther && other ? (
                     <View style={styles.otherBox}>
                       <Field
-                        label={words.fieldName[field]}
-                        spoken={`${words.fieldName[field]}, ${words.other}`}
+                        label={title}
+                        spoken={`${title}, ${words.other}`}
                         multiline
                         autoFocus
                         value={text}
@@ -1723,6 +1870,9 @@ function PickListScreen({
   );
 }
 
+/** Why the technician can't confirm, as typed so far. */
+export type TypedReason = { reason: ConfirmReason | null; note: string };
+
 /**
  * Confirm in someone's place (Q8, #145-34): why they can't, with Other in
  * words; the person confirming and the reason are recorded. Confirm, never edit.
@@ -1732,43 +1882,83 @@ export function ConfirmForScreen({
   me,
   confirmsDraft = false,
   onChanged,
+  refused,
   onSubmit,
   onCancel,
   over = "page",
+  typed = null,
+  changed = null,
+  onReview,
+  review = null,
 }: {
   who: WaitingFor;
   me: string;
   confirmsDraft?: boolean;
   onChanged: (changed: boolean) => void;
+  /** Leaves this, keeping what they typed, when they can't confirm now. */
+  refused: (typed: TypedReason) => boolean;
   onSubmit: (
     reason: ConfirmReason,
     note: string | null,
   ) => ConfirmResult | DraftCommandResult;
   over?: "page" | "sheet";
   onCancel: () => void;
+  /** What they typed before a new proposal sent them back to the page. */
+  typed?: TypedReason | null;
+  /** What moved on since they read it, which they read again from here. */
+  changed?: "closeOut" | "draft" | null;
+  onReview?: (typed: TypedReason) => void;
+  /** The review, open over this so that what is typed stays. */
+  review?: ReactNode;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
+  const covered = review !== null && platform !== "ios";
   const divider = useDivider();
-  const [reason, setReason] = useState<ConfirmReason | null>(null);
-  const [note, setNote] = useState("");
+  const [reason, setReason] = useState<ConfirmReason | null>(
+    typed?.reason ?? null,
+  );
+  const [note, setNote] = useState(typed?.note ?? "");
   useFormChanged(reason !== null || note !== "", onChanged);
   const [error, setError] = useState<string | null>(null);
   useBack(onCancel);
+  const scroll = useRef<ScrollViewInstance>(null);
+  /** Where what stopped it is on the page, null while nothing says so. */
+  const whyAt = useRef<number | null>(null);
+  const bringWhy = useRef(false);
+  /** It comes last, so the keyboard and its bar can cover it (#1725). */
+  const showWhy = () => {
+    if (whyAt.current === null) return;
+    bringWhy.current = false;
+    scroll.current?.scrollTo({
+      y: Math.max(0, whyAt.current - spacing.lg),
+      animated: !reduceMotion,
+    });
+  };
   const submit = () => {
+    if (refused({ reason, note })) return;
     const problem = confirmForProblemOf(reason, note, who.first);
     if (problem || reason === null) {
       setError(problem);
       return;
     }
     const result = onSubmit(reason, note.trim() === "" ? null : note.trim());
-    if (!result.ok)
-      setError(
-        result.problem === "draft_changed"
-          ? words.ai.refusalChanged
-          : (("field" in result && result.field === "note"
-              ? confirmForProblemOf(reason, note, who.first)
-              : null) ?? words.confirmChanged),
-      );
+    if (result.ok || result.problem === "cant_confirm") return;
+    const aboutReason =
+      "field" in result && result.field === "note"
+        ? confirmForProblemOf(reason, note, who.first)
+        : null;
+    if (aboutReason) {
+      setError(aboutReason);
+      return;
+    }
+    const why =
+      result.problem === "draft_changed"
+        ? words.ai.refusalChanged
+        : words.confirmChanged;
+    setError(why);
+    AccessibilityInfo.announceForAccessibility(why);
+    bringWhy.current = true;
+    showWhy();
   };
   const reasonLabel =
     reason === "other"
@@ -1778,90 +1968,219 @@ export function ConfirmForScreen({
     reason !== null &&
     error !== null &&
     error === confirmForProblemOf(reason, note, who.first);
+  const why =
+    changed === "closeOut"
+      ? words.confirmChanged
+      : changed === "draft"
+        ? words.ai.refusalChanged
+        : aboutNote
+          ? null
+          : error;
+  useEffect(() => {
+    if (!why) whyAt.current = null;
+  }, [why]);
   return (
     <Layer over={over} onClose={onCancel}>
-      <KeyboardRoom>
-        <PinnedBarScope
-          bar={
-            <PinnedActionBar style={styles.footer}>
-              <PrimaryButton
-                label={
-                  confirmsDraft
-                    ? words.ai.confirmAllFor(who.first)
-                    : words.confirmForAct(who.first)
-                }
-                onPress={submit}
-              />
-              <TextButton
-                label={words.cancel}
-                tone="neutral"
-                onPress={onCancel}
-              />
-            </PinnedActionBar>
-          }
-        >
-          {(clearance) => (
-            <SheetScrollView
-              obscured={clearance}
-              contentContainerStyle={[
-                styles.content,
-                clearance === null ? null : { paddingBottom: clearance },
-              ]}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.header}>
-                <HumText
-                  type="title-page"
-                  text={phoneType[platform].recordTitle}
-                  color={colors.textPrimary}
-                  accessibilityRole="header"
-                >
-                  {words.confirmForTitle(who.name)}
-                </HumText>
+      <View
+        style={styles.fill}
+        accessibilityElementsHidden={review !== null}
+        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+      >
+        <KeyboardRoom>
+          <PinnedBarScope
+            bar={
+              <PinnedActionBar style={styles.footer}>
+                <PrimaryButton
+                  label={
+                    confirmsDraft
+                      ? words.ai.confirmAllFor(who.first)
+                      : words.confirmForAct(who.first)
+                  }
+                  onPress={submit}
+                />
+                <TextButton
+                  label={words.cancel}
+                  tone="neutral"
+                  onPress={onCancel}
+                />
+              </PinnedActionBar>
+            }
+          >
+            {(clearance) => (
+              <SheetScrollView
+                ref={scroll}
+                obscured={clearance}
+                contentContainerStyle={[
+                  styles.content,
+                  clearance === null ? null : { paddingBottom: clearance },
+                ]}
+                keyboardShouldPersistTaps="handled"
+              >
+                <View style={styles.header}>
+                  <HumText
+                    type="title-page"
+                    text={phoneType[platform].recordTitle}
+                    color={colors.textPrimary}
+                    accessibilityRole="header"
+                  >
+                    {words.confirmForTitle(who.name)}
+                  </HumText>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.confirmForIntro(who.first)}
+                  </HumText>
+                </View>
+                <View style={styles.section}>
+                  <SectionHead title={words.whyCant(who.first)} trail={null} />
+                  <Box>
+                    {confirmReasons.map((r, i) => {
+                      const choose = () => {
+                        setReason(r);
+                        setError(null);
+                      };
+                      return (
+                        <View key={r} style={i > 0 && divider}>
+                          <ChoiceRow
+                            label={confirmReasonLabels[r]}
+                            chosen={reason === r}
+                            onPress={choose}
+                          />
+                        </View>
+                      );
+                    })}
+                  </Box>
+                </View>
+                <Field
+                  label={reasonLabel}
+                  multiline
+                  value={note}
+                  onChangeText={(next) => {
+                    setNote(next);
+                    setError(null);
+                  }}
+                  accessibilityHint={words.reasonHelp(who.first)}
+                  help={words.reasonHelp(who.first)}
+                  error={aboutNote ? (error ?? undefined) : undefined}
+                />
                 <HumText type="body" color={colors.textSecondary}>
-                  {words.confirmForIntro(who.first)}
+                  {recordedLineOf(me, who.name, reason, note)}
                 </HumText>
-              </View>
-              <View style={styles.section}>
-                <SectionHead title={words.whyCant(who.first)} trail={null} />
-                <Box>
-                  {confirmReasons.map((r, i) => {
-                    const choose = () => {
-                      setReason(r);
+                {why ? (
+                  <View
+                    onLayout={(e) => {
+                      whyAt.current = e.nativeEvent.layout.y;
+                      if (bringWhy.current) showWhy();
+                    }}
+                  >
+                    <FieldError text={why} />
+                  </View>
+                ) : null}
+                {changed && onReview ? (
+                  <PrimaryButton
+                    label={words.ai.review}
+                    tone="secondary"
+                    onPress={() => {
                       setError(null);
-                    };
-                    return (
-                      <View key={r} style={i > 0 && divider}>
-                        <ChoiceRow
-                          label={confirmReasonLabels[r]}
-                          chosen={reason === r}
-                          onPress={choose}
-                        />
-                      </View>
-                    );
-                  })}
-                </Box>
-              </View>
-              <Field
-                label={reasonLabel}
-                multiline
-                value={note}
-                onChangeText={(next) => {
-                  setNote(next);
-                  setError(null);
-                }}
-                accessibilityHint={words.reasonHelp(who.first)}
-                help={words.reasonHelp(who.first)}
-                error={aboutNote ? (error ?? undefined) : undefined}
-              />
-              <HumText type="body" color={colors.textSecondary}>
-                {recordedLineOf(me, who.name, reason, note)}
+                      onReview({ reason, note });
+                    }}
+                  />
+                ) : null}
+              </SheetScrollView>
+            )}
+          </PinnedBarScope>
+        </KeyboardRoom>
+      </View>
+      {review}
+    </Layer>
+  );
+}
+
+/**
+ * The close-out and Hum's proposal to read and nothing else, for someone who
+ * confirms in a technician's place (#1725). It writes nothing: opening it is
+ * the reading, and Back returns to what they were doing.
+ */
+export function CloseOutReview({
+  order,
+  shown,
+  ledger,
+  who,
+  changed,
+  proposal,
+  onBack,
+}: {
+  order: WorkOrderNode;
+  shown: CloseOut | null;
+  ledger: ReturnType<PhoneCloseOut["ledger"]>;
+  /** Null for someone who may edit it themselves, in Close out. */
+  who: WaitingFor | null;
+  /** What moved on since this opened, so reading it takes opening it again. */
+  changed: "closeOut" | "draft" | null;
+  proposal: ReactNode;
+  onBack: () => void;
+}) {
+  const { colors, platform } = useShell();
+  useBack(onBack);
+  const rows = shown ? summaryRowsOf(shown, ledger) : [];
+  return (
+    <Layer over="page" onClose={onBack}>
+      <PinnedBarScope
+        bar={
+          <PinnedActionBar style={styles.footer}>
+            <PrimaryButton
+              label={words.back}
+              tone="secondary"
+              onPress={onBack}
+            />
+          </PinnedActionBar>
+        }
+      >
+        {(clearance) => (
+          <SheetScrollView
+            obscured={clearance}
+            style={styles.fill}
+            contentContainerStyle={[
+              styles.content,
+              clearance === null ? null : { paddingBottom: clearance },
+            ]}
+          >
+            <View style={styles.titleRow}>
+              <HumText
+                type="title-page"
+                text={phoneType[platform].recordTitle}
+                color={colors.textPrimary}
+                accessibilityRole="header"
+              >
+                {words.ai.review}
               </HumText>
-              {error && !aboutNote ? <FieldError text={error} /> : null}
-            </SheetScrollView>
-          )}
-        </PinnedBarScope>
-      </KeyboardRoom>
+              <RecordTag code={codeOf(order)} />
+            </View>
+            {changed ? (
+              <FieldError
+                text={
+                  changed === "closeOut"
+                    ? words.confirmChanged
+                    : words.ai.refusalChanged
+                }
+              />
+            ) : null}
+            {rows.length > 0 ? (
+              <SummaryRows rows={rows} divided={false} />
+            ) : proposal === null ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {words.nothingFilledIn}
+              </HumText>
+            ) : null}
+            {proposal}
+            {who ? (
+              <InfoLine icon="lock">
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.lockNote(who.first)}
+                </HumText>
+              </InfoLine>
+            ) : null}
+          </SheetScrollView>
+        )}
+      </PinnedBarScope>
     </Layer>
   );
 }
@@ -2125,6 +2444,8 @@ export function CloseOutAiProposal({
   order,
   draft,
   values,
+  read,
+  onChanged,
   source,
   siteName,
   timeZone,
@@ -2134,6 +2455,7 @@ export function CloseOutAiProposal({
   onDraftChanged,
   onDecided,
   onConfirmFor,
+  onCantConfirmFor,
   waitingFor,
   mayKeepFollowUp,
 }: {
@@ -2141,6 +2463,9 @@ export function CloseOutAiProposal({
   order: WorkOrderNode;
   draft: AiDraft;
   values: CloseOutValues | null;
+  read: CloseOutRead;
+  /** The close-out isn't the one they read, so nothing was decided. */
+  onChanged: () => void;
   source: DraftSource;
   siteName: string;
   timeZone: string;
@@ -2149,14 +2474,16 @@ export function CloseOutAiProposal({
   beforeDecision?: () => boolean;
   onDraftChanged: () => void;
   onDecided?: () => void;
-  onConfirmFor?: (edits: DraftEdits) => void;
+  onConfirmFor?: (edits: DraftEdits, reviewed: CloseOut | null) => void;
+  /** Says they can't confirm for `waitingFor` now; without it, this does. */
+  onCantConfirmFor?: (who: WaitingFor) => void;
   waitingFor?: WaitingFor;
   mayKeepFollowUp: boolean;
 }) {
   const { colors, fontScale, platform } = useShell();
   const divider = useDivider();
   const [original, showOriginal] = useState(false);
-  const [edits, setEdits] = useState<DraftEdits>({});
+  const edits = read.edits(draft);
   const [editing, setEditing] = useState<ProposalField | null>(null);
   const [changed, setChanged] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -2173,22 +2500,56 @@ export function CloseOutAiProposal({
   const cancelEdit = () => leaveForm(() => setEditing(null));
   const edit = (field: ProposalField, value: DraftProposal[ProposalField]) => {
     if (proposal.kind !== "ready") return;
-    setEdits((was) => {
-      const next = { ...was };
-      if (JSON.stringify(value) === JSON.stringify(proposal.offer[field]))
-        delete next[field];
-      else Object.assign(next, { [field]: value });
-      return next;
-    });
+    const next = { ...edits };
+    if (JSON.stringify(value) === JSON.stringify(proposal.offer[field]))
+      delete next[field];
+    else Object.assign(next, { [field]: value });
+    read.edit(draft, next);
     setError(null);
     setEditing(null);
   };
+  /**
+   * Saves what was typed around the proposal: the close-out now reviewed, or
+   * nothing when that or the draft isn't what was read, or didn't save.
+   */
+  const settled = (): { reviewed: CloseOut | null } | null => {
+    if (!read.stands("closeOut")) {
+      onChanged();
+      return null;
+    }
+    if (!read.stands("draft")) {
+      onDraftChanged();
+      return null;
+    }
+    if (beforeDecision?.() === false) return null;
+    return { reviewed: read.reviewed() };
+  };
+  const refused = (standsInFor?: WaitingFor) => {
+    if (closeOut.takes(order.id, standsInFor?.id)) return false;
+    if (standsInFor && onCantConfirmFor) onCantConfirmFor(standsInFor);
+    else setError(words.cantDecide);
+    return true;
+  };
   const decide = (confirm: boolean) => {
-    if (proposal.kind !== "ready" || beforeDecision?.() === false) return;
-    const result = confirm
-      ? closeOut.confirmDraft(order, draft, offeredEdits(proposal.offer, edits))
+    if (proposal.kind !== "ready" || refused()) return;
+    if (!confirm && !read.stands("draft")) {
+      onDraftChanged();
+      return;
+    }
+    const now = confirm ? settled() : null;
+    if (confirm ? !now : beforeDecision?.() === false) return;
+    const result = now
+      ? read.write(() =>
+          closeOut.confirmDraft(
+            order,
+            draft,
+            now.reviewed,
+            offeredEdits(proposal.offer, edits),
+          ),
+        )
       : closeOut.dismissDraft(order.id, draft);
     if (result.ok) onDecided?.();
+    else if (result.problem === "closeout_changed") onChanged();
     else if (result.problem === "draft_changed") onDraftChanged();
     else
       setError(
@@ -2196,11 +2557,14 @@ export function CloseOutAiProposal({
           isValueField(result.field) &&
           result.field !== "note"
           ? problemText(result.field, result.problem as CloseOutProblem)
-          : ai.refusalChanged,
+          : result.problem === "cant_confirm"
+            ? words.cantDecide
+            : ai.refusalChanged,
       );
   };
   const retry = async () => {
-    if (!online || retrying || beforeDecision?.() === false) return;
+    if (!online || retrying || refused()) return;
+    if (beforeDecision?.() === false) return;
     setRetrying(true);
     setError(null);
     try {
@@ -2404,8 +2768,13 @@ export function CloseOutAiProposal({
                 label={words.confirmFor(waitingFor.first)}
                 tone="secondary"
                 onPress={() => {
-                  if (!needsOmission && beforeDecision?.() !== false)
-                    onConfirmFor(offeredEdits(proposal.offer, edits));
+                  if (refused(waitingFor)) return;
+                  const now = needsOmission ? null : settled();
+                  if (now)
+                    onConfirmFor(
+                      offeredEdits(proposal.offer, edits),
+                      now.reviewed,
+                    );
                 }}
               />
             </>
@@ -2459,7 +2828,7 @@ function ProposalEditor({
   if (field === "problem" || field === "cause" || field === "remedy")
     return (
       <PickListScreen
-        field={field}
+        title={words.fieldName[field]}
         options={listOptionsOf(closeOut.setting, order.work_type, field)}
         intro={listIntroOf(closeOut.setting, order.work_type, field, siteName)}
         value={value && "key" in value ? value : null}

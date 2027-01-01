@@ -99,6 +99,8 @@ export function PrimaryButton({
   disabled = false,
   tone = "primary",
   onPress,
+  onPressIn,
+  onPressOut,
 }: {
   label: string;
   leading?: ReactNode;
@@ -111,6 +113,9 @@ export function PrimaryButton({
    */
   tone?: "primary" | "secondary" | "destructive";
   onPress: () => void;
+  /** The finger's part of a press. A screen reader or key has neither. */
+  onPressIn?: (() => void) | undefined;
+  onPressOut?: (() => void) | undefined;
 }) {
   const shown = loading && loadingLabel ? loadingLabel : label;
   return (
@@ -121,6 +126,8 @@ export function PrimaryButton({
       disabled={disabled}
       busy={loading}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
     />
   );
 }

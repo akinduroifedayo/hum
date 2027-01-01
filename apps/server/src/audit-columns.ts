@@ -28,6 +28,7 @@ import {
   isNotificationKind,
   isPriority,
   isWeekStart,
+  type MachineWord,
   mainPhotoOf,
   notificationEventLabel,
   type RuleAction,
@@ -510,13 +511,13 @@ const composed = (name: string): Shown => ({ name, show: () => UNSHOWN });
 const hidden = (...columns: string[]): Record<string, "hidden"> =>
   Object.fromEntries(columns.map((c) => [c, "hidden"]));
 
-/** A pick from a Problem, Cause or Remedy list: its name as given, or Other with its words (#162). */
+/** A pick from a Problem, Cause or Remedy list: its name as given, or Other with its words (#162). A failed component reads the same (#1725). */
 const pick = (name: string): Shown => ({
   name,
   show: (v) => {
     if (typeof v !== "object" || v === null) return UNSHOWN;
     const { key, text } = v as Record<string, unknown>;
-    if (typeof key !== "string" || typeof text !== "string") return UNSHOWN;
+    if (typeof text !== "string") return UNSHOWN;
     return key === "other"
       ? t("server.audit-columns.pick.show", { text })
       : text;
@@ -1239,6 +1240,54 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.site_ai_setting.features"),
         ),
       },
+      machine_feed: {
+        ...RECORD,
+        ...hidden("site_id", "state_since", "state_by"),
+        name: literal(webText("web.machineFeeds.field.name")),
+        sender_id: person(webText("web.machineFeeds.field.sender")),
+        state: oneOf(webText("web.machineFeeds.audit.state"), {
+          testing: webText("web.machineFeeds.state.testing"),
+          on: webText("web.machineFeeds.state.on"),
+          off: webText("web.machineFeeds.state.off"),
+          restored: webText("web.machineFeeds.state.restored"),
+        }),
+      },
+      machine_signal: {
+        ...RECORD,
+        ...hidden("site_id", "feed_id"),
+        name: literal(webText("web.machineFeeds.signal.name")),
+        asset_id: reference(webText("web.machineFeeds.signal.machine")),
+        meaning: oneOf(webText("web.machineFeeds.signal.meaning"), {
+          state: webText("web.machineFeeds.meaning.state"),
+          fault: webText("web.machineFeeds.meaning.fault"),
+          hours: webText("web.machineFeeds.meaning.hours"),
+          cycles: webText("web.machineFeeds.meaning.cycles"),
+          condition: webText("web.machineFeeds.meaning.condition"),
+        }),
+        measures: literal(webText("web.machineFeeds.signal.measures")),
+        unit: literal(webText("web.machineFeeds.signal.unit")),
+        words: {
+          name: webText("web.machineFeeds.audit.words"),
+          show: (value: unknown) =>
+            Array.isArray(value)
+              ? lines(
+                  (value as MachineWord[]).map((word) =>
+                    "means" in word
+                      ? webText("web.machineFeeds.wordState", {
+                          value: word.value,
+                          state:
+                            word.means === "running"
+                              ? webText("web.machineFeeds.running")
+                              : webText("web.machineFeeds.stopped"),
+                        })
+                      : `${word.value} ${word.text}`,
+                  ),
+                )
+              : notAvailable(),
+        },
+        mapping: count(webText("web.machineFeeds.audit.version")),
+        approved: count(webText("web.machineFeeds.audit.approved")),
+      },
       webhook: {
         ...RECORD,
         ...hidden(
@@ -1335,6 +1384,7 @@ export const AUDIT_COLUMNS = perLanguage(
         lists: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.lists"),
         ),
+        components: composed(t("server.failedComponent.list")),
       },
       approval_rule: {
         ...RECORD,
@@ -1962,6 +2012,7 @@ export const AUDIT_COLUMNS = perLanguage(
         note: literal(
           t("server.audit-columns.AUDIT_COLUMNS.work_order_closeout.note"),
         ),
+        component: pick(sessionText("session.failedComponent.label")),
         confirmed_at: siteTime(
           t(
             "server.audit-columns.AUDIT_COLUMNS.work_order_closeout.confirmed_at",
@@ -3195,6 +3246,12 @@ export const AUDIT_COLUMNS = perLanguage(
         part_bin_id: reference(t("server.audit.partReservation.bin")),
         quantity: count(t("server.audit.partKit.pickedQuantity")),
         staging_spot: literal(t("server.audit.partKit.stagingSpot")),
+      },
+      work_order_part_fill: {
+        ...RECORD,
+        ...hidden("site_id", "work_order_id", "demand_id"),
+        source_id: reference(t("server.audit.partReservation.movedFrom")),
+        quantity: count(t("server.audit.partFill.quantity")),
       },
       serial_spare_repair_cycle: {
         ...RECORD,

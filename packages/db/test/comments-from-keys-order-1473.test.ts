@@ -12,7 +12,7 @@ import { freshDatabase } from "../src/testing.ts";
 // after it. 0171 replaces a function 0169 makes, 0212, 0213, 0214 and 0228 widen the kind check
 // 0171 adds to import_batch_row, 0215 and 0217 add columns after its own, 0217
 // widens the result check it sets, 0224 replaces the import link guard from 0171,
-// and 0231 widens the kind check of a table 0217 makes. 0258 guards a link with
+// and 0231 widens the kind check of a table 0217 makes. 0245 and 0258 guard a link with
 // the function 0169 makes, so an install without 0169 lacks it too.
 // Each order must end the same, and keep every row the install had. Invented
 // sample data only.
@@ -47,11 +47,13 @@ const ORDERS = [
     widens: true,
   },
   {
-    // 0258 and 0261 use 0169's link check.
+    // 0258 and 0261 use 0169's link check, and 0259 its guard.
     late: [
       "0169_import_undo.sql",
       ...LATE_IMPORT_SOURCES,
+      "0245_failed_component.sql",
       "0258_stop_without_work_order.sql",
+      "0259_machine_feeds.sql",
       "0261_pm_coverage_exceptions.sql",
     ],
     adds: [],
