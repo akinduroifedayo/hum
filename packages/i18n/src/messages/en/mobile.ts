@@ -6100,17 +6100,12 @@ export const mobile = {
   "mobile.pm-compliance.siteScope": "{site} · Whole site",
   "mobile.pm-compliance.partOfSite": "part of the site",
   "mobile.pm-compliance.partScope": "{site} · Part of the site",
-  "mobile.pm-compliance.spokenPart":
-    "PM compliance for part of the site is {rate}%. Targets apply to the whole site.",
-  "mobile.pm-compliance.filters.title": "Filters",
   "mobile.pm-compliance.filters.crew": "Crew",
   "mobile.pm-compliance.filters.asset": "Asset",
   "mobile.pm-compliance.filters.location": "Location",
   "mobile.pm-compliance.filters.plan": "PM",
   "mobile.pm-compliance.filters.gone": "Not in these dates",
   "mobile.pm-compliance.filters.unread": "Name not loaded",
-  "mobile.pm-compliance.filters.note":
-    "PM work needing attention still covers the whole site.",
   "mobile.pm-compliance.filters.allCrews": "All crews",
   "mobile.pm-compliance.filters.allAssets": "All assets",
   "mobile.pm-compliance.filters.allLocations": "All locations",
@@ -6131,18 +6126,10 @@ export const mobile = {
   "mobile.pm-compliance.onTarget": "On target",
   "mobile.pm-compliance.noTargetSet": "No target set",
   "mobile.pm-compliance.rate": "{rate}%",
-  "mobile.pm-compliance.doneOnTime": {
-    one: "{onTime} of {count} due cycle was done on time.",
-    other: "{onTime} of {count} due cycles were done on time.",
-  },
   "mobile.pm-compliance.more.summary": {
     one: "{count} on-time cycle short of target",
     other: "{count} on-time cycles short of target",
   },
-  "mobile.pm-compliance.spokenWithState":
-    "PM compliance for the whole site is {rate}%, target at least {target}%: {state}.",
-  "mobile.pm-compliance.spokenNoTarget":
-    "PM compliance for the whole site is {rate}%. No target set.",
   "mobile.pm-compliance.howCounted": "How this is counted",
   "mobile.pm-compliance.nothingDueTitle": "No PM cycles fell due",
   "mobile.pm-compliance.nothingDueBody":
@@ -6157,7 +6144,6 @@ export const mobile = {
   },
   "mobile.pm-compliance.leftBoth":
     "{count} cycles were left out because their PMs were paused or switched off.",
-  "mobile.pm-compliance.changeRange": "Change range",
   "mobile.pm-compliance.cycles": {
     one: "{count} cycle",
     other: "{count} cycles",
@@ -6177,7 +6163,6 @@ export const mobile = {
   "mobile.pm-compliance.note.paused":
     "The PM was paused because its asset was not in service",
   "mobile.pm-compliance.note.switched_off": "The PM was switched off",
-  "mobile.pm-compliance.byCrew": "By crew",
   "mobile.pm-compliance.crewNote":
     "The PM’s default crew at the due point. Targets apply to the whole site.",
   "mobile.pm-compliance.byAsset": "By asset",
@@ -6198,7 +6183,6 @@ export const mobile = {
   "mobile.pm-compliance.showAllPms": "Show all {total} PMs",
   "mobile.pm-compliance.rowOnTime": "{onTime} of {due} on time",
   "mobile.pm-compliance.rowLeftOut": "{count} left out",
-  "mobile.pm-compliance.off.title": "PMs switched off",
   "mobile.pm-compliance.off.note": "{pms} · {cycles} left out",
   "mobile.pm-compliance.off.pms": {
     one: "{count} PM",
@@ -6239,7 +6223,6 @@ export const mobile = {
     "This PM floats from the last completion, so it shows as late, not overdue.",
   "mobile.pm-compliance.status.route":
     "Route checkpoint on {asset}. Counted against that asset, not against the route.",
-  "mobile.pm-compliance.loading": "Loading PM compliance",
   "mobile.pm-compliance.loadFailedPill": "Load failed",
   "mobile.pm-compliance.loadFailed": "Couldn’t load PM compliance",
   "mobile.pm-compliance.errorBody":

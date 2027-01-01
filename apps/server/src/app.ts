@@ -332,6 +332,8 @@ import {
   type ReadyAlternativesService,
   readOpening,
 } from "./ready-alternatives.ts";
+import { mountRepeatBreakdownRoutes } from "./repeat-breakdown-routes.ts";
+import type { RepeatBreakdownsService } from "./repeat-breakdowns.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
 import { mountReportCombinationRoutes } from "./report-combination-routes.ts";
 import {
@@ -1271,6 +1273,7 @@ export function createApp({
     reportLibrary?: ReportLibraryService;
     reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
+    repeatBreakdowns?: RepeatBreakdownsService;
     reportRelationships?: ReportRelationshipsService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
@@ -1388,6 +1391,7 @@ export function createApp({
     reportLibrary,
     reportOverviewViews,
     reportOwnership,
+    repeatBreakdowns,
     reportRelationships,
     reportRuns,
     chartInsights,
@@ -4557,6 +4561,8 @@ export function createApp({
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (pmCoverage) mountPmCoverageRoutes(gate.routes, pmCoverage);
+  if (repeatBreakdowns)
+    mountRepeatBreakdownRoutes(gate.routes, repeatBreakdowns);
   if (reportOverviewViews)
     mountReportOverviewViewRoutes(gate.routes, reportOverviewViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);

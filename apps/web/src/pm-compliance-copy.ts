@@ -42,18 +42,6 @@ export function pmComplianceRangeText(range: PmComplianceRange) {
     : pmComplianceDatesText(range.from, range.to);
 }
 
-/** The card's eyebrow names the range the way the button does, in lower case. */
-export function pmComplianceEyebrow(range: PmComplianceRange, part = false) {
-  if (range.kind === "days")
-    return part
-      ? t("web.pm-compliance.part.eyebrowDays", { count: range.days })
-      : t("web.pm-compliance.eyebrowDays", { count: range.days });
-  const dates = pmComplianceDatesText(range.from, range.to);
-  return part
-    ? t("web.pm-compliance.part.eyebrowDates", { dates })
-    : t("web.pm-compliance.eyebrowDates", { dates });
-}
-
 export function pmCompliancePresentationText(
   presentation: PmCompliancePresentation,
 ) {
@@ -131,32 +119,12 @@ export function pmComplianceJudgement(
   };
 }
 
-export function pmComplianceDoneText(onTime: number, due: number) {
-  return many(
-    due,
-    t("web.pm-compliance.doneOnTimeOne", { onTime, due }),
-    t("web.pm-compliance.doneOnTimeMany", { onTime, due }),
-  );
-}
-
 export function pmComplianceMoreText(count: number) {
   return many(
     count,
     t("web.pm-compliance.moreOne"),
     t("web.pm-compliance.moreMany", { count }),
   );
-}
-
-/** The lifted number, its target and its state, read as one sentence. */
-export function pmComplianceSpokenCard(
-  rate: number,
-  target: number | null,
-  state: PmComplianceState,
-) {
-  const said = pmComplianceStateText(state);
-  return target === null || said === null || state === "no_target_set"
-    ? t("web.pm-compliance.spokenNoTarget", { rate })
-    : t("web.pm-compliance.spokenWithState", { rate, target, state: said });
 }
 
 /** `No PM cycles fell due`'s sentence, with what was left out and why. */

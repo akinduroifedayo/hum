@@ -68,7 +68,13 @@ const screens: {
     file: "pm-compliance/PmComplianceScreens.tsx",
     name: "PM compliance",
     proof:
-      /function ReportSkeleton\(\)[\s\S]*?backgroundColor: colors\.surface,[\s\S]*?<SkeletonBars\b/,
+      /<PmCard title=\{pmPageText\.dueTitle\(\)\}>\s*<PmWaiting\b[\s\S]*?function PmWaiting\([\s\S]*?<SkeletonBars\b/,
+    chain: [
+      [
+        "pm-compliance/PmPageParts.tsx",
+        /export function PmCard\([\s\S]*?backgroundColor: colors\.surface, borderColor/,
+      ],
+    ],
     ground: () => ["surface"],
   },
   {
