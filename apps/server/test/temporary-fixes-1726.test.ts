@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { withActor } from "@hum/db";
+import { createRecord, withActor } from "@hum/db";
 import {
   type AuditEntryView,
   auditDisplayFields,
@@ -14,6 +14,7 @@ import {
   temporaryFixesOn,
 } from "../src/temporary-fixes.ts";
 import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
+import { readyToSchedule } from "./sync-harness.ts";
 import {
   answer,
   kept,
@@ -660,6 +661,121 @@ describe("what a person can't open (#1726)", () => {
     assert.deepEqual((await on(repair)).asked, []);
     const left = await temporaryFixesAt(p.h.appPool, p.person("Vera"), p.site);
     assert.ok(!JSON.stringify(left).includes(order));
+  });
+
+  /** A viewer at both sites, and nothing more. */
+  async function viewerOfBoth(name: string) {
+    await p.member(name, ["Viewer"]);
+    await withActor(p.h.appPool, p.h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: p.otherSite,
+        person_id: p.person(name),
+        roles: ["Viewer"],
+      }),
+    );
+    return (where: string, order: string) =>
+      temporaryFixesOn(p.h.appPool, p.person(name), where, order);
+  }
+
+  /** What `p.linked` makes, at the other site, all by one person there. */
+  async function linkedElsewhere() {
+    const who = await p.member(
+      "Mill lead",
+      ["Planner", "Supervisor"],
+      p.otherSite,
+    );
+    const bay = await withActor(p.h.appPool, p.h.admin, (tx) =>
+      createRecord(tx, "location", { site_id: p.otherSite, name: "Mill bay" }),
+    );
+    const job = async (title: string) => {
+      const made = await p.api(
+        who,
+        "POST",
+        `/api/sites/${p.otherSite}/work-orders`,
+        {
+          asset_id: null,
+          location_id: bay.id,
+          title,
+          work_type: "corrective",
+          sub_type_id: null,
+          description: null,
+          estimated_hours: null,
+          urgency: "normal",
+        },
+      );
+      const id = made.work_order.id as string;
+      await p.move(who, id, "plan", "approved");
+      await readyToSchedule(p.h.appPool, p.person(who), id);
+      await p.move(who, id, "schedule", "planned");
+      await p.move(who, id, "start", "scheduled");
+      return id;
+    };
+    const order = await job("Clamp leaking valve");
+    const repair = await job("Replace valve");
+    const fix = { work_order_id: order, round: 0 };
+    kept(await p.send(who, mark(fix), p.otherSite));
+    kept(await p.send(who, link(fix, repair), p.otherSite));
+    return { fix, order, repair };
+  }
+
+  it("answers for a work order at its own site only, for someone who reads both", async () => {
+    const read = await viewerOfBoth("Vic");
+    const here = await p.linked();
+    const there = await linkedElsewhere();
+    const wrong: Record<string, unknown> = {};
+    for (const [name, own, other, { fix, order, repair }] of [
+      ["Works", p.site, p.otherSite, here],
+      ["Mill", p.otherSite, p.site, there],
+    ] as const) {
+      const made = await read(own, order);
+      assert.ok("fixes" in made, JSON.stringify(made));
+      assert.deepEqual(
+        made.fixes.map((f) => [f.fix, f.repair_ids, f.outstanding]),
+        [[fix, [repair], true]],
+      );
+      assert.deepEqual(made.asked, []);
+      const asked = await read(own, repair);
+      assert.ok("asked" in asked, JSON.stringify(asked));
+      assert.deepEqual(asked, {
+        fixes: [],
+        asked: [{ fix, repair_round: 0, answers: [] }],
+      });
+      wrong[`${name} fix`] = await read(other, order);
+      wrong[`${name} repair`] = await read(other, repair);
+      wrong[`${name} missing`] = await read(other, randomUUID());
+    }
+    const none = { error: "not_found" };
+    assert.deepEqual(wrong, {
+      "Works fix": none,
+      "Works repair": none,
+      "Works missing": none,
+      "Mill fix": none,
+      "Mill repair": none,
+      "Mill missing": none,
+    });
+  });
+
+  it("doesn't answer for a repair at another site because a record here names it", async () => {
+    const read = await viewerOfBoth("Viv");
+    const { order, repair } = await p.linked();
+    await hide(repair);
+    assert.deepEqual(await read(p.site, repair), { error: "not_found" });
+    // The fix it was to resolve is at this site, and still names it.
+    const made = await read(p.site, order);
+    assert.ok("fixes" in made, JSON.stringify(made));
+    assert.deepEqual(made.fixes[0]?.repair_ids, [repair]);
+  });
+
+  it("still hears a mark on a hidden repair, which then resolves nothing", async () => {
+    const { fix, order, repair } = await p.linked();
+    await p.complete(repair, "Luis");
+    kept(await p.send("Luis", answer(fix, repair)));
+    kept(await p.send("Luis", mark({ work_order_id: repair, round: 0 })));
+    await hide(repair);
+    const [seen] = (await on(order)).fixes;
+    assert.equal(seen?.outstanding, true);
+    assert.equal(seen?.resolved_out_of_sight, false);
+    assert.ok(!JSON.stringify(seen).includes(repair));
   });
 });
 

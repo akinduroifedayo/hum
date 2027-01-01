@@ -92,14 +92,20 @@ function recordOf(row: RecordRow): TemporaryFixRecord {
 /**
  * The records and events behind the fixes made on or linked to one work order,
  * or every fix at the site, read in one statement so they fit together. `open`
- * names the work orders among them that this person can open now.
+ * names the work orders among them that this person can open now, and `here`
+ * those of them at this site: a record can name a repair that isn't.
  */
 async function evidenceOf(
   db: Db,
   personId: string,
   siteId: string,
   workOrderId: string | null,
-): Promise<TemporaryFixEvidence & { open: ReadonlySet<string> }> {
+): Promise<
+  TemporaryFixEvidence & {
+    open: ReadonlySet<string>;
+    here: ReadonlySet<string>;
+  }
+> {
   // i18n-ignore: SQL
   const jobs = workOrderId
     ? `SELECT $3::uuid AS id UNION
@@ -109,6 +115,7 @@ async function evidenceOf(
     records: RecordRow[];
     events: unknown[];
     open: string[];
+    here: string[];
   }>(
     `WITH job AS (${jobs}),
      named AS (
@@ -116,7 +123,7 @@ async function evidenceOf(
        SELECT repair_id FROM ${TABLE}
        WHERE work_order_id IN (SELECT id FROM job) AND repair_id IS NOT NULL),
      live AS (
-       SELECT w.id, (${siteVisibleTo("$1")}) AS open
+       SELECT w.id, w.site_id, (${siteVisibleTo("$1")}) AS open
        FROM work_order w JOIN site s ON s.id = w.site_id
        WHERE w.id IN (SELECT id FROM named) AND ${LIVE})
      SELECT
@@ -125,7 +132,8 @@ async function evidenceOf(
           AND (r.repair_id IS NULL OR r.repair_id IN (SELECT id FROM live))) AS records,
        (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.sync_seq), '[]') FROM work_order_event e
         WHERE e.work_order_id IN (SELECT id FROM live)) AS events,
-       ARRAY(SELECT id::text FROM live WHERE open) AS open`,
+       ARRAY(SELECT id::text FROM live WHERE open) AS open,
+       ARRAY(SELECT id::text FROM live WHERE open AND site_id = $2) AS here`,
     [personId, siteId, ...(workOrderId ? [workOrderId] : [])],
   );
   const found = rows[0];
@@ -139,6 +147,7 @@ async function evidenceOf(
       return event;
     }),
     open: new Set(found.open),
+    here: new Set(found.here),
   };
 }
 
@@ -360,13 +369,13 @@ export async function temporaryFixesOn(
   | { error: "not_found" }
 > {
   if (!(await mayRead(db, personId, siteId))) return { error: "not_found" };
-  const { open, ...evidence } = await evidenceOf(
+  const { open, here, ...evidence } = await evidenceOf(
     db,
     personId,
     siteId,
     workOrderId,
   );
-  if (!open.has(workOrderId)) return { error: "not_found" };
+  if (!here.has(workOrderId)) return { error: "not_found" };
   return {
     fixes: temporaryFixes(evidence)
       .filter(({ fix }) => fix.work_order_id === workOrderId)
