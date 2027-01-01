@@ -2177,6 +2177,10 @@ export const web = {
     "Hum didn’t answer. Some or all of it may be saved.",
   "web.guestChoice.checkBody":
     "What you typed is still here. Checking shows what Hum has now and sends nothing.",
+  "web.guestChoice.unavailable": "Work order unavailable",
+  "web.guestChoice.noAccess":
+    "You can’t view this work order. Check with the person who assigned it to you.",
+  "web.guestChoice.cancelled": "This work order was cancelled.",
   "web.guestChoice.checkedInProgress":
     "The work order is still in progress. Review your answers before you complete it.",
   "web.guestChoice.checkedDifferent":

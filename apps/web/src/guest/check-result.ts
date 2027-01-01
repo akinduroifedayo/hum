@@ -1,29 +1,35 @@
 import { scrollParent } from "../activity-return-dom.ts";
 
-/** Keep the check's non-interactive answer at the point of activation.
- * When the comparison collapses the browser may already have clamped
- * scrollTop. Reserve only the space that scrolling alone can't recover. */
-export function placeCheckResult(result: HTMLElement, button: DOMRect) {
+/** Earlier sections (including Similar past fixes) may finish loading after
+ * the check. Reveal only a clipped result, and only while it owns focus. */
+export function watchCheckResult(result: HTMLElement, proposalTop?: number) {
+  if (typeof ResizeObserver === "undefined") return;
   const pane = scrollParent(result);
-  const page = pane === document.scrollingElement;
-  const top = page ? 0 : pane.getBoundingClientRect().top;
-  const bottom = top + (page ? window.innerHeight : pane.clientHeight);
-  const box = result.getBoundingClientRect();
-  const edge = 6;
-  const target = Math.max(
-    top + edge,
-    Math.min(
-      bottom - box.height - edge,
-      button.top + (button.height - box.height) / 2,
-    ),
-  );
-  const scroll = pane.scrollTop + box.top - target;
-  const max = pane.scrollHeight - pane.clientHeight;
-  if (scroll < 0) result.style.marginTop = `${-scroll}px`;
-  if (scroll > max) result.style.marginBottom = `${scroll - max}px`;
-  pane.scrollTop = Math.max(0, scroll);
-  return () => {
-    result.style.marginTop = "";
-    result.style.marginBottom = "";
+  // The proposal itself disappears on confirmation. Align the focused
+  // answer in the available viewport without creating any page space.
+  if (proposalTop !== undefined) {
+    const top =
+      pane === document.scrollingElement ? 0 : pane.getBoundingClientRect().top;
+    result.style.scrollMarginBlockStart = `${Math.max(0, proposalTop - top)}px`;
+    result.scrollIntoView({ block: "start" });
+    result.style.scrollMarginBlockStart = "";
+  }
+  const reveal = () => {
+    if (document.activeElement !== result) return;
+    const area = pane.getBoundingClientRect();
+    const top = pane === document.scrollingElement ? 0 : area.top;
+    const bottom = top + pane.clientHeight;
+    const box = result.getBoundingClientRect();
+    if (box.top < top + 4 || box.bottom > bottom - 4)
+      result.scrollIntoView({ block: "nearest" });
   };
+  const observer = new ResizeObserver(reveal);
+  for (
+    let node: Element | null = result;
+    node && node !== pane;
+    node = node.parentElement
+  )
+    observer.observe(node);
+  reveal();
+  return () => observer.disconnect();
 }

@@ -111,7 +111,7 @@ import {
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
-import { placeCheckResult } from "../guest/check-result.ts";
+import { watchCheckResult } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
@@ -274,7 +274,6 @@ export function CloseOutEditor({
   // The offline note has no Try again; the editor reloads when Hum is back.
   const reconnected = useRef(reconnectWatch(!online));
   const reconnect = useRef(onReconnect);
-  reconnect.current = onReconnect;
   useEffect(() => {
     if (reconnected.current(!online)) reconnect.current();
   }, [online]);
@@ -413,6 +412,24 @@ export function CloseOutEditor({
     checked: boolean;
     version: number | undefined;
   } | null>(null);
+  // The external store can release the final move before onCheck returns,
+  // including on a reconnect. Render its receipt in the same commit that
+  // unlocks the controls. A late callback must never restore an old result.
+  const [previousMove, setPreviousMove] = useState(finalMove);
+  if (previousMove !== finalMove) {
+    setPreviousMove(finalMove);
+    if (
+      previousMove === "check" &&
+      !finalMove &&
+      order.status === "in_progress"
+    )
+      setLocalResult({
+        press: 1,
+        checked: true,
+        version: held?.version,
+        text: t("web.guestChoice.checkedInProgress"),
+      });
+  }
   const result = localResult?.version === held?.version ? localResult : null;
   // Closing a comparison and wrapping the result can both move the actions.
   // Keep the next tap on Save even if the browser already anchored the scroll.
@@ -461,7 +478,7 @@ export function CloseOutEditor({
       typeof document !== "undefined" &&
       document.activeElement === document.body
     )
-      checkMove.current?.focus();
+      checkMove.current?.focus({ preventScroll: true });
   }, [finalMove, checking]);
   // A matching read proves the earlier answers. Only the reconciled
   // editor can say whether there is still work to save.
@@ -469,7 +486,6 @@ export function CloseOutEditor({
     text: string;
     saveOnly?: boolean;
     confirmed?: boolean;
-    statusOnly?: boolean;
   } | null>(null);
   useLayoutEffect(() => {
     if (!receipt || (receipt.confirmed && form.confirmation)) return;
@@ -481,7 +497,9 @@ export function CloseOutEditor({
       checked: true,
       version: held?.version,
       text:
-        dirty && !receipt.statusOnly
+        (isCloseOutDirty(held, form.draft) ||
+          form.followUpEdit !== undefined) &&
+        (!receipt.confirmed || newer.current)
           ? t("web.guestChoice.newer", {
               result: receipt.saveOnly
                 ? t("web.guestChoice.earlier")
@@ -489,28 +507,49 @@ export function CloseOutEditor({
             })
           : receipt.text,
     }));
-  }, [receipt, dirty, held?.version, form.confirmation]);
+  }, [receipt, held, form]);
+  // Changes to the saved list or a proposal disappearing can make the
+  // draft dirty without the guest changing anything after Confirm all.
+  const newer = useRef(false);
+  useLayoutEffect(() => {
+    if (!review?.check) return;
+    newer.current =
+      !!review.unanswered?.edited.size ||
+      (!!form.confirmation &&
+        JSON.stringify(edits) !== JSON.stringify(form.confirmation.edits));
+  }, [review, edits, form.confirmation]);
   const [byProposal, setByProposal] = useState(false);
-  const checkReturn = useRef<{ box: DOMRect | undefined } | null>(null);
-  const startCheck = () => {
+  const [checkHeight, setCheckHeight] = useState(0);
+  const [editingHeight, setEditingHeight] = useState(0);
+  const checkRegion = useRef<HTMLDivElement>(null);
+  const checkReturn = useRef<{ proposalTop?: number | undefined } | null>(null);
+  const startCheck = (automatic: boolean) => {
     const button = document.getElementById?.(`${base}-check`);
     setByProposal(!finalMove && review?.action?.press === "confirm_draft");
-    checkReturn.current = { box: button?.getBoundingClientRect?.() };
+    setEditingHeight(0);
+    setCheckHeight(button?.parentElement?.offsetHeight ?? 0);
+    checkReturn.current = automatic
+      ? null
+      : {
+          proposalTop:
+            review?.action?.press === "confirm_draft"
+              ? button?.getBoundingClientRect?.().top
+              : undefined,
+        };
     setLocalResult(null);
     setChecking(true);
   };
-  const checkAgain = async () => {
+  const checkAgain = async (automatic = false) => {
     if (!online || checking || !onCheck) return null;
-    startCheck();
+    startCheck(automatic);
     const latest = await onCheck();
     setChecking(false);
     if (!latest) checkReturn.current = null;
     return latest;
   };
   useLayoutEffect(() => {
-    if (checking || finalMove || !checkReturn.current || !result?.checked)
-      return;
-    const { box } = checkReturn.current;
+    if (finalMove || !checkReturn.current || !result?.checked) return;
+    const { proposalTop } = checkReturn.current;
     checkReturn.current = null;
     // Focus can already be on another input by the time the read lands.
     // Never send a repeated activation to a write action.
@@ -518,8 +557,69 @@ export function CloseOutEditor({
     const status = document.getElementById?.(`${base}-result`);
     if (!status) return;
     status.focus({ preventScroll: true });
-    if (box) return placeCheckResult(status, box);
-  }, [checking, finalMove, result, base]);
+    return watchCheckResult(status, proposalTop);
+  }, [finalMove, result, base]);
+  const checkChoices = async (automatic = false) => {
+    if (!review?.check) return;
+    const latest = await checkAgain(automatic);
+    if (!latest) {
+      // Disabling Check again can blur it. The same warning stays
+      // mounted on failure, so its usual focus effect won't run.
+      if (!automatic && document.activeElement === document.body)
+        document
+          .getElementById?.(`${base}-review`)
+          ?.focus({ preventScroll: true });
+      return;
+    }
+    setProblem(null);
+    // The detail render has the current row edits. This callback
+    // still has the edits from when Check again was pressed.
+    if (
+      !(
+        review.action?.press === "confirm_draft" &&
+        latest.closeout_draft?.state === "confirmed" &&
+        form.confirmation
+      )
+    )
+      setForm((f) =>
+        checkedChoices(refreshGuest(f, latest.closeout, newId, edits, null)),
+      );
+    const action = review.action;
+    const decided = latest.closeout_draft;
+    if (
+      action?.press === "confirm_draft" &&
+      decided?.state === "confirmed" &&
+      decided.source_media_id === detail.closeout_draft?.source_media_id
+    ) {
+      setReceipt({ text: words.draft.confirmedToast, confirmed: true });
+    } else if (
+      action &&
+      review.unanswered &&
+      seenMatches(review.unanswered.expected, latest.closeout) &&
+      latest.work_order.status === "in_progress" &&
+      (action.press !== "confirm_draft" || decided?.state === "ready")
+    )
+      setReceipt({
+        saveOnly: action.press === "save",
+        text:
+          action.press === "complete" && latest.closeout?.confirmed_at
+            ? t("web.guestChoice.confirmedIncomplete")
+            : checkedMessage(action.press, action.noteOnly),
+      });
+    else if (latest.work_order.status === "in_progress")
+      setReceipt({
+        text:
+          review.unanswered &&
+          !seenMatches(review.unanswered.expected, latest.closeout)
+            ? t("web.guestChoice.checkedDifferent")
+            : t("web.guestChoice.checkedInProgress"),
+      });
+  };
+  reconnect.current = () => {
+    if (!review?.check || !onCheck) return onReconnect();
+    onRetryLists();
+    if (!checking) void checkChoices(true);
+  };
   const choices =
     review &&
     choiceControls(
@@ -532,62 +632,7 @@ export function CloseOutEditor({
         setLocalResult(null);
         setForm((f) => (f.review === review ? { ...f, review: next } : f));
       },
-      async () => {
-        const latest = await checkAgain();
-        if (!latest) {
-          // Disabling Check again can blur it. The same warning stays
-          // mounted on failure, so its usual focus effect won't run.
-          if (document.activeElement === document.body)
-            document.getElementById?.(`${base}-review`)?.focus();
-          return;
-        }
-        setProblem(null);
-        // The detail render has the current row edits. This callback
-        // still has the edits from when Check again was pressed.
-        if (
-          !(
-            review.action?.press === "confirm_draft" &&
-            latest.closeout_draft?.state === "confirmed" &&
-            form.confirmation
-          )
-        )
-          setForm((f) =>
-            checkedChoices(
-              refreshGuest(f, latest.closeout, newId, edits, null),
-            ),
-          );
-        const action = review.action;
-        const decided = latest.closeout_draft;
-        if (
-          action?.press === "confirm_draft" &&
-          decided?.state === "confirmed" &&
-          decided.source_media_id === detail.closeout_draft?.source_media_id
-        ) {
-          setReceipt({ text: words.draft.confirmedToast, confirmed: true });
-        } else if (
-          action &&
-          review.unanswered &&
-          seenMatches(review.unanswered.expected, latest.closeout) &&
-          latest.work_order.status === "in_progress" &&
-          (action.press !== "confirm_draft" || decided?.state === "ready")
-        )
-          setReceipt({
-            saveOnly: action.press === "save",
-            text:
-              action.press === "complete" && latest.closeout?.confirmed_at
-                ? t("web.guestChoice.confirmedIncomplete")
-                : checkedMessage(action.press, action.noteOnly),
-          });
-        else if (latest.work_order.status === "in_progress")
-          setReceipt({
-            text:
-              review.unanswered &&
-              !seenMatches(review.unanswered.expected, latest.closeout)
-                ? t("web.guestChoice.checkedDifferent")
-                : t("web.guestChoice.checkedInProgress"),
-            statusOnly: true,
-          });
-      },
+      () => void checkChoices(),
       online && !checking,
       detail.closeout_draft?.state === "ready",
       saveForLater,
@@ -725,6 +770,18 @@ export function CloseOutEditor({
 
   const edit = (next: CloseOutDraft) => {
     if (submitted) return;
+    // Clearing the receipt while typing must not collapse the last row
+    // and pull the actions under the guest's finger at the scroll limit.
+    if (result?.checked && !byProposal && checkRegion.current) {
+      const region = checkRegion.current;
+      const pane = scrollParent(region);
+      if (
+        pane.scrollTop > 0 &&
+        pane.scrollHeight - pane.scrollTop - pane.clientHeight <
+          region.offsetHeight
+      )
+        setEditingHeight(region.offsetHeight);
+    }
     setLocalResult(null);
     setForm((form) => {
       const changed = saveForLater
@@ -872,6 +929,7 @@ export function CloseOutEditor({
       document.activeElement?.id === `${base}-${press}`
     )
       pressedControl.current = document.activeElement;
+    setEditingHeight(0);
     attempt.current = {
       press,
       partial: false,
@@ -1077,7 +1135,9 @@ export function CloseOutEditor({
       if (guest && source && unansweredSave(result.error))
         setForm((f) => ({
           ...f,
-          confirmation: { source, offer: proposal.offer, edits: offered },
+          // Compare later edits with the visible controls at the press.
+          // The wire command also includes omissions for moved fields.
+          confirmation: { source, offer: proposal.offer, edits },
         }));
       return fail(result.error);
     }
@@ -1217,6 +1277,9 @@ export function CloseOutEditor({
 
   // Keep the result beside the group that contained Check again, even
   // when confirming the proposal removes its controls.
+  const atProposal = review?.check ? choices?.inProposal : byProposal;
+  const regionHeight =
+    checking || result?.checked ? checkHeight : editingHeight;
   const recoveryStatus = guest && (
     <div
       className="co-recovery-result"
@@ -1252,31 +1315,33 @@ export function CloseOutEditor({
         <p className="co-needs">{layout.needs}</p>
       </div>
 
-      {proposal && !finalMove ? (
-        <CloseOutProposal
-          view={proposal}
-          moved={moved}
-          choiceSummary={choices?.inProposal ? choices.summary : null}
-          choiceInstruction={choices?.proposalInstruction}
-          choiceLocked={!!choices?.locked}
-          choiceHelp={helper}
-          confirmId={`${base}-confirm_draft`}
-          decide={mayDecideDraft}
-          lists={lists}
-          edits={edits}
-          onEdits={(next) => {
-            setLocalResult(null);
-            setEdits(next);
-          }}
-          busy={draftBusy}
-          online={online && !saving && !savingGuest}
-          onConfirmAll={() => void confirmAll()}
-          onDismiss={() => void dismiss()}
-          onRetry={mayDecideDraft ? () => void retry() : undefined}
-        />
-      ) : null}
+      <div className="co-proposal-region">
+        {proposal && !finalMove ? (
+          <CloseOutProposal
+            view={proposal}
+            moved={moved}
+            choiceSummary={choices?.inProposal ? choices.summary : null}
+            choiceInstruction={choices?.proposalInstruction}
+            choiceLocked={!!choices?.locked}
+            choiceHelp={helper}
+            confirmId={`${base}-confirm_draft`}
+            decide={mayDecideDraft}
+            lists={lists}
+            edits={edits}
+            onEdits={(next) => {
+              setLocalResult(null);
+              setEdits(next);
+            }}
+            busy={draftBusy}
+            online={online && !saving && !savingGuest}
+            onConfirmAll={() => void confirmAll()}
+            onDismiss={() => void dismiss()}
+            onRetry={mayDecideDraft ? () => void retry() : undefined}
+          />
+        ) : null}
 
-      {byProposal && recoveryStatus}
+        {atProposal && recoveryStatus}
+      </div>
       {setting.kind === "loading" ? (
         <p className="co-muted" role="status">
           {words.loadingLists(siteName)}
@@ -1525,7 +1590,6 @@ export function CloseOutEditor({
         {errors.note ? <p className="co-error">{errors.note}</p> : null}
       </div>
 
-      {!byProposal && recoveryStatus}
       {!finalMove && followUpWarning ? (
         <div className="wo-note is-redline">
           <Icon id="alert" size={16} />
@@ -1548,33 +1612,34 @@ export function CloseOutEditor({
         </div>
       ) : null}
 
-      {finalMove === "check" ? (
-        <div className="co-choice-summary" role="alert">
-          <strong className="co-choice-line">
-            <Icon id="warning" size={18} />
-            {t("web.guestChoice.moveUnanswered")}
-          </strong>
-          <p>{t("web.guestChoice.moveCheck")}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            ref={checkMove}
-            id={`${base}-check`}
-            disabled={!online || checking}
-            onClick={async () => {
-              const latest = await checkAgain();
-              if (latest?.work_order.status === "in_progress")
-                setReceipt({
-                  text: t("web.guestChoice.checkedInProgress"),
-                  statusOnly: true,
-                });
-            }}
-          >
-            {t("web.guestChoice.check")}
-          </button>
-        </div>
-      ) : null}
-      {choices && !choices.inProposal ? choices.summary : null}
+      <div
+        ref={checkRegion}
+        className="co-check-region"
+        data-reserved={(!!regionHeight && !atProposal) || undefined}
+        style={{ minHeight: (!atProposal && regionHeight) || undefined }}
+      >
+        {!atProposal && recoveryStatus}
+        {finalMove === "check" ? (
+          <div className="co-choice-summary" role="alert">
+            <strong className="co-choice-line">
+              <Icon id="warning" size={18} />
+              {t("web.guestChoice.moveUnanswered")}
+            </strong>
+            <p>{t("web.guestChoice.moveCheck")}</p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              ref={checkMove}
+              id={`${base}-check`}
+              disabled={!online || checking}
+              onClick={() => void checkAgain()}
+            >
+              {t("web.guestChoice.check")}
+            </button>
+          </div>
+        ) : null}
+        {choices && !choices.inProposal ? choices.summary : null}
+      </div>
       <div className="co-actions">
         <button
           id={`${base}-complete`}

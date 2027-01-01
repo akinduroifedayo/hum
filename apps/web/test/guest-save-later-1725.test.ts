@@ -416,6 +416,7 @@ async function open(server: ReturnType<typeof hum>) {
     },
     // The mounted driver reads useSyncExternalStore snapshots without
     // subscribing. Render again to read a reply received by the editor.
+    renderShell: () => shell.update(signedIn),
     discardIntro: () => {
       shell.update(signedIn);
       return one(shell.tree(), "LeaveDialog").props.intro;
@@ -6754,6 +6755,96 @@ describe("guest recovery across visits", () => {
     assert.deepEqual(groupNames(), before);
   });
   describe("repeating Check again", () => {
+    it("reports the automatic reconnect read of an unanswered comparison once", async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      const reads = server.reads;
+      for (const value of [false, true]) {
+        Object.defineProperty(navigator, "onLine", {
+          value,
+          configurable: true,
+        });
+        guest.renderShell();
+        await guest.settled();
+      }
+      assert.equal(server.reads, reads + 1);
+      assert.equal(supplied.length, 1);
+      assert.equal(checkedResult(guest), words.savedForLater);
+    });
+
+    it("reports a dropped move when reconnect releases the editor before the check callback", async () => {
+      const server = hum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.fail.move = DOWN;
+      await complete(guest);
+      server.hold = true;
+      guest.tap("Check again");
+      await guest.settled();
+      server.hold = false;
+      guest.ask();
+      await guest.settled();
+      assert.match(checkedResult(guest) ?? "", /still in progress/);
+      guest.note("Later");
+      server.waiting.shift()?.();
+      await guest.settled();
+      assert.equal(guest.shows.note, "Later");
+      assert.equal(server.attempts.length, 1);
+    });
+
+    for (const status of ["complete", "cancelled"])
+      for (const press of ["save", "complete", "proposal"]) {
+        it(`announces staff status ${status} after an unanswered ${press}`, async () => {
+          const { server, outcomes, supplied } = guardedHum();
+          if (press === "proposal") server.extra = independentProposal();
+          if (press === "complete")
+            server.write({
+              problem: leaking,
+              cause: wear,
+              remedy: replaced,
+              parts_used: [],
+            });
+          const guest = await open(server);
+          guest.note(NOTE);
+          server.write({ note: "Staff" });
+          guest.ask();
+          await guest.settled();
+          guest.choice("note").onChange();
+          if (press === "proposal") {
+            Object.assign(server.works, {
+              confirmCloseOut: async () => {
+                server.extra.closeout_draft.state = "confirmed";
+                return DOWN;
+              },
+            });
+            guest.draft("ConfirmAll");
+            await guest.settled();
+          } else {
+            outcomes.push("commit-and-lose");
+            await guest.press(
+              press === "save" ? words.saveForLater : words.complete,
+            );
+          }
+          server.become(status);
+          await guest.press("Check again");
+          assert.equal(supplied.length, 1);
+          assert.ok(!guest.parts.includes("CloseOutEditor"));
+          assert.ok(
+            elements(guest.work()).some(
+              (row) =>
+                row.props.role === "status" &&
+                String(row.props.children).toLowerCase().includes(status),
+            ),
+          );
+        });
+      }
     for (const moved of [false, true]) {
       it(`restores lost focus after a failed check, moved focus=${moved}`, async () => {
         const { server, outcomes, supplied } = guardedHum();
@@ -6775,7 +6866,8 @@ describe("guest recovery across visits", () => {
           body,
           activeElement: guest.control("Check again"),
           getElementById: (id: string) => ({
-            focus: () => Object.assign(document, { activeElement: { id } }),
+            focus: (options?: FocusOptions) =>
+              Object.assign(document, { activeElement: { id, ...options } }),
           }),
         });
         server.hold = true;
@@ -6795,6 +6887,11 @@ describe("guest recovery across visits", () => {
         if (moved) assert.equal(document.activeElement, elsewhere);
         else {
           assert.equal(document.activeElement?.id, summary.props.id);
+          assert.ok(document.activeElement);
+          assert.equal(
+            Reflect.get(document.activeElement, "preventScroll"),
+            true,
+          );
           assert.equal(summary.props.tabIndex, -1);
           assert.equal(summary.type, "div");
         }
@@ -7028,6 +7125,7 @@ describe("guest recovery across visits", () => {
       server.fail.detail = { ok: false, error: { error: "role_refused" } };
       await guest.press("Check again");
       assert.ok(guest.parts.includes("Retry"));
+      assert.equal(one(guest.work(), "Retry").props.denied, true);
       assert.ok(!guest.parts.includes("CloseOutEditor"));
       server.blank();
       await guest.retry();
@@ -7837,8 +7935,7 @@ describe("guest recovery across visits", () => {
         await guest.settled();
         assert.equal(supplied.length, 1);
         assert.equal(guest.shows.note, newer);
-        if (!partial)
-          assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
+        assert.match(checkedResult(guest) ?? "", /newer edits aren’t saved/);
         if (partial) {
           assert.equal(guest.choice("cause").checked, false);
           assert.equal(guest.control(words.saveForLater).disabled, true);

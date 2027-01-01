@@ -123,6 +123,7 @@ type GuestSession = Session & { guest: { ends_on: string } };
  */
 interface WorkPage {
   access: "checking" | "open" | "failed";
+  denied: boolean;
   held: boolean;
   value: WorkOrderDetail | null;
   /** Identity of the last failed PATCH when this detail GET started. */
@@ -132,6 +133,7 @@ interface WorkPage {
   counting: CountWindow | null;
 }
 const OPENING: WorkPage = {
+  denied: false,
   access: "checking",
   held: false,
   value: null,
@@ -552,16 +554,26 @@ export function GuestShell({
 }
 
 function Retry({
+  denied,
   offline,
   onRetry,
 }: {
   offline: boolean;
+  denied?: boolean;
   onRetry: () => void;
 }) {
   return (
     <LoadFailed
-      title={guestCopy.loadFailedTitle}
-      body={offline ? statesCopy.connectGuestWork : statesCopy.serverBody}
+      title={
+        denied ? t("web.guestChoice.unavailable") : guestCopy.loadFailedTitle
+      }
+      body={
+        denied
+          ? t("web.guestChoice.noAccess")
+          : offline
+            ? statesCopy.connectGuestWork
+            : statesCopy.serverBody
+      }
       offline={offline}
       onRetry={onRetry}
       className="guest-panel"
@@ -767,7 +779,8 @@ function Work({
       completeStatus.current
     ) {
       focusComplete.current = false;
-      completeStatus.current.focus();
+      if (document.activeElement === document.body)
+        completeStatus.current.focus();
     }
   }, [page]);
   const [recovery, setRecovery] = useState<ReturnType<GuestSaves["recover"]>>();
@@ -872,10 +885,21 @@ function Work({
             ...was.doubt,
             ...(opens || !was.value ? unsure : differs(was.value, value)),
           ];
-      if (next.work_order.status === "complete" && saves.completion())
+      if (
+        (next.work_order.status === "complete" ||
+          next.work_order.status === "cancelled") &&
+        (saves.completion() || was.value?.work_order.status === "in_progress")
+      )
         focusComplete.current = true;
       setRecovery(saves.recover(next));
-      show({ access: "open", held: true, value: next, doubt, readAfterPatch });
+      show({
+        access: "open",
+        denied: false,
+        held: true,
+        value: next,
+        doubt,
+        readAfterPatch,
+      });
       const landed = onStanding(
         id,
         next.media.flatMap((media) => (media.verified_at ? media.id : [])),
@@ -970,10 +994,10 @@ function Work({
         saves.invalidate();
         retract(id);
         onStanding(id, null);
-        show({ ...OPENING, access: "failed" });
+        show({ ...OPENING, access: "failed", denied: true });
       }
       // A reload that couldn't be made leaves the page, and what is typed on it.
-      else if (asking && !open) show({ access: "failed" });
+      else if (asking && !open) show({ access: "failed", denied: false });
       else if (open && value) setRecovery(saves.recover(value));
       return got;
     },
@@ -1142,7 +1166,11 @@ function Work({
         {guestCopy.loading}
       </p>
     ) : page.access === "failed" ? (
-      <Retry offline={!online} onRetry={() => void load()} />
+      <Retry
+        denied={page.denied}
+        offline={!online}
+        onRetry={() => void load()}
+      />
     ) : null;
   const value = page.value;
   if (!page.held || !value)
@@ -1472,9 +1500,16 @@ function Work({
           <h1 className="guest-title">{order.title}</h1>
           <StatusPill status={order.status} />
         </header>
-        {order.status === "complete" ? (
-          <p className="guest-note" tabIndex={-1} ref={completeStatus}>
-            {guestCopy.waiting}
+        {order.status === "complete" || order.status === "cancelled" ? (
+          <p
+            className="guest-note"
+            role="status"
+            tabIndex={-1}
+            ref={completeStatus}
+          >
+            {order.status === "complete"
+              ? guestCopy.waiting
+              : t("web.guestChoice.cancelled")}
           </p>
         ) : null}
         {value.guest_rejections?.length ? (

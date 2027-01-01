@@ -7,6 +7,7 @@
   position: absolute;
 }
 .co-recovery-result:focus {
+  scroll-margin-block: var(--space-md);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 8px;
@@ -694,5 +695,20 @@
 .co-choice-plain > div,
 .co-choice-plain > div > div,
 .co-choice-plain > div > div > div {
+  display: contents;
+}
+
+/* The unanswered warning and its answer share one grid position. Keep
+   the action row below the old tap target even when scrolling clamps. */
+.co-check-region {
+  display: grid;
+  align-content: end;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.co-proposal-region,
+.co-check-region:not([data-reserved]):not(
+  :has(> .co-choice-summary, > .co-recovery-result:not(:empty))
+) {
   display: contents;
 }
