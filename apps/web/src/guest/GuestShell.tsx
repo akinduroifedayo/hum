@@ -62,7 +62,7 @@ import { Toast } from "../shell/Toast.tsx";
 import { ToastRegion } from "../shell/ToastRegion.tsx";
 import { similarScopeOf } from "../similar-fixes-model.ts";
 import { statesCopy } from "../states-copy.ts";
-import { draftLeaveIntro, unsavedDraft } from "../unsaved-draft.ts";
+import { draftLeaveIntro } from "../unsaved-draft.ts";
 import {
   CloseOutEditor,
   type CloseOutSettingState,
@@ -339,6 +339,7 @@ export function GuestShell({
       setPage("today");
       setRequestLink(false);
     }, []),
+    () => given.saves,
   );
   /** Orders all that the guest does, and what is read of it. */
   const clock = useRef(0);
@@ -448,10 +449,9 @@ export function GuestShell({
     };
   }, [visit, tick, saves, photos, notices, setOpen, follow]);
   const labels = { today: guestCopy.today, account: guestCopy.account };
-  const draft = leaving ? unsavedDraft() : null;
-  const pendingDiscard = useSyncExternalStore(
+  const discardStatus = useSyncExternalStore(
     saves.subscribePending,
-    () => draft === "close-out" && given.saves.pendingSave(),
+    () => leaving?.scope.status() ?? null,
   );
 
   const statusBar = (
@@ -519,18 +519,19 @@ export function GuestShell({
         </div>
       </main>
       {nav === "bar" ? null : statusBar}
-      {leaving ? (
+      {leaving?.owner === given.saves ? (
         <LeaveDialog
           intro={
-            pendingDiscard
+            discardStatus === "pending"
               ? t("web.guest.leavePendingSave")
-              : draftLeaveIntro(draft ?? "close-out")
+              : discardStatus === "failed"
+                ? t("web.guest.leaveRecoverableSave")
+                : discardStatus === "saved"
+                  ? t("web.guest.leaveFinishedSave")
+                  : draftLeaveIntro(leaving.draft)
           }
           onStay={leaving.stay}
-          onLeave={() => {
-            given.saves.forget();
-            leaving.go();
-          }}
+          onLeave={leaving.go}
         />
       ) : null}
       <ToastRegion />

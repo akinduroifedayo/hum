@@ -33,6 +33,7 @@ interface Save {
   rebased: Map<keyof CloseOutChanges, number>;
   pending?: { values: CloseOutValues; origins: PartOrigins };
   failure?: WorkOrdersFailure;
+  saved?: true;
   from: object;
 }
 
@@ -48,8 +49,7 @@ export function guestSaves() {
   const saves = new Map<string, Save>();
   const proposals = new Map<string, Pick<Editor, "proposal" | "edits">>();
   const editors = new Map<string, Editor>();
-  // The leave dialog belongs to the shell. A reply in the editor can
-  // change what Discard covers while that dialog is still open.
+  // A reply can change the open dialog’s status, never its scope.
   const listeners = new Set<() => void>();
   function pendingChanged() {
     for (const notify of listeners) notify();
@@ -82,17 +82,33 @@ export function guestSaves() {
       let original: CloseOutForm | undefined;
       const pendingSave = () => !!saves.get(id)?.pending;
       const canSubmit = () => open() && !pendingSave();
-      const forget = () => {
+      const forget = (keep?: Save) => {
         if (!open()) return;
         // Discard owns the unsent edits even while the submitted answers
         // still belong to a pending request.
         proposals.delete(id);
         editors.delete(id);
-        if (!pendingSave()) saves.delete(id);
+        if (!pendingSave() && saves.get(id) !== keep) saves.delete(id);
       };
       return {
         canSubmit,
-        pendingSave,
+        // Bind the promise of recovery to the exact request at opening.
+        // Never put a deleted or superseded request back into the map.
+        prepareDiscard(closeOut: boolean) {
+          const request = saves.get(id);
+          const keep = closeOut && request?.pending ? request : undefined;
+          return {
+            current: () =>
+              open() && (!saves.has(id) || saves.get(id) === request),
+            status() {
+              if (!keep) return null;
+              if (keep.saved) return "saved";
+              if (saves.get(id) !== keep) return null;
+              return keep.pending ? "pending" : "failed";
+            },
+            discard: () => forget(keep),
+          };
+        },
         begin(form: CloseOutForm) {
           if (!canSubmit()) return;
           original = form;
@@ -214,8 +230,10 @@ export function guestSaves() {
               got.error.error,
             )
           ) {
-            if (got.ok) saves.delete(id);
-            else clear(id);
+            if (got.ok) {
+              save.saved = true;
+              saves.delete(id);
+            } else clear(id);
           } else save.failure = got.error;
           if (saveForLater) pendingChanged();
           // Complete's failure notice already asks the reopened page to read.

@@ -420,6 +420,7 @@ async function open(server: ReturnType<typeof hum>) {
       shell.update(signedIn);
       return one(shell.tree(), "LeaveDialog").props.intro;
     },
+    dialog: () => one(shell.tree(), "LeaveDialog").props,
     discard: () => one(shell.tree(), "LeaveDialog").props.onLeave(),
     alert: () => {
       const alert = elements(usable()).find((e) => e.props.role === "alert");
@@ -6780,19 +6781,89 @@ describe("guest recovery across visits", () => {
     });
   }
 
-  it("returns to ordinary Discard when the save fails with the dialog open", async () => {
+  async function leaveWhileSaving() {
     const server = hum();
+    server.extra = independentProposal();
     const guest = await open(server);
     guest.note(NOTE);
     server.queue = true;
     await guest.press(words.saveForLater);
-    guest.follow(OTHER);
-    assert.notEqual(guest.discardIntro(), ordinaryDiscard);
-    server.queue = false;
-    server.fail.edit = DOWN;
-    await server.requests.shift()?.process();
+    guest.proposal().onEdits({ problem: null });
     await guest.settled();
+    guest.follow(OTHER);
+    const dialog = guest.dialog();
+    assert.notEqual(dialog.intro, ordinaryDiscard);
+    server.queue = false;
+    const reply = async (failed: boolean) => {
+      if (failed) server.fail.edit = DOWN;
+      await server.requests.shift()?.process();
+    };
+    return { server, guest, dialog, reply };
+  }
+
+  for (const redraw of [false, true]) {
+    for (const failed of [true, false]) {
+      it(`keeps Discard scoped to the submitted note across settlement, failed=${failed}, redraw=${redraw}`, async () => {
+        const { server, guest, dialog, reply } = await leaveWhileSaving();
+        await reply(failed);
+        if (redraw) await guest.settled();
+        else await land(); // Let the reply settle without rendering the dialog again.
+        const current = redraw ? guest.discardIntro() : undefined;
+        if (redraw) guest.discard();
+        else dialog.onLeave();
+        guest.leave();
+        await guest.reopen();
+        assert.equal(guest.shows.note, NOTE);
+        assert.equal(guest.proposal().edits.problem, undefined);
+        assert.equal(server.attempts.length, 1);
+        assert.equal(server.stored?.note, failed ? undefined : NOTE);
+        if (redraw)
+          assert.equal(
+            current,
+            failed
+              ? "Discard removes only unsent changes. Reopen this job in this tab to recover the answers you sent."
+              : "The answers you sent were saved. Discard removes only unsent changes.",
+          );
+        if (!failed) assert.equal(unsavedDraft(), null);
+      });
+    }
+  }
+
+  it("ends the original Discard scope on Keep editing and ignores stale callbacks", async () => {
+    const { server, guest, dialog, reply } = await leaveWhileSaving();
+    await reply(true);
+    await guest.settled();
+    dialog.onStay();
+    assert.equal(guest.shows.note, NOTE);
+    assert.equal(guest.proposal().edits.problem, null);
+    guest.note("Later edit");
+    guest.follow(OTHER);
     assert.equal(guest.discardIntro(), ordinaryDiscard);
+    dialog.onLeave();
+    assert.equal(guest.page.id, WO);
+    guest.discard();
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.shows.note, "");
+    assert.equal(guest.proposal().edits.problem, undefined);
+    assert.equal(server.attempts.length, 1);
+  });
+
+  it("a stale Discard cannot navigate away from another job", async () => {
+    const { guest, dialog, reply, server } = await leaveWhileSaving();
+    dialog.onLeave();
+    guest.leave();
+    const third = "c0000000-0000-4000-8000-00000000000c";
+    await guest.reopen(third);
+    await reply(true);
+    await guest.settled();
+    guest.note("Other job");
+    dialog.onLeave();
+    assert.equal(guest.page.id, third);
+    assert.equal(guest.shows.note, "Other job");
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.shows.note, NOTE);
     assert.equal(server.attempts.length, 1);
   });
 

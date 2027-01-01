@@ -4,7 +4,8 @@ import { createTraversal } from "../activity-traversal.ts";
 import { emailLink, workOrderAddress, workOrderLink } from "../links.ts";
 import { clearAddress, followAddress, setAddress } from "../order-address.ts";
 import { tabNavigation } from "../shell/activity-history.ts";
-import { unsavedDraft } from "../unsaved-draft.ts";
+import { type UnsavedDraft, unsavedDraft } from "../unsaved-draft.ts";
+import type { GuestSaves } from "./close-out-saves.ts";
 
 const linkedOrder = () =>
   emailLink(window.location.search)
@@ -12,6 +13,9 @@ const linkedOrder = () =>
     : (workOrderLink(window.location.search)?.id ?? null);
 
 interface Leaving {
+  owner: GuestSaves;
+  draft: UnsavedDraft;
+  scope: ReturnType<GuestSaves["prepareDiscard"]>;
   go: () => void;
   stay: () => void;
 }
@@ -24,11 +28,12 @@ export function useGuestOrder(
   siteId: string,
   covered: boolean,
   onLand: () => void,
+  currentVisit: () => GuestSaves,
 ) {
   const [open, setOpen] = useState(linkedOrder);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
-  const latest = useRef({ siteId, open, onLand });
-  latest.current = { siteId, open, onLand };
+  const latest = useRef({ siteId, open, onLand, currentVisit });
+  latest.current = { siteId, open, onLand, currentVisit };
 
   const [tab] = useState(() => {
     // Without the Navigation API each landing only has to differ from the last.
@@ -40,13 +45,32 @@ export function useGuestOrder(
         latest.current.siteId,
         "",
       );
+    let active: Leaving | null = null;
     const ask = (go: () => void, stay: () => void) => {
+      const owner = latest.current.currentVisit();
+      const draft = unsavedDraft() ?? "close-out";
+      const scope = owner.prepareDiscard(draft === "close-out");
+      const close = () => {
+        if (active !== held) return;
+        active = null;
+        setLeaving(null);
+      };
       const answer = (then: () => void) => () => {
+        if (active !== held || !scope.current()) return;
         close();
         then();
       };
-      const held = { go: answer(go), stay: answer(stay) };
-      const close = () => setLeaving((was) => (was === held ? null : was));
+      const held: Leaving = {
+        owner,
+        draft,
+        scope,
+        go: answer(() => {
+          scope.discard();
+          go();
+        }),
+        stay: answer(stay),
+      };
+      active = held;
       setLeaving(held);
       return close;
     };
