@@ -3563,6 +3563,50 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
           assert.equal(focus, BODY);
         });
       }
+      const boxed = figure.getBoundingClientRect;
+      afterEach(() => {
+        figure.getBoundingClientRect = boxed;
+      });
+      /** Where the figure is on the page, and how far it has to go to show. */
+      for (const [where, top, by] of [
+        ["in view", 300, 0],
+        ["with its ring at the edge", 5, 0],
+        ["with only its ring cut off", 3, -2],
+        ["half hidden over the view", -15, -20],
+        ["far over the view", -700, -705],
+        ["half hidden under it", VIEW - 15, 20],
+        ["far under it", VIEW + 500, 535],
+      ] as const)
+        it(`shows the figure by the least, ${where}`, async () => {
+          const { at } = await opened();
+          [scroll, under] = [1000, 5000];
+          const from = 1000 + top;
+          figure.getBoundingClientRect = () => ({
+            top: from - scroll,
+            bottom: from - scroll + 30,
+          });
+          focusOn(rowNode("job012:0"));
+          await resize(at, true, rowNode("job012:0"));
+          for (const call of [...laidOut]) call();
+          assert.equal(focusName(), "figure");
+          assert.equal(scroll, 1000 + by);
+          // Someone who scrolls it away after that keeps their place.
+          scroll = 0;
+          for (const call of [...laidOut]) call();
+          assert.equal(scroll, 0);
+        });
+      it("shows a figure that something at the foot lies over", async () => {
+        const { at } = await opened();
+        [scroll, under, foot] = [1000, 5000, 60];
+        figure.getBoundingClientRect = () => ({
+          top: VIEW + 950 - scroll,
+          bottom: VIEW + 980 - scroll,
+        });
+        focusOn(nodes.close);
+        await resize(at, true, nodes.close);
+        for (const call of [...laidOut]) call();
+        assert.equal(scroll, 1045);
+      });
       it("leaves focus that is elsewhere", async () => {
         const { at } = await opened();
         const menu = named("the app's menu");

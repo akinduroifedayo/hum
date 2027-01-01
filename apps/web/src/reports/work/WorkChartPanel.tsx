@@ -36,6 +36,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { ChartEnds } from "@/chart-ends.tsx";
 import { MenuItem } from "@/menu.tsx";
 import { useWordWidths, type Words } from "./useWordWidths.ts";
@@ -79,7 +80,8 @@ function useRoom() {
     if (!box) return;
     const measure = () => setWidth(box.clientWidth);
     measure();
-    const watch = new ResizeObserver(measure);
+    // Before the new width shows, so nothing under the chart moves after it.
+    const watch = new ResizeObserver(() => flushSync(measure));
     watch.observe(box);
     return () => watch.disconnect();
   }, [box]);

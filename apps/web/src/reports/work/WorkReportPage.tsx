@@ -36,6 +36,7 @@ import {
   nothingHasFocus,
   ringHeading,
   scrollbarPressed,
+  showWhole,
   tookFocus,
   useHadFocus,
   useOneUpdate,
@@ -162,10 +163,18 @@ export function WorkReportPage({
     // What they let go of themselves is no longer known here.
     if (!nothingHasFocus() || !(inDrawer.current || yetToFocus.current)) return;
     const opener = openerNow(page.current, report.opener.current);
-    if (opener) return opener.focus({ preventScroll: true });
     // Over the figures, and there at any width, as the jobs' heading isn't.
     const over = page.current?.querySelector<HTMLElement>(".wkr-headline");
-    ringHeading(over ?? heading.current);
+    const to = opener ?? over ?? heading.current;
+    if (opener) opener.focus({ preventScroll: true });
+    else ringHeading(to);
+    if (!to) return;
+    // In the same frame, once the chart has its new width too.
+    const settled = new ResizeObserver(() => {
+      settled.disconnect();
+      if (document.activeElement === to) showWhole(page.current, to);
+    });
+    settled.observe(to);
   });
   // Once its own effects have ended too, as after a refusal.
   useEffect(() => {

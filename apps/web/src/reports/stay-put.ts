@@ -153,6 +153,22 @@ const RING = 5;
 const unring = ({ currentTarget }: Event) =>
   (currentTarget as HTMLElement).toggleAttribute("data-ring", false);
 
+/** How far the page has to move, at least, to show all of it, ring and all. */
+function awayFrom(section: HTMLElement | null, el: Element): number {
+  const area = areaOf(section);
+  if (!area) return 0;
+  const { top, height, across } = boxOf(el);
+  const { from, to } = sight(section, area, across);
+  const [over, under] = [top - RING - from, top + height + RING - to];
+  return over < 0 ? over : Math.max(0, Math.min(over, under));
+}
+
+/** Moves the page by the least that shows all of it, if some of it is hidden. */
+export function showWhole(section: HTMLElement | null, el: Element) {
+  const by = awayFrom(section, el);
+  if (by !== 0) areaOf(section)?.scrollBy({ top: by, behavior: "instant" });
+}
+
 /** Focus on a heading, which then shows Hum's ring where a key was used. */
 export function ringHeading(heading: HTMLElement | null) {
   if (!heading) return;
@@ -173,20 +189,15 @@ export function focusAfterRefusal(
   /** The page's, unless the list lies over it. */
   page: HTMLElement | null,
 ) {
-  const area = areaOf(section);
-  /** How far the page has to move to show all of it. */
-  const away = (heading: HTMLElement) => {
-    if (!area) return 0;
-    const { top, height, across } = boxOf(heading);
-    const { from, to } = sight(section, area, across);
-    const [over, under] = [top - RING - from, top + height + RING - to];
-    return over < 0 ? over : Math.max(0, Math.min(over, under));
-  };
-  const by = list ? away(list) : 0;
-  if (!list || (by !== 0 && page?.isConnected && away(page) === 0))
+  if (
+    !list ||
+    (awayFrom(section, list) !== 0 &&
+      page?.isConnected &&
+      awayFrom(section, page) === 0)
+  )
     return ringHeading(page);
   ringHeading(list);
-  if (by !== 0) area?.scrollBy({ top: by, behavior: "instant" });
+  showWhole(section, list);
 }
 
 /** What has focus on the page now, or null for nothing on it. */
