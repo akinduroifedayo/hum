@@ -1,4 +1,5 @@
 import type { Catalog } from "../../index.ts";
+import { costPage } from "./cost-page.ts";
 import { partIssue } from "./part-issue.ts";
 
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
@@ -2053,6 +2054,7 @@ export const session = {
   "session.roles.permissions.editSharedVendors.specLabel":
     "Add and edit shared vendors",
   ...partIssue,
+  ...costPage,
   "session.serialSpare.audit.released": "Released a serialised spare to stock",
   "session.serialSpare.audit.passed": "A serialised spare passed inspection",
   "session.notifications.what.serialSpareInspectionFailed":

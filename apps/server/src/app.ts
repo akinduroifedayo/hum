@@ -208,6 +208,7 @@ import {
   commentRecord,
 } from "./comments.ts";
 import type { ConflictsService } from "./conflicts.ts";
+import { mountCostPageRoutes } from "./cost-page-routes.ts";
 import type { DeliveryLogService } from "./delivery-log.ts";
 import {
   type DocumentsService,
@@ -336,6 +337,7 @@ import { mountRepeatBreakdownRoutes } from "./repeat-breakdown-routes.ts";
 import type { RepeatBreakdownsService } from "./repeat-breakdowns.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
 import { mountReportCombinationRoutes } from "./report-combination-routes.ts";
+import type { MaintenanceCostReader } from "./report-cost.ts";
 import {
   mountReportDraftAskRoutes,
   type ReportDraftAsks,
@@ -1274,6 +1276,7 @@ export function createApp({
     reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
     repeatBreakdowns?: RepeatBreakdownsService;
+    costPage?: Pick<MaintenanceCostReader, "costPage">;
     reportRelationships?: ReportRelationshipsService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
@@ -1392,6 +1395,7 @@ export function createApp({
     reportOverviewViews,
     reportOwnership,
     repeatBreakdowns,
+    costPage,
     reportRelationships,
     reportRuns,
     chartInsights,
@@ -4563,6 +4567,7 @@ export function createApp({
   if (pmCoverage) mountPmCoverageRoutes(gate.routes, pmCoverage);
   if (repeatBreakdowns)
     mountRepeatBreakdownRoutes(gate.routes, repeatBreakdowns);
+  if (costPage) mountCostPageRoutes(gate.routes, costPage);
   if (reportOverviewViews)
     mountReportOverviewViewRoutes(gate.routes, reportOverviewViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);

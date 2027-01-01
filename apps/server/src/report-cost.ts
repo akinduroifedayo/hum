@@ -13,20 +13,29 @@ import {
   type ReportCostResult,
   type ReportDates,
   type ReportResult,
+  reportPeriodGap,
   siteToday,
   timeSheet,
   type WorkType,
   workOrderLabour,
   workOrderStatusLabels,
 } from "@hum/session";
+import type { CostJob, CostPageAnswer } from "@hum/session/cost-page";
 import {
   type MaintenanceCost,
   type MaintenanceCostPosting,
   withoutLabourCost,
   withoutMissingRates,
 } from "@hum/session/report-cost";
+import {
+  DEFAULT_REPORT_COMPARISON,
+  type ReportEffectivePeriod,
+  type ReportPeriod,
+  resolveReportDates,
+} from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { heldList } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { directPurchaseCostRows } from "./direct-purchases.ts";
 import {
   byOrder,
@@ -37,6 +46,7 @@ import {
 import { otherCostRows } from "./other-cost.ts";
 import { siteStockPartRows } from "./part-cost.ts";
 import { pmShared } from "./pms.ts";
+import { siteHistory } from "./report-reliability.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
 
 const { readablePmSite } = pmShared;
@@ -267,6 +277,7 @@ async function labourPostings(
   currency: CurrencyHistory,
   inCurrency: InCurrency,
   now: string,
+  hours: boolean,
 ): Promise<MaintenanceCostPosting[]> {
   const { db, site, setting, access } = reading;
   if (!access.cost) return [];
@@ -317,6 +328,7 @@ async function labourPostings(
             currency.at((start && priced.get(start)) ?? line.started_at),
           ),
           no_cost: line.cost == null || line.no_rate === true,
+          ...(hours && access.no_rate && { worked_ms: line.ms }),
           name: line.person_name,
         },
       ];
@@ -328,6 +340,7 @@ async function postingsWithin(
   reading: Reading,
   range: { from: string; to: string },
   now: string,
+  hours = false,
 ): Promise<MaintenanceCostPosting[]> {
   const { db, siteId, site } = reading;
   const placed = await placesAt(reading);
@@ -367,7 +380,14 @@ async function postingsWithin(
     return day >= range.from && day <= range.to;
   };
   return [
-    ...(await labourPostings(reading, charges, history, inCurrency, now)),
+    ...(await labourPostings(
+      reading,
+      charges,
+      history,
+      inCurrency,
+      now,
+      hours,
+    )),
     ...purchases.map(
       (line): MaintenanceCostPosting => ({
         ...chargeOf(line.work_order_id),
@@ -449,6 +469,34 @@ function seenWith(
   if (!cost)
     return { ...withoutLabourCost(kept), definition: definition(false) };
   return no_rate ? kept : withoutMissingRates(kept);
+}
+
+/**
+ * Work that had no rate costs nothing. Someone who may not know which work
+ * that was would find it as a charge of nothing, so the Cost page leaves it out.
+ */
+const hidesNoRate = (
+  access: LabourAccess,
+  { kind, no_cost }: MaintenanceCostPosting,
+) => kind === "labour" && no_cost && !access.no_rate;
+
+/** The jobs behind these charges, each title in the words its reader gets. */
+async function jobsBehind(
+  { db, siteId }: Reading,
+  costs: readonly (MaintenanceCost | null)[],
+): Promise<CostJob[]> {
+  const ids = new Set(
+    costs.flatMap((cost) =>
+      (cost?.postings ?? []).flatMap(({ work_order }) => work_order?.id ?? []),
+    ),
+  );
+  const { rows } = await db.query<CostJob>(
+    `SELECT id, code, title FROM work_order
+     WHERE site_id = $1 AND id = ANY($2::uuid[]) AND undone_at IS NULL
+     ORDER BY id`,
+    [siteId, [...ids]],
+  );
+  return withTitleBy(db, rows, ({ id }) => id);
 }
 
 const LABOUR_VIEWS = ["none", "cost", "missing_rates"] as const;
@@ -612,6 +660,104 @@ export function createMaintenanceCostReader({
           postings: await postingsWithin(found, range, as_of),
         });
       }),
+
+    /**
+     * The Cost page: a period and the one before it, in one reading with one
+     * view of labour. What the reader may not see leaves before anything is
+     * named or counted, and a reader without labour never gets the earlier
+     * period at all.
+     */
+    costPage: (
+      person: string,
+      siteId: string,
+      { period, compare }: { period: ReportPeriod; compare: boolean },
+    ): Promise<
+      | CostPageAnswer
+      | typeof NOT_FOUND
+      | { error: "bad_request"; field: "dates"; problem: "after_today" }
+    > =>
+      reading(
+        person,
+        siteId,
+        async (
+          found,
+        ): Promise<
+          | CostPageAnswer
+          | { error: "bad_request"; field: "dates"; problem: "after_today" }
+        > => {
+          const { db, site, access } = found;
+          const at = new Date(now());
+          const dates = resolveReportDates(
+            {
+              period,
+              comparison: compare
+                ? DEFAULT_REPORT_COMPARISON
+                : { kind: "none" },
+            },
+            { time_zone: site.time_zone, now: at },
+          );
+          if (dates.state === "not_started")
+            return {
+              error: "bad_request",
+              field: "dates",
+              problem: "after_today",
+            };
+          const as_of = dates.as_of;
+          const costOf = async (
+            { from, to, end }: ReportEffectivePeriod,
+            whole: boolean,
+          ): Promise<MaintenanceCost> => {
+            const postings = await postingsWithin(
+              found,
+              { from, to },
+              as_of,
+              true,
+            );
+            return seenWith(access, {
+              site_id: siteId,
+              as_of,
+              definition: definition(access.cost),
+              currency: site.currency,
+              time_zone: site.time_zone,
+              range: { from, to, today: siteToday(at, site.time_zone) },
+              excludes_labour: !access.cost,
+              ...(access.cost &&
+                access.no_rate && { states_missing_rates: true }),
+              postings: postings.filter(
+                (row) =>
+                  !hidesNoRate(access, row) &&
+                  (whole || Date.parse(row.at) < Date.parse(end)),
+              ),
+            });
+          };
+          const current = await costOf(dates.current, true);
+          const gap =
+            dates.previous &&
+            reportPeriodGap(
+              dates.previous,
+              (await siteHistory(db, siteId))?.recorded_from ?? null,
+            );
+          const withheld =
+            dates.previous === null
+              ? null
+              : !access.cost
+                ? "labour"
+                : gap === "before_history" || gap === "incomplete_history"
+                  ? "records"
+                  : null;
+          const previous =
+            dates.previous && withheld === null
+              ? await costOf(dates.previous, false)
+              : null;
+          return {
+            dates: { current: dates.current, previous: dates.previous },
+            current,
+            previous,
+            withheld,
+            jobs: await jobsBehind(found, [current, previous]),
+          };
+        },
+      ),
 
     /** A kept answer as this person may see it now; nothing withheld comes back. */
     recheck: (

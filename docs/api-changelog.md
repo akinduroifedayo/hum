@@ -4,6 +4,8 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
+New read: `GET /api/sites/:siteId/cost-report` answers every maintenance charge over chosen dates, and over the days before, each with its job, its assets and its currency. Labour and the earlier days are left out for a key that may not see labour cost. Agents get it as the MCP tool `get_cost_report`.
+
 Cost figures in site performance and a report's numbers can now carry `other_currencies`: the charges left out because they were made while the site used another currency, each currency with its own total and number of records. It is there only when something is left out. Those charges are never added to `value`, which is null when every charge is in another currency. When the earlier period is the one that leaves money out, the change is `no_data` with `before_other_currencies`.
 
 New read: `GET /api/sites/:siteId/repeat-breakdowns` answers which breakdowns in a period had an earlier one in the 30 days before, on the same machine with the same recorded problem, with both failed components. Agents get it as the MCP tool `list_repeat_breakdowns`.

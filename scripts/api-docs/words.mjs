@@ -868,6 +868,17 @@ export const AREAS = {
     "GET /api/sites/:siteId/backlog-limits": {
       is: "The most backlog the site aims to carry.",
     },
+    "GET /api/sites/:siteId/cost-report": {
+      is: "Every maintenance charge over a period, and over the days before.",
+      more: "Add up `amount` for the postings without a `currency`: that is what maintenance cost in the site's own currency. One with a `currency` was charged while the site used another, and is never part of that total. A return is negative. A posting with `no_cost` has no price or labour rate, so the total is only what is known so far. `worked_ms`, how long the work took, is only on labour and only for a key that may know which time had no rate.\n\n`excludes_labour` is true for a key that may not see labour cost: no labour is in the answer, `previous` is null and `withheld` is `labour`. `withheld` is `records` when Hum's records here start after the earlier days did. Don't compare the two periods when either has a posting with `no_cost`.",
+      query: {
+        ...workDates,
+        compare: may(
+          oneOf(["previous", "none"]),
+          "`none` leaves out the days before. `previous` when left out.",
+        ),
+      },
+    },
     "GET /api/sites/:siteId/performance": {
       is: "The site's six main measures, against their targets and the period before.",
     },

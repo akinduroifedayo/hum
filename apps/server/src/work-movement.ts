@@ -344,7 +344,8 @@ export interface WorkMovementMoves extends WorkScope {
 const bad = (field: string) =>
   ({ error: "bad_request", field, problem: "not_allowed" }) as const;
 
-function periodOf(query: Query): ReportPeriod | ReturnType<typeof bad> {
+/** The dates a report read asks for: the last 30 days when it names none. */
+export function periodOf(query: Query): ReportPeriod | ReturnType<typeof bad> {
   const { days, unit, from, to } = query;
   const dated = from !== undefined || to !== undefined;
   if (

@@ -1,0 +1,813 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type CostPageAnswer,
+  type CostPageView,
+  costCharges,
+  costChoices,
+  costCurrencyName,
+  costDatesText,
+  costOpenKey,
+  costOpenOf,
+  costPage,
+  costPageFile,
+  costPageQuery,
+  parseCostPageAnswer,
+} from "../src/cost-page.ts";
+import {
+  compareMaintenanceCost,
+  type MaintenanceCostPosting,
+  parseMaintenanceCost,
+  withoutLabourCost,
+  withoutMissingRates,
+} from "../src/report-cost.ts";
+import {
+  answerOf,
+  cost,
+  december,
+  FAN,
+  hours,
+  november,
+  PUMP,
+  place,
+  posting,
+  SEAL,
+  SERVICE,
+  unrated,
+  withoutLabour,
+} from "./cost-page-fixture.ts";
+
+const cells = (row: CostPageView["all"]) => [
+  row.cells.services.text,
+  row.cells.labour.text,
+  row.cells.parts.text,
+  row.cells.other.text,
+  row.total.text,
+];
+const table = (view: CostPageView) =>
+  Object.fromEntries(
+    [...view.assets, ...view.workTypes].map((row) => [
+      row.name,
+      [...cells(row), row.share, row.earlier],
+    ]),
+  );
+const added = (rows: CostPageView["assets"]) =>
+  rows.reduce((all, { total }) => all + (total.value ?? Number.NaN), 0);
+/** Everything a screen or a file could show. */
+const never = (text: string, hint: RegExp) =>
+  assert.deepEqual(
+    [...text.matchAll(new RegExp(hint, `g${hint.flags}`))].map(({ index }) =>
+      text.slice(Math.max(0, index - 30), index + 30),
+    ),
+    [],
+  );
+const everything = (answer: CostPageAnswer, at = place()) =>
+  JSON.stringify([
+    answer,
+    costPage(answer, at),
+    costPageFile(answer, at),
+    costChoices(answer, at),
+    ...(["all", "left_out", "unpriced"] as const).flatMap((by) =>
+      [false, true].map((earlier) =>
+        costCharges(answer, { ...at, earlier }, { by }),
+      ),
+    ),
+  ]);
+
+describe("where it went", () => {
+  const view = costPage(answerOf(), place());
+
+  it("adds up the approved sample", () => {
+    assert.equal(view.title, "What maintenance cost");
+    assert.equal(view.posted, "Posted 1 to 28 Dec, US dollars");
+    assert.equal(view.total, "$5,400");
+    assert.deepEqual(cells(view.all), [
+      "$2,000",
+      "$1,900",
+      "$1,000",
+      "$500",
+      "$5,400",
+    ]);
+    assert.deepEqual([view.all.share, view.all.earlier], ["100%", "$4,500"]);
+    assert.deepEqual(table(view), {
+      "GP-401 Glycol Pump": [
+        "1,000",
+        "1,900",
+        "800",
+        "500",
+        "4,200",
+        "78%",
+        "2,800",
+      ],
+      "EF-3 Exhaust Fan": ["1,000", "0", "200", "0", "1,200", "22%", "1,700"],
+      Corrective: ["1,000", "1,900", "1,000", "0", "3,900", "72%", "2,600"],
+      Preventive: ["1,000", "0", "0", "0", "1,000", "19%", "1,500"],
+      "Direct, no job": ["0", "0", "0", "500", "500", "9%", "400"],
+    });
+    assert.equal(view.columns.earlier, "3 to 30 Nov");
+  });
+
+  it("makes both lists add up to the total, after the return", () => {
+    assert.equal(added(view.assets), 5400);
+    assert.equal(added(view.workTypes), 5400);
+    assert.equal(
+      view.foot,
+      "Both lists add up to $5,400, after a $100 parts return. All 38 h have a labour rate.",
+    );
+    assert.equal(view.show, "Show 6 charges and 1 return");
+  });
+
+  it("stacks the asset that cost most under the rest", () => {
+    assert.equal(view.chart.lead?.name, "GP-401 Glycol Pump");
+    assert.equal(view.chart.rest, "All other assets");
+    assert.deepEqual(
+      view.chart.columns.map(({ parts }) => parts),
+      [
+        { lead: 1000, rest: 1000 },
+        { lead: 1900, rest: 0 },
+        { lead: 800, rest: 200 },
+        { lead: 500, rest: 0 },
+      ],
+    );
+    assert.deepEqual(
+      view.chart.scale.lines.map(({ text }) => text),
+      ["$2,000", "1,500", "1,000", "500"],
+    );
+  });
+
+  it("says what the money was for from the jobs and charges themselves", () => {
+    assert.equal(
+      view.assets[0]?.detail,
+      "Replace mechanical seal, Annual pump service, Pump rental, 2 days",
+    );
+  });
+
+  it("names no other assets beside the only one, and sets apart a charge with none", () => {
+    const one = december().filter(({ assets }) => assets[0]?.id === PUMP.id);
+    assert.equal(costPage(answerOf(one), place()).chart.rest, null);
+    const loose = posting("2026-12-20", "other", 50, "Skip hire", {
+      work_order: null,
+      assets: [],
+      cost_centre: "CC-1",
+    });
+    const page = costPage(answerOf([...one, loose]), place());
+    assert.equal(page.assets.at(-1)?.name, "No asset");
+    assert.equal(page.chart.rest, "No asset");
+    assert.equal(added(page.assets), added(page.workTypes));
+  });
+
+  it("counts a charge once, at the asset it was made on, and filters by its parent", () => {
+    const line = { id: "line", code: "L-1", name: "Example Line" };
+    const rows = december().map((row) => ({
+      ...row,
+      assets: [line, ...row.assets],
+    }));
+    const page = costPage(answerOf(rows), place());
+    assert.equal(added(page.assets), 5400);
+    assert.ok(page.assets.every(({ key }) => key !== "line"));
+    assert.equal(
+      costPage(answerOf(rows), place({ asset: "line" })).total,
+      "$5,400",
+    );
+    assert.equal(
+      costPage(answerOf(rows), place({ asset: FAN.id })).total,
+      "$1,200",
+    );
+  });
+
+  it("keeps an unknown work type apart from the six and from direct charges", () => {
+    const old = posting("2026-12-20", "other", 50, "Crane hire", {
+      work_order: { id: "old", code: "WO-1" },
+    });
+    const page = costPage(answerOf([...december(), old]), place());
+    assert.deepEqual(
+      page.workTypes.map(({ name }) => name),
+      ["Corrective", "Preventive", "Direct, no job", "Work type not recorded"],
+    );
+  });
+
+  it("rounds shares as they are, and never to nothing or all", () => {
+    const small = posting("2026-12-20", "other", 1, "Tape", {
+      assets: [FAN],
+    });
+    const big = posting("2026-12-20", "other", 999, "Crane hire");
+    const page = costPage(answerOf([small, big], null), place());
+    assert.deepEqual(
+      page.assets.map(({ share }) => share),
+      ["Over 99%", "Under 1%"],
+    );
+  });
+
+  it("draws a figure below zero, and then gives no shares", () => {
+    const rows = [
+      posting("2026-12-20", "parts", -300, "Bearing", { assets: [FAN] }),
+      posting("2026-12-20", "other", 1000, "Crane hire"),
+    ];
+    const page = costPage(answerOf(rows, null), place());
+    assert.equal(page.total, "$700");
+    assert.equal(page.assets[1]?.total.text, "−300");
+    assert.deepEqual(
+      [page.all, ...page.assets].map(({ share }) => share),
+      [null, null, null],
+    );
+    assert.ok(page.chart.scale.bottom <= -300);
+    assert.match(page.foot, /No shares/);
+    const below = costPage(answerOf(rows.slice(0, 1), null), place());
+    assert.equal(below.total, "−$300");
+    assert.equal(below.chart.lead, null);
+  });
+
+  it("shows cents everywhere once one charge has them", () => {
+    const cents = posting("2026-12-20", "parts", 0.5, "Washer");
+    const page = costPage(answerOf([...december(), cents]), place());
+    assert.equal(page.total, "$5,400.50");
+    assert.equal(page.assets[1]?.total.text, "1,200.00");
+  });
+
+  it("says nothing was spent, and never names a percentage of nothing", () => {
+    const page = costPage(answerOf([], []), place());
+    assert.equal(page.empty, "Nothing was spent 1 to 28 Dec.");
+    assert.equal(page.show, null);
+    assert.doesNotMatch(JSON.stringify(page), /NaN|Infinity|%/);
+  });
+
+  it("adds up 200 assets and 1,000 charges over every one of them", () => {
+    const rows = Array.from({ length: 1000 }, (_, n) =>
+      posting("2026-12-20", "parts", 1, `Part ${n}`, {
+        assets: [{ id: `a${n % 200}`, code: null, name: `Asset ${n % 200}` }],
+      }),
+    );
+    const page = costPage(answerOf(rows, null), place());
+    assert.deepEqual(
+      [page.assets.length, added(page.assets), page.total],
+      [200, 1000, "$1,000"],
+    );
+    assert.equal(
+      costCharges(answerOf(rows, null), place(), { by: "all" }).count,
+      1000,
+    );
+  });
+});
+
+describe("what changed", () => {
+  const moves = (answer = answerOf()) => {
+    const { moves } = costPage(answer, place({ view: "change" }));
+    assert.ok(moves);
+    return moves;
+  };
+
+  it("walks from the earlier total to this one, a work type at a time", () => {
+    assert.deepEqual(
+      moves().steps.map(({ name, amount, between, from, to, kind }) => [
+        name,
+        amount,
+        between,
+        from,
+        to,
+        kind,
+      ]),
+      [
+        ["3 to 30 Nov", "$4,500", null, 0, 4500, "total"],
+        ["Corrective", "+$1,300", "2,600 to 3,900", 4500, 5800, "more"],
+        ["Preventive", "−$500", "1,500 to 1,000", 5800, 5300, "less"],
+        ["Direct, no job", "+$100", "400 to 500", 5300, 5400, "more"],
+        ["1 to 28 Dec", "$5,400", null, 0, 5400, "total"],
+      ],
+    );
+    assert.deepEqual(
+      moves().scale.lines.map(({ text }) => text),
+      ["$6,000", "4,000", "2,000"],
+    );
+  });
+
+  it("explains the same change by asset, and says the sign in words", () => {
+    assert.deepEqual(
+      moves().assets.map(({ name, earlier, change, now, spoken }) => [
+        name,
+        earlier,
+        change,
+        now,
+        spoken,
+      ]),
+      [
+        [
+          "GP-401 Glycol Pump",
+          "2,800",
+          "+1,400",
+          "4,200",
+          "GP-401 Glycol Pump, $1,400 more in US dollars, 2,800 to 4,200",
+        ],
+        [
+          "EF-3 Exhaust Fan",
+          "1,700",
+          "−500",
+          "1,200",
+          "EF-3 Exhaust Fan, $500 less in US dollars, 1,700 to 1,200",
+        ],
+      ],
+    );
+    assert.equal(
+      moves().assets.reduce((all, { value }) => all + value, 0),
+      900,
+    );
+  });
+
+  it("uses the board's plain words when nothing is left out", () => {
+    const own = december().filter(({ currency }) => !currency);
+    const page = costPage(answerOf(own), place());
+    assert.equal(page.change, "$900 more than 3 to 30 Nov");
+    assert.equal(
+      page.moves?.foot,
+      "Work types and assets explain the same $900. Open either to see its charges.",
+    );
+    assert.equal(page.moves?.more, "Cost more");
+  });
+
+  it("lands exactly on the new total whatever the cents and returns", () => {
+    const rows = [0.1, 0.2, 0.7, -0.35].map((amount, n) =>
+      posting("2026-12-20", "parts", amount, "Washer", {
+        work_order: n % 2 ? SEAL : SERVICE,
+      }),
+    );
+    const { steps } = moves(answerOf(rows));
+    assert.equal(steps.at(-2)?.to, steps.at(-1)?.to);
+    assert.equal(steps.at(-1)?.to, 0.65);
+  });
+
+  it("keeps a type or an asset that cost something only before", () => {
+    const rows = december().filter(({ assets }) => assets[0]?.id !== FAN.id);
+    const page = costPage(answerOf(rows), place());
+    assert.equal(
+      page.moves?.assets.find(({ key }) => key === FAN.id)?.change,
+      "−1,700",
+    );
+    assert.equal(added(page.assets), 4200);
+  });
+
+  it("compares with an earlier total of nothing without a percentage", () => {
+    const page = costPage(answerOf(december(), []), place());
+    assert.equal(page.change, "$5,400 more in US dollars than 3 to 30 Nov");
+    assert.equal(page.all.earlier, "$0");
+  });
+
+  it("has nothing to say with no comparison chosen", () => {
+    const page = costPage(answerOf(december(), null), place());
+    assert.deepEqual(
+      [page.change, page.moves, page.compared, page.columns.earlier],
+      [null, null, null, null],
+    );
+    assert.match(page.withheld ?? "", /Choose dates to compare/);
+  });
+});
+
+describe("money in another currency", () => {
+  const usd = (day: string, amount: number) =>
+    posting(day, "other", amount, "Lift hire");
+  const eur = (day: string) =>
+    posting(day, "other", 900, "Freight", { currency: "EUR" });
+  /** No sentence may say spending moved without naming the currency it moved in. */
+  const claims = (text: string) =>
+    (text.match(/[^"]*\b(?:less|more|fell|rose|same)\b[^"]*/gi) ?? []).filter(
+      (said) =>
+        !/US dollars/.test(said) && !/^(?:less|more|moves|same)$/.test(said),
+    );
+
+  it("names what the sample leaves out, and the currency of the change", () => {
+    const page = costPage(answerOf(), place());
+    assert.equal(page.change, "$900 more in US dollars than 3 to 30 Nov");
+    assert.deepEqual(page.leftOut, [
+      {
+        text: "€260 Freight is not in this total.",
+        link: {
+          label: "Open it on WO-2857",
+          to: { record: "work_order", id: SEAL.id },
+        },
+      },
+    ]);
+  });
+
+  it("compares $100 and €900 now with $150 before in US dollars only", () => {
+    const answer = answerOf(
+      [usd("2026-12-08", 100), eur("2026-12-09")],
+      [usd("2026-11-08", 150)],
+    );
+    const page = costPage(answer, place());
+    assert.equal(page.total, "$100");
+    assert.equal(page.change, "$50 less in US dollars than 3 to 30 Nov");
+    assert.deepEqual(
+      page.leftOut.map(({ text }) => text),
+      ["€900 Freight is not in this total."],
+    );
+    assert.deepEqual(claims(JSON.stringify(page)), []);
+    assert.deepEqual(
+      claims(JSON.stringify(costPageFile(answer, place()).rows)),
+      [],
+    );
+    assert.match(page.moves?.foot ?? "", /\$50 in US dollars/);
+  });
+
+  it("names it against the earlier dates when they leave it out", () => {
+    const answer = answerOf(
+      [usd("2026-12-08", 150)],
+      [usd("2026-11-08", 100), eur("2026-11-09")],
+    );
+    const page = costPage(answer, place());
+    assert.equal(page.change, "$50 more in US dollars than 3 to 30 Nov");
+    assert.deepEqual(
+      page.leftOut.map(({ text, link }) => [text, link?.label]),
+      [
+        [
+          "€900 Freight is not in the total for 3 to 30 Nov.",
+          "Open it on WO-2857",
+        ],
+      ],
+    );
+    assert.deepEqual(claims(JSON.stringify(page)), []);
+  });
+
+  it("gives each currency one line, and dates both periods' lines", () => {
+    const answer = answerOf(
+      [
+        usd("2026-12-08", 100),
+        eur("2026-12-09"),
+        { ...eur("2026-12-10"), work_order: SERVICE },
+        posting("2026-12-11", "other", 40, "Permit", { currency: "GBP" }),
+      ],
+      [usd("2026-11-08", 150), eur("2026-11-09")],
+    );
+    assert.deepEqual(
+      costPage(answer, place()).leftOut.map(({ text }) => text),
+      [
+        "€1,800 from 2 charges is not in the total for 1 to 28 Dec.",
+        "£40 Permit is not in the total for 1 to 28 Dec.",
+        "€900 Freight is not in the total for 3 to 30 Nov.",
+      ],
+    );
+  });
+
+  it("claims no change when a period's money was all in another currency", () => {
+    for (const [now, before, dates] of [
+      [[eur("2026-12-09")], [usd("2026-11-08", 150)], "1 to 28 Dec"],
+      [[usd("2026-12-08", 100)], [eur("2026-11-09")], "3 to 30 Nov"],
+    ] as const) {
+      const page = costPage(answerOf([...now], [...before]), place());
+      assert.deepEqual([page.change, page.moves], [null, null]);
+      assert.equal(
+        page.withheld,
+        `Not compared, because ${dates} has no charges in US dollars.`,
+      );
+    }
+    assert.equal(
+      costPage(answerOf([eur("2026-12-09")], []), place()).total,
+      "No charges in US dollars",
+    );
+  });
+
+  it("is an option only this page takes: everyone else still gets no change", () => {
+    const { current, previous } = answerOf();
+    assert.ok(previous);
+    const view = {
+      measure: "cost_total",
+      group: "asset",
+      filters: { asset: null, location: null },
+      sort: { field: "date", direction: "desc" },
+    } as const;
+    assert.equal(compareMaintenanceCost(current, previous, view).change, null);
+    assert.notEqual(
+      compareMaintenanceCost(current, previous, view, {
+        own_currency_only: true,
+      }).change,
+      null,
+    );
+  });
+});
+
+describe("a reader who can't see labour", () => {
+  const answer = withoutLabour();
+  const page = costPage(answer, place());
+
+  it("gets the permitted total, blank labour and no comparison", () => {
+    assert.deepEqual([page.total, page.change], ["$3,500", "Excluding labour"]);
+    assert.deepEqual(cells(page.all), [
+      "$2,000",
+      "Not shown",
+      "$1,000",
+      "$500",
+      "$3,500",
+    ]);
+    assert.deepEqual(table(page), {
+      "GP-401 Glycol Pump": ["1,000", "", "800", "500", "2,300", "66%", null],
+      "EF-3 Exhaust Fan": ["1,000", "", "200", "0", "1,200", "34%", null],
+      Corrective: ["1,000", "", "1,000", "0", "2,000", "57%", null],
+      Preventive: ["1,000", "", "0", "0", "1,000", "29%", null],
+      "Direct, no job": ["0", "", "0", "500", "500", "14%", null],
+    });
+    assert.equal(
+      page.foot,
+      "Both lists add up to $3,500, excluding labour, after a $100 parts return.",
+    );
+    assert.equal(page.show, "Show 5 charges and 1 return");
+    assert.deepEqual([page.moves, page.columns.earlier], [null, null]);
+    assert.match(page.withheld ?? "", /leave labour out/);
+    assert.ok(page.assets.every(({ detail }) => detail === null));
+  });
+
+  it("is never given a trace of it by the page, its charges or its file", () => {
+    never(everything(answer), /worked_ms|Dana|1,?900|\b38\b|\brate\b/);
+  });
+
+  it("is refused an answer that also carries an earlier period", () => {
+    assert.throws(() =>
+      parseCostPageAnswer({
+        ...answer,
+        previous: { ...cost([]), excludes_labour: true },
+      }),
+    );
+  });
+});
+
+describe("hours with no rate", () => {
+  const page = costPage(answerOf(unrated()), place());
+
+  it("calls the total known so far and says what is missing and where", () => {
+    assert.equal(page.title, "What maintenance cost, known so far");
+    assert.equal(page.total, "$5,000");
+    assert.deepEqual(page.missing, [
+      {
+        text: "8 h have no rate",
+        link: {
+          label: "Open the 8 h on WO-2857",
+          to: { record: "work_order", id: SEAL.id },
+        },
+      },
+    ]);
+    assert.deepEqual(page.columns, {
+      total: "Known",
+      share: false,
+      earlier: null,
+      gap: "Hours with no rate",
+    });
+    assert.deepEqual(
+      [page.all.name, page.all.gap],
+      ["Known spend", "8 of 38 h"],
+    );
+    assert.deepEqual(
+      [...page.assets, ...page.workTypes].map(({ gap }) => gap),
+      ["8 h", "None", "8 h", "None", "None"],
+    );
+    assert.ok(page.assets.every(({ detail }) => detail === null));
+  });
+
+  it("compares nothing, whichever period they are in", () => {
+    const why = "Not compared with 3 to 30 Nov while hours have no rate.";
+    const earlier = costPage(
+      answerOf(december(), [
+        ...november(),
+        posting("2026-11-20", "labour", 0, "Dana Reyes", {
+          no_cost: true,
+          worked_ms: hours(2),
+        }),
+      ]),
+      place(),
+    );
+    for (const each of [page, earlier]) {
+      assert.deepEqual(
+        [each.change, each.moves, each.columns.earlier, each.withheld],
+        [null, null, null, why],
+      );
+      assert.ok(each.foot.endsWith(why));
+    }
+    assert.equal(page.foot, why);
+    assert.equal(earlier.title, "What maintenance cost");
+    assert.equal(earlier.all.share, "100%");
+  });
+
+  it("calls a part with no price just that, never hours", () => {
+    const rows = [
+      ...december(),
+      posting("2026-12-20", "parts", 0, "Coupling", { no_cost: true }),
+    ];
+    const parts = costPage(answerOf(rows), place());
+    assert.equal(parts.title, "What maintenance cost, known so far");
+    assert.equal(parts.missing[0]?.text, "1 part charge has no price");
+    assert.equal(parts.columns.gap, "Parts with no price");
+    assert.equal(
+      parts.foot,
+      "Not compared with 3 to 30 Nov while a part has no price.",
+    );
+    assert.doesNotMatch(JSON.stringify(parts), /hour|\brate\b/);
+  });
+
+  it("tells someone who may not know them nothing, not even that all is well", () => {
+    const { states_missing_rates: _, ...shared } = cost([]);
+    const answer = answerOf(
+      unrated().filter((row) => !row.no_cost),
+      november(),
+    );
+    const blind = {
+      ...answer,
+      current: {
+        ...shared,
+        postings: withoutMissingRates(answer.current).postings,
+      },
+    };
+    const text = everything(blind);
+    never(text, /worked_ms|\bh\b|\brate\b|known so far/i);
+    assert.equal(costPage(blind, place()).total, "$5,000");
+  });
+});
+
+describe("the charges behind a figure", () => {
+  const opened = (
+    open: Parameters<typeof costCharges>[2],
+    over = {},
+    answer = answerOf(),
+  ) => costCharges(answer, place(over), open);
+  const rows = (of: ReturnType<typeof opened>) =>
+    of.groups.map((group) => [
+      group.job?.code ?? null,
+      group.workType,
+      group.subtotal,
+      group.charges.map(({ date, text, amount, note }) =>
+        [date, text, amount, note].filter(Boolean).join(" | "),
+      ),
+    ]);
+
+  it("groups an asset's by job, the excluded one among them but not counted", () => {
+    assert.deepEqual(rows(opened({ by: "asset", key: PUMP.id })), [
+      [
+        "WO-2857",
+        "Corrective",
+        "2,700",
+        [
+          "8 Dec | Seal kit and bearings | 900",
+          "9 Dec | Dana Reyes, 38 h | 1,900",
+          "10 Dec | Freight | €260 | Not in total",
+          "12 Dec | Bearing returned to stock | −100",
+        ],
+      ],
+      ["WO-2831", "Preventive", "1,000", ["4 Dec | Annual service | 1,000"]],
+      [null, "Direct, no job", "500", ["18 Dec | Pump rental, 2 days | 500"]],
+    ]);
+  });
+
+  it("opens a work type with its change, and swaps to the earlier dates", () => {
+    const type = { by: "work_type", key: "corrective" } as const;
+    const now = opened(type);
+    assert.deepEqual(
+      [now.title, now.total, now.change, now.other],
+      [
+        "Corrective, 1 to 28 Dec",
+        "$3,900",
+        "$1,300 more in US dollars than 3 to 30 Nov",
+        { label: "Show 3 to 30 Nov", earlier: true },
+      ],
+    );
+    const before = opened(type, { earlier: true });
+    assert.deepEqual(
+      [before.title, before.total, before.change, before.other],
+      [
+        "Corrective, 3 to 30 Nov",
+        "$2,600",
+        null,
+        { label: "Show 1 to 28 Dec", earlier: false },
+      ],
+    );
+  });
+
+  it("offers no earlier charges to a reader who gets no comparison", () => {
+    const answer = withoutLabour();
+    const all = opened({ by: "all" }, { earlier: true }, answer);
+    assert.deepEqual([all.other, all.dates], [null, "1 to 28 Dec"]);
+  });
+
+  it("opens what the earlier dates left out even when nothing is compared", () => {
+    const answer = answerOf(
+      [posting("2026-12-08", "other", 100, "Lift hire")],
+      [posting("2026-11-08", "other", 900, "Freight", { currency: "EUR" })],
+    );
+    const out = opened({ by: "left_out" }, { earlier: true }, answer);
+    assert.deepEqual(
+      [out.count, out.total, out.dates],
+      [1, "Not in total", "3 to 30 Nov"],
+    );
+  });
+});
+
+describe("the file", () => {
+  const says = (answer: CostPageAnswer) =>
+    costPageFile(answer, place()).rows.map((row) => row.join(" | "));
+
+  it("says what the page says, for every kind of reader", () => {
+    for (const answer of [
+      answerOf(),
+      withoutLabour(),
+      answerOf(unrated()),
+      answerOf(december(), null),
+    ]) {
+      const page = costPage(answer, place());
+      const text = says(answer).join("\n");
+      for (const said of [
+        page.total,
+        page.change,
+        page.foot,
+        ...[...page.missing, ...page.leftOut].map(({ text }) => text),
+        ...[page.all, ...page.assets, ...page.workTypes].map(
+          ({ total }) => total.text,
+        ),
+        page.compared && page.withheld,
+      ])
+        if (said) assert.ok(text.includes(said), said);
+    }
+  });
+
+  it("lists every charge, in its own currency", () => {
+    const text = says(answerOf());
+    assert.ok(
+      text.some((row) =>
+        /10 Dec \| Freight .*€260 \| EUR \| Not in total/.test(row),
+      ),
+    );
+    assert.equal(
+      text.filter((row) => row.startsWith("1 to 28 Dec |")).length,
+      8,
+    );
+    assert.equal(
+      text.filter((row) => row.startsWith("3 to 30 Nov |")).length,
+      4,
+    );
+  });
+
+  it("compares nothing where the page doesn't", () => {
+    for (const answer of [withoutLabour(), answerOf(unrated())])
+      assert.doesNotMatch(
+        says(answer).join("\n"),
+        /By (?:asset|work type) .*(?:more|less)|^3 to 30 Nov \|/m,
+      );
+  });
+});
+
+describe("the answer and the address", () => {
+  it("takes hours only on labour, and only with the right to them", () => {
+    const answer = answerOf();
+    assert.deepEqual(
+      parseCostPageAnswer(JSON.parse(JSON.stringify(answer))),
+      answer,
+    );
+    const { states_missing_rates: _, ...blind } = answer.current;
+    assert.throws(() => parseMaintenanceCost(blind));
+    assert.throws(() =>
+      parseMaintenanceCost(
+        cost([{ ...posting("2026-12-08", "parts", 1, "Seal"), worked_ms: 5 }]),
+      ),
+    );
+    for (const strip of [withoutMissingRates, withoutLabourCost])
+      assert.ok(
+        strip(answer.current).postings.every(
+          (row: MaintenanceCostPosting) => !("worked_ms" in row),
+        ),
+      );
+  });
+
+  it("reads back every opened row, and nothing else", () => {
+    for (const open of [
+      { by: "asset", key: PUMP.id },
+      { by: "asset", key: null },
+      { by: "work_type", key: "direct" },
+      { by: "left_out" },
+    ] as const)
+      assert.deepEqual(costOpenOf(costOpenKey(open)), open);
+    for (const text of [
+      null,
+      "",
+      "asset:",
+      "asset:x",
+      "work_type:repair",
+      "all:1",
+    ])
+      assert.equal(costOpenOf(text), null, String(text));
+  });
+
+  it("asks for the chosen dates", () => {
+    assert.equal(costPageQuery(place()), "days=30");
+    assert.equal(
+      costPageQuery({
+        period: { kind: "fixed", from: "2026-12-01", to: "2026-12-28" },
+        compare: false,
+      }),
+      "from=2026-12-01&to=2026-12-28&compare=none",
+    );
+  });
+
+  it("writes dates and currencies as people say them", () => {
+    const today = "2027-01-01";
+    for (const [from, to, text] of [
+      ["2026-12-01", "2026-12-28", "1 to 28 Dec 2026"],
+      ["2026-12-20", "2027-01-01", "20 Dec 2026 to 1 Jan 2027"],
+      ["2027-01-01", "2027-01-01", "1 Jan"],
+    ] as const)
+      assert.equal(costDatesText({ from, to }, today), text);
+    assert.equal(costCurrencyName("USD"), "US dollars");
+    assert.equal(costCurrencyName("EUR"), "euros");
+  });
+});

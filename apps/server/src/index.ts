@@ -104,6 +104,7 @@ import { siteHasMail } from "./push-rules.ts";
 import { createReadyAlternatives } from "./ready-alternatives.ts";
 import { createRepeatBreakdownsService } from "./repeat-breakdowns.ts";
 import { createReportBuilderService } from "./report-builder.ts";
+import { createMaintenanceCostReader } from "./report-cost.ts";
 import { createReportDraftAsks } from "./report-draft-asks.ts";
 import { createReportExports } from "./report-exports.ts";
 import { createReportFormulasService } from "./report-formulas.ts";
@@ -575,6 +576,7 @@ const services = databaseUrl
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       pmCoverage: createPmCoverageService({ pool }),
       repeatBreakdowns: createRepeatBreakdownsService({ pool }),
+      costPage: createMaintenanceCostReader({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,

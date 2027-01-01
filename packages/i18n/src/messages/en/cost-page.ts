@@ -1,0 +1,193 @@
+import type { Catalog } from "../../index.ts";
+
+// The Cost page on web and phones, its export and its charges (#1730).
+export const costPage = {
+  "session.cost-page.name": "Cost",
+  "session.cost-page.title": "What maintenance cost",
+  "session.cost-page.titleKnown": "What maintenance cost, known so far",
+  "session.cost-page.titleIn": "{title}, {currency}",
+  "session.cost-page.posted": "Posted {dates}, {currency}",
+  "session.cost-page.dates": "{from} to {to}",
+  "session.cost-page.comparedWith": "Compared with {dates}",
+  "session.cost-page.more": "{amount} more than {dates}",
+  "session.cost-page.less": "{amount} less than {dates}",
+  "session.cost-page.same": "The same as {dates}",
+  "session.cost-page.moreIn": "{amount} more in {currency} than {dates}",
+  "session.cost-page.lessIn": "{amount} less in {currency} than {dates}",
+  "session.cost-page.sameIn": "The same in {currency} as {dates}",
+  "session.cost-page.excludingLabour": "Excluding labour",
+  "session.cost-page.noOwnCharges": "No charges in {currency}",
+  "session.cost-page.hoursNoRate": {
+    one: "{hours} has no rate",
+    other: "{hours} have no rate",
+  },
+  "session.cost-page.openHoursOn": "Open the {hours} on {code}",
+  "session.cost-page.openHours": "Open the {hours}",
+  "session.cost-page.partsNoPrice": {
+    one: "{count} part charge has no price",
+    other: "{count} part charges have no price",
+  },
+  "session.cost-page.leftOutOne": "{amount} {name} is not in this total.",
+  "session.cost-page.leftOutMany": {
+    one: "{amount} from {count} charge is not in this total.",
+    other: "{amount} from {count} charges is not in this total.",
+  },
+  "session.cost-page.leftOutOneIn":
+    "{amount} {name} is not in the total for {dates}.",
+  "session.cost-page.leftOutManyIn": {
+    one: "{amount} from {count} charge is not in the total for {dates}.",
+    other: "{amount} from {count} charges is not in the total for {dates}.",
+  },
+  "session.cost-page.openOn": "Open it on {code}",
+  "session.cost-page.openThose": "Open those charges",
+  "session.cost-page.view": "What to show",
+  "session.cost-page.spend": "Where it went",
+  "session.cost-page.change": "What changed",
+  "session.cost-page.paidFor": "What we paid for",
+  "session.cost-page.total": "Total",
+  "session.cost-page.known": "Known",
+  "session.cost-page.share": "Share",
+  "session.cost-page.noShare": "No share",
+  "session.cost-page.shareUnder": "Under 1%",
+  "session.cost-page.shareOver": "Over 99%",
+  "session.cost-page.shareOfSpend": "{share} of spend",
+  "session.cost-page.amountBefore": "{amount} before",
+  "session.cost-page.hoursColumn": "Hours with no rate",
+  "session.cost-page.partsColumn": "Parts with no price",
+  "session.cost-page.gapColumn": "No rate or price",
+  "session.cost-page.hoursOf": "{missing} of {all} h",
+  "session.cost-page.hours": "{hours} h",
+  "session.cost-page.minutes": "{minutes} min",
+  "session.cost-page.gapParts": {
+    one: "{count} part",
+    other: "{count} parts",
+  },
+  "session.cost-page.none": "None",
+  "session.cost-page.allSpend": "All spend",
+  "session.cost-page.knownSpend": "Known spend",
+  "session.cost-page.notShown": "Not shown",
+  "session.cost-page.labourNotShown": "Labour is not shown",
+  "session.cost-page.byAsset": "By asset",
+  "session.cost-page.byWorkType": "By work type",
+  "session.cost-page.noAsset": "No asset",
+  "session.cost-page.otherAssets": "All other assets",
+  "session.cost-page.otherSpend": "All other spend",
+  "session.cost-page.direct": "Direct, no job",
+  "session.cost-page.adds": "Both lists add up to {total}.",
+  "session.cost-page.addsReturns":
+    "Both lists add up to {total}, after {returns}.",
+  "session.cost-page.addsNoLabour":
+    "Both lists add up to {total}, excluding labour.",
+  "session.cost-page.addsNoLabourReturns":
+    "Both lists add up to {total}, excluding labour, after {returns}.",
+  "session.cost-page.partsReturns": {
+    one: "a {amount} parts return",
+    other: "{count} parts returns of {amount}",
+  },
+  "session.cost-page.credits": {
+    one: "a {amount} return",
+    other: "{count} returns of {amount}",
+  },
+  "session.cost-page.allRated": {
+    one: "The {hours} has a labour rate.",
+    other: "All {hours} have a labour rate.",
+  },
+  "session.cost-page.rounded":
+    "Figures are rounded, so they can differ by a little.",
+  "session.cost-page.sharesWithheld":
+    "No shares, because returns took a figure below zero.",
+  "session.cost-page.notComparedRates":
+    "Not compared with {dates} while hours have no rate.",
+  "session.cost-page.notComparedPrices":
+    "Not compared with {dates} while a part has no price.",
+  "session.cost-page.notComparedLabour":
+    "Not compared with {dates}, because these figures leave labour out.",
+  "session.cost-page.notComparedRecords":
+    "Not compared with {dates}, because Hum’s records here start later.",
+  "session.cost-page.notComparedCurrency":
+    "Not compared, because {dates} has no charges in {currency}.",
+  "session.cost-page.noComparison":
+    "Choose dates to compare with to see what changed.",
+  "session.cost-page.explains":
+    "Work types and assets explain the same {amount}. Open either to see its charges.",
+  "session.cost-page.explainsIn":
+    "Work types and assets explain the same {amount} in {currency}. Open either to see its charges.",
+  "session.cost-page.costMore": "Cost more",
+  "session.cost-page.costLess": "Cost less",
+  "session.cost-page.costMoreIn": "Cost more in {currency}",
+  "session.cost-page.costLessIn": "Cost less in {currency}",
+  "session.cost-page.between": "{from} to {to}",
+  "session.cost-page.spokenMore": "{name}, {amount} more, {from} to {to}",
+  "session.cost-page.spokenLess": "{name}, {amount} less, {from} to {to}",
+  "session.cost-page.spokenSame": "{name}, no change, {to}",
+  "session.cost-page.spokenMoreIn":
+    "{name}, {amount} more in {currency}, {from} to {to}",
+  "session.cost-page.spokenLessIn":
+    "{name}, {amount} less in {currency}, {from} to {to}",
+  "session.cost-page.charges": {
+    one: "{count} charge",
+    other: "{count} charges",
+  },
+  "session.cost-page.returns": {
+    one: "{count} return",
+    other: "{count} returns",
+  },
+  "session.cost-page.show": "Show {what}",
+  "session.cost-page.showBoth": "Show {charges} and {returns}",
+  "session.cost-page.showAll": "Show all {count}",
+  "session.cost-page.showDates": "Show {dates}",
+  "session.cost-page.openedDates": "{name}, {dates}",
+  "session.cost-page.allCharges": "All charges",
+  "session.cost-page.leftOutCharges": "Charges not in the total",
+  "session.cost-page.unpricedCharges": "Charges with no rate or price",
+  "session.cost-page.unpricedParts": "Parts with no price",
+  "session.cost-page.noCharges": "No charges {dates}",
+  "session.cost-page.notInTotal": "Not in total",
+  "session.cost-page.noRate": "No rate",
+  "session.cost-page.noPrice": "No price",
+  "session.cost-page.worked": "{name}, {hours}",
+  "session.cost-page.returned": "{name} returned to stock",
+  "session.cost-page.chargeMeta": "{kind}, {date}",
+  "session.cost-page.chargeMetaOut": "{kind}, {date}. Not in total",
+  "session.cost-page.close": "Close charges",
+  "session.cost-page.nothing": "Nothing was spent {dates}.",
+  "session.cost-page.nothingNoLabour":
+    "Nothing was spent {dates}, excluding labour.",
+  "session.cost-page.filterAsset": "Asset",
+  "session.cost-page.filterLocation": "Location",
+  "session.cost-page.allAssets": "All assets",
+  "session.cost-page.allLocations": "All locations",
+  "session.cost-page.unknownPlace": "One with no charges in these dates",
+  "session.cost-page.loadFailed": "Cost didn’t load",
+  "session.cost-page.loadFailedBody":
+    "Hum couldn’t read this site’s cost. Try again.",
+  "session.cost-page.refreshFailed":
+    "These are the last figures Hum read. The new ones didn’t load.",
+  "session.cost-page.accessTitle": "You can’t open Cost here",
+  "session.cost-page.accessBody":
+    "An Admin at this site can change what you see.",
+  "session.cost-page.notStarted": "These dates haven’t started yet.",
+  "session.cost-page.loading": "Loading cost",
+  "session.cost-page.chart":
+    "What was paid for, {lead} and the rest. The table below has every figure.",
+  "session.cost-page.chartChange":
+    "How spend moved between the two periods. The figures below say each step.",
+  "session.cost-page.file": "Cost {from} to {to}.csv",
+  "session.cost-page.fileFigure": "Figure",
+  "session.cost-page.fileValue": "Value",
+  "session.cost-page.fileList": "List",
+  "session.cost-page.fileName": "Name",
+  "session.cost-page.fileChange": "Change",
+  "session.cost-page.fileNote": "Note",
+  "session.cost-page.fileDates": "Dates",
+  "session.cost-page.fileFilters": "Filters",
+  "session.cost-page.fileChanged": "Change from the earlier dates",
+  "session.cost-page.fileDate": "Date",
+  "session.cost-page.fileItem": "Item",
+  "session.cost-page.fileKind": "Kind",
+  "session.cost-page.fileAmount": "Amount",
+  "session.cost-page.fileCurrency": "Currency",
+  "session.cost-page.fileAsset": "Asset",
+  "session.cost-page.fileType": "Work type",
+  "session.cost-page.fileJob": "Work order",
+} as const satisfies Catalog;

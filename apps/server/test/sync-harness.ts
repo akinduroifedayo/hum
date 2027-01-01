@@ -85,6 +85,7 @@ import { siteHasMail } from "../src/push-rules.ts";
 import { createReadyAlternatives } from "../src/ready-alternatives.ts";
 import { createRepeatBreakdownsService } from "../src/repeat-breakdowns.ts";
 import { createReportBuilderService } from "../src/report-builder.ts";
+import { createMaintenanceCostReader } from "../src/report-cost.ts";
 import { createReportExports } from "../src/report-exports.ts";
 import { createReportFormulasService } from "../src/report-formulas.ts";
 import { createReportLibraryService } from "../src/report-library.ts";
@@ -367,6 +368,7 @@ export function services(
     pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     pmCoverage: createPmCoverageService({ pool, now }),
     repeatBreakdowns: createRepeatBreakdownsService({ pool, now }),
+    costPage: createMaintenanceCostReader({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

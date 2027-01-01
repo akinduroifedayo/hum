@@ -91,6 +91,7 @@ const everyService: Record<keyof Services, never> = {
   pmComplianceViews: unused,
   pmCoverage: unused,
   repeatBreakdowns: unused,
+  costPage: unused,
   pmDrafts: unused,
   pmIntervalProposals: unused,
   aiAcceptance: unused,
