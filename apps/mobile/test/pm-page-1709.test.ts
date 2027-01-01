@@ -1294,6 +1294,47 @@ for (const platform of platforms)
       });
     }
 
+    it("quotes their reason without a second full stop", async () => {
+      for (const [reason, quoted] of [
+        ["Leased", "“Leased”. Save"],
+        ["Leased from the dock.", "“Leased from the dock.” Save"],
+      ] as const) {
+        const now = coverageOf(
+          machines.map((one) =>
+            one.asset.name === "Palletizer PZ-2"
+              ? {
+                  ...one,
+                  cover: "exception" as const,
+                  exception: {
+                    id: uuid(4900),
+                    version: 2,
+                    reason,
+                    by_name: "Robin Vale",
+                    at: "2026-12-22T15:01:00.000Z",
+                  },
+                }
+              : one,
+          ),
+        );
+        const { lines } = await page(
+          { except: () => changed },
+          [
+            open,
+            type("Reason (required)", "Standby"),
+            ({ props }) => {
+              (props.net as PmSite).cover = now;
+            },
+            "Save exception",
+          ],
+          { platform },
+        );
+        assert.ok(
+          lines.some((line) => line.includes(quoted)),
+          lines.join("\n"),
+        );
+      }
+    });
+
     it("leaves the PM switch-off sheet as it was, at every size", async () => {
       for (const fontScale of SIZES)
         for (const props of [{}, { scrolls: true }]) {

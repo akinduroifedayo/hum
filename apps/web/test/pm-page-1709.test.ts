@@ -513,6 +513,39 @@ describe("Document exception (#1709)", () => {
     assert.equal(dialog.sent.length, 0);
   });
 
+  it("quotes their reason without a second full stop", async () => {
+    for (const [reason, quoted] of [
+      ["Leased", "“Leased”. Save"],
+      ["Leased from the dock.", "“Leased from the dock.” Save"],
+    ] as const) {
+      const exception = excepted.exception as NonNullable<
+        typeof excepted.exception
+      >;
+      const dialog = form(
+        [
+          {
+            ok: false,
+            error: {
+              error: "pm_exception_changed",
+              by_name: "Dana Cole",
+              at: "2026-12-12T15:30:00.000Z",
+            },
+            now: coverageOf([
+              machine(2, {
+                ...excepted,
+                exception: { ...exception, version: 5, reason },
+              }),
+            ]),
+          },
+        ],
+        excepted,
+      );
+      dialog.type("Mine");
+      await dialog.press();
+      assert.ok(dialog.alert().includes(quoted), dialog.alert());
+    }
+  });
+
   it("names who changed it first, and then saves over their version", async () => {
     const theirs = machine(2, {
       ...excepted,
