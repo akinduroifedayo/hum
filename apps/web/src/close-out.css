@@ -6,6 +6,10 @@
 .co-recovery-result:empty {
   position: absolute;
 }
+/* Against the buttons, with a comparison's summary above it. */
+.co-recovery-result[data-near] {
+  order: 1;
+}
 .co-actions > .co-recovery-result {
   flex: 0 0 100%;
 }

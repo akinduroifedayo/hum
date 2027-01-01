@@ -8234,6 +8234,11 @@ describe("guest recovery across visits", () => {
             guest.rows();
             assert.ok(checkedResult(guest));
             assert.equal(page.compared, false);
+            // Off screen where it was, so it goes against the actions.
+            const result = guest
+              .rows()
+              .find((e) => e.props.className === "co-recovery-result");
+            assert.equal(result?.props["data-near"], true);
             assert.equal(actions(), before);
             assert.equal(supplied.length, sent);
             // A later press on Complete still works at once.

@@ -1497,6 +1497,7 @@ export function CloseOutEditor({
         role="status"
         id={here ? `${base}-result` : undefined}
         tabIndex={here && result?.checked ? -1 : undefined}
+        data-near={place === "above" || undefined}
       >
         {here && !finalMove && result?.checked && (
           <p key={result.press} className="wo-note">
