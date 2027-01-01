@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { rowsOf } from "@hum/session/work-report";
 import {
   openingWorkPlace,
   type WorkPlace,
@@ -570,18 +571,20 @@ function open(reader = "a", siteId = SITE) {
       ? section
       : type === "h2"
         ? nodes.jobs
-        : String(props.className).includes("wkr-more")
-          ? nodes.more
-          : type === "p" && props.role === "status"
-            ? countsNode
-            : type === "p" && props["data-unseen"]
-              ? countsToCome
-              : props.className === "wkr-list-failed"
-                ? {
-                    querySelector: () => nodes.retry,
-                    contains: () => focus === nodes.retry,
-                  }
-                : nodes.refresh;
+        : props.className === "wkr-plain"
+          ? nodes.allDates
+          : String(props.className).includes("wkr-more")
+            ? nodes.more
+            : type === "p" && props.role === "status"
+              ? countsNode
+              : type === "p" && props["data-unseen"]
+                ? countsToCome
+                : props.className === "wkr-list-failed"
+                  ? {
+                      querySelector: () => nodes.retry,
+                      contains: () => focus === nodes.retry,
+                    }
+                  : nodes.refresh;
   /** The jobs as drawn now. What isn't drawn any more loses focus. */
   const jobs = () => {
     const drawnPage = given.active ? elements(whole.tree()) : [];
@@ -639,11 +642,13 @@ function open(reader = "a", siteId = SITE) {
       const there = (name: string) =>
         all.some((each) => String(each.props.className).includes(name));
       nodes.more.isConnected = there("wkr-more");
+      nodes.allDates.isConnected = there("wkr-plain");
       nodes.refresh.isConnected = there("wkr-changed");
       nodes.retry.isConnected = there("wkr-list-failed");
       if (
         (focus instanceof Row && !drawnRows.includes(focus.key)) ||
         (focus === nodes.more && !there("wkr-more")) ||
+        (focus === nodes.allDates && !there("wkr-plain")) ||
         (focus === nodes.refresh && !there("wkr-changed")) ||
         (focus === nodes.retry && !there("wkr-list-failed"))
       )
@@ -1488,6 +1493,71 @@ describe("A button that goes once it is pressed (#1786)", () => {
       }
     });
   }
+
+  it("goes from the last Show more to the first new job", async () => {
+    work = run("job", 130);
+    const at = open();
+    await at.settle();
+    for (const first of [null, "job101:0"]) {
+      nodes.more.focus();
+      await at.more();
+      assert.equal(at.has("wkr-more is-jobs"), first ? undefined : true);
+      assert.equal(focusName(), first ?? "Show more");
+    }
+    assert.equal(drawnRows.length, 130);
+  });
+  it("goes to the first new job where all were read before", async () => {
+    work = run("job", 30);
+    const at = open();
+    await at.settle();
+    const next = `job${String(drawnRows.length + 1).padStart(3, "0")}:0`;
+    nodes.more.focus();
+    await at.more();
+    assert.equal(drawnRows.length, 30);
+    assert.equal(focusName(), next);
+  });
+  it("goes from All dates to the jobs' heading, with its new words", async () => {
+    const at = await opened(250);
+    const title = () =>
+      at.jobs().find(({ type }) => type === "h2")?.props.children;
+    const week = at.control.report && rowsOf(at.control.report)[1]?.from;
+    assert.ok(week);
+    at.control.show({ ...at.control.place, row: week });
+    await at.settle();
+    const was = title();
+    const press = at
+      .jobs()
+      .find(({ props }) => props.className === "wkr-plain");
+    press?.props.onClick();
+    at.jobs();
+    assert.notEqual(title(), was);
+    assert.equal(focusName(), "jobs heading");
+    await at.settle();
+    assert.equal(focusName(), "jobs heading");
+  });
+  it("leaves focus they moved or let go while the last ones load", async () => {
+    for (const act of ["moved", "let go"]) {
+      work = run("job", 130);
+      const at = open();
+      await at.settle();
+      await at.more();
+      nodes.more.focus();
+      let letGo = () => {};
+      held = new Promise((done) => {
+        letGo = done;
+      });
+      at.control.moves.more();
+      await at.settle();
+      if (act === "moved") focusOn(nodes.kinds);
+      else pressNothing();
+      held = null;
+      letGo();
+      await at.settle();
+      assert.equal(drawnRows.length, 130);
+      assert.equal(focusName(), act === "moved" ? "All" : "nothing");
+      unmountAll();
+    }
+  });
 });
 
 describe("Back, Forward and Back again (#1707, F1)", () => {

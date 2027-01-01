@@ -41,6 +41,7 @@ import {
   pageTop,
   recordPlace,
   returnToRecord,
+  rowOf,
 } from "../record-place.ts";
 import {
   type Edge,
@@ -158,6 +159,7 @@ export function WorkJobs({
   const showMore = useRef<HTMLButtonElement>(null);
   const counts = useRef<HTMLParagraphElement>(null);
   const countsToCome = useRef<HTMLParagraphElement>(null);
+  const allDates = useRef<HTMLButtonElement>(null);
   /** The list drawn further than it is at first, and how many of its rows. */
   const [open, setOpen] = useState<{ of: string | null; to: number } | null>(
     null,
@@ -181,8 +183,10 @@ export function WorkJobs({
   const given = useRef<Element | null>(null);
   /** What the person has done since. Once they chose, focus is theirs. */
   const moved = useRef<"scrolled" | "chose" | null>(null);
+  /** The jobs there as `Show more` was pressed. */
+  const before = useRef<readonly string[]>([]);
   /** Buttons that go once they have done what they are for, as drawn last. */
-  const goes = useRef<{ again?: Element }>({});
+  const goes = useRef<{ again?: Element; more?: Element; dates?: Element }>({});
   /** The press that has begun and has not been a click yet. */
   const press = useRef<Event | null>(null);
   /** Hum is moving focus, not the person. */
@@ -399,6 +403,8 @@ export function WorkJobs({
     const was = goes.current;
     goes.current = {
       again: failure.current?.querySelector("button") ?? undefined,
+      more: showMore.current ?? undefined,
+      dates: allDates.current ?? undefined,
     };
     // One press of theirs took its own button away. Where focus goes next can
     // be out of view, and the browser then shows it (Ife, 2027-01-01, #1786).
@@ -410,7 +416,13 @@ export function WorkJobs({
     };
     const had = hadFocus.current;
     if (!had || !tookFocus(had)) return;
-    if (had === was.again) to(name.current);
+    if (had === was.again || had === was.dates) to(name.current);
+    else if (had === was.more && notice === null) {
+      const first = keys
+        .slice(0, drawn)
+        .find((key) => !before.current.includes(key));
+      if (first) to(rowOf(section.current, first)?.querySelector("button"));
+    }
   });
   useLayoutEffect(() => watch.current(left !== null));
   useEffect(() => {
@@ -752,7 +764,12 @@ export function WorkJobs({
             <button
               type="button"
               className="wkr-plain"
-              onClick={() => show({ ...place, row: null })}
+              ref={allDates}
+              onClick={() => {
+                // Not every browser gives a button focus when it's pressed.
+                allDates.current?.focus({ preventScroll: true });
+                show({ ...place, row: null });
+              }}
             >
               {t("session.work-report.allDates")}
             </button>
@@ -868,6 +885,7 @@ export function WorkJobs({
           }
           onClick={() => {
             if (!current && !keeps) return;
+            before.current = had.current.keys;
             if (held) {
               // They push this button down themselves.
               focused.current = null;
