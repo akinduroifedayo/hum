@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import { createElement } from "react";
 import { EMPTY_TRAIL } from "../src/audit-model.ts";
+import { createSends } from "../src/comment-send.ts";
 import { shownDetail } from "../src/work-orders-model.ts";
 import { drawHeld, job, type Use } from "./work-orders-page.ts";
 
@@ -338,6 +339,11 @@ describe("writing a comment", () => {
           online: true,
           rows: { viewer: { may_comment: true }, mentionable: [] },
           drafts: new Map(),
+          gone: false,
+          isGone: () => false,
+          sends: createSends(),
+          waiting: () => false,
+          setWriting: nothing,
         } as never,
         label: "WO-one",
         edit: edit as CommentView | null,
@@ -437,6 +443,11 @@ describe("writing a comment", () => {
         rows: { viewer: { may_comment: true }, mentionable: [] },
         comments: [sent("c-1", "Seal is weeping")],
         drafts: new Map(),
+        gone: false,
+        isGone: () => false,
+        sends: createSends(),
+        waiting: () => false,
+        setWriting: nothing,
       },
       table: "work_order",
       recordId: order.id,

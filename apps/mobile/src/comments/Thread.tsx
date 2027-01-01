@@ -4,6 +4,7 @@ import {
   type CommentRecordRef,
   type CommentRow,
   type CommentTarget,
+  type CommentVersionRow,
   type CommentView,
   type CommentViewer,
   can,
@@ -29,6 +30,7 @@ import {
   spokenText,
   trimCommentDraft,
 } from "@hum/session";
+import type { Json } from "@hum/sync";
 import type { DeviceStore, MediaItem } from "@hum/sync/device";
 import { phoneType, radius, spacing } from "@hum/tokens";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
@@ -58,6 +60,7 @@ import type { AttachResult } from "../work-orders/media.ts";
 import { StepButton, StepNote } from "../work-orders/step-blocks";
 import { initialsOf } from "../work-orders/step-model.ts";
 import { SyncState, TimelineRow } from "../work-orders/Timeline";
+import { localOnly } from "./local-only.ts";
 
 export interface PhoneCommentAccess {
   store: DeviceStore;
@@ -77,6 +80,8 @@ export interface PhoneCommentAccess {
     order: string,
     comment: string,
     uri: string,
+    /** Asked as it is queued. When it says no, the file stays where it is. */
+    mayQueue: () => boolean,
   ) => Promise<AttachResult>;
   content: (
     id: string,
@@ -161,6 +166,8 @@ export function usePhoneComments(
     .map(commentVersionRowOf)
     .filter((row) => row !== null);
   const states = new Map<string, string>();
+  const made = new Set<string>();
+  const changes = new Map<string, CommentVersionRow>();
   const refused = store
     .notApplied()
     .filter(
@@ -223,6 +230,7 @@ export function usePhoneComments(
       const comment = commentRowOf(row);
       if (comment && isOn(comment)) {
         comments.push(comment);
+        made.add(comment.id);
         states.set(comment.id, label);
       }
     } else if (
@@ -236,6 +244,7 @@ export function usePhoneComments(
       });
       if (version) {
         versions.push(version);
+        changes.set(version.comment_id, version);
         states.set(version.comment_id, label);
       }
     }
@@ -267,12 +276,29 @@ export function usePhoneComments(
   }).filter(
     (comment) => !requestOnly || (comment.toRequester && !comment.withdrawn),
   );
-  return {
+  /** Hum said the record isn't available, as of now and since any restart (#1701). */
+  const isGone = () => store.isRefusedRecord(siteId, ref.table, id);
+  const thread = {
     ...access,
     ref,
     views,
     states,
     photos,
+    made,
+    changes,
+    /** Hum said the record isn't available: `localOnly` left only this phone's. */
+    gone: false,
+    /** Nothing new is queued on a record that isn't available. */
+    mayQueue: () => !isGone(),
+    /** The one place a comment, edit or withdrawal is queued. Null when it can't be. */
+    queue: (
+      table: "comment" | "comment_version",
+      fields: Record<string, Json>,
+      as?: string,
+    ) =>
+      isGone() || store.holdsComment({ table, site_id: siteId, fields })
+        ? null
+        : store.create(table, siteId, fields, undefined, as).record_id,
     requestOnly,
     mayWrite,
     mayMessage: ref.table === "request" && mayMessageRequester(viewer),
@@ -297,6 +323,9 @@ export function usePhoneComments(
         })
       : [],
   };
+  return isGone()
+    ? { ...thread, ...localOnly(thread), people: [], gone: true }
+    : thread;
 }
 
 export type PhoneThread = NonNullable<ReturnType<typeof usePhoneComments>>;
@@ -414,12 +443,15 @@ export function PhoneCommentRow({
       mentions: draft.mentions ?? [],
       to_requester: comment.toRequester,
     };
-    if (commentProblem("comment", fields)) return;
+    if (commentProblem("comment", fields) || !thread.mayQueue()) return;
     // A restart between saving the replacement and discarding the refusal
     // should find the same replacement when the author tries again.
     const id = entry.change.record_id;
-    if (!thread.store.record("comment", id))
-      thread.store.create("comment", thread.siteId, fields, undefined, id);
+    if (
+      !thread.store.record("comment", id) &&
+      !thread.queue("comment", fields, id)
+    )
+      return;
     thread.store.discard(entry.change.change_id);
     thread.write();
   };
@@ -521,11 +553,11 @@ export function PhoneCommentRow({
                   {
                     text: t("mobile.comments.withdraw"),
                     onPress: () => {
-                      thread.store.create("comment_version", thread.siteId, {
+                      const queued = thread.queue("comment_version", {
                         comment_id: comment.id,
                         kind: "withdraw",
                       });
-                      thread.write();
+                      if (queued) thread.write();
                     },
                   },
                 ]
@@ -565,6 +597,7 @@ export function PhoneCommentRow({
                   (!comment.toRequester || thread.mayMessage) ? (
                     <ItemButton
                       label={t("mobile.comments.postNew")}
+                      disabled={thread.gone}
                       onPress={() => retry(entry)}
                     />
                   ) : null}
@@ -667,6 +700,14 @@ export function PhoneCommentComposer({
   label: string;
 }) {
   const { platform } = useShell();
+  const edit = controls.editing?.comment;
+  // An edit nobody typed in holds only the words Hum had.
+  const untyped =
+    thread.gone && !!edit && !commentDrafts.get(draftKeyOf(thread.ref, edit));
+  const { close } = controls;
+  useEffect(() => {
+    if (untyped) close();
+  }, [untyped, close]);
   if (!thread.mayWrite) return null;
   return (
     <>
@@ -681,7 +722,7 @@ export function PhoneCommentComposer({
           onPress={controls.start}
         />
       </View>
-      {controls.editing ? (
+      {controls.editing && !untyped ? (
         <ComposerSheet
           key={controls.editing.comment?.id ?? "new"}
           thread={thread}
@@ -699,6 +740,8 @@ const commentDrafts = sheetDrafts<{
   body: string;
   mentions: CommentMention[];
 }>();
+const draftKeyOf = (ref: CommentRecordRef, edit: CommentView | null) =>
+  `${ref.table} ${ref.id} ${edit?.id ?? "new"}`;
 
 /** Who can be mentioned with what is typed after an `@`. */
 export function MentionPicks({
@@ -792,7 +835,7 @@ function ComposerSheet({
 }) {
   const { colors } = useShell();
   const edit = active.comment;
-  const draftKey = `${thread.ref.table} ${thread.ref.id} ${edit?.id ?? "new"}`;
+  const draftKey = draftKeyOf(thread.ref, edit);
   const [kept] = useState(() => commentDrafts.get(draftKey));
   const [body, setBody] = useState(kept?.body ?? edit?.body ?? "");
   const [mentions, setMentions] = useState(
@@ -842,16 +885,18 @@ function ComposerSheet({
   };
   const send = async () => {
     if ((!valid && !saved) || busy || recordingBusy) return;
+    if (!thread.mayQueue()) return;
     setBusy(true);
     setProblem(null);
     try {
       if (edit) {
-        thread.store.create("comment_version", thread.siteId, {
+        const queued = thread.queue("comment_version", {
           comment_id: edit.id,
           kind: "edit",
           body: fields.body,
           mentions: fields.mentions,
         });
+        if (!queued) return;
         thread.write();
         sent();
         return;
@@ -862,7 +907,7 @@ function ComposerSheet({
           thread.ref.id,
           draft.body,
           purchaseAttachment,
-          () => current.current,
+          () => current.current && thread.mayQueue(),
           draft.mentions,
           recording?.durationMs,
         );
@@ -870,13 +915,19 @@ function ComposerSheet({
         else sent();
         return;
       }
-      const id =
-        saved ??
-        thread.store.create("comment", thread.siteId, fields).record_id;
+      const id = saved ?? thread.queue("comment", fields);
+      if (!id) return;
       setSaved(id);
       thread.write();
       for (const uri of photos) {
-        const result = await thread.attach(thread.ref.id, id, uri);
+        const result = await thread.attach(
+          thread.ref.id,
+          id,
+          uri,
+          thread.mayQueue,
+        );
+        // Refused meanwhile: this photo and the rest wait in the sheet.
+        if (!result.ok && !thread.mayQueue()) return;
         setPhotos((files) => files.filter((file) => file !== uri));
         if (!result.ok) {
           setProblem(result.problem);
@@ -885,7 +936,7 @@ function ComposerSheet({
       }
       sent();
     } catch {
-      setProblem(t("mobile.comments.writeFailed"));
+      if (thread.mayQueue()) setProblem(t("mobile.comments.writeFailed"));
     } finally {
       setBusy(false);
     }
@@ -1049,7 +1100,9 @@ function ComposerSheet({
             ) : null}
             <PrimaryButton
               label={sendLabel}
-              disabled={!(valid || saved) || busy || recordingBusy}
+              disabled={
+                !(valid || saved) || busy || recordingBusy || thread.gone
+              }
               onPress={() => void send()}
             />
           </SheetScrollView>

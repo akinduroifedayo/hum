@@ -334,6 +334,28 @@ const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
   "uploading",
 ];
 
+/** A record Hum said isn't available, as this phone keeps it: ids, and 1 once a page brought it. */
+const REFUSED_RECORD = "refused:";
+/** What a comment can be on. */
+const COMMENTED = {
+  work_order_id: "work_order",
+  request_id: "request",
+  asset_id: "asset",
+  purchase_order_id: "purchase_order",
+} as const;
+const refusedKey = (siteId: string, table: string, id: string) =>
+  `${REFUSED_RECORD}${siteId}:${table}:${id}`;
+
+interface RefusedRecord {
+  siteId: string;
+  table: string;
+  id: string;
+  /** When it was said, among this process's refusals. */
+  order: number;
+  /** A page asked for since brought it, in the download still under way. */
+  received: boolean;
+}
+
 type OutboxRow = {
   seq: number;
   change: string;
@@ -675,6 +697,13 @@ export class DeviceStore {
   // While the POST can still commit, a concurrent read cannot settle it.
   // A cold start retains the SQLite hold, with no live request callbacks.
   private readonly approving = new Set<string>();
+  /**
+   * Records Hum said aren't available (#1701), each with the order it was
+   * said in while this store is open. Those from before count as first: no
+   * pull outlives the app that asked for it.
+   */
+  private readonly refusedRecords = new Map<string, RefusedRecord>();
+  private refusals = 0;
 
   private constructor(db: SqlDriver, isOffline?: () => boolean) {
     this.db = db;
@@ -706,6 +735,22 @@ export class DeviceStore {
     requeueInterruptedUploads(db);
     const store = new DeviceStore(db, isOffline);
     store.rememberEarlierRefusals();
+    for (const { key, value } of db.all<{ key: string; value: string }>(
+      `SELECT key, value FROM sync_meta WHERE key LIKE '${REFUSED_RECORD}%'`,
+    )) {
+      const [table, id, received] = JSON.parse(value) as [string, string, 1?];
+      const siteId = key.slice(
+        REFUSED_RECORD.length,
+        -`:${table}:${id}`.length,
+      );
+      store.refusedRecords.set(key, {
+        siteId,
+        table,
+        id,
+        order: 0,
+        received: received === 1,
+      });
+    }
     return store;
   }
 
@@ -1120,9 +1165,19 @@ export class DeviceStore {
     return this.db.transaction(() => {
       const asked = new Set(changeIds);
       return this.recoveries().flatMap((recovery) => {
-        const moving = recovery.entries.filter(({ change }) =>
-          asked.has(change.change_id),
-        );
+        // Comments wait here while the job they'd move to isn't available.
+        const held = new Set<unknown>();
+        const moving = recovery.entries.filter(({ change }) => {
+          if (!asked.has(change.change_id)) return false;
+          const { table, site_id, record_id } = change;
+          const fields = { work_order_id: orderId };
+          if (
+            table === "comment" &&
+            this.holdsComment({ table, site_id, fields })
+          )
+            held.add(record_id);
+          return !held.has(record_id) && !held.has(change.fields.comment_id);
+        });
         if (moving.length === 0) return [];
         const sent = moving.map(({ change }) => {
           const fields = { ...change.fields };
@@ -1618,6 +1673,125 @@ export class DeviceStore {
       )
       .map(({ id }) => this.record(table, id))
       .filter((r): r is LocalRecord => r !== undefined);
+  }
+
+  /**
+   * Hum said this record isn't available to this person (#1701). It holds, in
+   * the store's own file too, until `confirmRecord`, or until a pull asked for
+   * after it brought the record and its site's whole copy shows. It hides and
+   * deletes nothing here.
+   */
+  refuseRecord(siteId: string, table: string, id: string): void {
+    // Held here first, so a write that fails still holds until the app ends.
+    this.refusedRecords.set(refusedKey(siteId, table, id), {
+      siteId,
+      table,
+      id,
+      order: ++this.refusals,
+      received: false,
+    });
+    // Saved with no copy here too: a page already asked for can bring one.
+    this.saveRefused(siteId, table, id, false);
+  }
+
+  private saveRefused(
+    siteId: string,
+    table: string,
+    id: string,
+    received: boolean,
+  ): void {
+    this.db.run("INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)", [
+      refusedKey(siteId, table, id),
+      JSON.stringify(received ? [table, id, 1] : [table, id]),
+    ]);
+  }
+
+  /** The download that brought these records was thrown away. */
+  private forgetReceived(siteId?: string): void {
+    for (const [key, mark] of this.refusedRecords)
+      if (siteId === undefined || mark.siteId === siteId)
+        this.refusedRecords.set(key, { ...mark, received: false });
+  }
+
+  /** Hum gave the record again. */
+  confirmRecord(siteId: string, table: string, id: string): void {
+    const key = refusedKey(siteId, table, id);
+    if (!this.refusedRecords.delete(key)) return;
+    this.db.run("DELETE FROM sync_meta WHERE key = ?", [key]);
+  }
+
+  /** Whether Hum's last word on this record is that it isn't available. */
+  isRefusedRecord(siteId: string, table: string, id: string): boolean {
+    return this.refusedRecords.has(refusedKey(siteId, table, id));
+  }
+
+  /**
+   * Whether this is a comment, its edit or its photo on a record Hum said
+   * isn't available: nothing more is queued for it. Other work is never held.
+   */
+  holdsComment({
+    table,
+    site_id,
+    fields,
+  }: Pick<Change, "table" | "site_id" | "fields">): boolean {
+    const comment = fields.comment_id;
+    const on = (of: Record<string, unknown> | undefined) =>
+      Object.entries(COMMENTED).some(([field, parent]) => {
+        const id = of?.[field];
+        return (
+          typeof id === "string" && this.isRefusedRecord(site_id, parent, id)
+        );
+      });
+    if (table === "comment") return on(fields);
+    if (
+      (table !== "comment_version" && table !== "media") ||
+      typeof comment !== "string"
+    )
+      return false;
+    return on(fields) || on(this.record("comment", comment)?.data);
+  }
+
+  /** The refusals that stand as a pull is asked for: only it can end them. */
+  refusedRecordsNow(): ReadonlyMap<string, number> {
+    return new Map(
+      [...this.refusedRecords].map(([key, { order }]) => [key, order]),
+    );
+  }
+
+  /**
+   * The refusals a site's copy ends, now that all of it shows: the record
+   * came since, and is in it. Call it once the copy is the one screens read.
+   */
+  private refusalsEndedBy(
+    siteId: string,
+    received: ReadonlySet<string>,
+  ): string[] {
+    return [...this.refusedRecords]
+      .filter(
+        ([key, mark]) =>
+          mark.siteId === siteId &&
+          (mark.received || received.has(key)) &&
+          this.db.get(
+            `SELECT 1 FROM server_record WHERE table_name = ? AND id = ?
+             AND site_id IN (?, ?) AND json_extract(row, '$.deleted_at') IS NULL`,
+            [mark.table, mark.id, siteId, COMPANY_WIDE],
+          ),
+      )
+      .map(([key]) => key);
+  }
+
+  /** A mark goes with this phone's copy of its record, once its site's is whole. */
+  private forgetRefusedRecordsNotHere(
+    sites: readonly string[],
+    completeSites: ReadonlySet<string>,
+  ): void {
+    for (const [key, { siteId, table, id }] of this.refusedRecords)
+      if (completeSites.has(siteId) || !sites.includes(siteId))
+        this.db.run(
+          `DELETE FROM sync_meta WHERE key = ? AND NOT EXISTS (
+             SELECT 1 FROM server_record WHERE table_name = ? AND id = ?)`,
+          [key, table, id],
+        );
   }
 
   /** The last pulled copy, without any device edits or unpulled receipts. */
@@ -2471,6 +2645,7 @@ export class DeviceStore {
   /** A new server copy invalidates even company-wide rows and higher versions.
    * Keep the queue and files, including their original ids and access stamps. */
   beginSession(identity: string): void {
+    let reset = false;
     this.db.transaction(() => {
       const prior = this.db.get<{ value: string }>(
         "SELECT value FROM sync_meta WHERE key = 'identity'",
@@ -2497,7 +2672,9 @@ export class DeviceStore {
           return;
       }
       this.resetForRestore();
+      reset = true;
     });
+    if (reset) this.forgetReceived();
   }
 
   private resetForRestore(): void {
@@ -2514,6 +2691,7 @@ export class DeviceStore {
             AND json_extract(receipt, '$.outcome') IN ('applied','merged','late')
             AND record_id IN (SELECT media_id FROM media_file WHERE state = 'sending');
         DELETE FROM sync_meta WHERE key = 'close_out_drafting';
+        UPDATE sync_meta SET value = json_remove(value, '$[2]') WHERE key LIKE '${REFUSED_RECORD}%';
         UPDATE sync_meta SET value = json_remove(value, '$.taken') WHERE key LIKE '${RECOVERY}%';
         DELETE FROM outbox WHERE state = 'sent' AND json_extract(receipt, '$.outcome') <> 'refused';
         UPDATE outbox SET change = json_set(change, '$.before_restore', json('true'));
@@ -2545,6 +2723,7 @@ export class DeviceStore {
    * 8). Refused and unsent changes stay as they are.
    */
   startRedownload(siteId: string): void {
+    let reset = false;
     this.db.transaction(() => {
       if (
         this.db.get(
@@ -2552,8 +2731,14 @@ export class DeviceStore {
         )
       ) {
         this.resetForRestore();
+        reset = true;
         return;
       }
+      this.db.run(
+        `UPDATE sync_meta SET value = json_remove(value, '$[2]')
+         WHERE key LIKE '${REFUSED_RECORD}%' AND substr(key, 1, ?) = ?`,
+        [`${REFUSED_RECORD}${siteId}:`.length, `${REFUSED_RECORD}${siteId}:`],
+      );
       this.db.run("DELETE FROM sync_meta WHERE key=?", [`pm-page:${siteId}`]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [siteId]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
@@ -2562,6 +2747,7 @@ export class DeviceStore {
         [siteId],
       );
     });
+    this.forgetReceived(reset ? undefined : siteId);
   }
 
   /** Remember only PM rows requested after this operation. Evidence travels
@@ -2617,7 +2803,15 @@ export class DeviceStore {
   applyPull(
     response: PullResponse,
     pending: readonly { site_id: string; id: string; token: string }[] = [],
+    refused: ReadonlyMap<string, number> = new Map(),
   ): void {
+    /** Refused before this pull was asked for, and brought by it. */
+    const received = new Set<string>();
+    /** Refusals that end here: applied in memory once all of this is saved. */
+    const ended = new Set<string>();
+    const complete = new Set(
+      response.pages.filter((page) => !page.more).map((page) => page.site_id),
+    );
     this.db.transaction(() => {
       this.heardFromHum();
       if (response.access !== undefined)
@@ -2650,6 +2844,16 @@ export class DeviceStore {
               [row.id, page.site_id],
             );
             continue;
+          }
+          const mark = refusedKey(page.site_id, table, row.id);
+          if (
+            refused.has(mark) &&
+            refused.get(mark) === this.refusedRecords.get(mark)?.order &&
+            row.deleted_at == null
+          ) {
+            // Kept with the cursor: a resumed download doesn't send it again.
+            received.add(mark);
+            this.saveRefused(page.site_id, table, row.id, true);
           }
           const companyWide = isCompanyWide(table, row);
           const target = companyWide ? "server_record" : into;
@@ -2712,6 +2916,12 @@ export class DeviceStore {
         }
         if (into === "redownload_record" && !page.more)
           this.finishRedownload(page.site_id);
+        // Until its last page, a screen reads the old copy or part of the new.
+        if (!page.more)
+          for (const mark of this.refusalsEndedBy(page.site_id, received)) {
+            ended.add(mark);
+            this.db.run("DELETE FROM sync_meta WHERE key = ?", [mark]);
+          }
       }
       this.db.run(
         `DELETE FROM assigned_bin_count_copy AS c
@@ -2755,14 +2965,14 @@ export class DeviceStore {
             AND r.id = s.id AND r.version < s.version
         )`,
       );
-      this.dropChangesThePulledCopyShows(
-        new Set(
-          response.pages
-            .filter((page) => !page.more)
-            .map((page) => page.site_id),
-        ),
-      );
+      this.dropChangesThePulledCopyShows(complete);
+      this.forgetRefusedRecordsNotHere(response.sites, complete);
     });
+    for (const key of received) {
+      const mark = this.refusedRecords.get(key);
+      if (mark) this.refusedRecords.set(key, { ...mark, received: true });
+    }
+    for (const key of ended) this.refusedRecords.delete(key);
   }
 
   private finishRedownload(siteId: string): void {
@@ -3035,6 +3245,11 @@ export class DeviceStore {
       made_at?: string;
     } = {},
   ): string {
+    if (
+      (op === "create" || op === "update") &&
+      this.holdsComment({ table, site_id: siteId, fields })
+    )
+      throw new Error("the record this comment is on isn't available");
     const install = this.db.get<{ value: string }>(
       "SELECT value FROM sync_meta WHERE key = ?",
       [`install:${siteId}`],
