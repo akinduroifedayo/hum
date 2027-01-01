@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 996 user triggers on 183 public tables through migration 0269. It uses the names from PostgreSQL, grouped by table. The 11 exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `machine_heartbeat_sent`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 997 user triggers on 183 public tables through migration 0269. It uses the names from PostgreSQL, grouped by table. The 11 exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `machine_heartbeat_sent`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -43,6 +43,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
 
 0263 adds `machine_period`, `machine_heartbeat` and `machine_heartbeat_sent`. Keep each as stored: with the last, a heartbeat sent again after a restore still shows nothing new. 0269 adds no trigger. It changes how long a heartbeat is remembered. When a feed was on, and a mapping approved, is read from the audit trail, and a restore's own entry there ends both at the time the backup was made. So nothing after the backup is covered, or read, until an Admin turns the feed on again.
+
+0267 adds `hum_planner_work_time` on `work_order`. It only takes locks, so that work under way and a confirmed schedule opening wait for each other. Replay starts no work, so there is nothing to wait for, and nothing of it is stored.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 
@@ -224,7 +226,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `webhook` | Record, `hum_a_webhook_rules`, `hum_webhook_stop` | The restore switches each one off itself, with its deliveries. Its rules compare successive edits. Its address and secrets are never in a package. |
 | `webhook_event` | `hum_webhook_paused` | Not exported. The loader adds a row with no subscribers for each event with a delivery, so there is nobody to skip. |
 | `webhook_secret` | Record, `hum_a_webhook_secret_rules` | Not exported. Switching the webhook on issues a new one. |
-| `work_order` | Record, `hum_a_a_work_order_route_follow_up`, `hum_a_work_order_pm_stamp`, `hum_a_work_order_readiness`, `hum_a_work_order_rules`, `hum_b_work_order_hold_gate`, `hum_b_work_order_media_gate`, `hum_b_work_order_plan_rules`, `hum_b_work_order_readiness_gate`, `hum_c_work_order_closeout_gate`, `hum_c_work_order_follow_up_rules`, `hum_planner_week_change`, `hum_work_order_estimated_cost_lock`, `hum_work_order_event`, `hum_work_order_pm_procedures`, `hum_z_work_order_closes_guests` | Check asset and location site. Preserve the current status, PM origin, follow-ups, readiness, permits, holds, plan, close-out, costs and old events. No scheduling or status transition occurs, so do not enforce starting status, reissue events or close guest access again. |
+| `work_order` | Record, `hum_a_a_work_order_route_follow_up`, `hum_a_work_order_pm_stamp`, `hum_a_work_order_readiness`, `hum_a_work_order_rules`, `hum_b_work_order_hold_gate`, `hum_b_work_order_media_gate`, `hum_b_work_order_plan_rules`, `hum_b_work_order_readiness_gate`, `hum_c_work_order_closeout_gate`, `hum_c_work_order_follow_up_rules`, `hum_planner_week_change`, `hum_planner_work_time`, `hum_work_order_estimated_cost_lock`, `hum_work_order_event`, `hum_work_order_pm_procedures`, `hum_z_work_order_closes_guests` | Check asset and location site. Preserve the current status, PM origin, follow-ups, readiness, permits, holds, plan, close-out, costs and old events. No scheduling or status transition occurs, so do not enforce starting status, reissue events or close guest access again. |
 | `work_order_approval` | Record, `hum_a_work_order_approval_order_rules`, `hum_a_work_order_approval_rules` | Keep who was asked, in which order, for what match, and how it ended. Check sites, decisions, starts and earlier rejections. Nobody is asked or told again. |
 | `work_order_approval_decision` | Append, `hum_a_work_order_approval_decision_rules`, `hum_b_work_order_approval_decided_on`, `hum_work_order_approval_decided` | Keep who decided, when, why and on what. The live guards need a waiting approval and the decider as actor, and would copy today’s work and decide again. |
 | `work_order_bin_count_assignment` | Record, `hum_a_bin_count_assignment_scope` | Keep count assignments, results and reversals with their audit. A completed count is not a new assignment or an open count. |

@@ -4,8 +4,10 @@ import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Camera from "lucide-react-native/icons/camera";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
 import ClipboardList from "lucide-react-native/icons/clipboard-list";
 import Clock from "lucide-react-native/icons/clock";
+import Download from "lucide-react-native/icons/download";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import EllipsisVertical from "lucide-react-native/icons/ellipsis-vertical";
 import Eye from "lucide-react-native/icons/eye";
@@ -27,6 +29,7 @@ import MapPin from "lucide-react-native/icons/map-pin";
 import MapPinPlus from "lucide-react-native/icons/map-pin-plus";
 import Mic from "lucide-react-native/icons/mic";
 import MicOff from "lucide-react-native/icons/mic-off";
+import Minus from "lucide-react-native/icons/minus";
 import Moon from "lucide-react-native/icons/moon";
 import Pencil from "lucide-react-native/icons/pencil";
 import Phone from "lucide-react-native/icons/phone";
@@ -74,6 +77,9 @@ const actions = {
   "chevron-down": ChevronDown,
   "chevron-right": ChevronRight,
   archive: Archive,
+  "chevron-up": ChevronUp,
+  download: Download,
+  minus: Minus,
   "arrow-up-right": ArrowUpRight,
   history: History,
   "image-off": ImageOff,
@@ -298,6 +304,15 @@ const glyphs = {
       { circle: [12, 16.5, 0.75], fill: true },
     ],
   },
+  // The web's `late-open`: filled, so late work still open never reads as done.
+  "late-open": {
+    shapes: [
+      {
+        d: "M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21Zm0 4.1c.75 0 1.35.6 1.35 1.35v6.1a1.35 1.35 0 0 1-2.7 0v-6.1c0-.75.6-1.35 1.35-1.35Zm0 9.9a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Z",
+        fill: true,
+      },
+    ],
+  },
   ban: {
     shapes: [{ circle: [12, 12, 9] }, { d: "M5.6 5.6l12.8 12.8" }],
   },
@@ -435,7 +450,7 @@ function ShapeView({ shape, color }: { shape: Shape; color: string }) {
   const paint = shape.fill
     ? { fill: color, stroke: "none" }
     : { stroke: color, strokeWidth: shape.strokeWidth };
-  if ("d" in shape) return <Path d={shape.d} {...paint} />;
+  if ("d" in shape) return <Path d={shape.d} fillRule="evenodd" {...paint} />;
   if ("rect" in shape) {
     const [x, y, width, height, rx] = shape.rect;
     return (

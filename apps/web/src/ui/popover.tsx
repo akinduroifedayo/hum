@@ -1,7 +1,14 @@
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
-import type { ReactNode, RefObject } from "react";
-import { Children, createContext, useContext, useRef, useState } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useRef,
+  useState,
+} from "react";
 import type {
   PopoverProps as AriaPopoverProps,
   DialogRenderProps,
@@ -11,6 +18,7 @@ import {
   DialogTrigger as AriaDialogTrigger,
   Heading as AriaHeading,
   Popover as AriaPopover,
+  Pressable,
 } from "react-aria-components";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
@@ -73,7 +81,8 @@ export interface PopoverTriggerProps {
   onOpenChange?: (isOpen: boolean) => void;
   /**
    * The trigger, then the Popover. Hum's Button and IconButton are React Aria
-   * Buttons, so they open it directly; BoardUI's Pressable wrapper is gone.
+   * Buttons, so they open it directly. A plain `<button>` gets BoardUI's
+   * Pressable wrapper, as in MenuTrigger, or React Aria can't press it.
    */
   children: ReactNode;
 }
@@ -109,7 +118,11 @@ export function PopoverTrigger({
       >
         {/* A layout-free box, so outside presses can tell the trigger apart. */}
         <span ref={triggerRef} className="contents">
-          {trigger}
+          {isValidElement(trigger) && trigger.type === "button" ? (
+            <Pressable>{trigger as ReactElement<object, string>}</Pressable>
+          ) : (
+            trigger
+          )}
         </span>
         {rest}
       </AriaDialogTrigger>

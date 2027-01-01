@@ -52,6 +52,9 @@ const AUDITED: Record<string, number> = {
   // .loc-tree: the selected row draws the ring on :focus-visible. .loc-open: the
   // whole row rings while its button holds focus.
   "locations.css": 2,
+  // The heading and panels that take focus from code, and .pmp-open, whose
+  // whole row rings.
+  "pm-page.css": 2,
   // .pm-row-open: the whole row rings, as in locations.css.
   "pms.css": 1,
   // .register-tabs button: the ring moves to ::after, inside the strip's edge.

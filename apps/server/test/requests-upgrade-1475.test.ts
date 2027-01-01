@@ -385,6 +385,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0260_checklist_first_answer.sql");
   include("0261_pm_coverage_exceptions.sql");
   include("0263_machine_feed_gaps.sql");
+  include("0267_work_under_way_lock.sql");
   include("0269_machine_heartbeat_memory.sql");
   had.forEach(include);
   const time = { now: Date.now() };

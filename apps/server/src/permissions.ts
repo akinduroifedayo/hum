@@ -457,6 +457,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/pm-compliance/dismissal": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-coverage": read,
+  "GET /api/sites/:siteId/repeat-breakdowns": read,
   "POST /api/sites/:siteId/pm-coverage/exceptions": pmCoverageExceptions,
   "PUT /api/sites/:siteId/pm-coverage/exceptions/:exceptionId":
     pmCoverageExceptions,
@@ -912,6 +913,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/weeks/:weekStart": read,
   "GET /api/sites/:siteId/weeks/:weekStart/pms": read,
   "GET /api/sites/:siteId/weeks/:weekStart/conflicts": read,
+  "GET /api/sites/:siteId/weeks/:weekStart/ready-alternatives": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "POST /api/sites/:siteId/weeks/:weekStart/lock": {
     kind: "action",
     action: "lockWeek",

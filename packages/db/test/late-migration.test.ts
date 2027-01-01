@@ -167,6 +167,8 @@ const MACHINE_FEEDS = "0259_machine_feeds.sql";
 const FEED_GAPS = "0263_machine_feed_gaps.sql";
 // Replaces a function of FEED_GAPS's (#1737).
 const HEARTBEATS = "0269_machine_heartbeat_memory.sql";
+// Puts a trigger on `work_order`, and touches nothing of the machine feeds' (#1705).
+const WORK_UNDER_WAY = "0267_work_under_way_lock.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
@@ -467,12 +469,25 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [MACHINE_FEEDS, FEED_GAPS, HEARTBEATS],
     },
     {
+      // Main had 0267 (#1705) before 0263 and 0269.
       name: "main before the feed gaps",
       missing: [FEED_GAPS, HEARTBEATS],
     },
     {
       name: "the feed gaps before what they remember of a heartbeat",
       missing: [HEARTBEATS],
+    },
+    {
+      name: "main before the feed gaps and the lock of work under way",
+      missing: [FEED_GAPS, WORK_UNDER_WAY, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps before the lock of work under way and what they remember of a heartbeat",
+      missing: [WORK_UNDER_WAY, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps and what they remember of a heartbeat before the lock of work under way",
+      missing: [WORK_UNDER_WAY],
     },
     {
       name: "the machine feeds before main's findings, stops and coverage exceptions",

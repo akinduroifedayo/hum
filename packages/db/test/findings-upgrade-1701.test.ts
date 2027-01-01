@@ -24,11 +24,13 @@ import { freshDatabase } from "../src/testing.ts";
 
 const FINDINGS = "0257_checklist_findings.sql";
 const FIRST_ANSWER = "0260_checklist_first_answer.sql";
-/** Comes after both (#1709), and changes nothing of theirs. */
-const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
-/** Also comes after both (#1737), and is about machine feeds only. */
-const FEED_GAPS = "0263_machine_feed_gaps.sql";
-const HEARTBEATS = "0269_machine_heartbeat_memory.sql";
+/** Come after both (#1709, #1737, #1705), and change nothing of theirs. */
+const LATER = [
+  "0261_pm_coverage_exceptions.sql",
+  "0263_machine_feed_gaps.sql",
+  "0267_work_under_way_lock.sql",
+  "0269_machine_heartbeat_memory.sql",
+];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),
 );
@@ -235,12 +237,7 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
     await p.answer(3, { reason: "Lamp is spare" });
     const raised = await p.followUp(3);
     const answers = await kept(pool);
-    assert.deepEqual(await migrate(pool), [
-      FIRST_ANSWER,
-      EXCEPTIONS,
-      FEED_GAPS,
-      HEARTBEATS,
-    ]);
+    assert.deepEqual(await migrate(pool), [FIRST_ANSWER, ...LATER]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));
     assert.deepEqual(await kept(pool), answers, "no answer changed");
@@ -262,12 +259,7 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
     const reason = await p.answer(0, { reason: "Guard was off for cleaning" });
     await p.answer(1, { work: job });
     const answers = await kept(pool);
-    assert.deepEqual(await migrate(pool), [
-      FIRST_ANSWER,
-      EXCEPTIONS,
-      FEED_GAPS,
-      HEARTBEATS,
-    ]);
+    assert.deepEqual(await migrate(pool), [FIRST_ANSWER, ...LATER]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));
     assert.deepEqual(await kept(pool), answers, "no answer changed");
