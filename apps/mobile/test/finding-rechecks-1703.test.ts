@@ -224,6 +224,33 @@ it("shows a reading with no repair as verified only once Hum says there was none
   );
 });
 
+it("stops showing verified once it has a repair linked after the reading, whatever Hum said before", () => {
+  const { store, finding } = phone([recheck(81, 14, { no_repair: true })]);
+  try {
+    assert.equal(finding.status, "verified");
+    const later = row("checklist_finding_response", {
+      ...link.row,
+      decided_at: clock(15),
+      created_at: clock(16),
+    });
+    store.applyPull({
+      sites: [site],
+      pages: [{ site_id: site, cursor: "later", more: false, rows: [later] }],
+    });
+    const now = stepAnswers(
+      checklistOf(store, order, dana),
+      workOrdersOf(store, site, dana, []).orders,
+      inspection,
+    ).findings.get(pressure);
+    assert.deepEqual(
+      [now?.status, now?.open, now?.settled_by],
+      ["work_done", true, null],
+    );
+  } finally {
+    store.close();
+  }
+});
+
 it("doesn't show its own reading with no repair as verified before Hum has it", () => {
   const { store } = phone([]);
   try {

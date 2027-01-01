@@ -173,7 +173,7 @@ describe("what settles an abnormal reading (#1703)", () => {
     ]);
   });
 
-  it("is a normal reading taken after it when no repair was linked by then", () => {
+  it("is a normal reading taken after it when no repair was ever linked", () => {
     const normal = recheck("10:10", 3);
     const f = find([normal], []);
     assert.deepEqual(
@@ -184,16 +184,41 @@ describe("what settles an abnormal reading (#1703)", () => {
       assert.deepEqual(stands([recheck(time, 3)], []), ["needs_action", true]);
     for (const arrived of orders([normal, recheck("10:20", 14)]))
       assert.deepEqual(stands(arrived, []), ["needs_action", true]);
-    // Work raised after the reading doesn't take it back; raised at it, it does.
+    // Work raised after the reading takes it back, until one after that work.
     const later = repair({ status: "in_progress", moves: [] });
-    assert.deepEqual(stands([normal], [later]), ["verified", false]);
-    assert.deepEqual(stands([recheck("10:30", 3)], [later]), ["linked", true]);
+    assert.deepEqual(stands([normal], [later]), ["linked", true]);
+    assert.deepEqual(stands([normal], [repair()]), ["work_done", true]);
+    for (const [time, status] of [
+      ["11:59", "work_done"],
+      ["12:00", "work_done"],
+      ["12:01", "verified"],
+    ] as const)
+      assert.equal(find([normal, recheck(time, 3)]).status, status, time);
     // A follow-up made with no signal counts from then, not from its arrival.
     const offline = repair({
       created_at: at("13:00"),
       moves: [{ to: "approved", at: at("10:05") }],
     });
     assert.deepEqual(stands([normal], [offline]), ["work_done", true]);
+  });
+
+  it("is never again a reading from before a later repair, also once that is cancelled", () => {
+    const [read, again] = [recheck("12:30", 3), recheck("13:30", 3)];
+    const second = (status: "in_progress" | "cancelled") =>
+      repair({
+        id: id(6),
+        status,
+        created_at: at("13:00"),
+        moves: [{ to: status, at: at("13:00") }],
+      });
+    assert.deepEqual(stands([read]), ["verified", false]);
+    assert.deepEqual(stands([read], [repair(), second("in_progress")]), [
+      "linked",
+      true,
+    ]);
+    const cancelled = [repair(), second("cancelled")];
+    assert.deepEqual(stands([read], cancelled), ["work_done", true]);
+    assert.equal(find([read, again], cancelled).settled_by, again.id);
   });
 
   it("isn't said to be verified by a device that can't tell whether there was a repair", () => {

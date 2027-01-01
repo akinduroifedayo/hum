@@ -1128,10 +1128,11 @@ describe("the record of a recheck (#1703)", () => {
   });
 });
 
+const lookingPhone = () => h.device(person("Viewer"), `look-${randomUUID()}`);
 /** The finding on the phone of someone who has just pulled the site. */
-async function onPhone(w: Walk) {
+async function onPhone(w: Walk, device?: Awaited<ReturnType<typeof h.device>>) {
   const reader = person("Viewer");
-  const phone = await h.device(reader, `look-${randomUUID()}`);
+  const phone = device ?? (await lookingPhone());
   await phone.engine.pull();
   const me = { id: reader, name: "Viewer", role: "Viewer" as const };
   const order = { id: w.order, site_id: site, status: "complete" };
@@ -1341,6 +1342,7 @@ describe("an abnormal reading no repair was ever linked to (#1703)", () => {
       ),
       [409, "checklist_finding_decided"],
     );
+    assert.equal((await agreed(w))[0], "verified", "refused work is none");
     await recorded("Technician", w, reading(7));
     assert.equal((await answer()).status, 201);
     assert.deepEqual(await agreed(w), ["linked", true, null]);
@@ -1453,15 +1455,16 @@ describe("what reached Hum in another order than it was made (#1703)", () => {
       }
   });
 
-  it("keeps a job chosen with no signal after the reading, and the reading still decides", async () => {
+  it("is opened by a job chosen with no signal after the reading, whichever arrives first", async () => {
     for (const kind of ["link", "follow-up"] as const)
       for (const order of orders(["reading", "job"] as const)) {
         const w = await walked();
+        const phone = await lookingPhone();
         const job =
           kind === "link" ? await repairing(w, {}, false) : randomUUID();
         const [read, chosen] = await stamps(2);
         const id = randomUUID();
-        for (const one of order)
+        for (const one of order) {
           took(
             one === "reading"
               ? await pushRecheck("Technician", w, reading(4, read), {
@@ -1471,13 +1474,51 @@ describe("what reached Hum in another order than it was made (#1703)", () => {
                 ? await pushLink(w, job, chosen)
                 : await pushFollowUp(w, job, chosen),
           );
-        assert.deepEqual(
-          await agreed(w),
-          ["verified", false, id],
-          `${kind}: ${order.join(", ")}`,
-        );
+          if (one === order[0]) {
+            const now = await agreed(w);
+            assert.deepEqual(
+              now,
+              one === "reading"
+                ? ["verified", false, id]
+                : ["linked", true, null],
+            );
+            // This phone keeps what Hum said of the reading then.
+            const held = await onPhone(w, phone);
+            assert.deepEqual([held.status, held.open, held.settled_by], now);
+          }
+        }
+        const what = `${kind}: ${order.join(", ")}`;
+        assert.deepEqual(await agreed(w), ["linked", true, null], what);
         assert.equal((await high(w)).work_order_id, job);
+        const held = await onPhone(w, phone);
+        assert.deepEqual([held.status, held.open], ["linked", true], what);
       }
+  });
+
+  it("stays open when that later job is cancelled, until another repair is read after", async () => {
+    for (const kind of ["link", "follow-up"] as const) {
+      const w = await walked();
+      const job =
+        kind === "link" ? await repairing(w, {}, false) : randomUUID();
+      const [read, chosen] = await stamps(2);
+      took(await pushRecheck("Technician", w, reading(4, read)));
+      took(
+        kind === "link"
+          ? await pushLink(w, job, chosen)
+          : await pushFollowUp(w, job, chosen),
+      );
+      await api("Planner", "POST", `/api/work-orders/${job}/cancel`, {
+        from: kind === "link" ? "in_progress" : "approved",
+        reason: "Raised twice",
+      });
+      assert.deepEqual(await agreed(w), ["needs_action", true, null], kind);
+      await recorded("Technician", w, reading(4));
+      assert.deepEqual(await agreed(w), ["needs_action", true, null], kind);
+      await repaired(w);
+      assert.deepEqual(await agreed(w), ["work_done", true, null], kind);
+      await recorded("Technician", w, reading(4));
+      assert.equal((await agreed(w))[0], "verified", kind);
+    }
   });
 
   it("doesn't lose a job chosen with no signal to a settlement an abnormal reading had ended", async () => {
@@ -1519,7 +1560,7 @@ describe("what reached Hum in another order than it was made (#1703)", () => {
     const [early, read, late] = await stamps(3);
     took(await pushRecheck("Technician", w, reading(4, read)));
     took(await pushLink(w, two, late));
-    assert.equal((await agreed(w))[0], "verified");
+    assert.deepEqual(await agreed(w), ["linked", true, null]);
     took(await pushLink(w, one, early));
     assert.deepEqual(await agreed(w), ["linked", true, null]);
   });
@@ -1669,25 +1710,25 @@ async function keptOf({ w, phones, made }: Crossed) {
 
 // Hum takes one answer to a finding, so the second of these to arrive is
 // refused (#1701) unless the reading lies between them. A refused link is no
-// repair. So one order, B, A and then the reading, ends verified: what Hum took
-// was linked after the reading. Whether that should stay open is Ife's to say.
+// repair. Whichever Hum takes keeps the finding open, also one linked after the
+// reading, until a normal reading after it is finished (Ife, 2027-01-01).
 describe("two repairs chosen with no signal, either side of a normal reading (#1703)", () => {
-  const after = {
-    ARB: { taken: "A", status: "linked" },
-    ABR: { taken: "A", status: "linked" },
-    RAB: { taken: "A", status: "linked" },
-    RBA: { taken: "AB", status: "linked" },
-    BRA: { taken: "AB", status: "linked" },
-    BAR: { taken: "B", status: "verified" },
+  const takes = {
+    ARB: "A",
+    ABR: "A",
+    RAB: "A",
+    RBA: "AB",
+    BRA: "AB",
+    BAR: "B",
   };
   for (const A of ["link", "follow-up"] as const)
     for (const B of ["link", "follow-up"] as const)
-      it(`is told by what Hum took, in all six orders: A a ${A}, B a ${B}`, async () => {
+      it(`waits for a reading after what Hum took, in all six orders: A a ${A}, B a ${B}`, async () => {
         const kinds = { A, B };
         for (const arrival of orders(["A", "R", "B"] as const)) {
-          const what = arrival.join("") as keyof typeof after;
+          const what = arrival.join("") as keyof typeof takes;
           const c = await crossed(kinds, arrival);
-          const { taken, status } = after[what];
+          const taken = takes[what];
           const of = (kind: Repair) =>
             (["A", "B"] as const)
               .filter((one) => taken.includes(one) && kinds[one] === kind)
@@ -1710,26 +1751,100 @@ describe("two repairs chosen with no signal, either side of a normal reading (#1
             },
             what,
           );
-          const verified = status === "verified";
-          const settled = verified ? c.made.R.record_id : null;
-          // The work Hum took is unfinished, then finished after the reading.
-          assert.deepEqual(
-            await agreed(c.w),
-            [status, !verified, settled],
-            what,
+          assert.deepEqual(await agreed(c.w), ["linked", true, null], what);
+          const jobs = (["A", "B"] as const).filter((x) => taken.includes(x));
+          for (const one of jobs)
+            if (kinds[one] === "follow-up") await started(c.jobs[one]);
+          const [early, done, later] = await stamps(3);
+          for (const one of jobs) took(await pushComplete(c.jobs[one], done));
+          const waits = ["work_done", true, null];
+          assert.deepEqual(await agreed(c.w), waits, `${what}, finished`);
+          for (const at of [early, done]) {
+            took(await pushRecheck("Technician", c.w, reading(4, at)));
+            assert.deepEqual(
+              await agreed(c.w),
+              waits,
+              `${what}, read ${at === done ? "as" : "before"} it finished`,
+            );
+          }
+          const id = randomUUID();
+          took(
+            await pushRecheck("Technician", c.w, reading(4, later), {
+              record_id: id,
+            }),
           );
-          for (const one of ["A", "B"] as const)
-            if (taken.includes(one)) {
-              if (kinds[one] === "follow-up") await started(c.jobs[one]);
-              await move("Repair tech", c.jobs[one], "complete", "in_progress");
-            }
-          assert.deepEqual(
-            await agreed(c.w),
-            [verified ? status : "work_done", !verified, settled],
-            `${what}, finished after the reading`,
-          );
+          assert.deepEqual(await agreed(c.w), ["verified", false, id], what);
         }
       });
+
+  it("opens a finding verified after repair A when Hum takes repair B", async () => {
+    for (const ended of ["finished", "cancelled"] as const) {
+      const w = await walked();
+      const [A, B] = [
+        await repairing(w, {}, false),
+        await repairing(w, {}, false),
+      ];
+      const [chosen, done, read, later] = await stamps(4);
+      const first = randomUUID();
+      took(
+        await pushRecheck("Technician", w, reading(4, read), {
+          record_id: first,
+        }),
+      );
+      took(await pushLink(w, B, later));
+      // A and its Complete come last, and the reading was after them.
+      took(await pushLink(w, A, chosen));
+      took(await pushComplete(A, done));
+      assert.deepEqual(await agreed(w), ["linked", true, null]);
+      assert.equal((await high(w)).work_order_id, B);
+      if (ended === "finished") took(await pushComplete(B, await stamp()));
+      else
+        await api("Planner", "POST", `/api/work-orders/${B}/cancel`, {
+          from: "in_progress",
+          reason: "Raised twice",
+        });
+      assert.deepEqual(await agreed(w), ["work_done", true, null], ended);
+      const again = await pushRecheck("Technician", w, reading(4));
+      took(again);
+      const [status, open, by] = await agreed(w);
+      assert.deepEqual([status, open], ["verified", false], ended);
+      assert.notEqual(by, first, "the earlier reading never counts again");
+    }
+  });
+
+  it("refuses repair B while the finished repair A answers the finding, and that changes nothing", async () => {
+    for (const kind of ["link", "follow-up"] as const) {
+      const w = await walked();
+      await repaired(w);
+      const B = kind === "link" ? await repairing(w, {}, false) : randomUUID();
+      took(await pushRecheck("Technician", w, reading(4)));
+      const before = await agreed(w);
+      assert.equal(before[0], "verified");
+      const at = await stamp();
+      assert.equal(
+        detail(
+          kind === "link"
+            ? await pushLink(w, B, at)
+            : await pushFollowUp(w, B, at),
+        ),
+        "checklist_finding_linked",
+      );
+      assert.deepEqual(await agreed(w), before);
+    }
+  });
+
+  it("keeps a reading taken after the work was finished, though that was linked later", async () => {
+    const w = await walked();
+    const job = await repairing(w, {}, false);
+    const [done, read, chosen] = await stamps(3);
+    took(await pushComplete(job, done));
+    const id = randomUUID();
+    took(
+      await pushRecheck("Technician", w, reading(4, read), { record_id: id }),
+    );
+    took(await pushLink(w, job, chosen));
+    assert.deepEqual(await agreed(w), ["verified", false, id]);
+  });
 
   it("keeps the earlier one refused when its phone sends the same change again", async () => {
     for (const A of ["link", "follow-up"] as const) {
@@ -1747,44 +1862,39 @@ describe("two repairs chosen with no signal, either side of a normal reading (#1
         [rows[0].payload],
       );
       assert.equal(detail(again as Receipt), "checklist_finding_linked");
-      assert.equal((await agreed(c.w))[0], "verified");
+      assert.deepEqual(await agreed(c.w), ["linked", true, null]);
       // As a new change, which no screen sends, it is judged anew: made before
       // the reading, and B after it.
-      const fresh = await push(
-        { person_id: person("Technician"), device_id: rows[0].device_id },
-        { ...rows[0].payload, change_id: randomUUID() },
+      took(
+        await push(
+          { person_id: person("Technician"), device_id: rows[0].device_id },
+          { ...rows[0].payload, change_id: randomUUID() },
+        ),
       );
-      took(fresh);
       assert.deepEqual(await agreed(c.w), ["linked", true, null]);
     }
   });
+});
 
-  it("opens the finding again when a held earlier one is accepted after the reading", async () => {
-    for (const A of ["link", "follow-up"] as const) {
-      const w = await walked();
-      const [jobA, jobB] = [
-        A === "link" ? await repairing(w, {}, false) : randomUUID(),
-        await repairing(w, {}, false),
-      ];
-      const [early, read, late] = await stamps(3);
-      took(await pushLink(w, jobB, late));
-      const who = A === "link" ? "Technician" : "Planner";
-      const { rows: author } = await h.pool.query(
-        "SELECT access_generation FROM person WHERE id = $1",
-        [person(who)],
-      );
-      const access = { access: author[0].access_generation + 1 };
-      const held =
-        A === "link"
-          ? await pushLink(w, jobA, early, access)
-          : await pushFollowUp(w, jobA, early, access);
-      assert.equal(held.outcome, "late", JSON.stringify(held));
-      took(await pushRecheck("Technician", w, reading(4, read)));
-      assert.equal((await agreed(w))[0], "verified", "nothing held counts");
-      const { rows } = await h.pool.query(
-        "SELECT id FROM sync_conflict WHERE site_id = $1 ORDER BY sync_seq DESC LIMIT 1",
-        [site],
-      );
+describe("a repair Hum hasn't taken (#1703)", () => {
+  /** Sends the one made before the reading from someone whose access ended. */
+  async function hold(w: Walk, kind: Repair, job: string, at: string) {
+    const who = kind === "link" ? "Technician" : "Planner";
+    const { rows: author } = await h.pool.query(
+      "SELECT access_generation FROM person WHERE id = $1",
+      [person(who)],
+    );
+    const access = { access: author[0].access_generation + 1 };
+    const held =
+      kind === "link"
+        ? await pushLink(w, job, at, access)
+        : await pushFollowUp(w, job, at, access);
+    assert.equal(held.outcome, "late", JSON.stringify(held));
+    const { rows } = await h.pool.query(
+      "SELECT id FROM sync_conflict WHERE site_id = $1 ORDER BY sync_seq DESC LIMIT 1",
+      [site],
+    );
+    return async () => {
       took(
         await push(await phoneOf("Supervisor"), {
           table: "sync_conflict",
@@ -1795,8 +1905,127 @@ describe("two repairs chosen with no signal, either side of a normal reading (#1
       );
       skew += REVIEW_UNDO_GRACE_MS + 1;
       await h.sync.finalizeDue();
-      assert.deepEqual(await agreed(w), ["linked", true, null]);
-    }
+    };
+  }
+
+  it("changes nothing while held for review, and opens the finding once accepted", async () => {
+    for (const kind of ["link", "follow-up"] as const)
+      for (const order of [
+        ["held", "reading", "accepted"],
+        ["reading", "held", "accepted"],
+        ["held", "accepted", "reading"],
+      ] as const) {
+        const w = await walked();
+        const job =
+          kind === "link" ? await repairing(w, {}, false) : randomUUID();
+        const [chosen, read] = await stamps(2);
+        const id = randomUUID();
+        let accept = async () => {};
+        for (const one of order) {
+          if (one === "held") accept = await hold(w, kind, job, chosen);
+          else if (one === "accepted") await accept();
+          else
+            took(
+              await pushRecheck("Technician", w, reading(4, read), {
+                record_id: id,
+              }),
+            );
+          const done = order.slice(0, order.indexOf(one) + 1);
+          assert.deepEqual(
+            await agreed(w),
+            done.includes("accepted")
+              ? ["linked", true, null]
+              : done.includes("reading")
+                ? ["verified", false, id]
+                : ["needs_action", true, null],
+            `${kind}: ${done.join(", ")}`,
+          );
+        }
+      }
+  });
+
+  it("changes nothing when refused, before or after the reading arrives", async () => {
+    for (const kind of ["link", "follow-up"] as const)
+      for (const order of orders(["refused", "reading"] as const)) {
+        const w = await walked();
+        const job = await repairing(w, {}, false);
+        const [chosen, read] = await stamps(2);
+        const id = randomUUID();
+        for (const one of order)
+          if (one === "reading")
+            took(
+              await pushRecheck("Technician", w, reading(4, read), {
+                record_id: id,
+              }),
+            );
+          else {
+            const phone = await phoneOf("Repair tech");
+            const receipt = await push(phone, {
+              ...(kind === "link"
+                ? {
+                    table: "checklist_finding_response",
+                    fields: {
+                      work_order_id: w.order,
+                      result_id: w.high,
+                      kind: "link",
+                      linked_work_order_id: job,
+                      decided_at: chosen,
+                    },
+                  }
+                : {
+                    table: "work_order",
+                    fields: {
+                      title: "Reseat relief valve",
+                      work_type: "corrective",
+                      urgency: "normal",
+                      location_id: w.line,
+                      follow_up_of: w.order,
+                      follow_up_step_id: w.pressure,
+                    },
+                  }),
+              record_id: randomUUID(),
+              op: "create",
+              made_at: chosen,
+            });
+            assert.equal(receipt.outcome, "refused", JSON.stringify(receipt));
+          }
+        assert.deepEqual(
+          await agreed(w),
+          ["verified", false, id],
+          `${kind}: ${order.join(", ")}`,
+        );
+      }
+  });
+
+  it("leaves a waiver in force when Hum takes it later, until another abnormal reading", async () => {
+    for (const kind of ["link", "follow-up"] as const)
+      for (const order of orders(["waiver", "job"] as const)) {
+        const w = await walked();
+        const job =
+          kind === "link" ? await repairing(w, {}, false) : randomUUID();
+        const [waived, chosen] = await stamps(2);
+        const id = randomUUID();
+        for (const one of order)
+          took(
+            one === "waiver"
+              ? await pushRecheck(
+                  "Supervisor",
+                  w,
+                  {
+                    ...waiver("Pump is being replaced"),
+                    recorded_at: waived,
+                  },
+                  { record_id: id },
+                )
+              : kind === "link"
+                ? await pushLink(w, job, chosen)
+                : await pushFollowUp(w, job, chosen),
+          );
+        const what = `${kind}: ${order.join(", ")}`;
+        assert.deepEqual(await agreed(w), ["waived", false, id], what);
+        await recorded("Technician", w, reading(7));
+        assert.deepEqual(await agreed(w), ["linked", true, null], what);
+      }
   });
 });
 
