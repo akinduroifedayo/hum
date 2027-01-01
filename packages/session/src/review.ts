@@ -268,12 +268,14 @@ export const WORK_ORDER_ENTRY_TABLES: readonly string[] = [
   "serial_spare_action",
   "serial_spare_repair_cycle",
   "meter_reading",
+  "temporary_fix_record",
 ];
 
 /**
  * `attach` writes the entry and leaves the status and any PM cycle outcome
  * as they are (WO rule 18): time and files on a Cancelled work order, or on
- * a work order whose asset is Retired.
+ * a work order whose asset is Retired, and late evidence about a temporary fix
+ * on any (#1726).
  */
 export type AcceptEffect =
   | "keep_as_note"
@@ -293,6 +295,10 @@ export function acceptEffect(
   )
     return "keep_as_note";
   if (entry.table_name === "meter_reading") return "attach";
+  // Late evidence about a temporary fix (#1726) says what an earlier finish was
+  // worth. It is saved as its author's and never reopens or moves the job, nor
+  // a Retired asset.
+  if (entry.table_name === "temporary_fix_record") return "attach";
   if (entry.table_name === "part_movement")
     return entry.late_reason === "retired" ||
       assetRetired ||
@@ -612,6 +618,38 @@ export function wasNowOf(
             was: null,
             now: t("session.findings.linked"),
           },
+    ];
+  }
+  // What was said about a temporary fix (#1726). The entry's work order is the
+  // one whose work it speaks of.
+  if (entry.table_name === "temporary_fix_record") {
+    const { kind, answer, reason } = entry.fields;
+    return [
+      {
+        field: t("session.temporaryFix.field"),
+        was: null,
+        now:
+          kind === "mark"
+            ? t("session.temporaryFix.marked")
+            : kind === "link"
+              ? t("session.temporaryFix.linked")
+              : kind === "resolve"
+                ? t("session.temporaryFix.resolved")
+                : answer === "yes"
+                  ? t("session.temporaryFix.yes")
+                  : answer === "no"
+                    ? t("session.temporaryFix.no")
+                    : t("session.temporaryFix.unsure"),
+      },
+      ...(typeof reason === "string"
+        ? [
+            {
+              field: t("session.audit.display.temporaryFixReason"),
+              was: null,
+              now: reason,
+            },
+          ]
+        : []),
     ];
   }
   if (entry.table_name === "checklist_signoff")

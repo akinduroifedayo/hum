@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  acceptEffect,
+  decideTemporaryFix,
+  type FixRef,
+  parseTemporaryFixFields,
+  type TemporaryFixCommand,
+  type TemporaryFixEvent,
+  type TemporaryFixRecord,
+  temporaryFixes,
+  temporaryFixJudgedBy,
+  temporaryFixWaitsOn,
+  type WorkOrderStatus,
+  wasNowOf,
+} from "../src/index.ts";
+
+// Late evidence about temporary fixes (#1726), without a database. Sample:
+// Dana clamps a leaking pipe; Luis's repair is to replace it.
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const SITE = id(1);
+const PIPE = id(10);
+const REPAIR = id(20);
+const AT = "2026-12-30T08:00:00.000Z";
+const pipe: FixRef = { work_order_id: PIPE, round: 0 };
+const repaired: FixRef = { work_order_id: REPAIR, round: 0 };
+
+const mark = (fix: FixRef, n = 101): TemporaryFixCommand => ({
+  kind: "mark",
+  id: id(n),
+  fix,
+  at: AT,
+});
+const answer = (
+  said: "yes" | "no" | "unsure",
+  n = 103,
+  repair_round = 0,
+): TemporaryFixCommand => ({
+  kind: "answer",
+  id: id(n),
+  fix: pipe,
+  repair_id: REPAIR,
+  repair_round,
+  answer: said,
+  replaces: [],
+  at: AT,
+});
+const link: TemporaryFixCommand = {
+  kind: "link",
+  id: id(102),
+  fix: pipe,
+  repair_id: REPAIR,
+  at: AT,
+};
+const keep = (command: TemporaryFixCommand): TemporaryFixRecord => ({
+  ...command,
+  site_id: SITE,
+  by: id(30),
+  by_name: "Luis",
+});
+const waits = (...commands: TemporaryFixCommand[]) =>
+  commands.map((command) => ({ review_id: `r-${command.id}`, command }));
+const events = (...moves: [WorkOrderStatus, WorkOrderStatus][]) =>
+  moves.map(
+    ([from_status, to_status], n): TemporaryFixEvent => ({
+      work_order_id: REPAIR,
+      from_status,
+      to_status,
+      made_at: null,
+      created_at: AT,
+      sync_seq: String(n + 1),
+      queued: null,
+    }),
+  );
+const FINISHED = events(["in_progress", "complete"], ["complete", "closed"]);
+
+describe("what a waiting statement does (#1726)", () => {
+  const records = [keep(mark(pipe)), keep(link), keep(answer("yes"))];
+  const read = (...waiting: TemporaryFixCommand[]) => {
+    const [fix, ...more] = temporaryFixes({
+      records,
+      events: FINISHED,
+      waiting: waits(...waiting),
+    });
+    assert.ok(fix);
+    assert.deepEqual(more, []);
+    return fix;
+  };
+
+  it("doubts the repair it names in that round, and nothing else", () => {
+    assert.deepEqual(read(), { ...read(), outstanding: false, doubts: [] });
+    for (const [said, doubted] of [
+      [mark(repaired, 201), true],
+      [mark({ work_order_id: REPAIR, round: 1 }, 202), false],
+      [mark({ work_order_id: id(21), round: 0 }, 203), false],
+      [answer("no", 204), true],
+      [answer("unsure", 205), true],
+      [answer("yes", 206), false],
+      [answer("no", 207, 1), false],
+    ] as const) {
+      const fix = read(said);
+      assert.equal(fix.outstanding, doubted, said.id);
+      assert.deepEqual(
+        fix.doubts,
+        doubted ? [{ review_id: `r-${said.id}`, repair_id: REPAIR }] : [],
+      );
+    }
+  });
+
+  it("never lists a job only a waiting mark calls temporary, nor counts a waiting Yes", () => {
+    assert.deepEqual(
+      temporaryFixes({
+        records: [],
+        events: [],
+        waiting: waits(mark(pipe), link, answer("yes")),
+      }),
+      [],
+    );
+    const [fix] = temporaryFixes({
+      records: records.slice(0, 2),
+      events: FINISHED,
+      waiting: waits(answer("yes")),
+    });
+    assert.deepEqual([fix?.outstanding, fix?.doubts], [true, []]);
+  });
+
+  it("holds back what rests on it", () => {
+    const on = (
+      command: TemporaryFixCommand,
+      kept: TemporaryFixCommand[],
+      waiting: TemporaryFixCommand[],
+    ) =>
+      temporaryFixWaitsOn(command, {
+        records: kept.map(keep),
+        waiting: waits(...waiting),
+      })?.command.kind;
+    assert.equal(on(link, [], [mark(pipe)]), "mark");
+    assert.equal(on(link, [mark(pipe)], [mark(pipe)]), undefined);
+    assert.equal(on(answer("yes"), [mark(pipe)], [link]), "link");
+    assert.equal(on(answer("yes"), [], [mark(pipe), link]), "mark");
+    assert.equal(on(answer("yes"), [mark(pipe)], []), undefined);
+    assert.equal(on(mark(pipe), [], [mark(pipe)]), undefined);
+  });
+});
+
+describe("an accepted late statement (#1726)", () => {
+  const decide = (
+    command: TemporaryFixCommand,
+    status: WorkOrderStatus,
+    moves: TemporaryFixEvent[],
+    late?: boolean,
+  ) => {
+    const decision = decideTemporaryFix(command, {
+      person: { id: id(30), name: "Luis" },
+      site_id: SITE,
+      now: AT,
+      orders: [PIPE, REPAIR].map((order) => ({
+        id: order,
+        site_id: SITE,
+        status: order === REPAIR ? status : "in_progress",
+        work_type: "breakdown",
+        may: () => true,
+        works_on: true,
+      })),
+      records: [keep(mark(pipe)), keep(link)],
+      events: moves,
+      receipt: null,
+      late,
+    });
+    return "error" in decision ? decision.error : "kept";
+  };
+  const reopened = [
+    ...FINISHED,
+    ...events(["closed", "in_progress"]).map((e) => ({ ...e, sync_seq: "9" })),
+  ];
+
+  it("passes the lock and a later round, and no other check", () => {
+    for (const command of [mark(repaired), answer("yes")]) {
+      assert.equal(decide(command, "closed", FINISHED), "work_order_locked");
+      assert.equal(decide(command, "closed", FINISHED, true), "kept");
+      assert.equal(
+        decide(command, "in_progress", reopened),
+        "work_order_status_changed",
+      );
+      assert.equal(decide(command, "in_progress", reopened, true), "kept");
+      assert.equal(
+        decide(command, "scheduled", [], true),
+        "work_order_status_changed",
+      );
+    }
+    // A round that hasn't come, and a fix nobody marked.
+    assert.equal(
+      decide(answer("yes", 103, 1), "closed", FINISHED, true),
+      "work_order_status_changed",
+    );
+    assert.equal(
+      decide(
+        { ...link, id: id(300), fix: { ...pipe, round: 1 } },
+        "closed",
+        FINISHED,
+        true,
+      ),
+      "temporary_fix_missing",
+    );
+  });
+
+  it("is saved and never reopens, whatever made it late", () => {
+    for (const late_reason of [
+      "retired",
+      "access_ended",
+      "closed",
+      "cancelled",
+      "completed",
+    ] as const)
+      for (const state of ["closed", "cancelled", "complete", "in_progress"])
+        for (const retired of [true, false])
+          assert.equal(
+            acceptEffect(
+              { table_name: "temporary_fix_record", late_reason },
+              state,
+              retired,
+            ),
+            "attach",
+          );
+  });
+});
+
+describe("what a phone sends (#1726)", () => {
+  it("reads back as the command it was, in every kind", () => {
+    const resolve: TemporaryFixCommand = {
+      kind: "resolve",
+      id: id(104),
+      fix: pipe,
+      reason: "Pipe replaced in the shutdown",
+      at: AT,
+    };
+    for (const command of [mark(pipe), link, answer("unsure"), resolve]) {
+      const { id: record, at, fix, ...said } = command;
+      const fields = { ...fix, ...said, decided_at: at };
+      assert.deepEqual(parseTemporaryFixFields(record, fields, "x"), command);
+      // Without its own time it has the change's.
+      const { decided_at: _, ...rest } = fields;
+      assert.deepEqual(parseTemporaryFixFields(record, rest, AT), command);
+      assert.equal(parseTemporaryFixFields(record, rest, "x"), null);
+      assert.equal(
+        parseTemporaryFixFields(record, { ...fields, by: id(31) }, AT),
+        null,
+      );
+    }
+  });
+
+  it("is judged by the work order whose work it speaks of", () => {
+    assert.deepEqual(
+      [mark(pipe), link, answer("no")].map(temporaryFixJudgedBy),
+      [PIPE, REPAIR, REPAIR],
+    );
+  });
+
+  it("reads to its reviewer as what was said", () => {
+    const shown = (fields: Record<string, string>) =>
+      wasNowOf({
+        table_name: "temporary_fix_record",
+        fields,
+      } as unknown as Parameters<typeof wasNowOf>[0]).map((r) => r.now);
+    assert.deepEqual(shown({ kind: "mark" }), ["This fix was temporary"]);
+    assert.deepEqual(shown({ kind: "answer", answer: "no" }), [
+      "This work didn’t resolve it",
+    ]);
+    assert.deepEqual(shown({ kind: "resolve", reason: "New pipe" }), [
+      "Resolved elsewhere",
+      "New pipe",
+    ]);
+  });
+});
