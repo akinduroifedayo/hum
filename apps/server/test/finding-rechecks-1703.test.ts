@@ -1559,6 +1559,247 @@ describe("what reached Hum in another order than it was made (#1703)", () => {
   });
 });
 
+/**
+ * Two phones link or raise a repair with no signal, A before a normal reading
+ * and B after it, and a third phone takes the reading. Each is made in turn on
+ * its own device, then they reach Hum in the order given.
+ */
+async function crossed(
+  kinds: { A: Repair; B: Repair },
+  arrival: readonly Sent[],
+) {
+  const w = await walked();
+  const jobs = {
+    A: kinds.A === "link" ? await repairing(w, {}, false) : randomUUID(),
+    B: kinds.B === "link" ? await repairing(w, {}, false) : randomUUID(),
+  };
+  const sender = async (who: string) => {
+    const name = `${who}-${randomUUID()}`;
+    const device = await h.device(
+      person(who),
+      name,
+      undefined,
+      undefined,
+      () => true,
+    );
+    await device.engine.pull();
+    return device;
+  };
+  const phones = {
+    A: await sender("Technician"),
+    R: await sender("Technician"),
+    B: await sender("Planner"),
+  };
+  const answer = async (one: "A" | "B") => {
+    const at = await stamp();
+    return kinds[one] === "link"
+      ? phones[one].store.create("checklist_finding_response", site, {
+          work_order_id: w.order,
+          result_id: w.high,
+          kind: "link",
+          linked_work_order_id: jobs[one],
+          decided_at: at,
+        })
+      : phones[one].store.create(
+          "work_order",
+          site,
+          {
+            title: "Reseat relief valve",
+            work_type: "corrective",
+            urgency: "normal",
+            location_id: w.line,
+            follow_up_of: w.order,
+            follow_up_step_id: w.pressure,
+          },
+          undefined,
+          jobs[one],
+        );
+  };
+  const A = await answer("A");
+  const R = phones.R.store.create("checklist_finding_recheck", site, {
+    work_order_id: w.order,
+    result_id: w.high,
+    ...reading(4, await stamp()),
+  });
+  const B = await answer("B");
+  const made = { A, R, B };
+  const receipts = {} as Record<Sent, string>;
+  for (const one of arrival) {
+    await phones[one].engine.push();
+    const { rows } = await h.pool.query<{ response: Receipt }>(
+      "SELECT response FROM sync_change WHERE change_id = $1",
+      [made[one].change_id],
+    );
+    receipts[one] = detail(rows[0]?.response as Receipt) ?? "refused";
+  }
+  return { w, jobs, phones, made, receipts };
+}
+type Repair = "link" | "follow-up";
+type Sent = "A" | "R" | "B";
+type Crossed = Awaited<ReturnType<typeof crossed>>;
+
+/** What Hum stores of the three, what waits for review, and what each phone holds as refused. */
+async function keptOf({ w, phones, made }: Crossed) {
+  const names = new Map(
+    (["A", "R", "B"] as const).map((one) => [made[one].record_id, one]),
+  );
+  const ids = async (sql: string) =>
+    (await h.pool.query<{ id: string }>(sql, [w.order])).rows
+      .map(({ id }) => names.get(id))
+      .sort()
+      .join("");
+  const { rows } = await h.pool.query(
+    "SELECT 1 FROM sync_conflict WHERE record_id = ANY($1)",
+    [[...names.keys()]],
+  );
+  return {
+    responses: await ids(
+      "SELECT id FROM checklist_finding_response WHERE work_order_id = $1",
+    ),
+    raised: await ids("SELECT id FROM work_order WHERE follow_up_of = $1"),
+    rechecks: await ids(
+      "SELECT id FROM checklist_finding_recheck WHERE work_order_id = $1",
+    ),
+    review: rows.length,
+    refused: (["A", "R", "B"] as const)
+      .filter((one) => phones[one].store.notApplied().length > 0)
+      .join(""),
+  };
+}
+
+// Hum takes one answer to a finding, so the second of these to arrive is
+// refused (#1701) unless the reading lies between them. A refused link is no
+// repair. So one order, B, A and then the reading, ends verified: what Hum took
+// was linked after the reading. Whether that should stay open is Ife's to say.
+describe("two repairs chosen with no signal, either side of a normal reading (#1703)", () => {
+  const after = {
+    ARB: { taken: "A", status: "linked" },
+    ABR: { taken: "A", status: "linked" },
+    RAB: { taken: "A", status: "linked" },
+    RBA: { taken: "AB", status: "linked" },
+    BRA: { taken: "AB", status: "linked" },
+    BAR: { taken: "B", status: "verified" },
+  };
+  for (const A of ["link", "follow-up"] as const)
+    for (const B of ["link", "follow-up"] as const)
+      it(`is told by what Hum took, in all six orders: A a ${A}, B a ${B}`, async () => {
+        const kinds = { A, B };
+        for (const arrival of orders(["A", "R", "B"] as const)) {
+          const what = arrival.join("") as keyof typeof after;
+          const c = await crossed(kinds, arrival);
+          const { taken, status } = after[what];
+          const of = (kind: Repair) =>
+            (["A", "B"] as const)
+              .filter((one) => taken.includes(one) && kinds[one] === kind)
+              .join("");
+          const answer = (one: "A" | "B") =>
+            taken.includes(one) ? "applied" : "checklist_finding_linked";
+          assert.deepEqual(
+            c.receipts,
+            { A: answer("A"), R: "applied", B: answer("B") },
+            what,
+          );
+          assert.deepEqual(
+            await keptOf(c),
+            {
+              responses: of("link"),
+              raised: of("follow-up"),
+              rechecks: "R",
+              review: 0,
+              refused: taken === "AB" ? "" : taken === "A" ? "B" : "A",
+            },
+            what,
+          );
+          const verified = status === "verified";
+          const settled = verified ? c.made.R.record_id : null;
+          // The work Hum took is unfinished, then finished after the reading.
+          assert.deepEqual(
+            await agreed(c.w),
+            [status, !verified, settled],
+            what,
+          );
+          for (const one of ["A", "B"] as const)
+            if (taken.includes(one)) {
+              if (kinds[one] === "follow-up") await started(c.jobs[one]);
+              await move("Repair tech", c.jobs[one], "complete", "in_progress");
+            }
+          assert.deepEqual(
+            await agreed(c.w),
+            [verified ? status : "work_done", !verified, settled],
+            `${what}, finished after the reading`,
+          );
+        }
+      });
+
+  it("keeps the earlier one refused when its phone sends the same change again", async () => {
+    for (const A of ["link", "follow-up"] as const) {
+      const c = await crossed({ A, B: "link" }, ["B", "A", "R"]);
+      const { rows } = await h.pool.query(
+        "SELECT payload, device_id FROM sync_change WHERE change_id = $1",
+        [c.made.A.change_id],
+      );
+      const [again] = await h.sync.push(
+        {
+          person_id: person("Technician"),
+          device_id: rows[0].device_id,
+          client: "phone",
+        },
+        [rows[0].payload],
+      );
+      assert.equal(detail(again as Receipt), "checklist_finding_linked");
+      assert.equal((await agreed(c.w))[0], "verified");
+      // As a new change, which no screen sends, it is judged anew: made before
+      // the reading, and B after it.
+      const fresh = await push(
+        { person_id: person("Technician"), device_id: rows[0].device_id },
+        { ...rows[0].payload, change_id: randomUUID() },
+      );
+      took(fresh);
+      assert.deepEqual(await agreed(c.w), ["linked", true, null]);
+    }
+  });
+
+  it("opens the finding again when a held earlier one is accepted after the reading", async () => {
+    for (const A of ["link", "follow-up"] as const) {
+      const w = await walked();
+      const [jobA, jobB] = [
+        A === "link" ? await repairing(w, {}, false) : randomUUID(),
+        await repairing(w, {}, false),
+      ];
+      const [early, read, late] = await stamps(3);
+      took(await pushLink(w, jobB, late));
+      const who = A === "link" ? "Technician" : "Planner";
+      const { rows: author } = await h.pool.query(
+        "SELECT access_generation FROM person WHERE id = $1",
+        [person(who)],
+      );
+      const access = { access: author[0].access_generation + 1 };
+      const held =
+        A === "link"
+          ? await pushLink(w, jobA, early, access)
+          : await pushFollowUp(w, jobA, early, access);
+      assert.equal(held.outcome, "late", JSON.stringify(held));
+      took(await pushRecheck("Technician", w, reading(4, read)));
+      assert.equal((await agreed(w))[0], "verified", "nothing held counts");
+      const { rows } = await h.pool.query(
+        "SELECT id FROM sync_conflict WHERE site_id = $1 ORDER BY sync_seq DESC LIMIT 1",
+        [site],
+      );
+      took(
+        await push(await phoneOf("Supervisor"), {
+          table: "sync_conflict",
+          record_id: rows[0].id,
+          op: "command",
+          fields: { kind: "accept", seen: 0 },
+        }),
+      );
+      skew += REVIEW_UNDO_GRACE_MS + 1;
+      await h.sync.finalizeDue();
+      assert.deepEqual(await agreed(w), ["linked", true, null]);
+    }
+  });
+});
+
 describe("a waiver made with no signal (#1703)", () => {
   /** Waived, read high again, then waived again with no signal. */
   async function twice(order: readonly ("abnormal" | "waiver")[]) {
