@@ -8151,6 +8151,17 @@ describe("guest recovery across visits", () => {
           const actions = () => above() + page.region - pane.scrollTop;
           let place: { at: InstanceType<typeof HoldPlace>; was: Props } | null =
             null;
+          const button = {
+            parentElement: {
+              parentElement: pane,
+              querySelectorAll: () => [button],
+            },
+            focus: () => {},
+            getBoundingClientRect: (): object => ({
+              top: actions(),
+              bottom: actions() + 44,
+            }),
+          } as Props;
           const guest = await open(server, (element) => {
             if (element.props.className === "co-check-region") {
               // As React calls it: before this change to the page, and after.
@@ -8168,14 +8179,7 @@ describe("guest recovery across visits", () => {
               if (was) at.componentDidUpdate(was, null, top);
               return region;
             }
-            return {
-              parentElement: pane,
-              focus: () => {},
-              getBoundingClientRect: () => ({
-                top: actions(),
-                bottom: actions() + 44,
-              }),
-            };
+            return button;
           });
           Object.assign(globalThis, {
             getComputedStyle: () => ({ overflowY: "auto" }),
