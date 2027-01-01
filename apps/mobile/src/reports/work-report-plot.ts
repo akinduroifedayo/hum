@@ -74,6 +74,23 @@ const LETTER = 7.5;
 /** Clear space kept between words and a mark. */
 const CLEAR = 2;
 
+/** How far a figure may be from its end and still be read as its own. */
+const FAR = 24;
+const STEP = 2;
+/** Places for a figure, nearest its end first. */
+const PLACES = [false, true]
+  .flatMap((below) => {
+    const steps = Array.from({ length: FAR / STEP + 1 }, (_, n) => n * STEP);
+    return steps.flatMap((along) =>
+      [...steps, ...steps.slice(1).map((by) => -by)].map((down) => ({
+        below,
+        along,
+        down,
+      })),
+    );
+  })
+  .sort((a, b) => a.along + Math.abs(a.down) - (b.along + Math.abs(b.down)));
+
 const meet = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.foot && b.top < a.foot;
 
@@ -183,25 +200,32 @@ export function workPlot({
   const begun = x(chart.start);
   const now = x(chart.end);
   /**
-   * A figure above its end of the line, or just below it. Null with no clear
-   * room in either place.
+   * A figure just above its end of the line, else just below it, else in the
+   * nearest clear place to either in its own half. Null where there is none.
    */
   const figure = (value: number, end: "start" | "end", other: Box | null) => {
     const text = workFigure(value);
     const wide = text.length * DIGIT * scale;
-    const left = end === "start" ? begun + 6 : now - 6 - wide;
-    const right = left + wide;
+    const tall = 20 * scale;
     // Early in the day the ends are too near for a figure to keep its side.
-    if (left < begun || right > now) return null;
-    if (other && right + CLEAR > other.left) return null;
-    const above = y(value) - (end === "start" ? 25 : 27) * scale;
-    const box = [above, y(value) + 5 * scale]
-      .map((high) => ({ left, right, top: high, foot: high + 20 * scale }))
-      .find(
-        (each) =>
-          each.foot <= zero && !meet(each, key) && !crossed(each, spots),
-      );
-    return box ? { text, box } : null;
+    const spare = now - begun - 6 - wide;
+    if (spare < 0) return null;
+    for (const { below, along, down } of PLACES) {
+      if (along > spare / 2) continue;
+      const left = end === "start" ? begun + 6 + along : now - 6 - wide - along;
+      const near = below ? 5 * scale : -(end === "start" ? 25 : 27) * scale;
+      const high = y(value) + near + down;
+      const box = { left, right: left + wide, top: high, foot: high + tall };
+      if (
+        box.top >= 0 &&
+        box.foot <= zero &&
+        !(other && box.right + CLEAR > other.left) &&
+        !meet(box, key) &&
+        !crossed(box, spots)
+      )
+        return { text, box };
+    }
+    return null;
   };
   // With room for one, the latest stays.
   const ended =

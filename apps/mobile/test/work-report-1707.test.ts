@@ -825,13 +825,15 @@ describe("the words on the chart", () => {
       }
     });
 
-  it("keep both ends where the board does, and leave one out on the line", () => {
+  it("keep both ends where the board does, and move one off the line", () => {
     const texts = (choice: ReturnType<typeof dated>) =>
       drawn(choice).plot.readings.map(({ text }) => text);
     assert.deepEqual(texts(dated(MONTH)), ["18", "28"]);
     const steep = dated(MONTH);
     steep.report.series.opening = 2;
-    assert.deepEqual(texts(steep), ["28"], "the line climbs through the start");
+    assert.deepEqual(texts(steep), ["2", "28"]);
+    const { figures, onLine } = drawn(steep);
+    for (const box of figures) assert.equal(onLine(box), false);
   });
 
   it("put a figure under the line where it has no room above", () => {
@@ -866,6 +868,19 @@ describe("the words on the chart", () => {
           assert.equal(new Set(ids).size, ids.length, ids.join());
         }
       }
+  });
+
+  it("keep both figures on a narrow phone at the largest text", () => {
+    for (const [name, choice] of Object.entries(choices)) {
+      const { plot, figures, onLine } = drawn(choice, { width: 286, scale: 2 });
+      const { opening, closing } = choice.report.figures;
+      assert.deepEqual(
+        plot.readings.map(({ text }) => text),
+        [opening, closing].filter((each) => each !== null).map(String),
+        name,
+      );
+      for (const box of figures) assert.equal(onLine(box), false, name);
+    }
   });
 
   it("always end on the last date, with every other clear of it", () => {
