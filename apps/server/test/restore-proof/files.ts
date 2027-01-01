@@ -7,6 +7,7 @@ import {
   nameplateUploadTarget,
   type Role,
   siteToday,
+  type TemporaryFixCommand,
 } from "@hum/session";
 import type { Change } from "@hum/sync";
 import { createCommentsService } from "../../src/comments.ts";
@@ -17,6 +18,7 @@ import {
   signedInPurchasing,
 } from "../../src/purchasing.ts";
 import { createRequestSuggestions } from "../../src/request-suggestions.ts";
+import { applyTemporaryFix } from "../../src/temporary-fixes.ts";
 import {
   noCloseOutRequired,
   noonZone,
@@ -254,6 +256,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     follow_up_of: belt,
     follow_up_step_id: beltSteps.clips,
   });
+  await fixForNow();
   await move("fitter", burner, "complete", "in_progress");
   await move("supervisor", burner, "close", "complete");
   await discuss();
@@ -585,6 +588,40 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     }
     await api("fitter", "POST", on(burner, "checklist/sign-off"), {
       id: randomUUID(),
+    });
+  }
+
+  /** The lace is clamped for now: linked, asked about three times, and settled elsewhere. */
+  async function fixForNow() {
+    const say = async (who: Who, said: object) => {
+      const id = randomUUID();
+      const sent = await withActor(h.appPool, people[who].id, (tx) =>
+        applyTemporaryFix(tx, site.id, {
+          id,
+          at: new Date().toISOString(),
+          fix: { work_order_id: belt, round: 0 },
+          ...said,
+        } as TemporaryFixCommand),
+      );
+      assert.ok("record" in sent, JSON.stringify(sent));
+      return id;
+    };
+    await say("fitter", { kind: "mark" });
+    await say("planner", { kind: "link", repair_id: burner });
+    let replaces: string[] = [];
+    for (const answer of ["unsure", "no", "yes"])
+      replaces = [
+        await say("fitter", {
+          kind: "answer",
+          repair_id: burner,
+          repair_round: 0,
+          answer,
+          replaces,
+        }),
+      ];
+    await say("supervisor", {
+      kind: "resolve",
+      reason: "New lace fitted at the weekend.",
     });
   }
 
@@ -994,6 +1031,8 @@ async function assertStates(h: SyncHarness, site: string) {
     "checklist_finding_response.kind": ["link", "no_action"],
     "checklist_finding_response.made_offline": some,
     "checklist_signoff.made_offline": ["false"],
+    "temporary_fix_record.kind": ["answer", "link", "mark", "resolve"],
+    "temporary_fix_record.answer": ["no", "unsure", "yes", null],
     "comment.CASE WHEN work_order_id IS NOT NULL THEN 'work_order' WHEN request_id IS NOT NULL THEN 'request' WHEN asset_id IS NOT NULL THEN 'asset' ELSE 'purchase_order' END":
       ["asset", "purchase_order", "request", "work_order"],
     "comment.to_requester": some,
