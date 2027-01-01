@@ -256,6 +256,7 @@ it("raises nothing for a step someone answered while the form was open (#1701)",
       },
     ],
     responses: [] as unknown[],
+    removed: [],
   };
   const f = form(
     {},
