@@ -119,6 +119,13 @@ export const pmExceptionEnds = (notice: PmExceptionNotice): boolean =>
   notice.kind === "gone" ||
   notice.kind === "role";
 
+/**
+ * A withdrawal that finds the exception gone is done: someone else took it
+ * back, or the first try landed. Trying again would document it anew.
+ */
+export const pmExceptionIsWithdrawn = (notice: PmExceptionNotice): boolean =>
+  notice.kind === "withdrawn";
+
 /** Whether Hum's view changed under the form, so it has to be read again. */
 export const pmExceptionRereads = (failure: PmExceptionFailure): boolean =>
   failure.error !== "invalid" &&

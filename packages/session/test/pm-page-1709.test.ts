@@ -18,23 +18,28 @@ import {
   pmDueText,
   pmExceptionAfter,
   pmExceptionEnds,
+  pmExceptionIsWithdrawn,
   pmExceptionNoticeText,
   pmExceptionProblem,
   pmExceptionSave,
   pmExceptionWithdraw,
   pmGapReason,
   pmGapText,
+  pmMarkBrief,
   pmMarkKind,
   pmMarkName,
   pmNotCountedText,
   pmOutcomeLine,
   pmPageDays,
   pmPageText,
+  pmRowLines,
   pmScopeChoices,
   pmSplitText,
   pmWeekGrid,
+  pmWeekHead,
   pmWeeks,
   pmWeekText,
+  pmWeekWindow,
   startPmException,
 } from "../src/index.ts";
 
@@ -310,6 +315,69 @@ describe("weeks (#1709)", () => {
   });
 });
 
+describe("the phone's narrow page (#1709)", () => {
+  const today = "2026-12-29";
+
+  it("shows five weeks at a time and reaches every one", () => {
+    assert.deepEqual(pmWeekWindow(3, 0), {
+      from: 0,
+      to: 3,
+      earlier: false,
+      later: false,
+    });
+    for (const weeks of [5, 6, 13, 14]) {
+      const seen = new Set<number>();
+      let back = 0;
+      for (;;) {
+        const at = pmWeekWindow(weeks, back);
+        assert.equal(at.to - at.from, 5, `${weeks} weeks, ${back} back`);
+        assert.equal(at.later, back > 0);
+        for (let n = at.from; n < at.to; n += 1) seen.add(n);
+        if (!at.earlier) break;
+        back += 1;
+      }
+      assert.equal(seen.size, weeks);
+    }
+  });
+
+  it("heads a week by the days it covers", () => {
+    const heads = pmWeeks({ from: "2026-12-02", to: "2026-12-29", today }).map(
+      pmWeekHead,
+    );
+    assert.deepEqual(heads, [
+      { day: "2-6", under: "Dec" },
+      { day: "7", under: "Dec" },
+      { day: "14", under: "Dec" },
+      { day: "21", under: "Dec" },
+      { day: "28 Dec", under: "so far" },
+    ]);
+    const [cut] = pmWeeks({ from: "2026-10-30", to: "2026-11-01", today });
+    assert.ok(cut);
+    assert.deepEqual(pmWeekHead(cut), { day: "30-1", under: "Nov" });
+  });
+
+  it("tells open from done late in a row, and gives a skip its reason", () => {
+    assert.deepEqual(pmRowLines(late(), today), [
+      "Nozzle check · late, done 12 Dec",
+    ]);
+    assert.deepEqual(pmRowLines(open(), today), ["Nozzle check · still open"]);
+    assert.deepEqual(
+      pmRowLines(
+        cycle({ outcome: "skipped", done_on: null, reason: "No seal on site" }),
+        today,
+      ),
+      ["Nozzle check", "Skipped · No seal on site"],
+    );
+  });
+
+  it("names a mark in a machine's row by PM, outcome and due day", () => {
+    assert.equal(
+      pmMarkBrief(open({ on: "2026-12-17" }), today),
+      "Nozzle check, Late, still open, due 17 Dec",
+    );
+  });
+});
+
 describe("the doughnut (#1709)", () => {
   const draw = (on_time: number, due: number) =>
     pmDoughnut({ on_time, due, size: 160, ring: 18 });
@@ -537,6 +605,35 @@ describe("documenting an exception (#1709)", () => {
       assert.equal(notice.kind, kind);
       assert.ok(pmExceptionEnds(notice));
     }
+  });
+
+  it("is done when a withdrawal finds the exception already gone", () => {
+    const gap = machine("a-1");
+    const form = startPmException({ ...gap, exception }, "id-1");
+    const { notice } = pmExceptionAfter(
+      form,
+      { error: "not_found" },
+      coverage([gap]),
+      () => "id-2",
+    );
+    assert.equal(pmExceptionIsWithdrawn(notice), true);
+  });
+
+  it("asks to withdraw again, not to save, when someone changed it first", () => {
+    const changed = {
+      kind: "changed",
+      by_name: "Sam Kim",
+      at: "2026-12-04T15:12:00.000Z",
+      theirs: "Spare",
+    } as const;
+    assert.match(
+      pmExceptionNoticeText(changed, "America/Chicago", true),
+      /It now says “Spare”. Withdraw again to take it back.$/,
+    );
+    assert.match(
+      pmExceptionNoticeText({ kind: "retry" }, "America/Chicago", true),
+      /withdraw/,
+    );
   });
 
   it("finds the first try when its answer was lost and the words changed", () => {

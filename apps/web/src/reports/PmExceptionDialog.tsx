@@ -5,6 +5,7 @@ import {
   pmControlText,
   pmExceptionAfter,
   pmExceptionEnds,
+  pmExceptionIsWithdrawn,
   pmExceptionNoticeText,
   pmExceptionProblem,
   pmExceptionSave,
@@ -82,6 +83,8 @@ export function PmExceptionDialog({
           : pmExceptionText.saved(name),
       );
     const after = pmExceptionAfter(form, result.error, result.now, newId);
+    if (withdrawing && pmExceptionIsWithdrawn(after.notice))
+      return onDone(pmExceptionText.withdrawn(name));
     setForm(after.form);
     setNotice(after.notice);
   }
@@ -113,7 +116,9 @@ export function PmExceptionDialog({
             {notice && notice.kind !== "field" ? (
               <div className="pm-form-note is-alert" role="alert">
                 <Icon id="alert" size={16} />
-                <p>{pmExceptionNoticeText(notice, as_of.time_zone)}</p>
+                <p>
+                  {pmExceptionNoticeText(notice, as_of.time_zone, withdrawing)}
+                </p>
               </div>
             ) : null}
             {withdrawing ? (

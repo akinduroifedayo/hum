@@ -219,6 +219,25 @@ export function pmWeekGrid(
   return { weeks, rows: [...rows.values()], totals, count: shown.length };
 }
 
+/** Weeks the phone's narrow grid shows at once (DESIGN.md, PM compliance). */
+export const PM_WEEKS_AT_ONCE = 5;
+
+/**
+ * The run of weeks on show, `back` steps before the latest. The first step is
+ * as full as the rest, so it can repeat weeks the next one has.
+ */
+export function pmWeekWindow(
+  weeks: number,
+  back: number,
+): { from: number; to: number; earlier: boolean; later: boolean } {
+  const end = Math.max(
+    Math.min(weeks, PM_WEEKS_AT_ONCE),
+    weeks - back * PM_WEEKS_AT_ONCE,
+  );
+  const from = Math.max(0, end - PM_WEEKS_AT_ONCE);
+  return { from, to: end, earlier: from > 0, later: end < weeks };
+}
+
 export interface PmDoughnut {
   /** One path for each slice with anything in it. */
   on_time: string | null;

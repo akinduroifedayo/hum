@@ -4276,6 +4276,10 @@ export const session = {
   "session.pm-page.exception.changed": "{name} changed this at {moment}.",
   "session.pm-page.exception.theirs":
     "It now says “{reason}”. Save again to replace it.",
+  "session.pm-page.exception.theirsWithdraw":
+    "It now says “{reason}”. Withdraw again to take it back.",
+  "session.pm-page.exception.retryWithdraw":
+    "Hum couldn’t withdraw this. Try again.",
   "session.pm-page.exception.savedBefore":
     "Your first reason was saved after all. Save again to change it to this one.",
   "session.pm-page.exception.alreadyWithdrawn":
@@ -4316,6 +4320,21 @@ export const session = {
   "session.pm-page.moreActions": "More",
   "session.pm-page.exception.editTitle": "Edit exception",
   "session.pm-page.noneMissed": "None missed",
+  "session.pm-page.markBrief": "{pm}, {outcome}, due {due}",
+  "session.pm-page.row.onTime": "on time",
+  "session.pm-page.row.onTimeOn": "on time, done {day}",
+  "session.pm-page.row.early": "early",
+  "session.pm-page.row.earlyOn": "early, done {day}",
+  "session.pm-page.row.late": "late, done",
+  "session.pm-page.row.lateOn": "late, done {day}",
+  "session.pm-page.scope.title": "Scope",
+  "session.pm-page.scope.allAssets": "All assets",
+  "session.pm-page.scope.allLocations": "All locations",
+  "session.pm-page.scope.both": "applies to both sections",
+  "session.pm-page.weekStarting": "Week starting",
+  "session.pm-page.earlierWeeks": "Earlier",
+  "session.pm-page.laterWeeks": "Later",
+  "session.pm-page.ofDue": "of {due}",
   "session.pm-page.coverFailedBody":
     "Nothing older shows here, because coverage is only about now. Try again in a moment.",
 } as const satisfies Catalog;

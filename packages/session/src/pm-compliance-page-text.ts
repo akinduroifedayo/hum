@@ -148,6 +148,18 @@ export const pmPageText = {
   noneHere: () => t("session.pm-page.noneHere"),
   noMatch: (query: string) =>
     t("session.pm-page.noMatch", { query: query.trim() }),
+  scope: () => t("session.pm-page.scope.title"),
+  /** `All assets · All locations · applies to both sections`. */
+  scopeLine: (asset: string | null, location: string | null) =>
+    [
+      asset ?? t("session.pm-page.scope.allAssets"),
+      location ?? t("session.pm-page.scope.allLocations"),
+      t("session.pm-page.scope.both"),
+    ].join(" · "),
+  weekStarting: () => t("session.pm-page.weekStarting"),
+  earlierWeeks: () => t("session.pm-page.earlierWeeks"),
+  laterWeeks: () => t("session.pm-page.laterWeeks"),
+  ofDue: (due: number) => t("session.pm-page.ofDue", { due }),
   needsConnection: () => t("session.pm-page.needsConnection"),
   target: (target: number) => t("session.pm-page.target", { target }),
   showAllMachines: (n: number) =>
@@ -414,6 +426,43 @@ export function pmOutcomeLine(c: PmComplianceCycle, today: string): string {
   return rest === null ? word : `${word} · ${rest}`;
 }
 
+/**
+ * A phone row's lines under the machine: `Nozzle check · late, done 27 Dec`,
+ * or the PM and then its outcome when that has a reason to give.
+ */
+export function pmRowLines(c: PmComplianceCycle, today: string): string[] {
+  const kind = pmMarkKind(c);
+  const day = c.done_on ? pmPageDay(c.done_on, today) : null;
+  const beside = (outcome: string) => [`${c.pm.name} · ${outcome}`];
+  switch (kind) {
+    case "on_time":
+      return beside(
+        day === null
+          ? t("session.pm-page.row.onTime")
+          : t("session.pm-page.row.onTimeOn", { day }),
+      );
+    case "early":
+      return beside(
+        day === null
+          ? t("session.pm-page.row.early")
+          : t("session.pm-page.row.earlyOn", { day }),
+      );
+    case "late_done":
+      return beside(
+        day === null
+          ? t("session.pm-page.row.late")
+          : t("session.pm-page.row.lateOn", { day }),
+      );
+    case "still_open":
+      return beside(t("session.pm-page.stillOpen"));
+    case "overdue":
+    case "skipped":
+    case "paused":
+    case "switched_off":
+      return [c.pm.name, pmOutcomeLine(c, today)];
+  }
+}
+
 /** Its due day, or its reading and the day it ended when a meter governs it. */
 export function pmDueText(c: PmComplianceCycle, today: string): string {
   const { day, reading } = pmMarkDue(c);
@@ -437,6 +486,45 @@ export const pmMarkName = (c: PmComplianceCycle, today: string): string =>
     outcome: pmOutcomeLine(c, today).replaceAll(" · ", ", "),
     due: pmDueText(c, today),
   });
+
+/** One of a machine's marks in its row's spoken name. */
+export const pmMarkBrief = (c: PmComplianceCycle, today: string): string =>
+  t("session.pm-page.markBrief", {
+    pm: c.pm.name,
+    outcome: pmOutcomeLine(c, today).replaceAll(" · ", ", "),
+    due: pmDueText(c, today),
+  });
+
+const monthFormat = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  timeZone: "UTC",
+});
+/**
+ * A week's narrow head: the day it starts and its month. A week cut short
+ * names both its ends, `2-6`; one with today in it says `so far` instead.
+ */
+export function pmWeekHead(week: PmWeek): { day: string; under: string } {
+  if (week.so_far)
+    return { day: pmPageDay(week.from), under: t("session.pm-page.soFar") };
+  const number = (day: string) => String(Number(day.slice(8)));
+  const days = (Date.parse(week.to) - Date.parse(week.from)) / 86_400_000 + 1;
+  return {
+    day:
+      days === 7 || days === 1
+        ? number(week.from)
+        : `${number(week.from)}-${number(week.to)}`,
+    under: monthFormat.format(
+      new Date(`${days === 7 ? week.from : week.to}T00:00:00Z`),
+    ),
+  };
+}
+
+/** A week's total, spoken: `30 Nov to 6 Dec, 30 of 30`. */
+export const pmWeekTotalText = (
+  week: PmWeek,
+  { on_time, due }: { on_time: number; due: number },
+  today: string,
+): string => `${pmWeekText(week, today)}, ${pmPageText.onTimeOf(on_time, due)}`;
 
 export const pmWeekText = (week: PmWeek, today: string): string =>
   week.so_far
@@ -470,6 +558,8 @@ export const pmExceptionText = {
 export function pmExceptionNoticeText(
   notice: Exclude<PmExceptionNotice, { kind: "field" }>,
   timeZone: string,
+  /** What the button does: takes the exception back, rather than saves it. */
+  withdrawing = false,
 ): string {
   switch (notice.kind) {
     case "changed": {
@@ -479,7 +569,13 @@ export function pmExceptionNoticeText(
       });
       return notice.theirs === null
         ? changed
-        : `${changed} ${t("session.pm-page.exception.theirs", { reason: notice.theirs })}`;
+        : `${changed} ${
+            withdrawing
+              ? t("session.pm-page.exception.theirsWithdraw", {
+                  reason: notice.theirs,
+                })
+              : t("session.pm-page.exception.theirs", { reason: notice.theirs })
+          }`;
     }
     case "saved_before":
       return t("session.pm-page.exception.savedBefore");
@@ -494,6 +590,8 @@ export function pmExceptionNoticeText(
     case "role":
       return t("session.pm-page.exception.role");
     case "retry":
-      return t("session.pm-page.exception.retry");
+      return withdrawing
+        ? t("session.pm-page.exception.retryWithdraw")
+        : t("session.pm-page.exception.retry");
   }
 }

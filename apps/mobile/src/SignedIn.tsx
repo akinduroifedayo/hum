@@ -211,6 +211,8 @@ import { manageableSites, newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { complianceApi } from "./pm-compliance/api.ts";
+import { coverageApi } from "./pm-compliance/coverage-api.ts";
+import { coverageStore } from "./pm-compliance/coverage-store.ts";
 import { PM_COMPLIANCE_START } from "./pm-compliance/model.ts";
 import { recoveryPlanApi } from "./pm-compliance/recovery-plan-api.ts";
 import { phoneCompliance } from "./pm-compliance/storage.ts";
@@ -986,6 +988,17 @@ export function SignedIn({
     [server, token, personId, siteId, backlogFor],
   );
   useEffect(() => () => compliance?.close(), [compliance]);
+  const pmCoverage = useMemo(
+    () =>
+      siteId && backlogFor
+        ? coverageStore({
+            api: coverageApi(server, token, siteId),
+            onLost: callbacks.current.onLost,
+          })
+        : null,
+    [server, token, siteId, backlogFor],
+  );
+  useEffect(() => () => pmCoverage?.close(), [pmCoverage]);
   const recoveryPlan = useMemo(
     () =>
       siteId && backlogFor ? recoveryPlanApi(server, token, siteId) : null,
@@ -3123,6 +3136,7 @@ export function SignedIn({
             flags={flags}
             syncedAt={profile.syncedAt}
             compliance={compliance}
+            pmCoverage={pmCoverage}
             recoveryPlan={recoveryPlan}
             backlog={backlog}
             backlogChange={backlogChange}

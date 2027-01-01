@@ -205,12 +205,24 @@ Open **Reports** from the tab bar or **More**. It opens on the overview.
 5. Go offline after loading. The saved figures show their time. **Views** and **Export CSV** need a connection. With nothing saved, expect "Connect to Hum to load Backlog."
 6. Remove site access while an export runs. Figures and export go: "You can’t export reports at this site."
 
+### PM compliance on the phone
+
+1. As Sam, press **Open PM compliance**. Compare both cards with web, using the same dates. Under **Scope**, choose an asset, then a location: both cards, **Machines now** and "Not counted" follow. Choose a crew under **Crew and PM**, then other dates: only the due work changes.
+2. Press **Show the N missed**, then **Show the N**. Each goes to its rows, sets the choice and lists exactly N, past the first 25. With VoiceOver or TalkBack, focus lands on the rows. With reduced motion, the page doesn't glide.
+3. Check every choice of **Machines now** and **Due work**: its count is its rows. Each machine without a PM says why. Press a machine, then go back: the page is where it was, on that machine.
+4. Press **Document exception**. Save without a reason, then with one. Under **Exceptions**, **Edit** it and **Withdraw** it. Change it on web meanwhile: the phone names who and when and keeps the words typed. As Priya, a Planner, none of the three shows.
+5. Press **By week**. Each mark opens in words, and **Earlier** and **Later** step through a long range. At the largest text there is no **By week**, only the list by date.
+6. Open all five rows of **More on due work**. **PM work needing attention** and **Save this view** are under **More** at the top.
+7. Turn the connection off. Coverage goes at once: "Coverage is live, so it needs a connection." The due work stays with the time it was loaded.
+
+Retest with `pm-page-1709.test.ts` in `apps/mobile/test`. Wiring: [PmComplianceScreens.tsx](../../../../apps/mobile/src/pm-compliance/PmComplianceScreens.tsx), [coverage-store.ts](../../../../apps/mobile/src/pm-compliance/coverage-store.ts).
+
 ### Saved views and Home pins on the phone
 
 Backlog views are saved from **Views**, and PM compliance views from the PM compliance report. No view can be renamed here.
 
 1. Filter the overview and press **Views**. The sheet is titled **Views and reports**. Under **Custom reports** are the **Backlog** and **PM compliance** views. Fill in **View name** and press **Save current Backlog view**.
-2. Press **Open PM compliance**. Change the range, a filter and **Show first**, then press **Save this view**. Leave **View name** empty and press **Save view**: expect "Give the view a name." Name it and save. Expect "Saved “{name}”. Open it from Views in Reports." A name already used gives "You already have a view with this name." Offline, **Save this view** isn't offered.
+2. Press **Open PM compliance**. Change the range and a filter, and **Show first** under **Cycles in range**. Then press **More** and **Save this view**. Leave **View name** empty and press **Save view**: expect "Give the view a name." Name it and save. Expect "Saved “{name}”. Open it from Views in Reports." A name already used gives "You already have a view with this name." Offline, **Save this view** isn't offered.
 3. Clear the overview's filters, then open the saved Backlog view from **Views**. The filters return. Open the PM compliance view. The report opens with its saved range, filters and **Show first** choice. Leave it and press **Open PM compliance**: it opens without them.
 4. Press **Actions for {name}** on each view and choose **Pin to Home**, then **Pin a copy**. Expect "Pinned to Home." and the pins under **On Home**. If this phone's Home is already arranged, a new pin waits under "New on desktop" until **Edit** adds it.
 5. On **Home**, press **Open Backlog** and **Open PM compliance** on the pins. Each opens with the pin's own filters. Back from Backlog, open **Reports**: the overview's earlier filters are back.

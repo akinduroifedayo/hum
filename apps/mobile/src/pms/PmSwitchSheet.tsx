@@ -58,6 +58,7 @@ export function usePmControl<T, F>(
 
 export function PmControlSheet({
   title,
+  action = title,
   heading,
   named,
   body,
@@ -74,6 +75,8 @@ export function PmControlSheet({
   children,
 }: {
   title: string;
+  /** What the button says, when that isn't the title. */
+  action?: string;
   heading: string;
   named: string;
   body: readonly string[];
@@ -100,7 +103,7 @@ export function PmControlSheet({
   const confirm = notice?.closeOnly
     ? undefined
     : {
-        label: title,
+        label: action,
         disabled: !ready || offline !== null,
         busy,
         onPress: onConfirm,
