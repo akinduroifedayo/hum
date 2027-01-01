@@ -205,6 +205,7 @@ export function choiceControls(
           type="button"
           className="hum-btn hum-btn--secondary"
           disabled={!canCheck || busy}
+          id={`${base}-check`}
           onClick={check}
         >
           {t("web.guestChoice.check")}

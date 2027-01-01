@@ -6,7 +6,15 @@
 .co-recovery-result:empty {
   position: absolute;
 }
+.co-recovery-result:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
 .co-recovery-result > p {
+  min-height: 48px;
+  box-sizing: border-box;
+  align-items: center;
   margin: 0;
 }
 

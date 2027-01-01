@@ -6753,6 +6753,149 @@ describe("guest recovery across visits", () => {
     await guest.press(words.saveForLater);
     assert.deepEqual(groupNames(), before);
   });
+  describe("repeating Check again", () => {
+    // A read finishing must not turn a repeated activation into a write.
+    // The browser checks separately cover hit testing and scroll clamping.
+    for (const path of ["proposal", "preliminary save", "final move"]) {
+      for (const moved of [false, true]) {
+        it(`keeps the next activation safe after ${path}, moved focus=${moved}`, async () => {
+          const { server, outcomes, supplied } = guardedHum();
+          server.write({
+            problem: leaking,
+            cause: wear,
+            remedy: replaced,
+            parts_used: [],
+          });
+          if (path === "proposal") {
+            server.extra = independentProposal();
+            server.extra.closeout_draft.proposal.follow_up = {
+              title: "Inspect guard",
+            };
+            server.works.confirmCloseOut = async () => {
+              server.extra.closeout_draft.state = "confirmed";
+              server.write({ confirmed_at: "2026-12-30T09:05:00.000Z" });
+              return DOWN;
+            };
+          }
+          let moves = 0;
+          const move = server.works.move;
+          server.works.move = async () => {
+            moves++;
+            return move();
+          };
+          const guest = await open(server);
+          guest.note(NOTE);
+          if (path === "final move") server.fail.move = DOWN;
+          else {
+            server.write({ note: "Staff" });
+            guest.ask();
+            await guest.settled();
+            guest.choice("note").onChange();
+          }
+          if (path === "preliminary save") outcomes.push("commit-and-lose");
+          if (path === "proposal") {
+            guest.draft("ConfirmAll");
+            await guest.settled();
+            guest
+              .proposal()
+              .onEdits({ follow_up: { title: "Check guard fit." } });
+          } else await guest.press(words.complete);
+          const before = { moves, patches: supplied.length };
+          assert.equal(before.moves, path === "final move" ? 1 : 0);
+          const completeId = guest.control(words.complete).id;
+          const body = {};
+          const elsewhere = { id: "elsewhere" };
+          // Model the browser dropping focus when Check again disappears.
+          Object.assign(document, {
+            body,
+            activeElement: guest.control("Check again"),
+            getElementById: (id: string) => ({
+              focus: () => Object.assign(document, { activeElement: { id } }),
+            }),
+          });
+          server.hold = true;
+          guest.tap("Check again");
+          await guest.settled();
+          assert.equal(server.waiting.length, 1);
+          Object.assign(document, { activeElement: moved ? elsewhere : body });
+          server.hold = false;
+          server.waiting.shift()?.();
+          await guest.settled();
+          assert.deepEqual({ moves, patches: supplied.length }, before);
+          if (moved) assert.equal(document.activeElement, elsewhere);
+          if (path === "proposal")
+            assert.match(String(guest.alert()), /Check guard fit/);
+          const focused = document.activeElement;
+          if (
+            focused?.id === completeId &&
+            !guest.control(words.complete).disabled
+          )
+            await guest.press(words.complete);
+          assert.deepEqual(
+            { moves, patches: supplied.length },
+            before,
+            "a repeated key must not complete the job",
+          );
+          if (!moved) {
+            assert.notEqual(focused, body);
+            const target = guest
+              .rows()
+              .find((row) => row.props.id === focused?.id);
+            assert.ok(
+              target,
+              `focus target ${focused?.id} must remain on the page`,
+            );
+            assert.notEqual(target.type, "button");
+            assert.equal(target.props.role, "status");
+            assert.equal(target.props.tabIndex, -1);
+          }
+        });
+      }
+    }
+
+    for (const path of ["final move", "Save", "Complete"]) {
+      it(`reports the read outcome for ${path} even without an exact receipt`, async () => {
+        const { server, outcomes, supplied } = guardedHum();
+        server.write({
+          problem: leaking,
+          cause: wear,
+          remedy: replaced,
+          parts_used: [],
+        });
+        const guest = await open(server);
+        guest.note(NOTE);
+        if (path === "final move") server.fail.move = DOWN;
+        else {
+          server.write({ note: "Staff" });
+          guest.ask();
+          await guest.settled();
+          guest.choice("note").onChange();
+          outcomes.push("commit-and-lose");
+        }
+        await guest.press(
+          path === "Save" ? words.saveForLater : words.complete,
+        );
+        if (path !== "final move")
+          server.write({ parts_used: [{ name: "Ring", quantity: 2 }] });
+        await guest.press("Check again");
+        assert.equal(supplied.length, 1);
+        assert.equal(guest.shows.note, NOTE);
+        assert.equal(server.stored?.note, NOTE);
+        if (path !== "final move")
+          assert.deepEqual(guest.partNames(), ["Ring"]);
+        assert.ok(
+          !guest.rows().some((e) => e.props.className === "co-choice-summary"),
+        );
+        assert.equal(
+          checkedResult(guest),
+          path === "final move"
+            ? "The work order is still in progress. Review your answers before you complete it."
+            : "The saved answers differ from what you sent. The work order is still in progress.",
+        );
+      });
+    }
+  });
+
   describe("guest final Complete reply", () => {
     const locked = (guest: Guest) => {
       assert.equal(guest.shows.note, NOTE);

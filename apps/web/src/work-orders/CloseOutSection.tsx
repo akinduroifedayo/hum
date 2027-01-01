@@ -111,6 +111,7 @@ import {
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
+import { placeCheckResult } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
@@ -468,8 +469,9 @@ export function CloseOutEditor({
     text: string;
     saveOnly?: boolean;
     confirmed?: boolean;
+    statusOnly?: boolean;
   } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!receipt || (receipt.confirmed && form.confirmation)) return;
     setReceipt(null);
     // Keep the entire recovery sequence in the editor. A floating receipt
@@ -478,32 +480,46 @@ export function CloseOutEditor({
       press: (last?.press ?? 0) + 1,
       checked: true,
       version: held?.version,
-      text: dirty
-        ? t("web.guestChoice.newer", {
-            result: receipt.saveOnly
-              ? t("web.guestChoice.earlier")
-              : receipt.text,
-          })
-        : receipt.text,
+      text:
+        dirty && !receipt.statusOnly
+          ? t("web.guestChoice.newer", {
+              result: receipt.saveOnly
+                ? t("web.guestChoice.earlier")
+                : receipt.text,
+            })
+          : receipt.text,
     }));
   }, [receipt, dirty, held?.version, form.confirmation]);
-  const checkReturn = useRef<string | null>(null);
-  useEffect(() => {
-    if (finalMove === "check") {
-      checkReturn.current = `${base}-complete`;
+  const [byProposal, setByProposal] = useState(false);
+  const checkReturn = useRef<{ box: DOMRect | undefined } | null>(null);
+  const startCheck = () => {
+    const button = document.getElementById?.(`${base}-check`);
+    setByProposal(!finalMove && review?.action?.press === "confirm_draft");
+    checkReturn.current = { box: button?.getBoundingClientRect?.() };
+    setLocalResult(null);
+    setChecking(true);
+  };
+  const checkAgain = async () => {
+    if (!online || checking || !onCheck) return null;
+    startCheck();
+    const latest = await onCheck();
+    setChecking(false);
+    if (!latest) checkReturn.current = null;
+    return latest;
+  };
+  useLayoutEffect(() => {
+    if (checking || finalMove || !checkReturn.current || !result?.checked)
       return;
-    }
-    if (checking || !checkReturn.current) return;
-    const target = checkReturn.current;
+    const { box } = checkReturn.current;
     checkReturn.current = null;
-    // Check again may become a fresh comparison. Leave
-    // focus alone if the guest has already moved to another control.
-    if (
-      typeof document !== "undefined" &&
-      document.activeElement === document.body
-    )
-      document.getElementById?.(review ? `${base}-review` : target)?.focus();
-  }, [checking, review, finalMove, base]);
+    // Focus can already be on another input by the time the read lands.
+    // Never send a repeated activation to a write action.
+    if (document.activeElement !== document.body) return;
+    const status = document.getElementById?.(`${base}-result`);
+    if (!status) return;
+    status.focus({ preventScroll: true });
+    if (box) return placeCheckResult(status, box);
+  }, [checking, finalMove, result, base]);
   const choices =
     review &&
     choiceControls(
@@ -517,12 +533,7 @@ export function CloseOutEditor({
         setForm((f) => (f.review === review ? { ...f, review: next } : f));
       },
       async () => {
-        if (!onCheck || checking) return;
-        setLocalResult(null);
-        checkReturn.current = `${base}-${review.action?.press ?? "save"}`;
-        setChecking(true);
-        const latest = await onCheck();
-        setChecking(false);
+        const latest = await checkAgain();
         if (!latest) return;
         setProblem(null);
         // The detail render has the current row edits. This callback
@@ -546,7 +557,6 @@ export function CloseOutEditor({
           decided?.state === "confirmed" &&
           decided.source_media_id === detail.closeout_draft?.source_media_id
         ) {
-          checkReturn.current = `${base}-complete`;
           setReceipt({ text: words.draft.confirmedToast, confirmed: true });
         } else if (
           action &&
@@ -561,6 +571,15 @@ export function CloseOutEditor({
               action.press === "complete" && latest.closeout?.confirmed_at
                 ? t("web.guestChoice.confirmedIncomplete")
                 : checkedMessage(action.press, action.noteOnly),
+          });
+        else if (latest.work_order.status === "in_progress")
+          setReceipt({
+            text:
+              review.unanswered &&
+              !seenMatches(review.unanswered.expected, latest.closeout)
+                ? t("web.guestChoice.checkedDifferent")
+                : t("web.guestChoice.checkedInProgress"),
+            statusOnly: true,
           });
       },
       online && !checking,
@@ -672,6 +691,8 @@ export function CloseOutEditor({
     refused.current = null;
     if (typeof document === "undefined") return;
     if (
+      !checkReturn.current &&
+      !result?.checked &&
       (review.action || review.check) &&
       // i18n-ignore: CSS selector for controls that retain focus.
       !document.activeElement?.matches?.(
@@ -1188,6 +1209,22 @@ export function CloseOutEditor({
     </div>
   ) : null;
 
+  // Keep the result beside the group that contained Check again, even
+  // when confirming the proposal removes its controls.
+  const recoveryStatus = guest && (
+    <div
+      className="co-recovery-result"
+      role="status"
+      id={`${base}-result`}
+      tabIndex={result?.checked ? -1 : undefined}
+    >
+      {!finalMove && result?.checked && (
+        <p key={result.press} className="wo-note">
+          {result.text}
+        </p>
+      )}
+    </div>
+  );
   const partsError = errors.parts;
   const settingFailed = setting.kind === "failed";
 
@@ -1233,6 +1270,7 @@ export function CloseOutEditor({
         />
       ) : null}
 
+      {byProposal && recoveryStatus}
       {setting.kind === "loading" ? (
         <p className="co-muted" role="status">
           {words.loadingLists(siteName)}
@@ -1481,15 +1519,7 @@ export function CloseOutEditor({
         {errors.note ? <p className="co-error">{errors.note}</p> : null}
       </div>
 
-      {guest && (
-        <div className="co-recovery-result" role="status">
-          {!finalMove && result?.checked && (
-            <p key={result.press} className="wo-note">
-              {result.text}
-            </p>
-          )}
-        </div>
-      )}
+      {!byProposal && recoveryStatus}
       {!finalMove && followUpWarning ? (
         <div className="wo-note is-redline">
           <Icon id="alert" size={16} />
@@ -1523,12 +1553,15 @@ export function CloseOutEditor({
             type="button"
             className="hum-btn hum-btn--secondary"
             ref={checkMove}
+            id={`${base}-check`}
             disabled={!online || checking}
             onClick={async () => {
-              if (!online || checking || !onCheck) return;
-              setChecking(true);
-              await onCheck();
-              setChecking(false);
+              const latest = await checkAgain();
+              if (latest?.work_order.status === "in_progress")
+                setReceipt({
+                  text: t("web.guestChoice.checkedInProgress"),
+                  statusOnly: true,
+                });
             }}
           >
             {t("web.guestChoice.check")}
