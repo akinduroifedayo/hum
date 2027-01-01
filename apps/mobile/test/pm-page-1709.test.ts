@@ -414,6 +414,42 @@ for (const platform of platforms)
       assert.equal(machineRows(lines).length, 0);
     });
 
+    it("has plain group headings in a search, and keeps what was open", async () => {
+      const groups = ({ drawn }: { drawn: Drawn }) =>
+        drawn.parts.filter((part) =>
+          /^(Criticality [A-D]|Not scored), \d+$/.test(
+            String(part.props.label ?? part.props.accessibilityLabel ?? ""),
+          ),
+        );
+      const seen: string[][] = [];
+      const steps: Step[] = ["Criticality A, ", "Criticality D, ", said(seen)];
+      const search = [...steps, type("Search machines", "M-7")];
+      const found = await page({}, search, { platform });
+      assert.equal(machineRows(found.lines).length, 5);
+      assert.deepEqual(
+        groups(found).map(({ type, props }) => [
+          type,
+          props.accessibilityRole,
+          props.accessibilityLabel,
+          props.onPress ?? props.state ?? props.accessibilityState,
+        ]),
+        [
+          "Criticality A, 2",
+          "Criticality B, 1",
+          "Criticality D, 1",
+          "Not scored, 1",
+        ].map((label) => ["View", "header", label, undefined]),
+      );
+      const cleared = await page({}, [...search, type("Search machines", "")], {
+        platform,
+      });
+      assert.deepEqual(cleared.lines, seen[0]);
+      assert.deepEqual(
+        groups(cleared).map(({ props }) => props.state),
+        [false, false, true, false].map((expanded) => ({ expanded })),
+      );
+    });
+
     for (const reduceMotion of [false, true])
       it(`goes to the rows behind a number, past the first 25${reduceMotion ? ", without moving" : ""}`, async () => {
         const over = { cycles: many, cover: coverageOf(fleet) };

@@ -90,17 +90,21 @@ export const pmFold = (
 ): readonly PmLevel[] =>
   open.includes(level) ? open.filter((of) => of !== level) : [...open, level];
 
+export const pmSearching = ({ query }: Pick<PhonePmPage, "query">) =>
+  query.trim() !== "";
+
 /**
  * The machines under their criticality. A search opens every group, so what it
  * finds is never behind a closed one.
  */
 export function pmMachineGroups(
   rows: readonly PmCoverageMachine[],
-  { query, machines }: Pick<PhonePmPage, "query" | "machines">,
+  page: Pick<PhonePmPage, "query" | "machines">,
 ) {
   return pmCoverageGroups(rows).map(({ level, rows: found }, at) => {
+    const { machines } = page;
     const open =
-      query.trim() !== "" ||
+      pmSearching(page) ||
       (machines.open?.includes(pmLevelKey(level)) ?? at === 0);
     return {
       level,

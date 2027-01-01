@@ -1,4 +1,5 @@
 import {
+  type CriticalityLevel,
   PM_COVERAGE_TABS,
   PM_DUE_TABS,
   type PmComplianceCycle,
@@ -60,6 +61,7 @@ import {
   pmLevelKey,
   pmMachineGroups,
   pmMarkIcons,
+  pmSearching,
 } from "./page-model.ts";
 
 export type PmExceptionAct = {
@@ -157,7 +159,7 @@ export function PmMachinesCard({
   onOpen: (id: string) => (() => void) | null;
   onExcept: (act: PmExceptionAct) => void;
 }) {
-  const { colors, platform, type } = useShell();
+  const { colors } = useShell();
   const { tab } = page.machines;
   const rows = pmCoverageRows(shown, { tab, query: page.query });
   const groups = pmMachineGroups(rows, page);
@@ -185,40 +187,16 @@ export function PmMachinesCard({
       {rows.length === 0 ? <PmNone query={page.query} /> : null}
       {groups.map(({ level, count, open, rows }) => (
         <View key={level ?? "none"}>
-          <Press
-            label={`${pmLevelText(level)}, ${count}`}
-            state={{ expanded: open }}
-            onPress={() => set({ open: pmFold(opened, pmLevelKey(level)) })}
-            style={[
-              styles.group,
-              {
-                minHeight: touchTarget[platform].size,
-                backgroundColor: colors.surfaceElevated,
-                borderTopColor: colors.hairline,
-              },
-            ]}
-          >
-            <HumText
-              type="body"
-              text={type.rowMeta}
-              color={
-                level === "A"
-                  ? colors.amberText
-                  : level === null
-                    ? colors.textSecondary
-                    : colors.textPrimary
-              }
-              style={styles.strong}
-            >
-              {pmLevelText(level)}
-            </HumText>
-            <PmQuiet grow>{count}</PmQuiet>
-            <Icon
-              name={open ? "chevron-up" : "chevron-down"}
-              size={18}
-              color={colors.textSecondary}
-            />
-          </Press>
+          <PmGroupHead
+            level={level}
+            count={count}
+            open={open}
+            onFold={
+              pmSearching(page)
+                ? null
+                : () => set({ open: pmFold(opened, pmLevelKey(level)) })
+            }
+          />
           {rows.map((machine) => (
             <PmMachineRow
               key={machine.asset.id}
@@ -244,6 +222,74 @@ export function PmMachinesCard({
         </View>
       ) : null}
     </PmCard>
+  );
+}
+
+/** A group's criticality and count: a fold, or a plain heading in a search. */
+function PmGroupHead({
+  level,
+  count,
+  open,
+  onFold,
+}: {
+  level: CriticalityLevel | null;
+  count: number;
+  open: boolean;
+  /** Null while a search shows every group. */
+  onFold: (() => void) | null;
+}) {
+  const { colors, platform, type } = useShell();
+  const spoken = `${pmLevelText(level)}, ${count}`;
+  const look = [
+    styles.group,
+    {
+      minHeight: touchTarget[platform].size,
+      backgroundColor: colors.surfaceElevated,
+      borderTopColor: colors.hairline,
+    },
+  ];
+  const words = (
+    <>
+      <HumText
+        type="body"
+        text={type.rowMeta}
+        color={
+          level === "A"
+            ? colors.amberText
+            : level === null
+              ? colors.textSecondary
+              : colors.textPrimary
+        }
+        style={styles.strong}
+      >
+        {pmLevelText(level)}
+      </HumText>
+      <PmQuiet grow>{count}</PmQuiet>
+    </>
+  );
+  return onFold ? (
+    <Press
+      label={spoken}
+      state={{ expanded: open }}
+      onPress={onFold}
+      style={look}
+    >
+      {words}
+      <Icon
+        name={open ? "chevron-up" : "chevron-down"}
+        size={18}
+        color={colors.textSecondary}
+      />
+    </Press>
+  ) : (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={spokenText(spoken)}
+      style={look}
+    >
+      {words}
+    </View>
   );
 }
 

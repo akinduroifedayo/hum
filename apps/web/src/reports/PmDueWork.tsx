@@ -274,9 +274,7 @@ function DueRow({
         </button>
       </th>
       <td className="pmp-code">{cycle.asset.code}</td>
-      <td
-        className={pmMarkKind(cycle) === "still_open" ? "pmp-late" : undefined}
-      >
+      <td className={pmMarkOpen(pmMarkKind(cycle)) ? "pmp-late" : undefined}>
         {pmDueText(cycle, today)}
       </td>
       <td className="pmp-quiet">{cycle.pm.name}</td>

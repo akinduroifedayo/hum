@@ -304,6 +304,33 @@ describe("marks (#1709)", () => {
     assert.ok(Object.values(pmGapIcons).every(Boolean));
   });
 
+  it("says the due date in red for each cycle nobody has done", () => {
+    const { work } = dueWork([
+      cycle(1, "2026-12-07", { outcome: "overdue", done_on: null }),
+      cycle(2, "2026-12-08", {
+        outcome: "late",
+        still_open: true,
+        done_on: null,
+      }),
+      cycle(3, "2026-12-09", { outcome: "late", done_on: "2026-12-12" }),
+      cycle(4, "2026-12-10", { outcome: "skipped", done_on: null }),
+    ]);
+    const html = renderToStaticMarkup(
+      createElement(PmDueWork, {
+        work,
+        facts: pmDueFacts(work),
+        dates: "",
+        page: openingPmPage,
+        setPage: nothing,
+        turn: 0,
+        narrow: false,
+        onOpen: nothing,
+      }),
+    );
+    const late = [...html.matchAll(/<td class="pmp-late">([^<]+)</g)];
+    assert.deepEqual(late.map(([, due]) => due).sort(), ["7 Dec", "8 Dec"]);
+  });
+
   it("draws every mark of one week as its own button, named in full", () => {
     const { work } = dueWork(
       ["2026-12-07", "2026-12-08", "2026-12-09"].map((on, i) => ({

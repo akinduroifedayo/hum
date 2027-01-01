@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import type { ReactNode, Ref } from "react";
 import { type HostInstance, StyleSheet, View } from "react-native";
@@ -237,7 +238,12 @@ export function PmOpenRow({
       <Icon name="chevron-right" size={18} color={colors.textSecondary} />
     </Press>
   ) : (
-    <View ref={ref} accessible accessibilityLabel={spoken} style={look}>
+    <View
+      ref={ref}
+      accessible
+      accessibilityLabel={spokenText(spoken)}
+      style={look}
+    >
       {children}
     </View>
   );
