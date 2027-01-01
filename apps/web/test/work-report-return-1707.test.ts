@@ -2714,6 +2714,339 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
     assert.equal(gives(false, "itself"), true, "what is under a short list");
   });
 
+  describe("A known loss of access counts, whatever else is being read", () => {
+    interface Read {
+      moves: boolean;
+      start: number;
+      /** Answers it with this. */
+      say: (said: Answer) => void;
+      /** Answers it as Hum would now. */
+      ok: () => Promise<void>;
+    }
+    /** From here each read waits for its own answer, in any order. */
+    const byHand = () => {
+      const hum = globalThis.fetch;
+      const asked: Read[] = [];
+      globalThis.fetch = (input) =>
+        new Promise((done) => {
+          const url = new URL(String(input), "https://hum.invalid");
+          const cursor = url.searchParams.get("cursor") ?? "v.0";
+          asked.push({
+            moves: url.pathname.endsWith("/moves"),
+            start: Number(cursor.split(".")[1]),
+            say: ({ status, body }) =>
+              done(new Response(JSON.stringify(body), { status })),
+            ok: async () => done(await hum(input)),
+          });
+        });
+      return asked;
+    };
+    const lost: [string, Answer][] = [
+      ["role_refused", refusal(403, "role_refused")],
+      ["not_found", refusal(404, "not_found")],
+      ["signed_out", refusal(401, "signed_out")],
+    ];
+    /** No frame comes, as in a hidden tab. */
+    const noFrames = () => {
+      globalThis.requestAnimationFrame = () => 0;
+      globalThis.cancelAnimationFrame = () => {};
+    };
+    const taken = (asked: Read[], moves: boolean) => {
+      const at = asked.findIndex((each) => each.moves === moves);
+      const [read] = at < 0 ? [] : asked.splice(at, 1);
+      assert.ok(read, `${moves ? "jobs" : "figures"} are being read`);
+      return read;
+    };
+    const jobsRead = (asked: Read[]) => taken(asked, true);
+    const figuresRead = (asked: Read[]) => taken(asked, false);
+    /** The report with its jobs, and a read of each not answered yet. */
+    const shown = async (wide = true, count = 250) => {
+      beside = wide;
+      work = run("job", count);
+      const at = open();
+      await at.settle();
+      if (!wide) await at.openFigure();
+      await at.more();
+      return at;
+    };
+    /** Back from a job: both are asked for, and the figures wait. */
+    const returning = async (wide: boolean, holds: boolean, row = 12) => {
+      const at = await shown(wide);
+      const key = `job${String(row).padStart(3, "0")}:0`;
+      while (!drawnRows.includes(key)) await at.more();
+      at.leave(key);
+      change([...work, ...run("new", 3, 500)]);
+      const asked = byHand();
+      at.land(-1);
+      await at.settle();
+      if (holds) {
+        input("wheel", { deltaY: -60 });
+        scroll -= 60;
+        heard();
+      }
+      assert.ok(drawnRows.length > 0, "the rows from before show");
+      return { at, asked };
+    };
+    const gone = (at: ReturnType<typeof open>, error: string) => {
+      const left = at
+        .jobs()
+        .filter(({ props }) => props["data-record"] || props["data-unseen"]);
+      assert.equal(left.length, 0, "no job is on the page");
+      assert.equal(at.control.moves.list, null);
+      assert.equal(at.control.recordPlace.current, null);
+      assert.equal(at.control.keepsRows.current, false);
+      assert.doesNotMatch(JSON.stringify(entries), /job\d/);
+      assert.equal(at.signedOut, error === "signed_out" ? 1 : 0);
+    };
+    /** What a late answer may not touch. */
+    const all = (at: ReturnType<typeof open>) => ({
+      rows: [...drawnRows],
+      list: at.control.moves.list?.rows.length,
+      focus: focusName(),
+      scroll,
+      signedOut: at.signedOut,
+      entries: copy(entries),
+      may: at.control.may,
+      keeps: at.control.keepsRows.current,
+      place: at.control.recordPlace.current,
+    });
+
+    for (const [error, said] of lost)
+      for (const wide of [true, false]) {
+        const where = wide ? "beside" : "drawer";
+        for (const holds of [false, true]) {
+          const how = `${where}, rows ${holds ? "held" : "not held"}`;
+          it(`${error} on the first page of a return, figures pending, ${how}`, async () => {
+            const { at, asked } = await returning(wide, holds);
+            noFrames();
+            jobsRead(asked).say(said);
+            await at.settle();
+            assert.deepEqual(
+              asked.map(({ moves }) => moves),
+              [false],
+              "the figures are still on their way",
+            );
+            gone(at, error);
+            // Figures asked for before that bring no old row back.
+            await figuresRead(asked).ok();
+            await at.settle();
+            gone(at, error);
+          });
+          it(`${error} on a later page of a return, figures pending, ${how}`, async () => {
+            const { at, asked } = await returning(wide, holds, 150);
+            await figuresRead(asked).ok();
+            await at.settle();
+            jobsRead(asked);
+            await jobsRead(asked).ok();
+            await at.settle();
+            const late = jobsRead(asked);
+            assert.equal(late.start, 100);
+            at.control.reload();
+            await at.settle();
+            noFrames();
+            late.say(said);
+            await at.settle();
+            gone(at, error);
+          });
+        }
+        it(`${error} on Show more, figures pending, ${where}`, async () => {
+          const at = await shown(wide);
+          const asked = byHand();
+          at.control.moves.more();
+          at.control.reload();
+          await at.settle();
+          noFrames();
+          jobsRead(asked).say(said);
+          await at.settle();
+          gone(at, error);
+        });
+        it(`${error} on a read of these jobs outside a return, figures pending, ${where}`, async () => {
+          const at = await shown(wide);
+          const asked = byHand();
+          at.control.reload();
+          await at.settle();
+          await figuresRead(asked).ok();
+          await at.settle();
+          const late = jobsRead(asked);
+          at.control.reload();
+          await at.settle();
+          late.say(said);
+          await at.settle();
+          gone(at, error);
+        });
+      }
+
+    for (const [error, said] of lost) {
+      it(`${error} on figures no longer waited for clears the jobs too`, async () => {
+        const at = await shown();
+        const asked = byHand();
+        at.control.reload();
+        await at.settle();
+        const late = figuresRead(asked);
+        at.control.reload();
+        await at.settle();
+        late.say(said);
+        await at.settle();
+        gone(at, error);
+        // A later read that succeeds shows its own rows.
+        await figuresRead(asked).ok();
+        await at.settle();
+        assert.deepEqual(drawnRows, [], "no row from before");
+        await jobsRead(asked).ok();
+        await at.settle();
+        assert.ok(drawnRows.length > 0);
+      });
+      it(`${error} on the figures, and Show more answers after that`, async () => {
+        const at = await shown();
+        const asked = byHand();
+        at.control.reload();
+        await at.settle();
+        at.control.moves.more();
+        await at.settle();
+        const jobs = jobsRead(asked);
+        figuresRead(asked).say(said);
+        await at.settle();
+        gone(at, error);
+        await jobs.ok();
+        await at.settle();
+        assert.equal(at.control.moves.list, null, "no row from before");
+      });
+      it(`${error} for other dates counts, as access is not by date`, async () => {
+        const at = await shown();
+        const asked = byHand();
+        at.control.moves.more();
+        await at.settle();
+        at.control.show({ ...at.control.place, dates: "week" });
+        await at.settle();
+        jobsRead(asked).say(said);
+        await at.settle();
+        gone(at, error);
+      });
+      it(`${error} counts while a job is open, and the rows are gone on return`, async () => {
+        const at = await shown();
+        const asked = byHand();
+        at.control.moves.more();
+        at.leave("job012:0");
+        await at.settle();
+        jobsRead(asked).say(said);
+        await at.settle();
+        assert.equal(at.control.moves.list, null);
+        assert.equal(at.signedOut, error === "signed_out" ? 1 : 0);
+        at.land(-1);
+        await at.settle();
+        assert.deepEqual(drawnRows, []);
+      });
+
+      const people: [
+        string,
+        Parameters<ReturnType<typeof open>["asFor"]>[0],
+      ][] = [
+        ["another site", { siteId: "22222222-2222-4222-8222-222222222222" }],
+        ["another reader", { accessKey: "b" }],
+        ["an earlier role", { accessKey: "a:x" }],
+      ];
+      for (const [who, next] of people)
+        for (const back of [false, true])
+          it(`${error} from ${who} touches nothing${back ? ", the first one's again" : ""}`, async () => {
+            const at = await shown();
+            const asked = byHand();
+            at.control.moves.more();
+            at.control.reload();
+            await at.settle();
+            const late = asked.splice(0);
+            assert.deepEqual(late.map(({ moves }) => moves).sort(), [
+              false,
+              true,
+            ]);
+            at.asFor(next);
+            await at.settle();
+            if (back) {
+              at.asFor({ siteId: SITE, accessKey: "a" });
+              await at.settle();
+              asked.splice(0, asked.length - 1);
+            }
+            await figuresRead(asked).ok();
+            await at.settle();
+            for (const read of asked.splice(0)) await read.ok();
+            await at.settle();
+            assert.ok(drawnRows.length > 0);
+            rowNode(drawnRows[3] ?? "").focus();
+            entries[on] = {
+              address: entries[on]?.address ?? "",
+              state: { kept: 1 },
+            };
+            const was = all(at);
+            for (const read of late) read.say(said);
+            await at.settle();
+            assert.deepEqual(all(at), was);
+          });
+      it(`${error} from before they signed in again touches nothing`, async () => {
+        const at = await shown();
+        const asked = byHand();
+        at.control.moves.more();
+        at.control.reload();
+        await at.settle();
+        unmountAll();
+        const was = copy(entries);
+        for (const read of asked) read.say(said);
+        for (let n = 0; n < 10; n++)
+          await new Promise((done) => setImmediate(done));
+        assert.equal(at.signedOut, 0);
+        assert.deepEqual(entries, was);
+      });
+      it(`${error} on a read older than one that succeeded touches nothing`, async () => {
+        const { at, asked } = await returning(true, false);
+        const [first, figures] = [jobsRead(asked), figuresRead(asked)];
+        at.control.reload();
+        await at.settle();
+        await figuresRead(asked).ok();
+        await at.settle();
+        while (asked.length > 0) {
+          await jobsRead(asked).ok();
+          await at.settle();
+        }
+        assert.equal(drawnRows[0], "new001:0");
+        const was = all(at);
+        first.say(said);
+        figures.say(said);
+        await at.settle();
+        assert.deepEqual(all(at), was);
+      });
+      it(`${error} on the figures, after Show more asked later has succeeded, is asked again`, async () => {
+        const at = await shown();
+        const asked = byHand();
+        at.control.reload();
+        await at.settle();
+        at.control.moves.more();
+        await at.settle();
+        await jobsRead(asked).ok();
+        await at.settle();
+        const was = all(at);
+        figuresRead(asked).say(said);
+        await at.settle();
+        assert.deepEqual(all(at), was);
+        // What Hum says to that one is newer than both.
+        figuresRead(asked).say(said);
+        await at.settle();
+        gone(at, error);
+      });
+    }
+
+    for (const said of [
+      refusal(409, "records_changed"),
+      refusal(409, "figures_changed"),
+      refusal(500, "server"),
+    ])
+      it(`a late ${(said.body as { error: string }).error} is still let go`, async () => {
+        const { at, asked } = await returning(true, false);
+        const was = all(at);
+        jobsRead(asked).say(said);
+        await at.settle();
+        assert.deepEqual(all(at), was);
+        assert.equal(at.control.moves.notice, null);
+      });
+  });
+
   describe("A known loss of access waits for no frame", () => {
     /** As in a hidden tab: a frame is asked for, and none comes. */
     const pausedFrames = () => {

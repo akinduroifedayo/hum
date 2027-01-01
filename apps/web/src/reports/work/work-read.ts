@@ -23,6 +23,9 @@ export const readRefused = (error: string | undefined): boolean =>
   error !== undefined && REFUSED.includes(error);
 export const readSignedOut = (error: string): boolean =>
   SIGNED_OUT.includes(error);
+/** The reader may see none of this any more. */
+export const accessLost = (error: string): boolean =>
+  readRefused(error) || readSignedOut(error);
 
 /** Old figures stay after a failure, but never after access has gone. */
 export function settleRead<T>(
@@ -32,7 +35,7 @@ export function settleRead<T>(
 ): ReadState<T> {
   if (result.ok) return { key, value: result.value, failed: null };
   const { error } = result.error;
-  return readRefused(error) || readSignedOut(error)
+  return accessLost(error)
     ? { ...nothingRead, failed: { key, error } }
     : { ...was, failed: { key, error } };
 }

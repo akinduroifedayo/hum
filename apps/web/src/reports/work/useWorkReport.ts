@@ -16,12 +16,14 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import type { Result } from "../../api-call.ts";
 import { setAddress } from "../../order-address.ts";
 import { createWorkReportApi } from "../../work-report-api.ts";
 import type { OpenerPlace } from "../record-place.ts";
@@ -34,6 +36,7 @@ import {
   workReportAddress,
 } from "./work-place.ts";
 import {
+  accessLost,
   endedAt,
   firstMoves,
   type MovesList,
@@ -74,6 +77,36 @@ function dropReturn() {
 /** The start of the browser's next frame, once it has told of any scroll. */
 const nextFrame = () =>
   new Promise<number>((done) => requestAnimationFrame(done));
+
+/**
+ * What each answer says of this reader's access to this site. That is the same
+ * for every read here, whatever its dates, so a refusal counts even when its
+ * read is no longer waited for. It doesn't when a read asked for later has
+ * already succeeded, or once the page is another site's, reader's or role's.
+ */
+function useAccess(visit: string) {
+  const now = useRef({ asked: 0, allowed: 0 });
+  useLayoutEffect(() => {
+    void visit;
+    return () => {
+      now.current = { asked: 0, allowed: 0 };
+    };
+  }, [visit]);
+  /** Call it as a read is asked for, and what it gives with the answer. */
+  return useCallback(() => {
+    const here = now.current;
+    const mine = ++here.asked;
+    return (
+      result: Result<unknown, { error: string }>,
+    ): "lost" | "past" | null => {
+      if (here !== now.current) return "past";
+      if (result.ok) here.allowed = Math.max(here.allowed, mine);
+      else if (accessLost(result.error.error))
+        return mine < here.allowed ? "past" : "lost";
+      return null;
+    };
+  }, []);
+}
 
 /** The Work report's place, figures and jobs, kept while a work order is open. */
 export function useWorkReport({
@@ -192,6 +225,7 @@ export function useWorkReport({
   }, []);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
+  const askAccess = useAccess(visit);
 
   /* ------------------------------------------------------------- figures */
 
@@ -276,14 +310,17 @@ export function useWorkReport({
     if (!reading) return;
     let live = true;
     setBusy(true);
+    const accessOf = askAccess();
     void api.report(siteId, query).then((result) => {
+      const access = accessOf(result);
       // A later choice of dates has its own answer coming.
-      if (!live) return;
-      setBusy(false);
-      if (!result.ok) {
-        const { error } = result.error;
-        if (readSignedOut(error)) signedOut.current();
-        if (readSignedOut(error) || readRefused(error)) forgetPlace();
+      if (!live && access !== "lost") return;
+      // Jobs asked for later were given, so Hum is asked which is true now.
+      if (access === "past") return setAttempt((n) => n + 1);
+      if (live) setBusy(false);
+      if (!result.ok && access === "lost") {
+        if (readSignedOut(result.error.error)) signedOut.current();
+        forgetPlace();
       }
       setRead((was) => ({
         visit,
@@ -297,7 +334,7 @@ export function useWorkReport({
     return () => {
       live = false;
     };
-  }, [api, attempt, forgetPlace, query, reading, siteId, visit]);
+  }, [api, askAccess, attempt, forgetPlace, query, reading, siteId, visit]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   /** The figures on screen answer what is asked now. */
   const settled = read.key === query && !busy;
@@ -323,7 +360,8 @@ export function useWorkReport({
         ? { stretch, asOf, filters, kind: place.kind }
         : null,
     settled,
-    gone: readRefused(read.failed?.error),
+    gone: read.failed !== null && accessLost(read.failed.error),
+    askAccess,
     back: recordPlace,
     keepsRows,
     lookAtPage,
@@ -385,6 +423,7 @@ function useMoves({
   ask,
   settled,
   gone,
+  askAccess,
   back,
   keepsRows,
   lookAtPage,
@@ -398,8 +437,9 @@ function useMoves({
   visit: string;
   ask: MovesAsk | null;
   settled: boolean;
-  /** The reader may not read the report at all. */
+  /** The reader may not read the report at all, or is signed out. */
   gone: boolean;
+  askAccess: ReturnType<typeof useAccess>;
   back: RefObject<WorkReturn | null>;
   keepsRows: RefObject<boolean>;
   lookAtPage: RefObject<() => void>;
@@ -471,17 +511,24 @@ function useMoves({
     setList(null);
   }, [gone, keepsRows]);
 
+  /** Access has gone, so the jobs do at once. What is still read goes on. */
+  const lose = useCallback(
+    (error: string) => {
+      keepsRows.current = false;
+      setList(null);
+      latest.current.onRefused();
+      if (readSignedOut(error)) latest.current.onSignedOut();
+    },
+    [keepsRows],
+  );
+
   const refused = useCallback(
     (error: string, by: "more" | "back" | null = null) => {
       setBusy(false);
       setSwap(null);
-      const gone = readSignedOut(error) || readRefused(error);
-      if (gone) {
-        keepsRows.current = false;
-        setList(null);
-        latest.current.onRefused();
-      }
-      if (readSignedOut(error)) return latest.current.onSignedOut();
+      const gone = accessLost(error);
+      if (gone) lose(error);
+      if (readSignedOut(error)) return;
       // What it says can take room above the rows, or end the return.
       lookAtPage.current();
       const stale =
@@ -496,7 +543,7 @@ function useMoves({
       if (by !== "more" && (gone || movesChanged(error)))
         setEnded((n) => n + 1);
     },
-    [keepsRows, lookAtPage],
+    [lookAtPage, lose],
   );
 
   useEffect(() => {
@@ -524,11 +571,17 @@ function useMoves({
         readsOn(list, was, place, keepsRows.current ? was?.rows : []);
       do {
         if (next?.cursor) asked.add(next.cursor);
+        const accessOf = askAccess();
         const result = await api.moves(
           siteId,
           workMovesQuery({ ...now, cursor: next?.cursor ?? null }),
         );
-        if (turn.current !== mine) return;
+        const access = accessOf(result);
+        if (turn.current !== mine) {
+          if (!result.ok && access === "lost") lose(result.error.error);
+          return;
+        }
+        if (access === "past") return;
         if (!result.ok) return refused(result.error.error, place && "back");
         next = next
           ? moreMoves(next, result.value)
@@ -572,12 +625,14 @@ function useMoves({
     };
   }, [
     api,
+    askAccess,
     attempt,
     asOf,
     back,
     keepsRows,
     key,
     lookAtPage,
+    lose,
     refused,
     settled,
     siteId,
@@ -589,16 +644,23 @@ function useMoves({
     const mine = ++turn.current;
     setBusy(true);
     setNotice(null);
+    const accessOf = askAccess();
     void api
       .moves(
         siteId,
         workMovesQuery({ ...ask, asOf: list.asOf, cursor: list.cursor }),
       )
       .then((result) => {
-        if (turn.current !== mine) return;
+        const access = accessOf(result);
+        if (turn.current !== mine) {
+          if (!result.ok && access === "lost") lose(result.error.error);
+          return;
+        }
+        if (access === "past") return;
         if (!result.ok) return refused(result.error.error, "more");
         setBusy(false);
-        setList({ ...list, ...moreMoves(list, result.value) });
+        // Rows that have gone since stay gone.
+        setList((was) => was && { ...list, ...moreMoves(list, result.value) });
       });
   };
 
