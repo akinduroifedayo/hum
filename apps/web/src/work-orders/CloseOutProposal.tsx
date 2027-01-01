@@ -58,6 +58,7 @@ export function CloseOutProposal({
   choiceSummary,
   choiceInstruction,
   choiceLocked,
+  unresolvedCheck,
   choiceHelp,
   confirmId,
   moved,
@@ -75,6 +76,8 @@ export function CloseOutProposal({
   choiceSummary?: React.ReactNode;
   choiceInstruction?: string | null | undefined;
   choiceLocked?: boolean;
+  /** Hum hasn't said what an unanswered press did, so nothing may be sent. */
+  unresolvedCheck?: boolean;
   choiceHelp?: string | undefined;
   confirmId?: string;
   moved?: readonly ProposalField[];
@@ -118,7 +121,7 @@ export function CloseOutProposal({
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              disabled={!online || busy !== null}
+              disabled={unresolvedCheck || !online || busy !== null}
               aria-busy={busy === "retry" ? true : undefined}
               onClick={onRetry}
             >
@@ -237,7 +240,7 @@ export function CloseOutProposal({
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              disabled={!online || busy !== null}
+              disabled={unresolvedCheck || !online || busy !== null}
               aria-busy={busy === "dismiss" ? true : undefined}
               onClick={onDismiss}
             >

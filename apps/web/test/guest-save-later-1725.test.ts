@@ -6672,6 +6672,466 @@ describe("guest recovery across visits", () => {
     assert.equal(checkedResult(guest), words.draft.confirmedToast);
   });
 
+  it("review probe: a failed Check again blocks Dismiss after a lost Confirm all reply", async () => {
+    const server = hum();
+    server.extra = independentProposal();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    guest.ask();
+    await guest.settled();
+    guest.choice("note").onChange();
+    const commands: string[] = [];
+    Object.assign(server.works, {
+      confirmCloseOut: async (_id: string, command: { kind: string }) => {
+        commands.push(command.kind);
+        return DOWN;
+      },
+    });
+    guest.draft("ConfirmAll");
+    await guest.settled();
+    assert.deepEqual(commands, ["confirm_draft"]);
+    server.hold = true;
+    guest.tap("Check again");
+    await guest.settled();
+    assert.equal(server.waiting.length, 1);
+    server.hold = false;
+    server.waiting.shift()?.(DOWN);
+    await guest.settled();
+    assert.equal(guest.control("Check again").disabled, false);
+    assert.equal(guest.control(words.complete).disabled, true);
+    assert.equal(guest.control(words.saveForLater).disabled, true);
+    const proposal = guest
+      .rows()
+      .find((element) => nameOf(element) === "CloseOutProposal");
+    assert.ok(proposal);
+    const dismiss = elements(mount(proposal.type, proposal.props).tree()).find(
+      (element) =>
+        element.type === "button" &&
+        element.props.onClick === proposal.props.onDismiss,
+    );
+    assert.ok(dismiss);
+    const { disabled } = dismiss.props;
+    dismiss.props.onClick();
+    await guest.settled();
+    assert.deepEqual(
+      { disabled, commands },
+      { disabled: true, commands: ["confirm_draft"] },
+      "no writes while the check failed",
+    );
+  });
+
+  describe("writes while a check is unresolved", () => {
+    const CHECK = "Check again";
+    const WRITES = [
+      words.complete,
+      words.saveForLater,
+      words.draft.confirmAll,
+      words.draft.dismiss,
+      words.draft.tryAgain,
+    ];
+    type Button = { disabled: boolean; onClick: () => void };
+    /** Every button drawn now, the ones inside Hum's draft included. */
+    const buttons = (guest: Guest) => {
+      const rows = guest.rows();
+      const draft = rows.find((e) => nameOf(e) === "CloseOutProposal");
+      return [
+        ...rows,
+        ...(draft ? elements(mount(draft.type, draft.props).tree()) : []),
+      ].filter((e) => e.type === "button");
+    };
+    const find = (guest: Guest, label: string) =>
+      buttons(guest).find((e) => [e.props.children].flat().includes(label))
+        ?.props as (Button & Props) | undefined;
+    const offered = (guest: Guest) =>
+      WRITES.flatMap((label) => {
+        const button = find(guest, label);
+        return button ? [{ label, ...button } as Button & Props] : [];
+      });
+    /** Which writes can be pressed now. */
+    const open_ = (guest: Guest) =>
+      offered(guest)
+        .filter((b) => !b.disabled)
+        .map((b) => b.label);
+
+    const connection = async (guest: Guest, value: boolean) => {
+      Object.defineProperty(navigator, "onLine", { value, configurable: true });
+      guest.renderShell();
+      await guest.settled();
+    };
+    afterEach(() => {
+      Object.defineProperty(navigator, "onLine", {
+        value: true,
+        configurable: true,
+      });
+    });
+
+    const failedDraft = () => ({
+      closeout_draft: {
+        ...independentProposal().closeout_draft,
+        state: "failed",
+        failed_reason: "provider",
+      },
+    });
+    /** Hum, with every write it is sent by name. */
+    function recorded(draft: "ready" | "failed" = "ready") {
+      const server = hum();
+      server.extra = independentProposal();
+      if (draft === "failed") Object.assign(server.extra, failedDraft());
+      server.write({
+        problem: leaking,
+        cause: wear,
+        remedy: replaced,
+        parts_used: [],
+      });
+      const sent: string[] = [];
+      for (const call of ["editCloseOut", "move", "retryDraft"] as const) {
+        const run = server.works[call] as (...a: unknown[]) => unknown;
+        Object.assign(server.works, {
+          [call]: (...a: unknown[]) => {
+            sent.push(call);
+            return run(...a);
+          },
+        });
+      }
+      Object.assign(server.works, {
+        confirmCloseOut: async (_: string, { kind }: { kind: string }) => {
+          sent.push(kind);
+          const lost = server.fail.confirm;
+          server.fail.confirm = undefined;
+          if (lost) return lost;
+          if (kind === "dismiss_draft") server.extra.closeout_draft = null;
+          else server.write({ confirmed_at: "2026-12-30T09:05:00.000Z" });
+          return server.now();
+        },
+      });
+      return { server, sent };
+    }
+    /** The guest's note against a staff one. */
+    async function compared(server: ReturnType<typeof hum>) {
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      return guest;
+    }
+    async function lose(
+      guest: Guest,
+      server: ReturnType<typeof hum>,
+      press: string,
+    ) {
+      if (press === "move") server.fail.move = DOWN;
+      else if (press === "confirm") server.fail.confirm = DOWN;
+      else server.fail.edit = DOWN;
+      await guest.settled();
+      if (press === "confirm") guest.draft("ConfirmAll");
+      else guest.tap(press === "save" ? words.saveForLater : words.complete);
+      await guest.settled();
+      assert.ok(find(guest, CHECK), "the check is unresolved");
+    }
+
+    for (const press of ["save", "complete", "confirm", "move"])
+      for (const draft of ["ready", "turns failed", "failed"] as const) {
+        if (press === "confirm" && draft === "failed") continue;
+        it(`sends none after a lost ${press}, with Hum's draft ${draft}`, async () => {
+          const { server, sent } = recorded(
+            draft === "failed" ? "failed" : "ready",
+          );
+          const guest = await compared(server);
+          guest.choice("note").onChange();
+          await guest.settled();
+          // What an earlier render handed out must be refused as well.
+          const stale = offered(guest);
+          assert.ok(stale.length >= 3);
+          assert.deepEqual(
+            stale.map((b) => b.disabled),
+            stale.map(() => false),
+          );
+          await lose(guest, server, press);
+          const before = [...sent];
+          const locked = async (state: string) => {
+            const now = offered(guest);
+            const labels = now.map((b) => b.label);
+            const inDraft =
+              press === "move"
+                ? []
+                : draft === "ready" || state.startsWith("first")
+                  ? draft === "failed"
+                    ? [words.draft.tryAgain]
+                    : [words.draft.confirmAll, words.draft.dismiss]
+                  : [words.draft.tryAgain];
+            assert.deepEqual(
+              labels,
+              [words.complete, words.saveForLater, ...inDraft],
+              state,
+            );
+            assert.deepEqual(open_(guest), [], state);
+            for (const b of [...now, ...stale]) {
+              b.onClick();
+              await guest.settled();
+              assert.deepEqual(sent, before, `${b.label}, ${state}`);
+            }
+          };
+          await locked("first, after the lost reply");
+          if (draft === "turns failed") {
+            Object.assign(server.extra, failedDraft());
+            if (press !== "move") {
+              guest.ask();
+              await guest.settled();
+              await locked("after a refresh");
+            }
+          }
+          server.hold = true;
+          guest.tap(CHECK);
+          await guest.settled();
+          assert.equal(server.waiting.length, 1);
+          const pending = draft === "turns failed" && press === "move";
+          await locked(pending ? "first, reading" : "reading");
+          server.waiting.shift()?.(DOWN);
+          await guest.settled();
+          await locked("after the read failed");
+          await connection(guest, false);
+          await locked("offline");
+          await connection(guest, true);
+          assert.equal(server.waiting.length, 1, "the reconnect reads");
+          await locked("the reconnect's read");
+          server.waiting.shift()?.(DOWN);
+          await guest.settled();
+          await locked("after the reconnect's read failed");
+          // Then a read succeeds, and the draft can be decided again.
+          server.hold = false;
+          await guest.press(CHECK);
+          assert.equal(find(guest, CHECK), undefined);
+          assert.deepEqual(sent, before);
+          const now =
+            draft === "ready" ? words.draft.dismiss : words.draft.tryAgain;
+          assert.ok(open_(guest).includes(now));
+          find(guest, now)?.onClick();
+          await guest.settled();
+          assert.deepEqual(sent.slice(before.length), [
+            draft === "ready" ? "dismiss_draft" : "retryDraft",
+          ]);
+          assert.equal(guest.shows.note, NOTE);
+        });
+      }
+
+    it("checks a lost Dismiss before it can be sent again", async () => {
+      const { server, sent } = recorded();
+      const guest = await compared(server);
+      server.fail.confirm = DOWN;
+      const dismiss = () => find(guest, words.draft.dismiss);
+      dismiss()?.onClick();
+      await guest.settled();
+      assert.ok(find(guest, CHECK));
+      assert.equal(dismiss()?.disabled, true);
+      dismiss()?.onClick();
+      await guest.settled();
+      assert.deepEqual(sent, ["dismiss_draft"]);
+      await guest.press(CHECK);
+      dismiss()?.onClick();
+      await guest.settled();
+      assert.deepEqual(sent, ["dismiss_draft", "dismiss_draft"]);
+      assert.equal(guest.shows.note, NOTE);
+      assert.equal(dismiss(), undefined);
+    });
+
+    it("refuses a write from the lost reply on, before the page redraws", async () => {
+      const { server, sent } = recorded();
+      const guest = await compared(server);
+      guest.choice("note").onChange();
+      await guest.settled();
+      const stale = offered(guest);
+      server.fail.edit = DOWN;
+      guest.tap(words.saveForLater);
+      // Nothing is drawn while the reply arrives.
+      for (let i = 0; i < 12; i++) await land();
+      for (const b of stale) b.onClick();
+      await guest.settled();
+      assert.deepEqual(sent, ["editCloseOut"]);
+      assert.ok(find(guest, CHECK));
+    });
+
+    for (const press of ["save", "complete", "confirm"])
+      it(`keeps Try again shut until a check ends, on a job reopened after a lost ${press}`, async () => {
+        const { server, sent } = recorded();
+        const guest = await compared(server);
+        guest.choice("note").onChange();
+        await lose(guest, server, press);
+        Object.assign(server.extra, failedDraft());
+        guest.leave();
+        await guest.reopen();
+        const before = [...sent];
+        const unresolved = !!find(guest, CHECK);
+        const again = find(guest, words.draft.tryAgain);
+        assert.ok(again);
+        assert.equal(again.disabled, unresolved);
+        if (unresolved) {
+          again.onClick();
+          await guest.settled();
+          assert.deepEqual(sent, before);
+          await guest.press(CHECK);
+        }
+        find(guest, words.draft.tryAgain)?.onClick();
+        await guest.settled();
+        assert.deepEqual(sent.slice(before.length), ["retryDraft"]);
+        assert.equal(guest.shows.note, NOTE);
+      });
+
+    const DECIDE = [words.draft.confirmAll, words.draft.dismiss];
+    const ALL = [words.complete, words.saveForLater, ...DECIDE];
+    for (const [check, unmade, open] of [
+      [false, false, ALL],
+      [false, true, [words.draft.dismiss]],
+      [true, false, []],
+      [true, true, []],
+    ] as const)
+      it(`opens ${open.length} writes with unresolved check=${check}, unmade choice=${unmade}`, async () => {
+        const { server, sent } = recorded();
+        const guest = await compared(server);
+        if (check || !unmade) {
+          guest.choice("note").onChange();
+          await guest.settled();
+        }
+        if (check) await lose(guest, server, "confirm");
+        if (check && unmade) {
+          server.write({ note: "Staff again" });
+          guest.ask();
+          await guest.settled();
+        }
+        assert.equal(!!find(guest, CHECK), check);
+        assert.equal(guest.choice("note").checked, !unmade);
+        assert.deepEqual(open_(guest), open);
+        if (check) {
+          // The check ends. Only a choice not made still holds the others.
+          await guest.press(CHECK);
+          assert.ok(open_(guest).includes(words.draft.dismiss));
+          assert.equal(open_(guest).includes(words.saveForLater), !unmade);
+        }
+        const before = sent.length;
+        find(guest, words.draft.dismiss)?.onClick();
+        await guest.settled();
+        assert.deepEqual(sent.slice(before), ["dismiss_draft"]);
+        assert.equal(guest.shows.note, NOTE);
+        assert.equal(
+          (guest.notice as Props | null)?.text,
+          words.draft.dismissedToast,
+        );
+        assert.equal(find(guest, words.draft.dismiss), undefined);
+      });
+
+    it("takes a whole press on Dismiss during the pause, but not one begun on Check again", async () => {
+      const { server, sent } = recorded();
+      const guest = await compared(server);
+      guest.choice("note").onChange();
+      await lose(guest, server, "confirm");
+      const section = () => {
+        const found = guest.rows().find((e) => e.props.onClickCapture);
+        assert.ok(found);
+        return found.props;
+      };
+      const at = (label: string) => {
+        const target = {
+          closest: () => target,
+          getAttribute: () =>
+            find(guest, label)?.["aria-disabled"] ? "true" : null,
+        };
+        return target;
+      };
+      const dismiss = at(words.draft.dismiss);
+      /** Whether the click gets through to the button. */
+      const click = (target: object) => {
+        let through = true;
+        const stop = () => {
+          through = false;
+        };
+        section().onClickCapture({
+          target,
+          detail: 1,
+          preventDefault: stop,
+          stopPropagation: stop,
+        });
+        return through;
+      };
+      section().onPointerDownCapture({ target: at(CHECK) });
+      await guest.press(CHECK);
+      const before = sent.length;
+      const paused = () =>
+        [words.complete, words.cancel].map(
+          (label) => find(guest, label)?.["aria-disabled"],
+        );
+      assert.deepEqual(paused(), [true, true]);
+      assert.equal(click(dismiss), false, "the press began on Check again");
+      section().onPointerDownCapture({ target: dismiss });
+      const button = find(guest, words.draft.dismiss);
+      assert.equal(button?.disabled, false);
+      assert.equal(button?.["aria-disabled"], undefined);
+      assert.deepEqual(paused(), [true, true], "still inside the pause");
+      assert.equal(click(dismiss), true);
+      button?.onClick();
+      await guest.settled();
+      assert.deepEqual(sent.slice(before), ["dismiss_draft"]);
+      assert.equal(guest.shows.note, NOTE);
+    });
+
+    for (const screen of ["CloseOutEditor", "CloseOutSummary"])
+      it(`changes nothing for staff in the ${screen}`, async () => {
+        for (const draft of ["ready", "failed"] as const) {
+          const { server } = recorded(draft);
+          if (screen === "CloseOutSummary") server.become("complete");
+          const guest = await open(server);
+          const { type, props } = one(guest.work(), screen);
+          const commands: unknown[] = [];
+          const lost = (command: unknown) => {
+            commands.push(command);
+            return Promise.resolve(DOWN);
+          };
+          const staff = mount(type, {
+            ...props,
+            saveForLater: undefined,
+            guest: undefined,
+            memory: undefined,
+            recovery: undefined,
+            onPress: undefined,
+            onCheck: undefined,
+            canSubmit: undefined,
+            works: {
+              ...props.works,
+              confirmCloseOut: (_: string, command: unknown) => lost(command),
+              retryDraft: () => lost("retry"),
+            },
+          });
+          const controls = () => {
+            const proposal = one(staff.tree(), "CloseOutProposal");
+            const drawn = elements(
+              mount(proposal.type, proposal.props).tree(),
+            ).filter(
+              (e) => e.type === "button" && /hum-btn/.test(e.props.className),
+            );
+            return drawn.map((e) => e.props as Button & Props);
+          };
+          const expected =
+            draft === "ready" ? ["confirm_draft", "dismiss_draft"] : ["retry"];
+          for (const round of [0, 1])
+            for (const [i, want] of expected.entries()) {
+              const now = controls();
+              assert.deepEqual(
+                now.map((b) => b.disabled),
+                expected.map(() => false),
+                `${draft} ${round}`,
+              );
+              now[i]?.onClick();
+              assert.ok(controls().every((b) => b.disabled));
+              for (let n = 0; n < 6; n++) await land();
+              const got = commands.at(-1) as Props | string;
+              assert.equal(typeof got === "string" ? got : got.kind, want);
+            }
+          assert.equal(commands.length, expected.length * 2);
+          unmountAll();
+        }
+      });
+  });
+
   it("keeps an explicitly retyped ring against a staff quantity", async () => {
     const { server, supplied } = guardedHum();
     server.write({ parts_used: [{ name: "Ring", quantity: 4 }] });

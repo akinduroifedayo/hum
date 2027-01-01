@@ -696,6 +696,10 @@ export function CloseOutEditor({
   const [presses] = useState(() => trackPresses(() => shownNow.current));
   const lock = useRef(false);
   lock.current = !!choices?.locked;
+  // Dismiss and Try again wait for this alone, never for a choice.
+  const unresolvedCheck = !!review?.check || finalMove === "check";
+  const checkLock = useRef(false);
+  checkLock.current = unresolvedCheck;
   const wrap = (key: keyof CloseOutValues, content: React.ReactNode) =>
     choices
       ? choices.field(key, content)
@@ -895,7 +899,10 @@ export function CloseOutEditor({
         failure.error === "work_order_closeout_unconfirmed"
       )
         refused.current = attempt.current;
-      if (review && unansweredSave(failure))
+      if (review && unansweredSave(failure)) {
+        // Every write is held from here, not from the next render.
+        lock.current = true;
+        checkLock.current = true;
         setForm((f) => ({
           ...f,
           review: {
@@ -905,6 +912,7 @@ export function CloseOutEditor({
             action: attempt.current,
           },
         }));
+      }
     }
     const message = refusalText(failure, codeOf(order), null, checklistFor);
     setProblem(
@@ -1202,7 +1210,7 @@ export function CloseOutEditor({
   };
 
   const dismiss = async () => {
-    if (!online || blocked() || draftBusy) return;
+    if (checkLock.current || !online || blocked() || draftBusy) return;
     setLocalResult(null);
     setDraftBusy("dismiss");
     setProblem(null);
@@ -1216,7 +1224,14 @@ export function CloseOutEditor({
   };
 
   const retry = async () => {
-    if (!online || savingGuest || draftBusy || canSubmit?.() === false) return;
+    if (
+      checkLock.current ||
+      !online ||
+      savingGuest ||
+      draftBusy ||
+      canSubmit?.() === false
+    )
+      return;
     setLocalResult(null);
     setDraftBusy("retry");
     setProblem(null);
@@ -1375,6 +1390,7 @@ export function CloseOutEditor({
             choiceSummary={choices?.inProposal ? choices.summary : null}
             choiceInstruction={choices?.proposalInstruction}
             choiceLocked={!!choices?.locked}
+            unresolvedCheck={unresolvedCheck}
             choiceHelp={helper}
             confirmId={`${base}-confirm_draft`}
             decide={mayDecideDraft}

@@ -171,7 +171,11 @@ export function choiceControls(
         ? words.complete
         : words.saveForLater;
   const summaryId = `${base}-review`;
-  const locked = review.check || missing.length > 0;
+  // Apart on purpose: an unresolved check holds every write, a choice not
+  // made yet only Save for later, Complete and Confirm all.
+  const unresolvedCheck = review.check;
+  const incompleteChoices = missing.length > 0;
+  const locked = unresolvedCheck || incompleteChoices;
   const chosen = keys.some((k) => review.fields[k]?.choice);
   const instruction = review.check
     ? t("web.guestChoice.first")
