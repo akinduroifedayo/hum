@@ -291,15 +291,16 @@ export async function lockOpening(
        WHERE id = $1 AND site_id = $2) FOR SHARE`,
     [order, site],
   );
-  for (const week of [...new Set([from, day, to].map(weekStartOf))].sort())
-    await db.query(
-      "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
-      [site, week],
-    );
+  // Before the weeks: editing a shift or crew holds its row, then asks for one.
   for (const table of ["site_shift", "site_crew"])
     await db.query(
       `SELECT 1 FROM ${table} WHERE site_id = $1 ORDER BY id FOR SHARE`,
       [site],
+    );
+  for (const week of [...new Set([from, day, to].map(weekStartOf))].sort())
+    await db.query(
+      "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
+      [site, week],
     );
 }
 
