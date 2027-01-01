@@ -5,7 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { migrate, migrationsDir } from "../src/migrate.ts";
-import { createRecord, updateRecord, withActor } from "../src/records.ts";
+import {
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 const ACTOR = "system:test-setup";
@@ -84,7 +89,16 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
   });
 
   const change = (values: Record<string, unknown>, who = at.ada) =>
-    write((tx) => updateRecord(tx, "asset_downtime", stop.id, values), who);
+    write(
+      (tx) =>
+        updateRecord<RecordFields & { answered: unknown }>(
+          tx,
+          "asset_downtime",
+          stop.id,
+          values,
+        ),
+      who,
+    );
   const yes = await change({ failed: "yes" });
   const { failed } = yes.answered as Record<string, Record<string, unknown>>;
   assert.deepEqual(
