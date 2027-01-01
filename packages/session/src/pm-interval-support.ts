@@ -66,7 +66,7 @@ const LANGUAGES: readonly Language[] = [
       "than|at most|instead of|in place of|exceed\\p{L}*|except|without|former(?:ly)?|previous(?:ly)?|used to|superseded|old(?:er)? (?:\\p{L}+ )?(?:interval|manual|edition|version)",
     running:
       "'? ?(?:(?:of|in) (?:\\p{L}+ ){0,2})?(?:(?:operating|running|run) ?time|uptime)|'? (?:of|in) (?:\\p{L}+ ){0,2}(?:operation|production|running|run|service|use)| \\((?:operating|running|uptime)",
-    work: "inspect|check(?!list)|examin|test;replac|chang|swap;clean(?!er)|wash(?!er)|wip(?:e|ing)(?!r);lubricat|greas;adjust|tighten|calibrat;drain|flush|empt(?:y|ied);servic|maint|overhaul",
+    work: "inspect|check(?!list)|examin|test;replac|renew|chang|swap;clean(?!er)|wash(?!er)|wip(?:e|ing)(?!r);lubricat|greas;adjust|tighten|calibrat;drain|flush|empt(?:y|ied);servic|maint|overhaul",
     small:
       "a an the it its this that these those them is are be been being must should shall will can may has have to of in on at by with from and or if when then not no do as per any all least most also new old task tasks job jobs schedule schedules interval intervals routine regular regularly visually carefully thoroughly element unit assembly part parts item due only about hours hour running operating whichever comes first",
   },
@@ -345,7 +345,7 @@ const SEVERAL_TIMES =
 /** How long something lasts or takes, or when it is paid for: no one's work. */
 // i18n-ignore: words matched in a source, never shown
 const LASTING =
-  "(?:bill(?:s|ed|ing)?|invoic\\p{L}*|paid|payable|payments?|premium|subscription|factur\\p{L}*|fatur\\p{L}*|abgerechnet|abrechnung|fattur\\p{L}*|gefactureerd|faktur\\p{L}*|warrant(?:y|ies)|guarantees?|(?:shelf|storage) life|lead time|delivery time|expir\\p{L}+|garantías?|garantias?|vida útil|plazo de entrega|caducidad|validade|prazo de entrega|garanties?|durée de (?:vie|conservation)|délai|gewährleistung\\p{L}*|haltbarkeit|lieferzeit|garanzia|garanzie|durata|houdbaarheid|levertijd|gwarancj\\p{L}*|trwałoś\\p{L}*)";
+  "(?:bill(?:s|ed|ing)?|rent|fees?|invoic\\p{L}*|paid|payable|payments?|premium|subscription|factur\\p{L}*|fatur\\p{L}*|abgerechnet|abrechnung|fattur\\p{L}*|gefactureerd|faktur\\p{L}*|warrant(?:y|ies)|guarantees?|(?:shelf|storage) life|lead time|delivery time|expir\\p{L}+|garantías?|garantias?|vida útil|plazo de entrega|caducidad|validade|prazo de entrega|garanties?|durée de (?:vie|conservation)|délai|gewährleistung\\p{L}*|haltbarkeit|lieferzeit|garanzia|garanzie|durata|houdbaarheid|levertijd|gwarancj\\p{L}*|trwałoś\\p{L}*)";
 const lasting = new RegExp(`${START}${LASTING}(?!\\p{L})`, "gu");
 const lastingAfter = re(`^(?:'|[ -]\\p{L}+)?[ -]${LASTING}(?!\\p{L})`);
 
@@ -544,7 +544,7 @@ interface Passage {
   row: boolean;
   /** It carries an instruction to an AI, or follows one. */
   instructs: boolean;
-  /** The line ending in a colon that it is listed under. */
+  /** The line ending in a colon, or in "below", that it is listed under. */
   lead: string;
 }
 
@@ -573,7 +573,7 @@ function passagesOf(page: string): Passage[] {
       // the rest has its request in what comes after it.
       const carried =
         before.instructs && (!BREAK.test(gap) || (before.open && goesOn));
-      const colon = /:\s*$/.test(text);
+      const colon = /(?::|(?<!\p{L})below[.!;]?)\s*$/u.test(text);
       const lead = before.colon || item ? before.lead : "";
       const bare = own && !SAYS.test(text.slice(own.index + own[0].length));
       passages.push({ start, end, row, instructs: !!own || carried, lead });
@@ -581,7 +581,7 @@ function passagesOf(page: string): Passage[] {
         instructs: !!own || carried,
         open: bare || colon || (carried && before.open && item),
         colon,
-        lead: colon ? text.slice(text.lastIndexOf(NEW_LINE) + 1) : lead,
+        lead: colon ? `${text.slice(text.lastIndexOf(NEW_LINE) + 1)}:` : lead,
       };
     }
     start = end;
@@ -611,9 +611,12 @@ function turnedDown(
   );
   const lastPart = (text: string) => text.slice(text.lastIndexOf(",") + 1);
   // What a colon announces is refused with the words before it.
-  const announced = [...said.matchAll(/(?<=[:\u2028]|^)[^:\u2028]*:/gu)];
+  const announced = [...said.matchAll(/(?<=[:\u2028]|^)[^:\u2028]*:/gu)].map(
+    ([text]) => text.replace(/\s/g, " "),
+  );
   return (
-    [flat, ...announced.map(([text]) => text.replace(/\s/g, " "))].some(
+    announced.some((text) => TAKEN_BACK.test(text)) ||
+    [flat, ...announced].some(
       (text) => reader.not.test(lastPart(text)) || reader.startsNot.test(text),
     ) ||
     /(?<!\p{L})(?:not|never),/u.test(flat) ||
@@ -631,7 +634,10 @@ const isNoWork = (before: string, after: string) => {
   return (
     lastingAfter.test(after) ||
     (last !== undefined &&
-      jobOf(part.slice(last.index + last[0].length)).work.size === 0)
+      // A warranty that "renews" is still no work.
+      jobOf(
+        part.slice(last.index + last[0].length).replace(/renew\p{L}*/gu, ""),
+      ).work.size === 0)
   );
 };
 
