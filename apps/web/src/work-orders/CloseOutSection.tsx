@@ -559,6 +559,8 @@ export function CloseOutEditor({
   const [byProposal, setByProposal] = useState(false);
   const [checkHeight, setCheckHeight] = useState(0);
   const checkRegion = useRef<HTMLDivElement>(null);
+  // The guest's own edit may move the page. HoldPlace lets only that through.
+  const edited = useRef(false);
   // A guest pressed Check again and has no result yet. A reconnect that
   // finishes that check still owes them the focus.
   const asked = useRef(false);
@@ -566,14 +568,12 @@ export function CloseOutEditor({
   const missedReconnect = useRef(false);
   const startCheck = (automatic: boolean) => {
     missedReconnect.current = false;
-    const button = document.getElementById?.(`${base}-check`);
     setByProposal(
       !finalMove &&
         (review?.lostDraft
           ? review.lostDraft.press === "dismiss_draft"
           : review?.action?.press === "confirm_draft"),
     );
-    setCheckHeight(button?.parentElement?.offsetHeight ?? 0);
     if (!automatic) asked.current = true;
     setLocalResult(null);
     setChecking(true);
@@ -595,7 +595,7 @@ export function CloseOutEditor({
     const status = document.getElementById?.(`${base}-result`);
     if (!status) return;
     status.focus({ preventScroll: true });
-    return watchCheckResult(status);
+    return watchCheckResult(status, saveButton.current);
   }, [finalMove, result, base]);
   const checkChoices = async (automatic = false) => {
     if (!review?.check) return;
@@ -687,6 +687,7 @@ export function CloseOutEditor({
       base,
       busy,
       (next) => {
+        edited.current = true;
         setLocalResult(null);
         setForm((f) => (f.review === review ? { ...f, review: next } : f));
       },
@@ -859,6 +860,7 @@ export function CloseOutEditor({
 
   const edit = (next: CloseOutDraft) => {
     if (submitted) return;
+    edited.current = true;
     // A check's result outlives typing. Taking it away would pull the
     // actions up to where Check again was.
     setLocalResult((last) => (last?.checked ? last : null));
@@ -1458,6 +1460,7 @@ export function CloseOutEditor({
             lists={lists}
             edits={edits}
             onEdits={(next) => {
+              edited.current = true;
               setLocalResult(null);
               setEdits(next);
             }}
@@ -1744,13 +1747,13 @@ export function CloseOutEditor({
       <div
         ref={checkRegion}
         className="co-check-region"
-        data-reserved={(!!checkHeight && !atProposal) || undefined}
-        style={{ minHeight: (!atProposal && checkHeight) || undefined }}
+        data-reserved={!!checkHeight || undefined}
+        style={{ minHeight: checkHeight || undefined }}
       >
         {guest ? (
           <HoldPlace
-            checking={checking || !!receipt || finalMove === "check"}
-            answer={[detail, checking, receipt, localResult, finalMove]}
+            holding={checking || !!receipt || unresolvedCheck || paused}
+            edited={edited}
             action={saveButton}
             region={checkRegion}
             check={`${base}-check`}

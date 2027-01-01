@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
 import {
   type CloseOutValues,
@@ -29,6 +29,7 @@ Object.assign(globalThis, {
 const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
+const { watchCheckResult } = await import("../src/guest/check-result.ts");
 const { authCopy } = await import("../src/auth-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
@@ -7923,6 +7924,7 @@ describe("guest recovery across visits", () => {
             Math.max(0, above() + page.region + below - view);
           const pane = {
             clientHeight: view,
+            getBoundingClientRect: () => ({ top: 0 }),
             get scrollHeight() {
               return above() + page.region + below;
             },
@@ -7962,7 +7964,10 @@ describe("guest recovery across visits", () => {
             return {
               parentElement: pane,
               focus: () => {},
-              getBoundingClientRect: () => ({ top: actions() }),
+              getBoundingClientRect: () => ({
+                top: actions(),
+                bottom: actions() + 44,
+              }),
             };
           });
           Object.assign(globalThis, {
@@ -7973,7 +7978,8 @@ describe("guest recovery across visits", () => {
             activeElement: null,
             getElementById: () => ({
               focus: () => {},
-              parentElement: { offsetHeight: 187 },
+              parentElement: pane,
+              getBoundingClientRect: () => ({ top: -900, bottom: -856 }),
             }),
           });
           try {
@@ -8077,65 +8083,297 @@ describe("guest recovery across visits", () => {
             );
           });
 
-    for (const [what, seen] of [
-      ["in view", true],
-      ["scrolled out of view", false],
-    ] as const)
-      it(`puts a proposal's result where Check again was, ${what}`, () => {
-        // The proposal above the result closes, so the page loses its height.
-        const page = { lost: 0 };
+    // A model of one long page with Hum's proposal far above the actions. Each
+    // step is one change to the page, as React reports it to HoldPlace.
+    describe("holds what the guest can see", () => {
+      const VIEW = { top: 50, height: 700 };
+      function page(start: {
+        check: number | null;
+        action: number;
+        scroll: number;
+        length?: number;
+        atProposal?: boolean;
+      }) {
+        const at = { ...start, length: start.length ?? 9000, region: 0 };
         const pane = {
-          scrollTop: 900,
-          clientHeight: 700,
-          scrollHeight: 3000,
-          getBoundingClientRect: () => ({ top: 50 }),
+          clientHeight: VIEW.height,
+          get scrollHeight() {
+            return (
+              at.length + (Number.parseFloat(row.style.paddingBottom) || 0)
+            );
+          },
+          get scrollTop() {
+            return at.scroll;
+          },
+          set scrollTop(to: number) {
+            const end = Math.max(0, this.scrollHeight - VIEW.height);
+            at.scroll = Math.max(0, Math.min(to, end));
+          },
+          getBoundingClientRect: () => ({ top: VIEW.top }),
         };
-        const at = (place: number) => ({
-          parentElement: pane,
+        const box = (y: () => number) => ({
+          parentElement: pane as unknown,
           getBoundingClientRect: () => ({
-            top: place - page.lost - pane.scrollTop,
-            bottom: place - page.lost - pane.scrollTop + 44,
+            top: VIEW.top + y() - at.scroll,
+            bottom: VIEW.top + y() - at.scroll + 44,
           }),
         });
-        const button = at(seen ? 1300 : 300);
-        const result = at(seen ? 1300 : 300);
-        const before = button.getBoundingClientRect().top;
+        const row = { parentElement: pane, style: { paddingBottom: "" } };
+        const button = { ...box(() => at.action), parentElement: row };
+        const spot = box(() => at.check ?? 0);
+        const region = {
+          get offsetHeight() {
+            return at.region;
+          },
+        };
+        const edited = { current: false };
+        let props = {
+          holding: true,
+          edited,
+          action: { current: button },
+          region: { current: region },
+          check: "check",
+          result: "result",
+          atProposal: start.atProposal ?? false,
+          shown: false,
+          onShort: (height: number) => {
+            shorts.push(height);
+          },
+        } as unknown as InstanceType<typeof HoldPlace>["props"];
+        const shorts: number[] = [];
+        const hold = new HoldPlace(props);
+        const top = (e: typeof spot) => e.getBoundingClientRect().top;
         Object.assign(globalThis, {
           getComputedStyle: () => ({ overflowY: "auto" }),
         });
-        const realDocument = globalThis.document;
+        Object.assign(document, {
+          getElementById: () => (at.check === null ? null : spot),
+        });
+        return {
+          at,
+          shorts,
+          row,
+          edited,
+          action: () => top(button as unknown as typeof spot),
+          check: () => top(spot),
+          step(change: () => void, next: Partial<typeof props> = {}) {
+            const last = props;
+            props = { ...last, ...next };
+            (hold as { props: unknown }).props = props;
+            const was = hold.getSnapshotBeforeUpdate(last);
+            change();
+            hold.componentDidUpdate(last, null, was);
+          },
+        };
+      }
+      let real: Document | undefined;
+      beforeEach(() => {
+        real = globalThis.document;
+        Object.assign(globalThis, { document: {} });
+      });
+      afterEach(() => {
+        if (real) Object.assign(globalThis, { document: real });
+        else Reflect.deleteProperty(globalThis, "document");
+        Reflect.deleteProperty(globalThis, "getComputedStyle");
+      });
+      const grow = (p: ReturnType<typeof page>, by: number) => () => {
+        p.at.action += by;
+        p.at.length += by;
+        if (p.at.check !== null) p.at.check += by;
+      };
+
+      for (const atProposal of [false, true])
+        for (const [what, by] of [
+          ["the offline note leaves", -95],
+          ["the offline note comes", 95],
+          ["the lists load again", 8],
+        ] as const)
+          it(`keeps the actions when ${what}, the check ${atProposal ? "in the proposal" : "above them"}`, () => {
+            const p = page({
+              check: 900,
+              action: 2000,
+              scroll: 1500,
+              atProposal,
+            });
+            const before = p.action();
+            p.step(grow(p, by));
+            assert.equal(p.action(), before);
+          });
+
+      it("keeps the actions through both changes of a proposal's result, Check again off screen", () => {
+        const p = page({
+          check: 900,
+          action: 2000,
+          scroll: 1500,
+          atProposal: true,
+        });
+        const before = p.action();
+        p.step(() => {
+          grow(p, -508)();
+          p.at.check = null;
+        });
+        assert.equal(p.action(), before);
+        p.step(
+          () => {
+            grow(p, 64)();
+            p.at.check = 900;
+          },
+          { shown: true, atProposal: false },
+        );
+        assert.equal(p.action(), before);
+      });
+
+      it("lets the actions win when Check again is on screen too", () => {
+        const p = page({
+          check: 1600,
+          action: 2000,
+          scroll: 1500,
+          atProposal: true,
+        });
+        const before = p.action();
+        p.step(grow(p, -257));
+        assert.equal(p.action(), before);
+      });
+
+      it("puts a proposal's result where Check again was, the actions off screen", () => {
+        const p = page({
+          check: 1300,
+          action: 3000,
+          scroll: 1000,
+          atProposal: true,
+        });
+        const before = p.check();
+        p.step(() => {
+          grow(p, -207)();
+          p.at.check = null;
+        });
+        p.step(
+          () => {
+            p.at.check = 1120;
+          },
+          { shown: true, atProposal: false },
+        );
+        assert.equal(p.check(), before);
+      });
+
+      it("leaves the page alone when neither was on screen", () => {
+        const p = page({
+          check: 300,
+          action: 3000,
+          scroll: 1000,
+          atProposal: true,
+        });
+        p.step(grow(p, -207));
+        assert.equal(p.at.scroll, 1000);
+        assert.equal(p.row.style.paddingBottom, "");
+        assert.deepEqual(p.shorts, []);
+      });
+
+      it("adds to the space it already made at the page's end", () => {
+        const p = page({
+          check: null,
+          action: 2000,
+          scroll: 1500,
+          length: 2200,
+        });
+        const before = p.action();
+        // The end stops a scroll up by the height the page gained below it.
+        p.step(() => {
+          p.at.action -= 100;
+          p.at.length -= 100;
+          p.at.scroll = Math.min(p.at.scroll, p.at.length - VIEW.height);
+        });
+        assert.equal(p.action(), before);
+        p.step(() => {
+          p.at.action += 52;
+        });
+        assert.equal(p.action(), before);
+        assert.equal(p.row.style.paddingBottom, "52px");
+        p.step(() => {
+          p.at.action += 64;
+        });
+        assert.equal(p.action(), before);
+        assert.equal(p.row.style.paddingBottom, "116px");
+      });
+
+      it("asks for the space the page's start lacks, and finishes once it is there", () => {
+        const p = page({ check: null, action: 500, scroll: 30 });
+        const before = p.action();
+        p.step(grow(p, -100));
+        assert.deepEqual(p.shorts, [70]);
+        // The page's own gap comes with the space.
+        p.step(() => {
+          p.at.region = 70;
+          grow(p, 78)();
+        });
+        assert.equal(p.action(), before);
+      });
+
+      it("lets the guest's own edit move the page, once", () => {
+        const p = page({ check: null, action: 2000, scroll: 1500 });
+        p.edited.current = true;
+        p.step(grow(p, 60));
+        assert.equal(p.at.scroll, 1500);
+        const before = p.action();
+        p.step(grow(p, 60));
+        assert.equal(p.action(), before);
+      });
+
+      it("holds nothing once the check is over", () => {
+        const p = page({ check: null, action: 2000, scroll: 1500 });
+        p.step(() => {}, { holding: false });
+        p.step(grow(p, 60));
+        assert.equal(p.at.scroll, 1500);
+      });
+
+      it("moves no action on screen to reveal a result", () => {
+        const p = page({ check: 900, action: 2000, scroll: 1500 });
+        const pane = { top: VIEW.top, scroll: 1500 };
+        const seen: (() => void)[] = [];
         Object.assign(globalThis, {
-          document: {
-            getElementById: (id: string) => (id === "check" ? button : result),
+          ResizeObserver: class {
+            constructor(run: () => void) {
+              seen.push(run);
+            }
+            observe() {}
+            disconnect() {}
           },
         });
+        const scroller = {
+          clientHeight: VIEW.height,
+          scrollHeight: 9000,
+          scrollTop: 1500,
+          getBoundingClientRect: () => ({ top: pane.top }),
+        };
+        const result = {
+          parentElement: scroller,
+          scrollIntoView: () => {
+            scroller.scrollTop = 900;
+          },
+          getBoundingClientRect: () => ({
+            top: -550,
+            bottom: -500,
+            height: 50,
+          }),
+        } as unknown as HTMLElement;
+        Object.assign(document, { activeElement: result });
+        const action = (top: number) =>
+          ({
+            getBoundingClientRect: () => ({ top, bottom: top + 44 }),
+          }) as unknown as HTMLElement;
         try {
-          const last = {
-            checking: true,
-            answer: [1],
-            action: { current: null },
-            region: { current: null },
-            check: "check",
-            result: "result",
-            atProposal: true,
-            shown: false,
-            onShort: () => assert.fail("nothing to fill"),
-          };
-          const place = new HoldPlace(last);
-          const next = { ...last, checking: false, answer: [2], shown: true };
-          (place as { props: unknown }).props = next;
-          const top = place.getSnapshotBeforeUpdate(last);
-          page.lost = 207;
-          place.componentDidUpdate(last, null, top);
-          assert.equal(pane.scrollTop, seen ? 693 : 900);
-          if (seen) assert.equal(result.getBoundingClientRect().top, before);
+          watchCheckResult(result, action(p.action()));
+          for (const run of seen) run();
+          assert.equal(scroller.scrollTop, 1500);
+          seen.length = 0;
+          watchCheckResult(result, action(4000));
+          for (const run of seen) run();
+          assert.notEqual(scroller.scrollTop, 1500);
         } finally {
-          if (realDocument)
-            Object.assign(globalThis, { document: realDocument });
-          else Reflect.deleteProperty(globalThis, "document");
-          Reflect.deleteProperty(globalThis, "getComputedStyle");
+          Reflect.deleteProperty(globalThis, "ResizeObserver");
         }
       });
+    });
 
     it("takes no focus for a reconnect check nobody pressed, and keeps its result through typing", async () => {
       const { server, outcomes, supplied } = guardedHum();
