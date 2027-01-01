@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { migrate } from "@hum/db";
+import { dropDatabase } from "@hum/db/testing";
 import pg from "pg";
 import { ensureAppLogin } from "../../../../scripts/postgres.mjs";
 import { createApp } from "../../src/app.ts";
@@ -100,16 +101,24 @@ const setMark = (admin: pg.Client, name: string, mark: Mark) =>
   );
 
 async function drop(admin: pg.Client, name: string) {
-  try {
-    await admin.query(
-      `DROP DATABASE IF EXISTS ${admin.escapeIdentifier(name)}`,
-    );
-  } catch (error) {
-    // object_in_use: a running Hum still has it open.
-    if ((error as { code?: string }).code !== "55006") throw error;
-    throw new RefusedTarget(`${name} is in use. Stop Hum, then reset again.`);
+  // A command that just finished takes a moment to let go. A running Hum
+  // doesn't, and is never cut off.
+  for (let tries = 0; await inUse(admin, name); tries++) {
+    if (tries === 20)
+      throw new RefusedTarget(`${name} is in use. Stop Hum, then reset again.`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  await dropDatabase(admin, name);
   await admin.query(`DROP ROLE IF EXISTS ${appRole(name)}`);
+}
+
+async function inUse(admin: pg.Client, name: string): Promise<boolean> {
+  const { rowCount } = await admin.query(
+    `SELECT 1 FROM pg_stat_activity
+     WHERE datname = $1 AND backend_type = 'client backend'`,
+    [name],
+  );
+  return rowCount !== 0;
 }
 
 const appRole = (name: string) => `${name}_app`;

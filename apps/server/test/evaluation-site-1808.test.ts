@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { dropDatabase } from "@hum/db/testing";
 import { DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import pg from "pg";
@@ -485,7 +486,7 @@ describe("reset", () => {
       for (const unsafe of [
         ...made.map((name) => ({ ...target, name })),
         { ...target, name: "postgres" },
-        { ...target, name: `${target.name}"; DROP DATABASE ${ordinary}` },
+        { ...target, name: `${target.name}"; SELECT 1; --` },
         { ...target, serverUrl: away.toString() },
         { ...target, serverUrl: hidden.toString() },
       ])
@@ -506,8 +507,7 @@ describe("reset", () => {
         assert.deepEqual(rows, [{ word: "mine" }]);
       }
     } finally {
-      for (const name of made)
-        await admin.query(`DROP DATABASE IF EXISTS ${name}`);
+      for (const name of made) await dropDatabase(admin, name);
     }
   });
 });
