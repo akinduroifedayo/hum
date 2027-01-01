@@ -108,6 +108,7 @@ import {
   parseRejectRequest,
   parseRoleChange,
   parseSiteNotificationDefaults,
+  parseStopReasonsInput,
   parseTimeEntryInput,
   parseTriageDecision,
   parseWorkOrderMove,
@@ -130,6 +131,7 @@ import {
   type SiteInput,
   type SiteMediaSettings,
   type SiteRequestSettings,
+  type StopReasonsError,
   SYNC_IDENTITY_HEADER,
   siteMediaChangesOf,
   siteRequestChangesOf,
@@ -630,6 +632,18 @@ const HOLD_REASONS_STATUS = {
   invalid: 400,
 } as const satisfies Record<
   Exclude<HoldReasonsError["error"], never> | "hold_reasons_changed",
+  ContentfulStatusCode
+>;
+
+const STOP_REASONS_STATUS = {
+  stop_reasons_changed: 409,
+  stop_reason_kept: 409,
+  stop_reason_name_taken: 409,
+  invalid: 400,
+  role_refused: 403,
+  not_found: 404,
+} as const satisfies Record<
+  StopReasonsError["error"] | "role_refused" | "not_found",
   ContentfulStatusCode
 >;
 
@@ -1570,6 +1584,7 @@ export function createApp({
     "GET /api/sites/:siteId/time-categories",
     // i18n-ignore: a route
     "GET /api/sites/:siteId/hold-reasons",
+    "GET /api/sites/:siteId/stop-reasons",
     // i18n-ignore: a route
     "GET /api/sites/:siteId/conflicts",
     // i18n-ignore: a route
@@ -3080,6 +3095,43 @@ export function createApp({
       const result = await workOrders.downtime.history(req.personId, req.id);
       return "error" in result
         ? c.json(result, downtimeStatus(result.error))
+        : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/stop-reasons", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.stopReasons.read(req.personId, req.id);
+      return "error" in result
+        ? c.json(result, STOP_REASONS_STATUS[result.error])
+        : c.json(result);
+    });
+
+    app.put("/api/sites/:siteId/stop-reasons", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = parseStopReasonsInput(await readBody(c));
+      if (!input) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.stopReasons.save(
+        req.personId,
+        req.id,
+        input,
+      );
+      return "error" in result
+        ? c.json(result, STOP_REASONS_STATUS[result.error])
+        : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/stop-impact", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.stopImpact.read(req.personId, req.id, {
+        days: c.req.query("days"),
+        from: c.req.query("from"),
+        to: c.req.query("to"),
+      });
+      return "error" in result
+        ? c.json(result, result.error === "not_found" ? 404 : 400)
         : c.json(result);
     });
 

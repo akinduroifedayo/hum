@@ -288,8 +288,11 @@ export async function checkCloseOutEdit(
   };
 }
 
-/** The work order's machine and everything inside it now (#1725). */
-async function assetsUnder(tx: ActorTx, order: Locked) {
+/** A machine and everything inside it now (#1725). */
+export async function assetsUnder(
+  tx: ActorTx,
+  order: Pick<Locked, "asset_id" | "site_id">,
+) {
   const res = await tx.client.query<{
     id: string;
     parent_id: string | null;

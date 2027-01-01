@@ -167,6 +167,8 @@ import {
   shiftsOf,
 } from "./schedule.ts";
 import { type RankedFixes, readRankedFixes } from "./similar-fixes.ts";
+import { createStopImpactService } from "./stop-impact.ts";
+import { createStopReasonsService } from "./stop-reasons.ts";
 import {
   breakInWorkOrderIds,
   createWeekLockService,
@@ -205,6 +207,8 @@ type SiteWorkOrdersView = WorkOrdersView & {
 
 export interface WorkOrdersService extends ScheduleService, WeekLockService {
   downtime: ReturnType<typeof createDowntimeService>;
+  stopReasons: ReturnType<typeof createStopReasonsService>;
+  stopImpact: ReturnType<typeof createStopImpactService>;
   /** Checklists: building, templates, results and the sign-off (#171). */
   checklists: ChecklistsService;
   /** `automatic` when a timer asks, which tells the person of no rejection. */
@@ -1503,6 +1507,8 @@ export function createWorkOrdersService({
     ...createScheduleService({ pool }),
     ...createWeekLockService({ pool }),
     downtime: createDowntimeService(pool),
+    stopReasons: createStopReasonsService(pool),
+    stopImpact: createStopImpactService({ pool }),
     checklists: createChecklistsService({ pool }),
 
     async list(personId, siteId, includeBreakIn, automatic) {

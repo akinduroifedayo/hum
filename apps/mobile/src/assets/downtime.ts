@@ -123,6 +123,10 @@ function commandShown(command: DowntimeCommand): Partial<AssetDowntime> {
       return { work_order_id: command.work_order_id };
     case "downtime_unlink":
       return { work_order_id: null };
+    case "downtime_classify": {
+      const { kind: _, ...answers } = command;
+      return answers;
+    }
     case "downtime_correct": {
       const { kind: _, reason: _r, from_version: _v, ...facts } = command;
       return facts;
@@ -163,9 +167,9 @@ export function changeAssetDowntime(
         change.on_the_spot.machine_stopped,
     );
   // Hum knows this person's own report of a shared stop by the ID it was sent
-  // under, and lets them end the stop on the strength of it.
+  // under, and lets them end the stop or answer for it on the strength of it.
   const told =
-    input.kind === "downtime_restart"
+    input.kind === "downtime_restart" || input.kind === "downtime_classify"
       ? [...store.sharedStops()].find(([, { stop }]) => stop === id)?.[0]
       : undefined;
   store.command(

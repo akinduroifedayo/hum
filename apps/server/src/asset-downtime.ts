@@ -6,17 +6,28 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type AnswerStamp,
+  type AnswerStamps,
   type AssetDowntime,
   type AssetStop,
+  answerFields,
+  answerOpen,
+  answerStampsOf,
   assetDowntimeOf,
   type DowntimeCommand,
   downtimeCommandAction,
+  type FailedAnswer,
+  type FailedComponent,
   mayLinkDowntimeTo,
   mayRecordDowntimeOn,
   type NewAssetDowntime,
   newAssetDowntimeOf,
+  type PickValue,
   type Planned,
   type Role,
+  type StopAccount,
+  type StopAnswers,
+  sameAnswer,
   workOrderPlanOf,
 } from "@hum/session";
 import type { Pool } from "pg";
@@ -31,6 +42,7 @@ import {
   workOrderVisibleTo,
 } from "./access.ts";
 import { crewsOf } from "./schedule.ts";
+import { checkedAnswers } from "./stop-reasons.ts";
 
 export type DowntimeError = {
   error:
@@ -43,9 +55,15 @@ export type DowntimeError = {
     | "downtime_already_restarted"
     | "downtime_already_stopped"
     | "downtime_already_linked"
+    | "downtime_already_answered"
+    | "downtime_reason_invalid"
+    | "downtime_component_invalid"
     | "downtime_id_taken"
     | "downtime_changed";
 };
+
+// i18n-ignore: SQL syntax
+const ISO = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
 
 interface StopFields {
   site_id: string;
@@ -56,14 +74,39 @@ interface StopFields {
   start_uncertain: boolean;
 }
 
-interface DowntimeRow extends RecordFields, StopFields {
+/** Why it stopped and whether the machine failed, with who said so (#1736). */
+interface AnswerFields {
+  stop_reason: PickValue | null;
+  failed: FailedAnswer;
+  component: FailedComponent | null;
+  answered: AnswerStamps;
+}
+
+interface DowntimeRow extends RecordFields, StopFields, AnswerFields {
   restarted_at: Date | null;
 }
 
 /** A second person's account of a stop Hum already held (`stop_observation`). */
-interface Observation extends RecordFields, StopFields {
+interface Observation extends RecordFields, StopFields, AnswerFields {
   downtime_id: string;
 }
+
+/**
+ * SQL: what others who reported stop `d` said, without the work order any of
+ * them named. An account that became a stop of its own counts there instead.
+ */
+export const ACCOUNTS =
+  // i18n-ignore: SQL syntax
+  `(SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'id', t.id, 'stopped_at', to_char(t.stopped_at AT TIME ZONE 'UTC', '${ISO}'),
+      'planned', t.planned, 'start_uncertain', t.start_uncertain,
+      'stop_reason', t.stop_reason, 'failed', t.failed, 'component', t.component,
+      'recorded_by_id', t.created_by,
+      'recorded_by', (SELECT tp.name FROM person tp WHERE tp.id::text = t.created_by),
+      'reached_at', to_char(t.created_at AT TIME ZONE 'UTC', '${ISO}'))
+      ORDER BY t.created_at, t.id), '[]')
+    FROM stop_observation t WHERE t.downtime_id = d.id AND t.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM asset_downtime o WHERE o.id = t.id))`;
 
 type OrderPlan = ReturnType<typeof workOrderPlanOf>;
 
@@ -219,7 +262,8 @@ async function madeBefore(
     original.stopped_at === input.stopped_at &&
     original.restarted_at === input.restarted_at &&
     original.planned === input.planned &&
-    original.start_uncertain === input.start_uncertain;
+    original.start_uncertain === input.start_uncertain &&
+    answerFields.every((field) => sameAnswer(original, input, field));
   if (!same) return { error: "downtime_id_taken" };
   if (stored) return { row: stored };
   const shared = await tx.client.query<DowntimeRow>(
@@ -230,9 +274,49 @@ async function madeBefore(
 }
 
 /**
+ * The answers as the row stores them, each stamped with when it was given. The
+ * database adds who gave it: the transaction's actor, whatever a client sent.
+ */
+function answerValues(
+  answers: StopAnswers,
+  at: Date | null,
+  {
+    corrected = false,
+    fields = answerFields,
+  }: {
+    corrected?: boolean;
+    fields?: readonly (keyof AnswerStamps)[];
+  } = {},
+) {
+  const stamp: Pick<AnswerStamp, "at" | "corrected"> = {
+    at: (at ?? new Date()).toISOString(),
+    corrected,
+  };
+  const given = fields.filter(
+    (field) => field === "planned" || answers[field] !== undefined,
+  );
+  return given.length === 0
+    ? {}
+    : {
+        ...answers,
+        answered: Object.fromEntries(given.map((field) => [field, stamp])),
+      };
+}
+
+/** Of these answers, the ones this stop still has open. */
+function openAnswers(row: AnswerFields, answers: StopAnswers): StopAnswers {
+  return Object.fromEntries(
+    Object.entries(answers).filter(([field]) =>
+      answerOpen(row, field as keyof StopAnswers),
+    ),
+  );
+}
+
+/**
  * Keeps a second report of a stop Hum already holds: that person's own account
  * under the ID their phone gave it, with the machine's one stop unchanged. The
- * stop takes the reported work order when it has none, which adds no time.
+ * stop takes the reported work order when it has none, which adds no time, and
+ * the answers nobody had given (#1736). One that differs stays on the account.
  */
 export async function shareStop(
   tx: ActorTx,
@@ -245,7 +329,10 @@ export async function shareStop(
     stopped_at,
     planned,
     start_uncertain,
+    restarted_at: _,
+    ...answers
   }: NewAssetDowntime,
+  madeAt: Date | null = null,
 ): Promise<DowntimeRow> {
   await createRecord(tx, "stop_observation", {
     id,
@@ -256,6 +343,7 @@ export async function shareStop(
     stopped_at,
     planned,
     start_uncertain,
+    ...answerValues(answers, madeAt),
   });
   const { rows } = await tx.client.query<DowntimeRow & { open: string | null }>(
     `SELECT d.*, ${openStopOrder("d")} AS open FROM asset_downtime d
@@ -264,11 +352,31 @@ export async function shareStop(
   );
   const row = rows[0];
   if (!row) throw new Error("The shared stop is gone");
-  return work_order_id && !row.open
-    ? updateRecord<DowntimeRow>(tx, "asset_downtime", stop.id, {
-        work_order_id,
-      })
-    : row;
+  const linked =
+    work_order_id && !row.open
+      ? await updateRecord<DowntimeRow>(tx, "asset_downtime", stop.id, {
+          work_order_id,
+        })
+      : row;
+  // Saved apart from the link: the history never shows when one was linked.
+  const said = answerFields.filter(
+    (field) =>
+      answers[field] != null &&
+      answers[field] !== "unknown" &&
+      answerOpen(linked, field) &&
+      !sameAnswer(linked, answers, field),
+  );
+  return said.length > 0
+    ? updateRecord<DowntimeRow>(
+        tx,
+        "asset_downtime",
+        stop.id,
+        answerValues(
+          Object.fromEntries(said.map((field) => [field, answers[field]])),
+          madeAt,
+        ),
+      )
+    : linked;
 }
 
 export async function insertAssetDowntime(
@@ -307,6 +415,19 @@ export async function insertAssetDowntime(
   await lockStop(tx, id);
   const before = await madeBefore(tx, person, site, id, input);
   if (before) return before;
+  const {
+    stop_reason: _reason,
+    failed: _failed,
+    component: _part,
+    ...facts
+  } = input;
+  const checked = await checkedAnswers(
+    tx,
+    { site, asset: input.asset_id },
+    input,
+  );
+  if ("error" in checked) return checked;
+  const { answers } = checked;
   if (input.restarted_at === null) {
     const held = await tx.client.query<DowntimeRow>(
       `SELECT * FROM asset_downtime
@@ -318,13 +439,24 @@ export async function insertAssetDowntime(
     );
     const stop = held.rows[0];
     if (stop && !share) return { error: "downtime_already_stopped" };
-    if (stop) return { row: await shareStop(tx, stop, id, site, input) };
+    if (stop)
+      return {
+        row: await shareStop(
+          tx,
+          stop,
+          id,
+          site,
+          { ...facts, ...answers },
+          madeAt,
+        ),
+      };
   }
   return {
     row: await createRecord<DowntimeRow>(tx, "asset_downtime", {
       id,
       site_id: site,
-      ...input,
+      ...facts,
+      ...answerValues(answers, madeAt),
     }),
   };
 }
@@ -363,23 +495,17 @@ async function stopNamed(
   };
 }
 
-async function restart(
+type StopRight = "recordAssetDowntime" | "recordStopWithoutWorkOrder";
+
+/** Under which right a person adds to a stop Hum holds: its restart, or an answer nobody gave. */
+async function addingRight(
   tx: ActorTx,
   person: string,
   id: string,
-  restarted_at: string,
   row: DowntimeRow & { open_order: string | null },
-  named: { told: Observation | null; spot: boolean },
+  { told, spot }: { told: Observation | null; spot: boolean },
   at: AtMachine,
-): Promise<
-  | {
-      row: DowntimeRow;
-      right: Parameters<typeof actAs>[2];
-      write?: () => Promise<DowntimeRow>;
-    }
-  | DowntimeError
-> {
-  const { told, spot } = named;
+): Promise<StopRight | DowntimeError> {
   const { site_id: site, asset_id: asset } = row;
   // The work order their own report of it named, or the stop's own.
   const order = told?.work_order_id ?? (spot ? id : row.open_order);
@@ -387,17 +513,31 @@ async function restart(
   const assigned = plan
     ? mayRecordDowntimeOn(at.roles, plan, person, at.crews)
     : !row.open_order && (await assignedHere(tx, person, site, asset, at));
-  const right = assigned
-    ? "recordAssetDowntime"
-    : mayDo(at.held, "recordStopWithoutWorkOrder")
-      ? "recordStopWithoutWorkOrder"
-      : null;
-  if (!right)
-    return {
-      error: mayDo(at.held, "recordAssetDowntime")
-        ? "downtime_not_assigned"
-        : "role_refused",
-    };
+  if (assigned) return "recordAssetDowntime";
+  if (mayDo(at.held, "recordStopWithoutWorkOrder"))
+    return "recordStopWithoutWorkOrder";
+  return {
+    error: mayDo(at.held, "recordAssetDowntime")
+      ? "downtime_not_assigned"
+      : "role_refused",
+  };
+}
+
+async function restart(
+  tx: ActorTx,
+  id: string,
+  restarted_at: string,
+  row: DowntimeRow,
+  { told, spot }: { told: Observation | null; spot: boolean },
+  right: StopRight,
+): Promise<
+  | {
+      row: DowntimeRow;
+      right: StopRight;
+      write?: () => Promise<DowntimeRow>;
+    }
+  | DowntimeError
+> {
   if (row.restarted_at?.toISOString() === restarted_at) return { row, right };
   if (!row.restarted_at && new Date(restarted_at) > row.stopped_at)
     return {
@@ -418,13 +558,17 @@ async function restart(
       write: () =>
         createRecord<DowntimeRow>(tx, "asset_downtime", {
           id,
-          site_id: site,
-          asset_id: asset,
+          site_id: row.site_id,
+          asset_id: row.asset_id,
           work_order_id: told.work_order_id,
           stopped_at: told.stopped_at,
           restarted_at,
           planned: told.planned,
           start_uncertain: told.start_uncertain,
+          stop_reason: told.stop_reason,
+          failed: told.failed,
+          component: told.component,
+          answered: told.answered,
         }),
     };
   return {
@@ -476,15 +620,58 @@ export async function applyDowntimeCommand(
   const act = (right: Parameters<typeof actAs>[2]) =>
     actAs(tx, at.held, right, { siteId: row.site_id, madeAt });
 
-  if (command.kind === "downtime_restart") {
+  if (
+    command.kind === "downtime_restart" ||
+    command.kind === "downtime_classify"
+  ) {
+    const right = await addingRight(tx, person, id, row, named, at);
+    if (typeof right !== "string") return right;
+    if (command.kind === "downtime_classify") {
+      const checked = await checkedAnswers(
+        tx,
+        { site: row.site_id, asset },
+        command,
+      );
+      if ("error" in checked) return checked;
+      const { answers } = checked;
+      const open = openAnswers(row, answers);
+      // All of it or none, so a person never has half of what they sent kept.
+      if (
+        answerFields.some(
+          (field) =>
+            answers[field] !== undefined &&
+            open[field] === undefined &&
+            !sameAnswer(row, answers, field),
+        )
+      )
+        return { error: "downtime_already_answered" };
+      const given = Object.fromEntries(
+        answerFields
+          .filter(
+            (field) =>
+              open[field] !== undefined &&
+              !(row.answered[field] && sameAnswer(row, answers, field)),
+          )
+          .map((field) => [field, open[field]]),
+      );
+      if (Object.keys(given).length === 0) return { row };
+      await act(right);
+      return {
+        row: await updateRecord<DowntimeRow>(
+          tx,
+          "asset_downtime",
+          row.id,
+          answerValues(given, madeAt),
+        ),
+      };
+    }
     const ended = await restart(
       tx,
-      person,
       id,
       command.restarted_at,
       row,
       named,
-      at,
+      right,
     );
     if ("error" in ended) return ended;
     await act(ended.right);
@@ -522,6 +709,11 @@ export async function applyDowntimeCommand(
     );
     if (running.rowCount) return { error: "downtime_already_stopped" };
   }
+  const checked =
+    command.kind === "downtime_correct"
+      ? await checkedAnswers(tx, { site: row.site_id, asset }, command)
+      : { answers: {} };
+  if ("error" in checked) return checked;
   await act(needs);
   if (command.kind === "downtime_unlink")
     return row.open_order
@@ -539,6 +731,17 @@ export async function applyDowntimeCommand(
       ...(command.planned && { planned: command.planned }),
       ...(command.start_uncertain !== undefined && {
         start_uncertain: command.start_uncertain,
+      }),
+      // An answer sent is one the Supervisor settles, even one that stays the
+      // same: two people's accounts can differ on it.
+      ...answerValues(checked.answers, madeAt, {
+        corrected: true,
+        fields: [
+          ...answerFields,
+          ...(command.planned && command.planned !== row.planned
+            ? (["planned"] as const)
+            : []),
+        ],
       }),
       correction_reason: command.reason,
     }),
@@ -603,13 +806,14 @@ export function createDowntimeService(pool: Pool) {
         return { error: "not_found" };
       const { rows } = await pool.query<
         DowntimeRow & {
+          also_reported: StopAccount[];
           recorded_by: string | null;
           order_id: string | null;
           order_code: string | null;
           order_title: string | null;
         }
       >(
-        `SELECT d.*, p.name AS recorded_by, w.id AS order_id,
+        `SELECT d.*, ${ACCOUNTS} AS also_reported, p.name AS recorded_by, w.id AS order_id,
            w.code AS order_code, w.title AS order_title
          FROM asset_downtime d
            LEFT JOIN person p ON p.id::text = d.created_by
@@ -628,6 +832,11 @@ export function createDowntimeService(pool: Pool) {
           restarted_at: row.restarted_at?.toISOString() ?? null,
           planned: row.planned,
           start_uncertain: row.start_uncertain,
+          stop_reason: row.stop_reason,
+          failed: row.failed,
+          component: row.component,
+          answered: answerStampsOf(row.answered),
+          also_reported: row.also_reported,
           version: row.version,
           work_order: row.order_id
             ? {

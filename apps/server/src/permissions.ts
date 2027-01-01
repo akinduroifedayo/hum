@@ -666,6 +666,13 @@ export const ROUTE_RULES = {
     action: "planWorkOrders",
   },
   "GET /api/assets/:id/downtime": read,
+  "GET /api/sites/:siteId/stop-impact": read,
+  // A site's own words for why a machine stops (#1736), like its hold reasons.
+  "GET /api/sites/:siteId/stop-reasons": read,
+  "PUT /api/sites/:siteId/stop-reasons": {
+    kind: "action",
+    action: "editSites",
+  },
   "POST /api/sites/:siteId/asset-downtime": {
     kind: "anyOf",
     actions: ["recordAssetDowntime", "recordStopWithoutWorkOrder"],
@@ -679,7 +686,7 @@ export const ROUTE_RULES = {
       "linkAssetDowntime",
       "correctAssetDowntime",
     ],
-    why: "whoever may record a stop records its restart, those on the work, a Planner or a Supervisor link a work order, and a Supervisor corrects it or takes the link away with a reason (WO rule 14, issues 170 and 1734)",
+    why: "whoever may record a stop records its restart and the answers nobody gave yet, those on the work, a Planner or a Supervisor link a work order, and a Supervisor corrects it or takes the link away with a reason (WO rule 14, issues 170, 1734 and 1736)",
   },
   "GET /api/work-orders/:id": readAssigned,
   "GET /api/work-orders/:id/similar-fixes": readAssigned,

@@ -160,7 +160,8 @@ const REGISTRY = [
     scope: "site_id",
     ops: ["create", "command"],
     // A phone from before #1734 always names a work order and sends neither
-    // `planned` nor `start_uncertain`.
+    // `planned` nor `start_uncertain`. One from before #1736 sends no reason,
+    // failure or component.
     writable: [
       "asset_id",
       "work_order_id",
@@ -168,6 +169,9 @@ const REGISTRY = [
       "restarted_at",
       "planned",
       "start_uncertain",
+      "stop_reason",
+      "failed",
+      "component",
     ],
     needs: ["recordAssetDowntime", "recordStopWithoutWorkOrder"],
     commands: downtimeCommandAction,
@@ -299,6 +303,14 @@ const REGISTRY = [
   // Admins change them on the web only.
   {
     table: "site_hold_reasons",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  // A site's reasons for a machine's stop (#1736), so a phone offers the list
+  // offline. Admins change them on the web only.
+  {
+    table: "site_stop_reasons",
     scope: "site_id",
     ops: [],
     writable: [],

@@ -47,6 +47,7 @@ export const CORE_ADAPTERS = {
   work_sub_type: defineTableAdapter("work_sub_type"),
   site_priority_setting: defineTableAdapter("site_priority_setting"),
   site_hold_reasons: defineTableAdapter("site_hold_reasons"),
+  site_stop_reasons: defineTableAdapter("site_stop_reasons"),
   site_other_cost_setting: defineTableAdapter("site_other_cost_setting"),
   site_labour_setting: defineTableAdapter("site_labour_setting", {
     pull: {
