@@ -437,7 +437,13 @@ export function createReadyAlternatives({
     const near = answer.near.slice(0, MOST);
     const gaps = near.flatMap((a) => a.missing);
     const named = new Set(
-      gaps.flatMap((g) => (g.check === "crew_time" ? [g.person_id] : [])),
+      gaps.flatMap((g) =>
+        g.check === "crew_time"
+          ? [g.person_id]
+          : g.check === "assignment"
+            ? [g.lead_id]
+            : [],
+      ),
     );
     const jobs = await db.query<AlternativesAnswer["work_orders"][number]>(
       `SELECT id, code, title, status FROM work_order

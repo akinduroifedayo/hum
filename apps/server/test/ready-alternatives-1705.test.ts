@@ -531,6 +531,15 @@ describe("ready alternatives for an opening (#1705)", () => {
     ]);
   });
 
+  it("names the lead a job already has", async () => {
+    const theirs = await job("Example chute repair", {}, { lead_id: helper });
+    assert.deepEqual(await gaps(theirs), ["assignment:not_met"]);
+    assert.deepEqual(
+      (await look()).people.map((p) => p.id),
+      [helper],
+    );
+  });
+
   it("refuses when the job itself changed", async () => {
     const edit = (change: object) =>
       api(second, "PATCH", `/api/work-orders/${fan}`, change);
