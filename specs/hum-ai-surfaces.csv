@@ -145,3 +145,17 @@ web,reports/PmMachinesNow.tsx,start a coverage exception change,OP-387 OP-388 OP
 web,reports/PmMachinesNow.tsx,open a machine,OP-117,,OpenMachine,OpenMachine:onClick,readSiteRecords,web unverified
 web,reports/PmPageCards.tsx,show missed cycles,OP-390,,DueCard ShowLink,DueCard:onClick ShowLink:onClick,readSiteRecords,web unverified
 web,reports/PmPageCards.tsx,show machines with no PM,OP-386,,CoverCard ShowLink,CoverCard:onClick ShowLink:onClick,readSiteRecords,web unverified
+web,reports/work/WorkChartPanel.tsx,choose dates on the chart,OP-258,,WorkChartPanel,WorkChartPanel:onAction+onDrop,readSiteRecords,web unverified
+web,reports/work/WorkControls.tsx,choose a period,OP-258,,WorkControls,WorkControls:onAction+onChange+onClick,readSiteRecords,web unverified
+web,reports/work/WorkControls.tsx,filter the Work report,OP-098 OP-258,,WorkControls,WorkControls:onAction+onChange+onClick,readSiteRecords,web unverified
+web,reports/work/WorkControls.tsx,type or pick dates,OP-258,,WorkDays,WorkDays:onChange,readSiteRecords,web unverified
+web,reports/work/WorkFigures.tsx,open the moves behind a figure,OP-099 OP-260,,WorkAnswer WorkTable,WorkAnswer:onClick WorkTable:onClick,readSiteRecords,web unverified
+web,reports/work/WorkFigures.tsx,show every row of the table,OP-258,,WorkTable,WorkTable:onClick,readSiteRecords,web unverified
+web,reports/work/WorkFigures.tsx,open the work orders behind a count,OP-099 OP-140 OP-659,,WorkRightNow,WorkRightNow:onClick,readSiteRecords,web unverified
+web,reports/work/WorkFigures.tsx,open the backlog,OP-173,,WorkRightNow,WorkRightNow:onClick,readSiteRecords,web unverified
+web,reports/work/WorkFigures.tsx,open this week's plan,OP-047,,WorkRightNow,WorkRightNow:onClick,readSiteRecords,web unverified
+web,reports/work/WorkJobs.tsx,choose which moves show or show more,OP-260,,WorkJobs,WorkJobs:onClick+onKeyDown+onSelectionChange,readSiteRecords,web unverified
+web,reports/work/WorkJobs.tsx,refresh the figures and moves,OP-258 OP-260,,WorkJobs,WorkJobs:onClick+onKeyDown+onSelectionChange,readSiteRecords,web unverified
+web,reports/work/WorkJobs.tsx,open its work order,OP-140,,WorkJobs,WorkJobs:onClick+onKeyDown+onSelectionChange,readSiteRecords,web unverified
+web,reports/work/WorkReportPage.tsx,export the figures,OP-105,,WorkReportPage,WorkReportPage:onClick,readSiteRecords,web unverified
+web,reports/work/WorkReportPage.tsx,refresh the figures and moves,OP-258 OP-260,,WorkReportPage,WorkReportPage:onClick,readSiteRecords,web unverified
