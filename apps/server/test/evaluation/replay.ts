@@ -1,7 +1,8 @@
 import type { EvaluationCase, Expected, ReadyCase } from "./case.ts";
 import { type Actual, type Cite, OPERATIONS, readAs } from "./read.ts";
-import type { Client, EvaluationSite, SignedIn } from "./site.ts";
-import { idOf, type PersonKey, personFacts, sites, titleOf } from "./world.ts";
+import type { Records } from "./seed.ts";
+import type { Client, OpenedSite, SignedIn } from "./site.ts";
+import { type PersonKey, personFacts, sites, titleOf } from "./world.ts";
 
 export interface Result {
   case: EvaluationCase;
@@ -14,11 +15,15 @@ export interface Result {
   problems: string[];
 }
 
-const isCite = (cite: Cite, key: string) =>
-  cite.id === idOf(key) || cite.title === titleOf(key);
-
-/** Every way the actual answer differs from the known one. */
-export function problemsOf(expected: Expected, actual: Actual): string[] {
+/**
+ * Every way the actual answer differs from the known one. A citation counts
+ * only when it is the record the seed made, whatever its title says.
+ */
+export function problemsOf(
+  expected: Expected,
+  actual: Actual,
+  records: Records,
+): string[] {
   if (expected.outcome !== actual.outcome)
     return [`expected ${expected.outcome}, got ${actual.outcome}`];
   const problems: string[] = [];
@@ -30,10 +35,10 @@ export function problemsOf(expected: Expected, actual: Actual): string[] {
       problems.push(`expected ${expected.why}, got ${actual.why}`);
   if ("cites" in expected && "cites" in actual) {
     for (const key of expected.cites)
-      if (!actual.cites.some((cite) => isCite(cite, key)))
+      if (!actual.cites.some(({ id }) => id === records[key]))
         problems.push(`doesn't cite ${key}`);
     for (const cite of actual.cites)
-      if (!expected.cites.some((key) => isCite(cite, key)))
+      if (!expected.cites.some((key) => cite.id === records[key]))
         problems.push(`cites ${cite.title}, which the known answer doesn't`);
   }
   // A refusal says only that it is one: no name, count or title.
@@ -46,7 +51,7 @@ export function problemsOf(expected: Expected, actual: Actual): string[] {
 }
 
 export async function replay(
-  site: EvaluationSite,
+  site: OpenedSite,
   cases: readonly EvaluationCase[],
   { as, client = "web" }: { as?: PersonKey; client?: Client } = {},
 ): Promise<Result[]> {
@@ -72,11 +77,11 @@ export async function replay(
       results.push({ ...result, actual, verdict: "seen", problems: [] });
       continue;
     }
-    const problems = problemsOf(each.expected, actual);
+    const problems = problemsOf(each.expected, actual, site.seeded.records);
     const allowed = each.allowed ? await answer(each.allowed.as, each) : null;
     if (each.allowed && allowed)
       problems.push(
-        ...problemsOf(each.allowed.expected, allowed).map(
+        ...problemsOf(each.allowed.expected, allowed, site.seeded.records).map(
           (problem) => `as ${each.allowed?.as}: ${problem}`,
         ),
       );

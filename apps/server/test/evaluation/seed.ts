@@ -45,6 +45,12 @@ import {
 const HOUR = 3_600_000;
 const IMPORT_ROWS = 500;
 
+/**
+ * The id of every planted record, by its key in `world.ts`, taken as each one
+ * is made. It has all of them alike, and nothing about who asks for which.
+ */
+export type Records = Readonly<Record<string, string>>;
+
 export interface SeededJob extends Omit<PastJob, "asset" | "closed_on"> {
   asset_id: string;
   location_id: string;
@@ -68,6 +74,7 @@ export async function seedEvaluation(
   profile: ProfileName,
 ) {
   const { solvarena, quillhaven } = sites;
+  const records: Record<string, string> = {};
   const first = await site.auth.setup({
     organisation: { name: COMPANY, units: "metric" },
     admin: {
@@ -161,13 +168,15 @@ export async function seedEvaluation(
         site_id: siteIds[where],
         name,
       });
-    for (const [key, [place, name]] of entries(assets))
-      await createRecord(tx, "asset", {
+    for (const [key, [place, name]] of entries(assets)) {
+      const asset = await createRecord(tx, "asset", {
         id: idOf(key),
         site_id: siteIds[locations[place][0]],
         location_id: idOf(place),
         name,
       });
+      records[key] = asset.id;
+    }
     for (const { site: where, ...asset } of life.assets)
       await createRecord(tx, "asset", { site_id: siteIds[where], ...asset });
   });
@@ -181,24 +190,29 @@ export async function seedEvaluation(
   for (const where of siteKeys) {
     const planted = entries(pastJobs)
       .filter(([, job]) => siteOfAsset(job.asset) === where)
-      .map(([, { asset, ...job }]) => ({
-        ...job,
-        created_on: job.closed_on,
-        asset_id: idOf(asset),
-        location_id: idOf(assets[asset][0]),
+      .map(([key, { asset, ...job }]) => ({
+        key,
+        job: {
+          ...job,
+          created_on: job.closed_on,
+          asset_id: idOf(asset),
+          location_id: idOf(assets[asset][0]),
+        },
       }));
-    await bringInHistory(asAdmin, admin, siteIds[where], [
-      ...planted,
+    const ids = await bringInHistory(asAdmin, admin, siteIds[where], [
+      ...planted.map(({ job }) => job),
       ...life.jobs[where],
     ]);
+    for (const [at, { key }] of planted.entries())
+      records[key] = given(ids[at], key);
   }
   await site.owner.query("DROP INDEX seed_code_lookup");
 
   await asAdmin(async (tx) => {
     for (const [key, [asset, title, target_from, finish_by]] of entries(
       openJobs,
-    ))
-      await createRecord(tx, "work_order", {
+    )) {
+      const job = await createRecord(tx, "work_order", {
         id: idOf(key),
         site_id: siteIds[siteOfAsset(asset)],
         asset_id: idOf(asset),
@@ -210,8 +224,10 @@ export async function seedEvaluation(
         target_from,
         finish_by,
       });
-    for (const [key, [asset, from, hours, planned]] of entries(stops))
-      await createRecord(tx, "asset_downtime", {
+      records[key] = job.id;
+    }
+    for (const [key, [asset, from, hours, planned]] of entries(stops)) {
+      const stop = await createRecord(tx, "asset_downtime", {
         id: idOf(key),
         site_id: siteIds[siteOfAsset(asset)],
         asset_id: idOf(asset),
@@ -219,6 +235,8 @@ export async function seedEvaluation(
         restarted_at: new Date(Date.parse(from) + hours * HOUR),
         planned,
       });
+      records[key] = stop.id;
+    }
     for (const { site: where, ...stop } of life.stops)
       await createRecord(tx, "asset_downtime", {
         site_id: siteIds[where],
@@ -226,24 +244,36 @@ export async function seedEvaluation(
       });
   });
 
-  await stockParts(site, asAdmin, organisation, siteIds, life.parts);
-  await buyParts(site, asAdmin, organisation, siteIds);
+  Object.assign(
+    records,
+    await stockParts(site, asAdmin, organisation, siteIds, life.parts),
+    await buyParts(site, asAdmin, organisation, siteIds),
+  );
 
   for (const [key, [asset, title, lines]] of entries(manuals))
-    await attach(adminSession, key, asset, title, lines);
+    records[key] = await attach(adminSession, key, asset, title, lines);
 
-  return countsOf(site);
+  return { counts: await countsOf(site), records: records as Records };
+}
+
+function given(id: string | undefined, key: string): string {
+  if (!id) throw new Error(`Hum gave no id for ${key}`);
+  return id;
 }
 
 type AsAdmin = <T>(fn: (tx: ActorTx) => Promise<T>) => Promise<T>;
 
-/** Closed work with its own past dates, by the importer a real plant would use. */
+/**
+ * Closed work with its own past dates, by the importer a real plant would use.
+ * Returns the id Hum gave each job, in the same order.
+ */
 async function bringInHistory(
   asAdmin: AsAdmin,
   admin: string,
   site_id: string,
   jobs: readonly SeededJob[],
-) {
+): Promise<string[]> {
+  const ids: string[] = [];
   const at = new Map(jobs.map((job) => [job.asset_id, job.location_id]));
   const days = jobs.map(({ created_on }) => created_on);
   const review = {
@@ -309,9 +339,12 @@ async function bringInHistory(
         columns: "[]",
         digest: createHash("sha256").update(JSON.stringify(rows)).digest("hex"),
       });
-      await writeImportedWorkOrders(tx, { id, site_id }, outcomes);
+      ids.push(
+        ...(await writeImportedWorkOrders(tx, { id, site_id }, outcomes)),
+      );
     });
   }
+  return ids;
 }
 
 export interface SeededPart {
@@ -330,8 +363,13 @@ async function stockParts(
   siteIds: Record<SiteKey, string>,
   others: readonly SeededPart[],
 ) {
-  const all: SeededPart[] = [
-    ...entries(parts).map(([key]) => ({ id: idOf(key), ...partFacts(key) })),
+  const made: Record<string, string> = {};
+  const all: (SeededPart & { key?: string })[] = [
+    ...entries(parts).map(([key]) => ({
+      key,
+      id: idOf(key),
+      ...partFacts(key),
+    })),
     ...others,
   ];
   const session = await site.signIn("admin", "web");
@@ -351,8 +389,8 @@ async function stockParts(
         storeroom_id: idOf(`store@${where}`),
         name: "A-01",
       });
-      for (const { id, name, number } of here)
-        await createRecord(tx, "part", {
+      for (const { key, id, name, number } of here) {
+        const part = await createRecord(tx, "part", {
           id,
           organisation_id: organisation,
           site_id,
@@ -360,6 +398,8 @@ async function stockParts(
           manufacturer_part_number: number,
           stock_unit: "each",
         });
+        if (key) made[key] = part.id;
+      }
       for (const [key] of entries(parts)) {
         const { fits, site: stocked } = partFacts(key);
         if (fits && stocked === where)
@@ -388,6 +428,7 @@ async function stockParts(
         throw new Error(`stock not booked: ${JSON.stringify(booked)}`);
     }
   }
+  return made;
 }
 
 /** Asks for each pack as the Storekeeper, and decides as the Manager. */
@@ -399,6 +440,7 @@ async function buyParts(
 ) {
   const buyer = await site.signIn("storekeeper", "web");
   const manager = await site.signIn("manager", "web");
+  const made: Record<string, string> = {};
   for (const [key, facts] of entries(purchases)) {
     const { part, vendor, pack_size, pack_price, approved } = facts;
     const site_id = siteIds[partFacts(part).site];
@@ -433,6 +475,7 @@ async function buyParts(
         jobs: [],
       }),
     )) as { request: { id: string; version: number } };
+    made[key] = given(request.id, key);
     if (approved)
       await must(
         manager.send("POST", `${root}/${request.id}/decision`, {
@@ -441,6 +484,7 @@ async function buyParts(
         }),
       );
   }
+  return made;
 }
 
 /** Uploads one PDF page to an asset, as the Documents tab does. */
@@ -450,7 +494,7 @@ async function attach(
   asset: string,
   title: string,
   lines: readonly string[],
-) {
+): Promise<string> {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const page = pdf.addPage();
@@ -459,7 +503,7 @@ async function attach(
   const bytes = await pdf.save();
   const hash = sha256(bytes);
   const version_id = idOf(`file:${key}`);
-  await must(
+  const upload = await must(
     session.send("POST", "/documents", {
       owner: { kind: "asset", id: idOf(asset) },
       title,
@@ -484,6 +528,7 @@ async function attach(
       body: new Uint8Array(bytes),
     }),
   );
+  return given((upload as { document_id?: string }).document_id, key);
 }
 
 async function must(answer: Promise<Response>): Promise<unknown> {

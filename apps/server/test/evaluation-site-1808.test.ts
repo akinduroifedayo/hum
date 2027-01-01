@@ -17,7 +17,7 @@ import { digestOf } from "./evaluation/digest.ts";
 import { heldOutCases } from "./evaluation/held-out/cases.ts";
 import { problemsOf, replay } from "./evaluation/replay.ts";
 import {
-  type EvaluationSite,
+  type OpenedSite,
   openEvaluationSite,
   RefusedTarget,
   type ResetResult,
@@ -43,7 +43,7 @@ let stop = () => {};
 let target: Target;
 let admin: pg.Client;
 let first: ResetResult;
-let site: EvaluationSite;
+let site: OpenedSite;
 
 const failures = async (cases: readonly EvaluationCase[], client?: "phone") =>
   (await replay(site, cases, { client }))
@@ -111,6 +111,7 @@ describe("known answers", () => {
   });
 
   it("fail on a wrong value, a missing citation or an extra one", () => {
+    const records = { "seal-kit": idOf("seal-kit") };
     const cite = { id: idOf("seal-kit"), code: "PRT-0001", title: "Seal kit" };
     const actual = {
       outcome: "supported",
@@ -121,6 +122,7 @@ describe("known answers", () => {
       problemsOf(
         { outcome: "supported", answer, cites },
         { ...actual, cites: [...actual.cites] },
+        records,
       ).length;
     assert.equal(known("4 each", ["seal-kit"]), 0);
     assert.equal(known("5 each", ["seal-kit"]), 1);
@@ -130,10 +132,36 @@ describe("known answers", () => {
       problemsOf(
         { outcome: "denied" },
         { outcome: "denied", status: 404, body: '{"error":"no Boiler"}' },
+        records,
       ).length,
       1,
     );
   });
+
+  for (const [what, key] of [
+    ["work order", "dev-cause-feed-pump"],
+    ["document", "dev-manual-caldera"],
+    ["stop", "dev-stopped-seamer"],
+    ["purchase request", "dev-price-seal-kit"],
+  ] as const)
+    it(`take only the seeded ${what}, not another with its title`, async () => {
+      const each = developmentCases.find((of) => of.key === key);
+      assert.ok(each && "read" in each);
+      const [result] = await replay(site, [each]);
+      const actual = result?.actual;
+      assert.ok(actual && "cites" in actual);
+      const problems = (found: typeof actual) =>
+        problemsOf(each.expected, found, site.seeded.records);
+      assert.deepEqual(problems(actual), []);
+      const [real, ...rest] = actual.cites;
+      assert.ok(real);
+      // One missing, and one the answer shouldn't have.
+      assert.equal(
+        problems({ ...actual, cites: [{ ...real, id: randomUUID() }, ...rest] })
+          .length,
+        2,
+      );
+    });
 
   it("still come while another command has the site open", async () => {
     const other = await openEvaluationSite(target);
@@ -339,6 +367,17 @@ registerHooks({ load(url, context, next) { appendFileSync(${JSON.stringify(log)}
       fs.rmSync(log, { force: true });
     }
   }
+
+  it("rest on exactly one seeded record each, held out or not", () => {
+    const { records } = site.seeded;
+    // Every planted key alike, so the list says nothing of who asks for what.
+    assert.deepEqual(Object.keys(records).sort(), [...plantedKeys].sort());
+    assert.equal(new Set(Object.values(records)).size, plantedKeys.size);
+    for (const each of [...developmentCases, ...heldOutCases])
+      if ("read" in each && "cites" in each.expected)
+        for (const key of each.expected.cites)
+          assert.match(records[key] ?? "", /^[0-9a-f-]{36}$/, key);
+  });
 
   it("the default commands neither load nor print them", () => {
     for (const command of ["replay", "questions", "people"]) {

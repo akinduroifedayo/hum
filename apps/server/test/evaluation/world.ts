@@ -7,7 +7,7 @@ import type { Planned, Role } from "@hum/session";
  * says what is true at the plant, and nothing about which question uses what.
  * Change `EVALUATION_VERSION` with anything here, so an old copy is refused.
  */
-export const EVALUATION_VERSION = 1;
+export const EVALUATION_VERSION = 2;
 
 /** "Now" at the plant. Every planned date is set from it, never from today. */
 export const EVALUATION_NOW = "2026-12-15T15:00:00.000Z";
@@ -491,7 +491,7 @@ export const purchases = {
   }
 >;
 
-/** How a record Hum gives its own id is known: by its title, or its vendor. */
+/** What to call a planted record when printing it: its title, or its vendor. */
 export function titleOf(key: string): string | null {
   if (Object.hasOwn(pastJobs, key)) return pastJobs[key as PastJobKey].title;
   if (Object.hasOwn(manuals, key)) return manuals[key as ManualKey][1];

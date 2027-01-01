@@ -11,7 +11,7 @@ import {
 import { services } from "../sync-harness.ts";
 import { digestOf } from "./digest.ts";
 import type { ProfileName } from "./profiles.ts";
-import { type Counts, seedEvaluation } from "./seed.ts";
+import { type Counts, type Records, seedEvaluation } from "./seed.ts";
 import {
   EVALUATION_NOW,
   EVALUATION_VERSION,
@@ -39,6 +39,11 @@ interface Mark {
   profile: ProfileName;
   state: "building" | "ready";
   digest?: string;
+  /**
+   * Kept here and not in a table, so no route, sync or export can send it. It
+   * lists every planted record alike, so it gives away no question or answer.
+   */
+  records?: Records;
 }
 
 export interface Target {
@@ -154,10 +159,15 @@ export async function resetEvaluationSite(
     }
     const site = await open(target);
     try {
-      const counts = await seedEvaluation(site, profile);
+      const { counts, records } = await seedEvaluation(site, profile);
       await site.owner.query("ANALYZE");
       const digest = await digestOf(site.owner);
-      await setMark(admin, target.name, { ...mark, state: "ready", digest });
+      await setMark(admin, target.name, {
+        ...mark,
+        state: "ready",
+        digest,
+        records,
+      });
       const seconds = (performance.now() - started) / 1000;
       return { digest, counts, seconds };
     } finally {
@@ -187,11 +197,18 @@ export async function openEvaluationSite(target: Target) {
   } finally {
     await admin.end();
   }
-  if (mark?.state !== "ready" || mark.version !== EVALUATION_VERSION)
+  if (
+    mark?.state !== "ready" ||
+    mark.version !== EVALUATION_VERSION ||
+    !mark.records
+  )
     throw new Error(
       `${target.name} is not ready at version ${EVALUATION_VERSION}. Reset it first.`,
     );
-  return { ...(await open(target)), seeded: mark };
+  return {
+    ...(await open(target)),
+    seeded: { ...mark, records: mark.records },
+  };
 }
 
 async function open(target: Target) {
@@ -283,4 +300,5 @@ async function open(target: Target) {
 
 export type Client = "web" | "phone";
 export type EvaluationSite = Awaited<ReturnType<typeof open>>;
+export type OpenedSite = Awaited<ReturnType<typeof openEvaluationSite>>;
 export type SignedIn = Awaited<ReturnType<EvaluationSite["signIn"]>>;
