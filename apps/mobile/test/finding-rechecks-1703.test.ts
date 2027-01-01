@@ -182,6 +182,116 @@ it("settles a finding as Hum does, by when the repair was finished and not when 
   );
 });
 
+/** A follow-up raised from the step; this phone may not hold it. */
+const followUp = (more: Record<string, unknown> = {}) => {
+  const raised = job(repair, "complete");
+  Object.assign(raised.row, {
+    follow_up_of: inspection,
+    follow_up_step_id: pressure,
+    ...more,
+  });
+  return raised;
+};
+const withOrder = (given: SyncedRow, rows: SyncedRow[]) => {
+  const { store, finding } = phone([given, ...rows]);
+  store.close();
+  return [finding.status, finding.open];
+};
+
+it("shows a reading with no repair as verified only once Hum says there was none", () => {
+  const normal = (more: Record<string, unknown>) => recheck(81, 14, more);
+  const read = (...rows: SyncedRow[]) => {
+    const { store, finding } = phone(rows);
+    store.close();
+    return [finding.status, finding.open];
+  };
+  assert.deepEqual(read(normal({ no_repair: true })), ["verified", false]);
+  // A follow-up this phone doesn't hold, or a Hum that doesn't say.
+  assert.deepEqual(read(normal({ no_repair: false })), ["needs_action", true]);
+  assert.deepEqual(read(normal({})), ["needs_action", true]);
+  // A link to work it doesn't hold, which reached Hum after the reading did.
+  const hidden = row("checklist_finding_response", {
+    ...link.row,
+    linked_work_order_id: uuid(29),
+  });
+  assert.deepEqual(read(hidden, normal({ no_repair: true })), ["linked", true]);
+  assert.deepEqual(
+    read(
+      normal({ no_repair: true }),
+      recheck(82, 15, { reading: 7, no_repair: true }),
+    ),
+    ["needs_action", true],
+  );
+});
+
+it("doesn't show its own reading with no repair as verified before Hum has it", () => {
+  const { store } = phone([]);
+  try {
+    store.create("checklist_finding_recheck", site, {
+      work_order_id: inspection,
+      result_id: high,
+      kind: "reading",
+      reading: 4,
+      recorded_at: clock(14),
+    });
+    const finding = stepAnswers(
+      checklistOf(store, order, dana),
+      workOrdersOf(store, site, dana, []).orders,
+      inspection,
+    ).findings.get(pressure);
+    assert.deepEqual(
+      [finding?.status, finding?.open, finding?.rechecks.length],
+      ["needs_action", true, 1],
+    );
+  } finally {
+    store.close();
+  }
+});
+
+it("counts a follow-up that was deleted or undone as a repair there was, and names none", () => {
+  const normal = recheck(81, 14, { no_repair: true });
+  assert.deepEqual(
+    withOrder(followUp({ version: 2, deleted_at: clock(12) }), [normal]),
+    ["needs_action", true],
+  );
+  assert.deepEqual(
+    withOrder(followUp({ version: 2, status: "cancelled" }), [normal]),
+    ["needs_action", true],
+  );
+  assert.deepEqual(withOrder(followUp({ version: 2 }), [...moves, normal]), [
+    "verified",
+    false,
+  ]);
+});
+
+it("takes no other answer once a reading with no repair is verified", () => {
+  const { store, checklist, orders } = phone([
+    recheck(81, 14, { no_repair: true }),
+  ]);
+  try {
+    assert.deepEqual(
+      answerFinding(
+        store,
+        order,
+        high,
+        { kind: "link", linked_work_order_id: spare },
+        orders,
+        clock(16),
+      ),
+      { ok: false, problem: "decided" },
+    );
+    assert.equal(
+      followUpProblem(checklist, orders, {
+        follow_up_of: inspection,
+        follow_up_step_id: pressure,
+      }),
+      "stepDecided",
+    );
+  } finally {
+    store.close();
+  }
+});
+
 it("takes no other answer while a waiver stands with no work", () => {
   const { store, checklist, orders, finding } = phone([
     recheck(81, 14, { kind: "waiver", reading: null, reason: "Gauge gone" }),

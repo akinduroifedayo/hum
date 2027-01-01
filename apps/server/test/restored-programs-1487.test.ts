@@ -558,6 +558,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0258_stop_without_work_order.sql");
         omitted.add("0260_checklist_first_answer.sql");
         omitted.add("0264_checklist_recheck.sql");
+        omitted.add("0266_checklist_recheck_chronology.sql");
       }
       const has = (n: string) => !omitted.has(n);
       const old = join(dir, name);

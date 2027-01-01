@@ -32,6 +32,7 @@ import {
   stepsOf,
 } from "./checklists.ts";
 import { crewsOf } from "./schedule.ts";
+import { wholeTime } from "./whole-time.ts";
 
 // Findings on an inspection (#1701, Hum M6.5): the failed steps and
 // out-of-range readings of its checklist, and what people decided about them.
@@ -41,15 +42,12 @@ import { crewsOf } from "./schedule.ts";
 // gets two answers. None of it writes the result, the sign-off or the
 // inspection's status. The database keeps the rules too (`0257`,
 // `0260`). A recheck of an abnormal reading, or its waiver (#1703), goes
-// through `applyFindingRecheck` under the same lock (`0264`).
+// through `applyFindingRecheck` under the same lock (`0264`, `0266`).
 
 type Db = Pool | PoolClient;
 
-/** A time as the database keeps it, which `Date` would cut to milliseconds. */
-const wholeTime = (column: string) =>
-  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 // i18n-ignore: SQL, never shown
-const RESPONSE = `r.*, ${wholeTime("r.created_at")} AS created_at`;
+const RESPONSE = `r.*, ${wholeTime("r.decided_at")} AS decided_at, ${wholeTime("r.created_at")} AS created_at`;
 
 async function responsesOf(
   db: Db,
@@ -104,10 +102,12 @@ export async function findingsOf(
   if (!found) return [];
   const responses = await responsesOf(db, workOrderId);
   const rechecks = await rechecksOf(db, workOrderId);
-  // Linked work that was removed answers nothing, like cancelled work.
+  // Work that was removed answers nothing, like cancelled work, but it was
+  // linked all the same. No finding names it.
   const orders = await db.query<ChecklistFindingWork>(
     `SELECT w.id, CASE WHEN w.undone_at IS NULL AND w.deleted_at IS NULL
-              THEN w.status ELSE 'cancelled' END AS status, w.lead_id, w.follow_up_step_id,
+              THEN w.status ELSE 'cancelled' END AS status,
+            w.undone_at IS NOT NULL OR w.deleted_at IS NOT NULL AS removed, w.lead_id, w.follow_up_step_id,
             ${wholeTime("w.created_at")} AS created_at,
             coalesce((
               SELECT json_agg(json_build_object('to', e.to_status,
@@ -116,8 +116,7 @@ export async function findingsOf(
               WHERE e.work_order_id = w.id AND e.to_status IS NOT NULL), '[]') AS moves
      FROM work_order w
      WHERE w.id = ANY ($2::uuid[])
-       OR (w.follow_up_of = $1 AND w.follow_up_step_id IS NOT NULL
-           AND w.undone_at IS NULL AND w.deleted_at IS NULL)
+       OR (w.follow_up_of = $1 AND w.follow_up_step_id IS NOT NULL)
      ORDER BY w.created_at, w.id`,
     [workOrderId, responses.flatMap((r) => r.linked_work_order_id ?? [])],
   );
@@ -127,11 +126,40 @@ export async function findingsOf(
     responses,
     rechecks,
     orders: orders.rows,
+    noRepair: "known",
   });
 }
 
+type FindingRefusal = "checklist_finding_linked" | "checklist_finding_decided";
+
 /**
- * Whether a finding is answered already, by work or by a reason, so another
+ * The work that answers a step's finding, and why it takes no more now. An
+ * answer from a device is judged by when it was made there; one made online has
+ * no such time, whatever its sender says.
+ */
+async function answerNow(
+  tx: ActorTx,
+  stepId: string,
+  sent: { madeAt?: Date | null; offline?: boolean },
+  given?: string,
+): Promise<{ work: string | null; refusal: FindingRefusal | null }> {
+  const { rows } = await tx.client.query<{
+    work: string | null;
+    refusal: FindingRefusal | null;
+  }>(
+    `SELECT hum_checklist_finding_work($1) AS work,
+            hum_checklist_finding_refusal($1, $2, $3) AS refusal`,
+    [
+      stepId,
+      sent.madeAt ? (given ?? sent.madeAt.toISOString()) : null,
+      sent.offline === true,
+    ],
+  );
+  return rows[0] as (typeof rows)[number];
+}
+
+/**
+ * Whether a finding is answered already, by work or by a decision, so another
  * follow-up may not be raised from its step. Call with the source work order
  * locked; a step of any other work order answers nothing here.
  */
@@ -139,23 +167,18 @@ export async function stepFollowUpRefusal(
   tx: ActorTx,
   orderId: string,
   stepId: string,
-): Promise<{
-  error: "checklist_finding_linked" | "checklist_finding_decided";
-} | null> {
-  const { rows } = await tx.client.query<{
-    work: string | null;
-    decision: string | null;
-  }>(
-    `SELECT hum_checklist_finding_work(s.id) AS work,
-            hum_checklist_finding_decision(s.id) AS decision
-     FROM checklist_step s
+  sent: { madeAt?: Date | null; offline?: boolean } = {},
+): Promise<{ error: FindingRefusal } | null> {
+  const { rows } = await tx.client.query(
+    `SELECT 1 FROM checklist_step s
      WHERE s.id = $1 AND s.work_order_id = $2 AND EXISTS (
        SELECT 1 FROM checklist_result r WHERE r.step_id = s.id
          AND (r.outcome = 'fail' OR r.reading > s.reading_max OR r.reading < s.reading_min))`,
     [stepId, orderId],
   );
-  if (rows[0]?.work) return { error: "checklist_finding_linked" };
-  return rows[0]?.decision ? { error: "checklist_finding_decided" } : null;
+  if (!rows[0]) return null;
+  const { refusal } = await answerNow(tx, stepId, sent);
+  return refusal && { error: refusal };
 }
 
 /**
@@ -251,24 +274,24 @@ export async function applyFindingResponse(
   const step = steps.find((s) => s.id === result?.step_id);
   if (!result || !step || !findingIn(step, result))
     return { error: "checklist_finding_invalid" };
-  const finding = (
-    await findingsOf(tx.client, input.work_order_id, { steps, results })
-  ).find((f) => f.step_id === step.id);
-  if (!finding) return { error: "checklist_finding_invalid" };
-  if (finding.work_order_id !== null) {
-    if (options.reuse && finding.work_order_id === linked) {
+  const { work, refusal } = await answerNow(
+    tx,
+    step.id,
+    options,
+    input.decided_at,
+  );
+  if (refusal === "checklist_finding_linked") {
+    if (options.reuse && work === linked) {
       const same = (await responsesOf(tx.client, input.work_order_id)).findLast(
         (r) => r.linked_work_order_id === linked,
       );
       if (same) return { response: same };
     }
-    return { error: "checklist_finding_linked" };
+    return { error: refusal };
   }
-  if (linked === null && finding.kind === "reading")
+  if (linked === null && findingIn(step, result)?.kind === "reading")
     return { error: "checklist_finding_needs_recheck" };
-  // A waiver in force is a decision too (#1703).
-  if (finding.decision || finding.status === "waived")
-    return { error: "checklist_finding_decided" };
+  if (refusal) return { error: refusal };
   await actAs(tx, held, plans ? "planWorkOrders" : "startAndCompleteWork", {
     siteId: order.site_id,
     madeAt: options.madeAt ?? null,
@@ -291,16 +314,6 @@ export async function applyFindingResponse(
     ],
   );
   return { response: findingResponseOf(made.rows[0]) as FindingResponse };
-}
-
-/** Whether two sends gave one time; Hum keeps a time ahead of its clock as its own. */
-function sameTime(given: string | undefined, kept: FindingRecheck): boolean {
-  if (given === undefined) return true;
-  const sent = Date.parse(given);
-  return (
-    Date.parse(kept.recorded_at) ===
-    Math.min(sent, Date.parse(kept.created_at ?? given))
-  );
 }
 
 /**
@@ -351,9 +364,12 @@ export async function applyFindingRecheck(
 
   const reading = input.kind === "reading" ? input.reading : null;
   const reason = input.kind === "waiver" ? input.reason : null;
+  // Hum keeps a time ahead of its clock as its own, so a repeat gives that again.
   const earlier = await tx.client.query(
-    `SELECT ${RECHECK} FROM checklist_finding_recheck c WHERE c.id = $1`,
-    [input.id],
+    `SELECT ${RECHECK}, coalesce(
+       least($2::timestamptz, c.created_at) = c.recorded_at, true) AS same_time
+     FROM checklist_finding_recheck c WHERE c.id = $1`,
+    [input.id, input.recorded_at ?? null],
   );
   if (earlier.rows[0]) {
     const was = findingRecheckOf(earlier.rows[0]);
@@ -363,7 +379,7 @@ export async function applyFindingRecheck(
       was.result_id === input.result_id &&
       was.reading === reading &&
       was.reason === reason &&
-      sameTime(input.recorded_at, was)
+      earlier.rows[0].same_time
       ? { recheck: was }
       : { error: "id_taken" };
   }
@@ -374,12 +390,6 @@ export async function applyFindingRecheck(
   const step = steps.find((s) => s.id === result?.step_id);
   if (!result || !step || findingIn(step, result)?.kind !== "reading")
     return { error: "checklist_finding_invalid" };
-  if (input.kind === "waiver") {
-    const finding = (
-      await findingsOf(tx.client, input.work_order_id, { steps, results })
-    ).find((f) => f.step_id === step.id);
-    if (finding?.settled_by) return { error: "checklist_finding_settled" };
-  }
   await actAs(tx, held, needs, {
     siteId: order.site_id,
     madeAt: options.madeAt ?? null,

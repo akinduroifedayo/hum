@@ -88,6 +88,7 @@ const recheck = (
 const find = (
   rechecks: FindingRecheck[],
   orders: ChecklistFindingWork[] = [repair()],
+  more: Partial<Parameters<typeof checklistFindings>[0]> = {},
 ) => {
   const found = checklistFindings({
     steps: [step],
@@ -95,6 +96,8 @@ const find = (
     responses: [],
     rechecks,
     orders,
+    noRepair: "known",
+    ...more,
   });
   assert.equal(found.length, 1, "one finding, whatever was read since");
   const [one] = found;
@@ -145,14 +148,17 @@ describe("what settles an abnormal reading (#1703)", () => {
       assert.equal(find([recheck("12:30", reading)]).status, status);
   });
 
-  it("is never a reading from before the repair, during it, or with no repair", () => {
+  it("is never a reading from before the repair, during it, or after one that was cancelled", () => {
     for (const time of ["09:00", "10:30", "11:30", "12:00"])
       assert.deepEqual(stands([recheck(time, 3)]), ["work_done", true], time);
-    assert.deepEqual(stands([recheck("12:30", 3)], []), ["needs_action", true]);
-    assert.deepEqual(
-      stands([recheck("12:30", 3)], [repair({ status: "cancelled" })]),
-      ["needs_action", true],
-    );
+    for (const gone of [{}, { removed: true }])
+      assert.deepEqual(
+        stands(
+          [recheck("12:30", 3)],
+          [repair({ status: "cancelled", ...gone })],
+        ),
+        ["needs_action", true],
+      );
     // Work finished before the reading was taken repaired nothing of it yet.
     const early = repair({ moves: [{ to: "complete", at: at("08:00") }] });
     assert.deepEqual(stands([recheck("09:00", 3)], [early]), [
@@ -165,6 +171,92 @@ describe("what settles an abnormal reading (#1703)", () => {
       "work_done",
       true,
     ]);
+  });
+
+  it("is a normal reading taken after it when no repair was linked by then", () => {
+    const normal = recheck("10:10", 3);
+    const f = find([normal], []);
+    assert.deepEqual(
+      [f.status, f.open, f.settled_by, f.work_order_id],
+      ["verified", false, normal.id, null],
+    );
+    for (const time of ["09:59", "10:00"])
+      assert.deepEqual(stands([recheck(time, 3)], []), ["needs_action", true]);
+    for (const arrived of orders([normal, recheck("10:20", 14)]))
+      assert.deepEqual(stands(arrived, []), ["needs_action", true]);
+    // Work raised after the reading doesn't take it back; raised at it, it does.
+    const later = repair({ status: "in_progress", moves: [] });
+    assert.deepEqual(stands([normal], [later]), ["verified", false]);
+    assert.deepEqual(stands([recheck("10:30", 3)], [later]), ["linked", true]);
+    // A follow-up made with no signal counts from then, not from its arrival.
+    const offline = repair({
+      created_at: at("13:00"),
+      moves: [{ to: "approved", at: at("10:05") }],
+    });
+    assert.deepEqual(stands([normal], [offline]), ["work_done", true]);
+  });
+
+  it("isn't said to be verified by a device that can't tell whether there was a repair", () => {
+    const normal = recheck("10:10", 3);
+    const on = (noRepair: ReadonlySet<string>) => {
+      const f = find([normal], [], { noRepair });
+      return [f.status, f.open];
+    };
+    assert.deepEqual(on(new Set()), ["needs_action", true]);
+    assert.deepEqual(on(new Set([normal.id])), ["verified", false]);
+    // A link names its work order even where the device doesn't hold that.
+    const link = {
+      id: id(400),
+      site_id: site,
+      work_order_id: order,
+      result_id: high.id,
+      kind: "link",
+      linked_work_order_id: job,
+      reason: null,
+      decided_at: at("10:05"),
+      decided_by: dana,
+      decided_by_name: "Dana Reyes",
+      made_offline: true,
+      created_at: at("11:00"),
+    } as const;
+    assert.deepEqual(stands([normal], [], { responses: [link] }), [
+      "linked",
+      true,
+    ]);
+  });
+
+  it("is ordered to the microsecond, as the database keeps times", () => {
+    const micro = (n: number, zone = "Z") =>
+      `2026-12-29T10:00:00.${String(n).padStart(6, "0")}${zone}`;
+    const results = [{ ...high, recorded_at: micro(100_900) }];
+    for (const [n, zone, status] of [
+      [100_500, "Z", "needs_action"],
+      [100_900, "+00:00", "needs_action"],
+      [100_901, "Z", "verified"],
+    ] as const)
+      assert.equal(
+        find([recheck("10:00", 3, { recorded_at: micro(n, zone) })], [], {
+          results,
+        }).status,
+        status,
+      );
+    const done = repair({
+      created_at: micro(100_000),
+      moves: [
+        { to: "approved", at: micro(100_000) },
+        { to: "complete", at: micro(200_900) },
+      ],
+    });
+    for (const [n, status] of [
+      [200_500, "work_done"],
+      [200_901, "verified"],
+    ] as const)
+      assert.equal(
+        find([recheck("10:00", 3, { recorded_at: micro(n) })], [done], {
+          results: [{ ...high, recorded_at: micro(50) }],
+        }).status,
+        status,
+      );
   });
 
   it("keeps what was read after the repair when the repair is reopened, and not what is read while it is open", () => {

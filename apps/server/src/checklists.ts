@@ -73,6 +73,7 @@ import {
   lateCheckpointResultsOf,
 } from "./route-checkpoints.ts";
 import { crewsOf } from "./schedule.ts";
+import { wholeTime } from "./whole-time.ts";
 
 // Checklists on work orders (#171; WO rule 22, PM rule 11). The Planner
 // builds steps and templates here, online. Results and the sign-off come
@@ -184,12 +185,16 @@ export async function stepsOf(
     .filter((s): s is ChecklistStep => s !== null);
 }
 
+// When it was read is compared with later readings and repairs (#1703).
+// i18n-ignore: SQL, never shown
+const RESULT = `r.*, ${wholeTime("r.recorded_at")} AS recorded_at`;
+
 export async function resultsOf(
   db: Db,
   workOrderId: string,
 ): Promise<ChecklistResult[]> {
   const res = await db.query(
-    "SELECT * FROM checklist_result WHERE work_order_id = $1 ORDER BY sync_seq",
+    `SELECT ${RESULT} FROM checklist_result r WHERE r.work_order_id = $1 ORDER BY r.sync_seq`,
     [workOrderId],
   );
   return res.rows
@@ -675,7 +680,7 @@ export async function applyChecklistResult(
   const { order, held } = locked;
   if (!mayDo(held, "startAndCompleteWork")) return { error: "role_refused" };
   const earlier = await tx.client.query(
-    "SELECT * FROM checklist_result WHERE id = $1",
+    `SELECT ${RESULT} FROM checklist_result r WHERE r.id = $1`,
     [input.id],
   );
   if (earlier.rows[0]) {
@@ -706,9 +711,9 @@ export async function applyChecklistResult(
     madeAt: options.madeAt ?? null,
   });
   const made = await tx.client.query(
-    `INSERT INTO checklist_result (id, site_id, work_order_id, step_id, outcome,
+    `INSERT INTO checklist_result AS r (id, site_id, work_order_id, step_id, outcome,
        reading, note, recorded_at, made_offline)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${RESULT}`,
     [
       input.id,
       order.site_id,
@@ -799,9 +804,13 @@ export async function workOrderCreateAction(
     follow_up_step_id?: string;
     override?: unknown;
   } & { [field in LabourPlanField]?: unknown },
+  /** When and how a device made it; nothing for one made online. */
+  sent: Pick<RecordOptions, "madeAt" | "offline"> = {},
 ): Promise<{ action: Action } | WorkOrderError> {
   if (mayDo(held, "planWorkOrders"))
-    return (await claimStep(tx, siteId, input)) ?? { action: "planWorkOrders" };
+    return (
+      (await claimStep(tx, siteId, input, sent)) ?? { action: "planWorkOrders" }
+    );
   if (
     !input.follow_up_of ||
     !input.follow_up_step_id ||
@@ -824,7 +833,9 @@ export async function workOrderCreateAction(
   if (!(await records(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
   return (
-    (await claimStep(tx, siteId, input)) ?? { action: "startAndCompleteWork" }
+    (await claimStep(tx, siteId, input, sent)) ?? {
+      action: "startAndCompleteWork",
+    }
   );
 }
 
@@ -837,6 +848,7 @@ async function claimStep(
   tx: ActorTx,
   siteId: string,
   input: { follow_up_of?: string; follow_up_step_id?: string },
+  sent: Pick<RecordOptions, "madeAt" | "offline">,
 ): Promise<WorkOrderError | null> {
   if (!input.follow_up_of || !input.follow_up_step_id) return null;
   const source = await tx.client.query(
@@ -845,7 +857,12 @@ async function claimStep(
   );
   // The create itself says a source that isn't at this site is missing.
   if (source.rowCount === 0) return null;
-  return stepFollowUpRefusal(tx, input.follow_up_of, input.follow_up_step_id);
+  return stepFollowUpRefusal(
+    tx,
+    input.follow_up_of,
+    input.follow_up_step_id,
+    sent,
+  );
 }
 
 function refusal(err: unknown): ChecklistError | null {

@@ -1206,6 +1206,10 @@ export function createSyncService({
             planned_headcount: change.fields.planned_headcount,
             labour_hours_override: change.fields.labour_hours_override,
           },
+          {
+            madeAt: deviceTime(change.made_at),
+            offline: change.made_offline === true,
+          },
         );
         if ("error" in allowed) return commandRefusal(change, allowed);
         await actAs(tx, held, allowed.action, {

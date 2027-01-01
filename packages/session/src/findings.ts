@@ -24,7 +24,8 @@ import type { WorkOrder } from "./work-orders.ts";
 // that fixes it, or for a failed step a reason why nothing is needed. A
 // follow-up raised from the step (#171) is a link too. A reading stays open
 // after that work is finished, until a recheck settles it (#1703): a normal
-// reading taken after the repair, or a waiver. Rechecks are add-only too.
+// reading taken after the repair, or after the finding when no repair was ever
+// linked, or a waiver. Rechecks are add-only too.
 
 export const MAX_FINDING_REASON = MAX_CHECKLIST_NOTE;
 
@@ -78,14 +79,17 @@ export type ChecklistFindingWork = Pick<
    * reading counts only when taken while the work was finished.
    */
   moves?: readonly { to: string; at: string }[];
+  /** Deleted, or undone with its import: it answers nothing, but it was linked. */
+  removed?: boolean;
 };
 
 /**
  * `needs_action`: nobody answered it, or the work linked to it was cancelled.
  * `linked`: its work is still to be finished. `work_done`: it is finished,
  * and a reading waits for its recheck. `no_action`: a person gave the reason a
- * failed step needs none. `verified`: a normal reading after the repair settled
- * an abnormal one. `waived`: a person who may Close gave a reason to skip that.
+ * failed step needs none. `verified`: a normal reading settled an abnormal one,
+ * taken after its repair, or after it when no repair was ever linked. `waived`: a
+ * person who may Close gave a reason to skip that.
  */
 export const FINDING_STATUSES = [
   "needs_action",
@@ -153,10 +157,10 @@ export function findingIn(
 }
 
 /**
- * When something reached Hum, in microseconds as the database keeps it: two
- * answers can share a millisecond, and `Date` drops the rest.
+ * A time in microseconds, as the database keeps it: two answers can share a
+ * millisecond, and `Date` drops the rest. One still on this phone is last.
  */
-function at(time: string | null): number {
+export function microseconds(time: string | null): number {
   if (time === null) return Number.POSITIVE_INFINITY;
   const finer = /\.\d{3}(\d{1,3})/.exec(time)?.[1] ?? "";
   return (
@@ -171,6 +175,10 @@ function at(time: string | null): number {
  * still shows. `orders` are the work orders the reader holds: those raised
  * from its steps and those its responses link. `responses` come in the order Hum stored them;
  * `rechecks` in any.
+ *
+ * A phone may not hold every follow-up, so it can't tell alone that an abnormal
+ * reading has no repair. `noRepair` holds the rechecks Hum said no repair was
+ * linked before, or "known" where `orders` holds every one there is.
  */
 export function checklistFindings({
   steps,
@@ -178,12 +186,14 @@ export function checklistFindings({
   responses,
   rechecks = [],
   orders,
+  noRepair = new Set(),
 }: {
   steps: readonly ChecklistStep[];
   results: readonly ChecklistResult[];
   responses: readonly FindingResponse[];
   rechecks?: readonly FindingRecheck[];
   orders: readonly ChecklistFindingWork[];
+  noRepair?: ReadonlySet<string> | "known";
 }): ChecklistFinding[] {
   const arrived = arrivalOrder(results);
   const stepOf = new Map(arrived.map((r) => [r.id, r.step_id]));
@@ -206,8 +216,8 @@ export function checklistFindings({
               .map((r) => ({ ...r, outside: outsideOf(step, r.reading) }))
               .sort(byTimeMade)
           : [];
-      const settled = settledBy(result, checked, answer.standing);
-      const { standing: _, ...shown } = answer;
+      const settled = settledBy(result, checked, answer.links, noRepair);
+      const { links: _, ...shown } = answer;
       return [
         {
           id: result.id,
@@ -244,35 +254,55 @@ function outsideOf(
 /** By when each was made, then the one outside its limits last, so it decides. */
 function byTimeMade(a: CheckedRecheck, b: CheckedRecheck): number {
   return (
-    at(a.recorded_at) - at(b.recorded_at) ||
+    microseconds(a.recorded_at) - microseconds(b.recorded_at) ||
     Number(a.outside !== null) - Number(b.outside !== null) ||
     b.kind.localeCompare(a.kind) ||
     (a.id < b.id ? -1 : 1)
   );
 }
 
+/** Work linked to a finding at any time, and whether it still answers it. */
+interface FindingLink {
+  id: string;
+  /** The response that links it; null for a follow-up raised from the step. */
+  response: string | null;
+  made: number;
+  standing: boolean;
+  /** Nothing where this reader doesn't hold it. */
+  work: ChecklistFindingWork | undefined;
+}
+
 /**
  * The recheck that settles an abnormal reading, as
  * `hum_checklist_finding_settled_by` does: the latest made of its waivers, its
- * readings outside the limits and its normal readings taken after it, while
- * the work that answers it was finished. So one that arrives late gives the
+ * readings outside the limits and the normal readings that count. One counts
+ * when taken after the finding, and either no work was linked by then, or all
+ * that was and still stands was finished. So one that arrives late gives the
  * same answer, and another abnormal reading opens the finding again. Work
  * reopened since leaves what was read while it was finished.
  */
 function settledBy(
   found: Pick<ChecklistResult, "recorded_at">,
   rechecks: readonly CheckedRecheck[],
-  standing: readonly (ChecklistFindingWork | undefined)[],
+  links: readonly FindingLink[],
+  noRepair: ReadonlySet<string> | "known",
 ): CheckedRecheck | null {
-  const afterRepair = (r: CheckedRecheck) =>
-    at(r.recorded_at) > at(found.recorded_at) &&
-    standing.length > 0 &&
-    standing.every((w) => {
-      const last = w?.moves?.findLast((m) => at(m.at) < at(r.recorded_at));
-      return last?.to === "complete" || last?.to === "closed";
-    });
+  const counts = (r: CheckedRecheck) => {
+    const read = microseconds(r.recorded_at);
+    if (read <= microseconds(found.recorded_at)) return false;
+    const by = links.filter((l) => l.made <= read);
+    if (by.length === 0) return noRepair === "known" || noRepair.has(r.id);
+    const standing = by.filter((l) => l.standing);
+    return (
+      standing.length > 0 &&
+      standing.every(({ work }) => {
+        const last = work?.moves?.findLast((m) => microseconds(m.at) < read);
+        return last?.to === "complete" || last?.to === "closed";
+      })
+    );
+  };
   const last = rechecks.findLast(
-    (r) => r.kind === "waiver" || r.outside !== null || afterRepair(r),
+    (r) => r.kind === "waiver" || r.outside !== null || counts(r),
   );
   return last && last.outside === null ? last : null;
 }
@@ -290,24 +320,38 @@ function answerTo(
   | "responsible_id"
   | "decision"
   | "answer_id"
-> & { standing: (ChecklistFindingWork | undefined)[] } {
+> & { links: FindingLink[] } {
+  const linked = (
+    id: string,
+    response: string | null,
+    made: number,
+  ): FindingLink => {
+    const work = works.get(id);
+    // Work this reader doesn't hold still answers it: only a known Cancelled doesn't.
+    return { id, response, made, work, standing: work?.status !== "cancelled" };
+  };
   const links = [
-    ...raised.map((w) => ({ id: w.id, response: null })),
+    ...raised.map((w) =>
+      linked(
+        w.id,
+        null,
+        Math.min(
+          microseconds(w.created_at),
+          microseconds(w.moves?.[0]?.at ?? null),
+        ),
+      ),
+    ),
     ...responses.flatMap((r) =>
       r.linked_work_order_id === null
         ? []
-        : [{ id: r.linked_work_order_id, response: r.id }],
+        : [linked(r.linked_work_order_id, r.id, microseconds(r.decided_at))],
     ),
   ];
-  // Work this reader doesn't hold still answers it: only a known Cancelled doesn't.
-  const standing = links.filter(
-    ({ id }) => works.get(id)?.status !== "cancelled",
-  );
+  const standing = links.filter((l) => l.standing);
   const finished = ({ id }: { id: string }) => {
     const status = works.get(id)?.status;
     return status === "complete" || status === "closed";
   };
-  const held = standing.map(({ id }) => works.get(id));
   const link = standing.find((l) => !finished(l)) ?? standing.at(-1);
   if (link) {
     const done = finished(link);
@@ -318,14 +362,18 @@ function answerTo(
       responsible_id: works.get(link.id)?.lead_id ?? null,
       decision: null,
       answer_id: link.response,
-      standing: held,
+      links,
     };
   }
   // The last response, unless a link: as `hum_checklist_finding_decision` does.
   const last = kind === "failed_step" ? responses.at(-1) : undefined;
   const decision =
     last?.kind === "no_action" &&
-    raised.every((w) => at(w.created_at) <= at(last.created_at))
+    raised.every(
+      (w) =>
+        w.removed ||
+        microseconds(w.created_at) <= microseconds(last.created_at),
+    )
       ? last
       : undefined;
   return {
@@ -335,7 +383,7 @@ function answerTo(
     responsible_id: null,
     decision: decision ?? null,
     answer_id: decision?.id ?? null,
-    standing: held,
+    links,
   };
 }
 

@@ -27,7 +27,10 @@ const FIRST_ANSWER = "0260_checklist_first_answer.sql";
 /** Comes after both (#1709), and changes nothing of theirs. */
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 /** A reading's recheck (#1703): a waiver is a decision too. */
-const RECHECKS = "0264_checklist_recheck.sql";
+const RECHECKS = [
+  "0264_checklist_recheck.sql",
+  "0266_checklist_recheck_chronology.sql",
+];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),
 );
@@ -234,7 +237,11 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
     await p.answer(3, { reason: "Lamp is spare" });
     const raised = await p.followUp(3);
     const answers = await kept(pool);
-    assert.deepEqual(await migrate(pool), [FIRST_ANSWER, EXCEPTIONS, RECHECKS]);
+    assert.deepEqual(await migrate(pool), [
+      FIRST_ANSWER,
+      EXCEPTIONS,
+      ...RECHECKS,
+    ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));
     assert.deepEqual(await kept(pool), answers, "no answer changed");
@@ -256,7 +263,11 @@ describe("0260 ends the same from every 0257 (#1701)", () => {
     const reason = await p.answer(0, { reason: "Guard was off for cleaning" });
     await p.answer(1, { work: job });
     const answers = await kept(pool);
-    assert.deepEqual(await migrate(pool), [FIRST_ANSWER, EXCEPTIONS, RECHECKS]);
+    assert.deepEqual(await migrate(pool), [
+      FIRST_ANSWER,
+      EXCEPTIONS,
+      ...RECHECKS,
+    ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await madeIn(pool), await madeIn(fresh.pool));
     assert.deepEqual(await kept(pool), answers, "no answer changed");

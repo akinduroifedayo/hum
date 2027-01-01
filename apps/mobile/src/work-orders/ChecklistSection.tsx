@@ -416,6 +416,8 @@ export function ChecklistStepList({
     | "results"
     | "responses"
     | "raisedAt"
+    | "noRepair"
+    | "removed"
     | "rechecks"
     | "moves"
     | "refusedAnswers"

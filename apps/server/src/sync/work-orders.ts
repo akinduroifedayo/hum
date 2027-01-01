@@ -261,7 +261,14 @@ export const WORK_ORDER_ADAPTERS = {
     inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
   }),
   // A recheck of an abnormal reading (#1703), late only for the same reason.
+  // A phone may not hold a follow-up raised from the step, so each reading says
+  // whether a repair was linked before it, and nothing of that repair.
   checklist_finding_recheck: defineTableAdapter("checklist_finding_recheck", {
+    pull: {
+      more: () => ` || jsonb_build_object('no_repair', NOT EXISTS (
+        SELECT 1 FROM hum_checklist_finding_links(x.step_id) l
+        WHERE l.made <= x.recorded_at))`,
+    },
     push: { exactReplay: () => true },
     review: { late: true },
     inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },

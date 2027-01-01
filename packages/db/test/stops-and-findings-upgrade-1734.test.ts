@@ -21,6 +21,7 @@ const FINDINGS = [
   "0260_checklist_first_answer.sql",
   // Extends both (#1703).
   "0264_checklist_recheck.sql",
+  "0266_checklist_recheck_chronology.sql",
 ];
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 const TABLES = [
