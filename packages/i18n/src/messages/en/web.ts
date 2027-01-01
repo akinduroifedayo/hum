@@ -2211,6 +2211,11 @@ export const web = {
     "Choosing this replaces the whole saved list. Make it match the parts used on this job.",
   "web.guestChoice.replaceNone":
     "Choosing this replaces the whole saved list with No parts used.",
+  "web.guestChoice.omissionsNone": "Saved parts this leaves out",
+  "web.guestChoice.keptSaved":
+    "Kept what’s saved. Save for later can’t change an existing follow-up.",
+  "web.guestChoice.followUpFixed":
+    "Save for later can’t change an existing follow-up.",
   "web.guestChoice.omissions": "Saved parts this list leaves out",
   "web.guestChoice.empty": "Empty.",
   "web.guestChoice.cleared": "Empty. The note was cleared.",

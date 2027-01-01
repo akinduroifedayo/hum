@@ -330,7 +330,11 @@ export function choiceControls(
               ) : null}
               {parts && omitted.length ? (
                 <div>
-                  <strong>{t("web.guestChoice.omissions")}</strong>
+                  <strong>
+                    {draft.noParts
+                      ? t("web.guestChoice.omissionsNone")
+                      : t("web.guestChoice.omissions")}
+                  </strong>
                   {omitted.map((p, i) => (
                     <div key={i}>{words.partLine(p.name, p.quantity)}</div>
                   ))}

@@ -2,6 +2,10 @@
    and Settings › Close-out. Existing Quiet Flow tokens only: hairlines, no
    coloured edges, tint only for #1764 choices, redline only for validation. */
 
+.co-follow-up-warning {
+  overflow-wrap: anywhere;
+}
+
 .co-section {
   display: grid;
   gap: var(--space-lg);

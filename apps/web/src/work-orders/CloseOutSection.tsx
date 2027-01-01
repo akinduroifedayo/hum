@@ -206,6 +206,7 @@ export function CloseOutEditor({
   finalMove,
   memory,
   canSubmit,
+  onLocalSave,
   saveForLater = false,
   guest = saveForLater,
   catalogueParts = false,
@@ -219,6 +220,7 @@ export function CloseOutEditor({
    * confirming or completing (a guest's web, #152 board 13).
    */
   saveForLater?: boolean;
+  onLocalSave?: (text: string) => void;
   guest?: boolean;
   recovery?: CloseOutRecovery | undefined;
   memory?: import("../guest/close-out-saves.ts").GuestSaves | undefined;
@@ -955,7 +957,16 @@ export function CloseOutEditor({
     if (Object.keys(changes).length === 0) {
       if (incomplete) return setProblem(words.partBlank);
       // Save for later cannot revise a follow-up created by Confirm all.
-      if (form.followUpEdit !== undefined) return setProblem(null);
+      if (form.followUpEdit !== undefined) {
+        if (review) settle(held);
+        setProblem(null);
+        (onLocalSave ?? notify)(
+          review
+            ? t("web.guestChoice.keptSaved")
+            : t("web.guestChoice.followUpFixed"),
+        );
+        return;
+      }
       if (!Object.values(offered).includes(null)) return onCancel();
       // A choice of the saved value needs no PATCH. Cancel would remount
       // the editor and forget which proposal fields were left out.
@@ -1435,7 +1446,7 @@ export function CloseOutEditor({
       {!finalMove && followUpWarning ? (
         <div className="wo-note is-redline" role="alert">
           <Icon id="alert" size={16} />
-          <p>{followUpWarning}</p>
+          <p className="co-follow-up-warning">{followUpWarning}</p>
         </div>
       ) : null}
       {!finalMove && inline && (!review || (!choices?.locked && problem)) ? (

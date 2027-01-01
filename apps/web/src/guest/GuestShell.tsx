@@ -1402,6 +1402,11 @@ function Work({
       }
       guest
       saveForLater={order.status === "in_progress"}
+      onLocalSave={(text) => {
+        // A local decision is a fresh press, independent of the last reply.
+        if (now.current.page.access === "open")
+          notify(text, false, id, { at: sentAt(), about: "save" });
+      }}
       mayDecideDraft
       checklistReady
       onCancel={() => {

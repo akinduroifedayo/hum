@@ -6397,6 +6397,7 @@ describe("guest recovery across visits", () => {
     "follow-up",
     "combined",
     "combined denied",
+    "combined saved",
     "reopen",
     "denied",
   ]) {
@@ -6443,7 +6444,7 @@ describe("guest recovery across visits", () => {
       if (change === "follow-up")
         guest
           .proposal()
-          .onEdits({ ...edits, follow_up: { title: "Check guard fit" } });
+          .onEdits({ ...edits, follow_up: { title: "Check guard fit." } });
       else if (change !== "none")
         guest
           .proposal()
@@ -6492,13 +6493,41 @@ describe("guest recovery across visits", () => {
       }
       if (change !== "reopen")
         assert.match(guest.notice?.text ?? "", /newer edits aren’t saved/);
-      if (change === "follow-up") {
-        assert.match(String(guest.alert()), /Check guard fit/);
-        await guest.press(words.saveForLater);
-        assert.equal(server.patches.length, 1);
+      if (change === "combined saved" || change === "follow-up") {
+        const saved = change === "combined saved";
+        if (!saved) assert.match(String(guest.alert()), /Check guard fit/);
+        if (saved) guest.choice("remedy", "saved").onChange();
+        guest.dismiss();
+        for (const first of [true, false, false]) {
+          const previous = guest.notice?.id;
+          await guest.press(words.saveForLater);
+          assert.ok(
+            !guest
+              .rows()
+              .some((e) => e.props.className === "co-choice-summary"),
+          );
+          assert.notEqual(guest.notice?.id, previous);
+          assert.equal(
+            guest.notice?.text,
+            first && saved
+              ? "Kept what’s saved. Save for later can’t change an existing follow-up."
+              : "Save for later can’t change an existing follow-up.",
+          );
+          assert.equal(server.patches.length, 1);
+          assert.equal(calls, 1);
+          assert.equal(warnings(), 1);
+          assert.deepEqual(server.stored?.remedy, replaced);
+          assert.equal(unsavedDraft(), "close-out");
+        }
+        guest.dismiss();
+        assert.equal(guest.notice, null);
         guest.leave();
         await guest.reopen();
         assert.match(String(guest.alert()), /Check guard fit/);
+        assert.equal(warnings(), 1);
+        assert.ok(
+          !guest.rows().some((e) => e.props.className === "co-choice-summary"),
+        );
         return;
       }
       assert.equal(warnings(), combined ? 1 : 0);
@@ -8130,6 +8159,11 @@ describe("guest recovery across visits", () => {
           .some((e) =>
             [e.props.children].flat().includes("No parts used, not saved"),
           ),
+      );
+      assert.ok(
+        guest
+          .rows()
+          .some((e) => e.props.children === "Saved parts this leaves out"),
       );
       assert.equal(guest.control(words.addPart).disabled, false);
       assert.equal(guest.choice("parts_used").checked, false);
