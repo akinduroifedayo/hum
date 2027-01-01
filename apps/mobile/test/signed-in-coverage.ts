@@ -376,6 +376,26 @@ export async function signedIn(
     },
     open,
     form: () => formIn(drawn),
+    /** The list's own action as drawn now, to press before or after a redraw. */
+    opener: (machine: session.PmCoverageMachine) => {
+      const except = part("PmMachinesCard")?.props.onExcept as (
+        act: object,
+      ) => void;
+      return () => except({ kind: "write", machine });
+    },
+    /** The form's Save as drawn now, to press before or after any redraw. */
+    sender: () => {
+      const sheet = part("PmControlSheet");
+      assert.ok(sheet, "no form is open");
+      return sheet.props.onConfirm as () => void;
+    },
+    /** An answer that has arrived, and no redraw. */
+    arrives: async (said: Said) => {
+      const reply = reads.shift();
+      assert.ok(reply, "nothing was asked");
+      reply(said);
+      await settle();
+    },
     /** Presses the form's own button, even one that is dimmed. */
     send: async () => {
       pressed("onConfirm");

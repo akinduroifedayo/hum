@@ -32,10 +32,14 @@ export interface CoverageStore {
   load(): Promise<LoadStatus>;
   /** The connection went, or the page is new: what was read is not now. */
   forget(): void;
-  /** `onRefused` hears of a refused role before the read that follows it. */
+  /**
+   * `onRefused` hears of a refused role before the read that follows it. Sends
+   * nothing once `right`, which the form was opened with, has ended.
+   */
   write(
     request: PmExceptionRequest,
     onRefused?: () => void,
+    right?: object,
   ): Promise<ExceptionResult>;
   /** Who reads coverage, and where: the same for each store of `coverageAt`. */
   reader: object;
@@ -137,7 +141,7 @@ function storeIn(line: Line, { api, onLost }: CoverageSource): CoverageStore {
   };
   const read = async (): Promise<PmCoverageAnswer | null> => {
     if (over()) return null;
-    const at = life;
+    let at = life;
     line.sent += 1;
     const turn = line.sent;
     newest = turn;
@@ -160,12 +164,24 @@ function storeIn(line: Line, { api, onLost }: CoverageSource): CoverageStore {
         return null;
       }
       if (turn !== newest) return null;
-      // A save landed while this was out, and it may have been read before it.
-      if (landed && landed !== before && !pmCoverageHolds(answer.value, landed))
+      // First the right: it ends here whatever becomes of the rows.
+      if (!answer.value.may_except) line.right = {};
+      // Then the rows. A save landed while this was out, and it may have been
+      // read before it.
+      if (
+        landed &&
+        landed !== before &&
+        !pmCoverageHolds(answer.value, landed)
+      ) {
+        // What is on show still offers what was just denied.
+        if (!answer.value.may_except) {
+          end("loading");
+          at = life;
+        }
         continue;
+      }
       shown = turn;
       waiting = false;
-      if (!answer.value.may_except) line.right = {};
       set(answer.value, "ok");
       return answer.value;
     }
@@ -188,10 +204,12 @@ function storeIn(line: Line, { api, onLost }: CoverageSource): CoverageStore {
       return status;
     },
     forget: () => end("idle"),
-    write: async (request, onRefused) => {
+    write: async (request, onRefused, right = line.right) => {
+      // The form is about to close with the right it was opened with.
+      if (right !== line.right)
+        return { ok: false, error: { error: "role_refused" }, now: null };
       const at = life;
       const may = access;
-      const { right } = line;
       line.sent += 1;
       const turn = line.sent;
       const answer = await api.write(request);
@@ -208,7 +226,10 @@ function storeIn(line: Line, { api, onLost }: CoverageSource): CoverageStore {
         }
         // Access since then starts from its own read, and owes this nothing.
         if (may !== access) return { ok: true, lost: true };
-        if (at === life && shown < turn) {
+        // Once the right has ended, a reply to what was sent before is none to
+        // whether it is back.
+        if (at === life && shown < turn && !done.lost) {
+          if (!answer.value.may_except) line.right = {};
           landed = answer.value;
           shown = turn;
           set(answer.value, "ok");

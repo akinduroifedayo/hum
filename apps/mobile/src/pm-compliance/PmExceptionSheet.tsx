@@ -35,6 +35,7 @@ export function PmExceptionSheet({
   withdrawing,
   as_of,
   coverage,
+  right,
   waiting,
   online,
   onRefused,
@@ -45,6 +46,8 @@ export function PmExceptionSheet({
   withdrawing: boolean;
   as_of: PmCoverageAnswer["as_of"];
   coverage: Pick<CoverageStore, "write">;
+  /** What the form was opened with: once it has ended, nothing is sent. */
+  right: object | undefined;
   /** Other roles, and no answer to them yet: nothing may be sent. */
   waiting: boolean;
   online: boolean;
@@ -90,6 +93,7 @@ export function PmExceptionSheet({
         ? pmExceptionWithdraw(form.editing)
         : pmExceptionSave(form, reason),
       onRefused,
+      right,
     );
     sending.current = false;
     setBusy(false);

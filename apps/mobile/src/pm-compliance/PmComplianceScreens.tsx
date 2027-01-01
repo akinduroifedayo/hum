@@ -712,6 +712,8 @@ function ReportPage({
     | null
   >(null);
   const openings = useRef(0);
+  // As drawn: a press on rows that have just been denied opens with the old one.
+  const right = coverage?.right();
   // None of these work without a connection, so an open sheet closes too. An
   // exception being written stays, with its words.
   useEffect(() => {
@@ -738,7 +740,7 @@ function ReportPage({
     excepting &&
     (gone ||
       excepting.reader !== coverage?.reader ||
-      (!excepting.refused && excepting.right !== coverage?.right()) ||
+      (!excepting.refused && excepting.right !== right) ||
       coverage?.status() === "gone")
   )
     setExcepting(null);
@@ -1014,7 +1016,7 @@ function ReportPage({
                       opening: openings.current,
                       as_of: shown.as_of,
                       reader: coverage?.reader,
-                      right: coverage?.right(),
+                      right,
                     });
                   }}
                 />
@@ -1179,6 +1181,7 @@ function ReportPage({
             withdrawing={excepting.kind === "withdraw"}
             as_of={excepting.as_of}
             coverage={coverage}
+            right={excepting.right}
             waiting={coverage.waiting()}
             online={online}
             onRefused={() =>
