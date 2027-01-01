@@ -1,3 +1,4 @@
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { areaOf, pageTop, type RecordPlace, rowOf } from "./record-place.ts";
 
 /** Something on the page, and where it was on screen. */
@@ -89,21 +90,67 @@ export function inSight(section: HTMLElement | null, el: Element | null) {
   return shown(section, area, box) >= box.height / 2;
 }
 
-/** Whether what had focus has gone from the page, and nothing has it now. */
-export const focusIsLost = () =>
+const nothingHasFocus = () =>
   document.activeElement === null || document.activeElement === document.body;
 
-/** The element with focus. Asked just before a refusal clears the page. */
-export const focusBefore = (): Element | null =>
-  focusIsLost() ? null : document.activeElement;
+/**
+ * Whether Hum's own update took focus: what the person last had it on has gone
+ * from the page, or can't have focus any more, and nothing has it now. That
+ * nothing has focus proves nothing by itself: they can have pressed a blank
+ * part of the page, or selected words.
+ */
+export const tookFocus = (had: Element | null): boolean =>
+  had !== null &&
+  nothingHasFocus() &&
+  (!had.isConnected || (had as Partial<HTMLButtonElement>).disabled === true);
 
 /**
- * Whether a refusal took focus: what had it has gone from the page with what
- * was cleared. With nothing in focus before, or where that is still there,
- * focus was lost to something else, such as the person's own press.
+ * What the person last had focus on, through any update of Hum's. Null once
+ * they press where nothing takes it.
  */
-export const tookFocus = (had: Element | null) =>
-  had !== null && !had.isConnected && focusIsLost();
+export function useHadFocus(): RefObject<Element | null> {
+  const had = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const note = () => {
+      had.current = nothingHasFocus() ? null : document.activeElement;
+    };
+    // Only a press takes focus from something and gives it to nothing. Any
+    // other loss is Hum's. A finger's press gives focus after it has ended.
+    let pressed = false;
+    const hear = ({ type }: Event) => {
+      const presses = type === "pointerdown" || type === "mousedown";
+      if (presses || type === "focusin" || (type === "focusout" && pressed))
+        note();
+      pressed = presses;
+    };
+    note();
+    const heard = [
+      "focusin",
+      "focusout",
+      "pointerdown",
+      "mousedown",
+      "pointerup",
+      "pointercancel",
+      "click",
+    ];
+    const all = { capture: true, passive: true };
+    for (const type of heard) window.addEventListener(type, hear, all);
+    return () => {
+      for (const type of heard) window.removeEventListener(type, hear, all);
+    };
+  }, []);
+  return had;
+}
+
+/**
+ * Each update makes up for the focus it took, or nothing does: a later one
+ * never does it for it. Goes after every effect that asks for that.
+ */
+export function useOneUpdate(had: RefObject<Element | null>): void {
+  useEffect(() => {
+    if (had.current?.isConnected === false) had.current = null;
+  });
+}
 
 /** How far Hum's ring on a heading lies around it. */
 const RING = 5;
@@ -172,10 +219,10 @@ export function putOutOfSight(
   was: Focus,
 ): boolean {
   const area = areaOf(section);
-  const { activeElement: el, body } = document;
   const there = was.el.isConnected;
   if (!area || was.size !== windowSize()) return false;
-  if (there ? el !== was.el : el && el !== body) return false;
+  if (there ? document.activeElement !== was.el : !tookFocus(was.el))
+    return false;
   const { by, cut } = movedBy(area, was);
   const before = shown(section, area, {
     ...was,

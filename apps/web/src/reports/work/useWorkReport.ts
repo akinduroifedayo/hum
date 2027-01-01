@@ -345,6 +345,8 @@ export function useWorkReport({
   /** The figures on screen answer what is asked now. */
   const settled = read.key === query && !busy;
   const failed = read.failed?.key === query && !busy ? read.failed.error : null;
+  /** A refusal took the figures away, and the jobs with them. */
+  const gone = read.failed !== null && accessLost(read.failed.error);
 
   /* ---------------------------------------------------------------- jobs */
 
@@ -366,7 +368,7 @@ export function useWorkReport({
         ? { stretch, asOf, filters, kind: place.kind }
         : null,
     settled,
-    gone: read.failed !== null && accessLost(read.failed.error),
+    gone,
     askAccess,
     back: recordPlace,
     keepsRows,
@@ -379,6 +381,7 @@ export function useWorkReport({
   });
 
   return {
+    gone,
     may: may && refusedAt !== visit && !readRefused(read.failed?.error),
     refuse,
     online,

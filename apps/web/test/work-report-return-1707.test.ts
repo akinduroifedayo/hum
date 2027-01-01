@@ -158,8 +158,11 @@ let foot = 0;
 let kindsAt = 80;
 /** The room under the last row. */
 let under = VIEW;
+/** Each time focus or the page moved, whoever moved it. */
+let shifts: string[] = [];
 /** Focus moves with its event, whoever moves it. */
 const focusOn = (on: unknown) => {
+  if (on !== focus) shifts.push("focus");
   focus = on;
   window.dispatchEvent(new Event("focusin"));
 };
@@ -389,7 +392,9 @@ beforeEach(() => {
       },
       scrollTo({ top }: { top: number }) {
         const end = this.scrollHeight - view;
-        scroll = Math.max(0, Math.min(end, top));
+        const to = Math.max(0, Math.min(end, top));
+        if (to !== scroll) shifts.push("scroll");
+        scroll = to;
       },
     },
   });
@@ -1034,8 +1039,12 @@ describe("Back to a row that is no longer in the list (#1707, F1)", () => {
     change(work.filter(({ id }) => id !== "job100"));
     const at = open();
     at.go(false);
+    // A new page is at its top, and the report starts with focus on `Work`.
+    scroll = 0;
+    nodes.page.focus();
     await at.back();
     assert.equal(focusName(), "page heading");
+    assert.equal(scroll, 0);
     assert.equal(at.control.recordPlace.current, null);
     assert.equal(at.control.moves.differs, false);
   });
@@ -1064,18 +1073,17 @@ describe("A search that can't go on (#1707, F1)", () => {
       assert.equal(at.control.moves.list, null);
       assert.equal(at.control.moves.notice, "failed");
       assert.equal(at.control.recordPlace.current, null);
-      assert.equal(focusName(), "page heading");
+      assert.equal(focusName(), "jobs heading");
     });
 
-  it("starts at the top when one answer was refused and the next was not", async () => {
+  it("stays at the heading when one answer was refused and the next was not", async () => {
     const at = await moved();
     instead = (n) => (n === 3 ? refusal(403, "role_refused") : undefined);
     await at.back();
     // A refusal takes the place with it, so the row isn't looked for.
     asks(0, 100, 0);
     assert.equal(drawnRows[0], "new001:0");
-    assert.equal(focusName(), "page heading");
-    assert.equal(scroll, 0);
+    assert.equal(focusName(), "jobs heading");
     assert.doesNotMatch(JSON.stringify(entries), /job100/);
   });
 
@@ -1291,8 +1299,11 @@ describe("Show more that fails (#1707)", () => {
   it("takes focus from nothing else", async () => {
     const at = await opened(500);
     instead = () => refusal(500, "failed");
-    focus = named("what was pressed", 100);
-    await at.more();
+    nodes.more.focus();
+    at.control.moves.more();
+    // They go on to something else while it is read.
+    focusOn(named("what was pressed", 100));
+    await at.settle();
     assert.equal(at.control.moves.notice, "failed");
     assert.equal(focusName(), "what was pressed");
   });
@@ -2953,13 +2964,14 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       assert.equal(focusName(), "job012:0");
       assert.equal(scroll, y);
     });
-    it("still starts at the page's heading for someone who hasn't moved", async () => {
+    it("does the same for someone who hasn't moved", async () => {
       for (const [, said] of lost) {
         const { letIn } = await loading(3);
+        const y = headings(-60, 61);
         instead = () => said;
         await letIn();
-        assert.equal(focusName(), "page heading");
-        assert.equal(scroll, 0);
+        assert.equal(focusName(), "jobs heading");
+        assert.equal(scroll, y);
         unmountAll();
         pages = [];
         instead = () => undefined;
@@ -3404,6 +3416,164 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
                 }
               });
             }
+
+    /** What they did since they came back, what has focus, and if it goes. */
+    const since: [string, () => void, () => unknown, boolean][] = [
+      ["nothing", () => {}, () => rowNode("job012:0"), true],
+      [
+        "a scroll",
+        () => {
+          input("wheel", { deltaY: -60 });
+          scroll -= 60;
+          heard();
+        },
+        () => rowNode("job012:0"),
+        true,
+      ],
+      [
+        "Tab",
+        () => rowNode("job013:0").focus(),
+        () => rowNode("job013:0"),
+        true,
+      ],
+      [
+        "a press on a control of theirs",
+        () => {
+          window.dispatchEvent(new Event("pointerdown"));
+          nodes.kinds.focus();
+          window.dispatchEvent(new Event("pointerup"));
+        },
+        () => nodes.kinds,
+        false,
+      ],
+      ["Close", () => nodes.close.focus(), () => nodes.close, false],
+      [
+        "something beside the jobs",
+        () => navigation.focus(),
+        () => navigation,
+        false,
+      ],
+      ["a press on nothing", pressNothing, () => BODY, false],
+      [
+        "a scroll, then a press on nothing",
+        () => {
+          input("wheel", { deltaY: -60 });
+          scroll -= 60;
+          heard();
+          pressNothing();
+        },
+        () => BODY,
+        false,
+      ],
+    ];
+    const views: [string, number, number][] = [
+      ["both headings whole", 20, 141],
+      ["only the jobs' whole", -60, 61],
+      ["only Work whole", 300, 830],
+      ["neither whole", -299, -178],
+    ];
+    let turn = 0;
+    for (const [error, said] of lost)
+      for (const wide of [true, false])
+        for (const read of ["jobs", "figures"] as const)
+          for (const retry of [
+            null,
+            refusal(409, "figures_changed"),
+            refusal(409, "records_changed"),
+            refusal(500, "server"),
+          ])
+            for (const [what, act, of, row] of since) {
+              if (wide && what === "Close") continue;
+              turn += 1;
+              // Each comes up with each of the rest over the whole of these.
+              const [view, page, jobs] = views[
+                (turn + (turn >> 2)) % views.length
+              ] as (typeof views)[number];
+              const paused = turn % 3 === 0;
+              const first = retry
+                ? `${(retry.body as { error: string }).error}, then `
+                : "";
+              it(`settles focus once: after ${what}, ${first}${error} on the ${read}, ${view}, ${wide ? "beside" : "drawer"}${paused ? ", no frames" : ""}`, async () => {
+                const { at, asked } = await returning(wide, false);
+                act();
+                /** The read that counts: an older one is let go. */
+                const newest = (moves: boolean) => {
+                  const last = asked.findLastIndex(
+                    (each) => each.moves === moves,
+                  );
+                  assert.ok(last >= 0);
+                  return asked.splice(0).splice(last, 1)[0] as Read;
+                };
+                const figuresIn = async () => {
+                  await newest(false).ok();
+                  await at.settle();
+                };
+                if (retry) {
+                  await figuresIn();
+                  newest(true).say(retry);
+                  await at.settle();
+                  if (retry.status === 500) {
+                    at.control.moves.retry();
+                    if (read === "figures") at.control.reload();
+                    await at.settle();
+                  }
+                  if (read === "jobs" && retry.status === 409)
+                    await figuresIn();
+                  assert.equal(focus, of(), "still there before the refusal");
+                }
+                if (paused) noFrames();
+                const from = headingsAt(page, jobs);
+                under = Math.max(under, from + view.length + 900);
+                shifts = [];
+                newest(read === "jobs").say(said);
+                await at.settle();
+                assert.deepEqual(drawnRows, []);
+                const taken =
+                  row ||
+                  (read === "figures" &&
+                    (of() === nodes.kinds || of() === nodes.close));
+                const moved = scroll - from;
+                if (!taken) {
+                  assert.deepEqual(shifts, [], "the refusal took no focus");
+                  assert.equal(focus, of());
+                } else if (read === "figures") {
+                  assert.equal(focus, nodes.page);
+                  assert.ok(shifts.length <= 2);
+                } else {
+                  const whole =
+                    view.startsWith("both") || view.includes("jobs'");
+                  const toPage = wide && view === "only Work whole";
+                  assert.equal(focus, toPage ? nodes.page : nodes.jobs);
+                  if (whole || toPage) assert.deepEqual(shifts, ["focus"]);
+                  else assert.deepEqual(shifts, ["focus", "scroll"]);
+                  if (view === "neither whole") assert.equal(moved, -183);
+                }
+                // Nor does anything that is read after it.
+                const end = [focus, scroll];
+                shifts = [];
+                for (let n = 0; n < 6 && asked.length > 0; n++) {
+                  for (const each of asked.splice(0)) await each.ok();
+                  await at.settle();
+                }
+                assert.deepEqual(shifts, [], "a later read moves nothing");
+                assert.deepEqual([focus, scroll], end);
+              });
+            }
+
+    for (const error of [refusal(403, "role_refused"), refusal(500, "server")])
+      it(`leaves someone who pressed nothing after Show more there, ${error.status}`, async () => {
+        const at = await shown();
+        const asked = byHand();
+        nodes.more.focus();
+        at.control.moves.more();
+        await at.settle();
+        pressNothing();
+        const from = headingsAt(-299, -178);
+        jobsRead(asked).say(error);
+        await at.settle();
+        assert.equal(focus, BODY);
+        assert.equal(scroll, from);
+      });
 
     for (const [what, of] of [
       ["nothing", () => BODY],

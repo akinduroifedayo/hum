@@ -42,14 +42,11 @@ import {
   recordPlace,
   returnToRecord,
   rowOf,
-  toPageTop,
 } from "../record-place.ts";
 import {
   type Edge,
   type Focus,
   focusAfterRefusal,
-  focusBefore,
-  focusIsLost,
   focusNow,
   focusRecord,
   hasMoved,
@@ -63,9 +60,9 @@ import {
   onRecord,
   plannedScroll,
   putOutOfSight,
-  ringHeading,
   type Stay,
   tookFocus,
+  useOneUpdate,
   whatTheyAreOn,
   windowSize,
 } from "../stay-put.ts";
@@ -80,12 +77,6 @@ const statusIcon = (row: WorkMoveRead): IconId =>
     : row.status === "complete"
       ? "clock"
       : workOrderStatusIcon[row.status];
-
-/** The row a person left from has gone, so they start at the top. */
-function startAt(heading: HTMLElement | null) {
-  toPageTop(heading, 0);
-  heading?.focus({ preventScroll: true });
-}
 
 /** As high as `.wkr-held` is. */
 const NOTICE = 48;
@@ -135,6 +126,7 @@ export function WorkJobs({
   room,
   close,
   pageHeading,
+  hadFocus,
   onOpenOrder,
 }: {
   report: WorkReportControl;
@@ -147,6 +139,7 @@ export function WorkJobs({
   /** The drawer's own way out. */
   close?: ReactNode;
   pageHeading: RefObject<HTMLElement | null>;
+  hadFocus: RefObject<Element | null>;
   onOpenOrder: ((place: WorkReturn, id: string) => void) | undefined;
 }) {
   const heading = useId();
@@ -174,9 +167,6 @@ export function WorkJobs({
   const [returned] = useState(left !== null);
   /** The refusals this page has settled focus for. */
   const settled = useRef(moves.refusals);
-  /** What had focus as the last of them was about to clear the rows. */
-  const hadFocus = useRef<Element | null>(null);
-  if (settled.current !== moves.refusals) hadFocus.current = focusBefore();
   const readSince = moves.ended !== endedLeft;
   /** What stays still on screen, once their row has been put back. */
   const stay = useRef<Stay | null>(null);
@@ -341,17 +331,17 @@ export function WorkJobs({
     };
     if (settled.current !== moves.refusals) {
       settled.current = moves.refusals;
-      const over = close ? null : pageHeading.current;
-      byHum.current = true;
-      if (tookFocus(hadFocus.current)) {
-        if (!left || moved.current)
-          focusAfterRefusal(section.current, name.current, over);
-        else {
-          toPageTop(over ?? name.current, 0);
-          ringHeading(over ?? name.current);
-        }
-      }
-      byHum.current = false;
+      if (tookFocus(hadFocus.current))
+        focusAfterRefusal(
+          section.current,
+          name.current,
+          close ? null : pageHeading.current,
+        );
+      // That is all a refusal does here. Any return ends with it.
+      focused.current = null;
+      stay.current = null;
+      if (left) setLeft(null);
+      return;
     }
     if (!left) return;
     const forget = () => {
@@ -370,11 +360,9 @@ export function WorkJobs({
     if (!report.recordPlace.current && !readSince) return forget();
     look.current();
     if (moved.current && !stay.current) {
-      // The page is theirs. Focus can still have gone with a row.
-      if (!readSince) return;
-      if (moved.current === "scrolled" && focusIsLost())
-        focusHeading(name.current);
-      return forget();
+      // The page is theirs.
+      if (readSince) forget();
+      return;
     }
     const back = backTo(left, keys, readSince);
     if (back === "there" && !placed.current) {
@@ -383,8 +371,6 @@ export function WorkJobs({
       returnToRecord(section.current, left);
       byHum.current = false;
       stay.current = onRecord(section.current, left);
-    } else if (back === "gone" && !moved.current) {
-      if (focusIsLost()) startAt((close ? name : pageHeading).current);
     } else if (!placed.current) {
       // Their row isn't in these. Where the page is, is known all the same.
       if (rows.length > 0) stay.current ??= onlyThePage(section.current);
@@ -395,9 +381,6 @@ export function WorkJobs({
       // The rows drawn end too soon to scroll it back to its place.
       if (kept.short && drawn < rows.length)
         return setOpen({ of: listed, to: Infinity });
-      if (readSince && moved.current !== "chose" && focusIsLost())
-        if (!focusTheRow(left.record))
-          (close ? name : pageHeading).current?.focus({ preventScroll: true });
     }
     if (readSince) forget();
   });
@@ -523,7 +506,7 @@ export function WorkJobs({
     const retried = wasFailed.current && !failedAtFoot;
     wasFailed.current = failedAtFoot;
     // The button that was pressed has gone. What took its place has focus.
-    if (!focusIsLost()) return;
+    if (!tookFocus(hadFocus.current)) return;
     const next = changedAtFoot
       ? refresh.current
       : failedAtFoot
@@ -533,6 +516,7 @@ export function WorkJobs({
           : null;
     next?.focus({ preventScroll: true });
   }, [changedAtFoot, failedAtFoot]);
+  useOneUpdate(hadFocus);
   const words = moves.differs
     ? t("session.work-report.listChanged")
     : t("session.work-report.changed");
@@ -833,7 +817,12 @@ export function WorkJobs({
           <p>{t("session.work-report.listFailed")}</p>
           <TryAgain
             onClick={() => {
-              if (moves.foundByMore && current) return moves.more();
+              if (moves.foundByMore && current) {
+                failure.current
+                  ?.querySelector("button")
+                  ?.focus({ preventScroll: true });
+                return moves.more();
+              }
               look.current();
               // This button goes, and the row is still being looked for.
               if (left && placed.current && stay.current) {
@@ -875,7 +864,11 @@ export function WorkJobs({
               // They push this button down themselves.
               focused.current = null;
               setOpen({ of: listed, to: Infinity });
-            } else if (!old) moves.more();
+            } else if (!old) {
+              // Not every browser gives a button focus when it's pressed.
+              showMore.current?.focus({ preventScroll: true });
+              moves.more();
+            }
           }}
         >
           {workMoreText(more)}

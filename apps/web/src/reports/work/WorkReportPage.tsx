@@ -33,9 +33,10 @@ import { overviewCsv } from "../overview/overview-file.ts";
 import { openerPlace, returnToOpener } from "../record-place.ts";
 import {
   focusAfterRefusal,
-  focusBefore,
   scrollbarPressed,
   tookFocus,
+  useHadFocus,
+  useOneUpdate,
 } from "../stay-put.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
@@ -43,7 +44,6 @@ import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
 import { WorkAnswer, WorkRightNow, WorkTable } from "./WorkFigures.tsx";
 import { WorkJobs } from "./WorkJobs.tsx";
 import type { WorkPlace } from "./work-place.ts";
-import { readSignedOut } from "./work-read.ts";
 import type { WorkReturn } from "./work-return.ts";
 import "../../pm-compliance.css";
 import "./work-report.css";
@@ -108,20 +108,22 @@ export function WorkReportPage({
     if (!beside && !drawer) report.recordPlace.current = null;
   });
   useEffect(() => start(), []);
-  const lost = !report.may || (failed !== null && readSignedOut(failed));
-  const wasLost = useRef(lost);
-  /** What had focus as the refusal was about to clear the page. */
-  const hadFocus = useRef<Element | null>(null);
-  if (lost && !wasLost.current) hadFocus.current = focusBefore();
+  const lost = !report.may || report.gone;
+  const hadFocus = useHadFocus();
+  /** What a refusal of the figures took focus from. */
+  const taken = useRef<Element | null>(null);
   // The jobs went with the figures, so their heading isn't here to go to.
   const afterRefusal = useEffectEvent(() => {
-    wasLost.current = lost;
-    if (lost && tookFocus(hadFocus.current))
+    if (tookFocus(taken.current))
       focusAfterRefusal(page.current, null, heading.current);
   });
-  useLayoutEffect(() => afterRefusal(), [lost]);
+  useLayoutEffect(() => {
+    taken.current = lost ? hadFocus.current : null;
+    afterRefusal();
+  }, [lost, hadFocus]);
   // A drawer that went keeps focus off the page until its own effects end.
   useEffect(() => afterRefusal(), [lost]);
+  useOneUpdate(hadFocus);
   useEffect(() => {
     if (beside) setDrawer(false);
   }, [beside, setDrawer]);
@@ -190,6 +192,7 @@ export function WorkReportPage({
         room={beside ? room : DRAWER_ROOM}
         close={close}
         pageHeading={heading}
+        hadFocus={hadFocus}
         onOpenOrder={openOrder}
       />
     ) : null;
