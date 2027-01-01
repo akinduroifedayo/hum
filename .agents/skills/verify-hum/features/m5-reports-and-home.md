@@ -38,7 +38,8 @@ Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM complianc
    - **Due work.** Check **Missed**, **On time**, **Left out** and **All** against the cycles readback. **By week** puts each mark under the week of its due date, and the current week says **so far**. Open a mark, then its work order, and go back with **PM compliance**: the sheet reopens.
    - **More on due work** opens **How this is counted**, **Cycles in range** (with the timeline and comparison), **By crew**, **By asset** and **PMs switched off**. **More** beside the filters has **Views**, **Export CSV** and **PM work needing attention**.
    - With nothing due, expect "No PM cycles fell due", no doughnut and no 0%.
-6. **Offline.** Loaded figures stay with their time. With nothing loaded, expect "Connect to Hum to load Backlog." or "Connect to Hum to load PM compliance." PM compliance also takes coverage off the page at once: "Coverage is live, so it needs a connection." **Machines now** and its buttons go, while due work stays with the time it loaded.
+   - **A failed refresh.** Make `GET /pm-coverage` fail, then hold the next one and press **Try again**. While it waits, no coverage figure, row or exception button shows. They come back only with a good answer.
+6. **Offline.** Loaded figures stay with their time. With nothing loaded, expect "Connect to Hum to load Backlog." or "Connect to Hum to load PM compliance." PM compliance also takes coverage off the page at once: "Coverage is live, so it needs a connection." **Machines now** and its buttons go, while due work stays with the time it loaded. An exception form that was open stays with its words. Back online, nothing of coverage shows until Hum answers.
 
 Read back `GET /api/sites/:siteId/backlog`, `/backlog/change`, `/pm-compliance` or `/pm-compliance/cycles` with the same filters and dates, and `/pm-coverage`, which takes none. Retest PM compliance with `pm-page-1709.test.ts` in `apps/web/test` and in `packages/session/test`. Wiring: [ReportViews.tsx](../../../../apps/web/src/reports/ReportViews.tsx), [Shell.tsx](../../../../apps/web/src/shell/Shell.tsx).
 
@@ -213,7 +214,7 @@ Open **Reports** from the tab bar or **More**. It opens on the overview.
 4. Press **Document exception**. Save without a reason, then with one. Under **Exceptions**, **Edit** it and **Withdraw** it. Change it on web meanwhile: the phone names who and when and keeps the words typed. As Priya, a Planner, none of the three shows.
 5. Press **By week**. Each mark opens in words, and **Earlier** and **Later** step through a long range. At the largest text there is no **By week**, only the list by date.
 6. Open all five rows of **More on due work**. **PM work needing attention** and **Save this view** are under **More** at the top.
-7. Turn the connection off. Coverage goes at once: "Coverage is live, so it needs a connection." The due work stays with the time it was loaded.
+7. Turn the connection off. Coverage goes at once: "Coverage is live, so it needs a connection." The due work stays with the time it was loaded. Do it again while an exception is being saved: its answer brings no coverage back, and the sheet says what happened and keeps the words.
 
 Retest with `pm-page-1709.test.ts` in `apps/mobile/test`. Wiring: [PmComplianceScreens.tsx](../../../../apps/mobile/src/pm-compliance/PmComplianceScreens.tsx), [coverage-store.ts](../../../../apps/mobile/src/pm-compliance/coverage-store.ts).
 
