@@ -99,7 +99,7 @@ export interface ChecklistOnPhone {
   raisedAt: ReadonlyMap<string, string>;
   /** Later readings and waivers of its abnormal readings (#1703), but for a refused one. */
   rechecks: readonly FindingRecheck[];
-  /** Of those, the ones Hum said no repair was linked before: a phone can't tell alone. */
+  /** Of those, the ones Hum sent while it knew of no repair: a phone can't tell alone. */
   noRepair: ReadonlySet<string>;
   /** Follow-ups from here that were deleted or undone (#1703): no list shows them. */
   removed: readonly ChecklistFindingWork[];

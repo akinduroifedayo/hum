@@ -24,8 +24,8 @@ import type { WorkOrder } from "./work-orders.ts";
 // that fixes it, or for a failed step a reason why nothing is needed. A
 // follow-up raised from the step (#171) is a link too. A reading stays open
 // after that work is finished, until a recheck settles it (#1703): a normal
-// reading taken after the repair, or after the finding when no repair was ever
-// linked, or a waiver. Rechecks are add-only too.
+// reading taken after every repair linked to it, or after the finding when none
+// ever was, or a waiver. Rechecks are add-only too.
 
 export const MAX_FINDING_REASON = MAX_CHECKLIST_NOTE;
 
@@ -88,7 +88,8 @@ export type ChecklistFindingWork = Pick<
  * `linked`: its work is still to be finished. `work_done`: it is finished,
  * and a reading waits for its recheck. `no_action`: a person gave the reason a
  * failed step needs none. `verified`: a normal reading settled an abnormal one,
- * taken after its repair, or after it when no repair was ever linked. `waived`: a
+ * taken after every repair linked to it, whenever that was, or after it when none
+ * ever was. `waived`: a
  * person who may Close gave a reason to skip that.
  */
 export const FINDING_STATUSES = [
@@ -177,8 +178,9 @@ export function microseconds(time: string | null): number {
  * `rechecks` in any.
  *
  * A phone may not hold every follow-up, so it can't tell alone that an abnormal
- * reading has no repair. `noRepair` holds the rechecks Hum said no repair was
- * linked before, or "known" where `orders` holds every one there is.
+ * reading has no repair. `noRepair` holds the rechecks sent while Hum knew of
+ * none, or "known" where `orders` holds every one there is. A repair this
+ * device holds counts whatever Hum said before.
  */
 export function checklistFindings({
   steps,
@@ -276,10 +278,11 @@ interface FindingLink {
  * The recheck that settles an abnormal reading, as
  * `hum_checklist_finding_settled_by` does: the latest made of its waivers, its
  * readings outside the limits and the normal readings that count. One counts
- * when taken after the finding, and either no work was linked by then, or all
- * that was and still stands was finished. So one that arrives late gives the
- * same answer, and another abnormal reading opens the finding again. Work
- * reopened since leaves what was read while it was finished.
+ * when taken after the finding, and no work was ever linked, or some of it
+ * stands and all of that was finished before the reading. So work linked after
+ * a normal reading opens the finding again, and that reading never counts
+ * again, also once that work is cancelled. Another abnormal reading opens it
+ * too. Work reopened since leaves what was read while it was finished.
  */
 function settledBy(
   found: Pick<ChecklistResult, "recorded_at">,
@@ -290,12 +293,12 @@ function settledBy(
   const counts = (r: CheckedRecheck) => {
     const read = microseconds(r.recorded_at);
     if (read <= microseconds(found.recorded_at)) return false;
-    const by = links.filter((l) => l.made <= read);
-    if (by.length === 0) return noRepair === "known" || noRepair.has(r.id);
-    const standing = by.filter((l) => l.standing);
+    if (links.length === 0) return noRepair === "known" || noRepair.has(r.id);
     return (
-      standing.length > 0 &&
-      standing.every(({ work }) => {
+      links.some((l) => l.standing) &&
+      links.every(({ id, standing, work }) => {
+        // Linked twice, it counts from the first.
+        if (!standing) return links.some((l) => l.id === id && l.made <= read);
         const last = work?.moves?.findLast((m) => microseconds(m.at) < read);
         return last?.to === "complete" || last?.to === "closed";
       })

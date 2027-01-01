@@ -2240,8 +2240,8 @@ describe("times within one millisecond (#1703)", () => {
     for (const [linked, finished, normal, status] of [
       [100_100, 200_900, 200_500, "work_done"],
       [100_100, 200_500, 200_900, "verified"],
-      // Linked just after the reading, so no repair was linked yet.
-      [200_900, 300_000, 200_500, "verified"],
+      // Linked just after the reading or just before it, it waits all the same.
+      [200_900, 300_000, 200_500, "work_done"],
       [200_500, 300_000, 200_900, "work_done"],
     ] as const) {
       const w = await walked();

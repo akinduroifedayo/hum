@@ -9,9 +9,8 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { createRecord, setAuditContext, withActor } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
-// 0264 on a Hum that already has findings, and 0266 on one that already has
-// rechecks (#1703). Sample: Dallas Plant 02, an
-// inspection with an abnormal pressure and a failed guard, both answered.
+// 0264 on a Hum that already has findings, and 0266 and 0270 on one that
+// already has rechecks (#1703). Sample: Dallas Plant 02, an inspection with an abnormal pressure and a failed guard, both answered.
 
 const SETUP = "system:test-setup";
 const DANA = "00000000-0000-4000-8000-0000000000da";
@@ -165,6 +164,7 @@ it("adds rechecks beside findings recorded before it, and changes none of them",
     "0264_checklist_recheck.sql",
     "0266_checklist_recheck_chronology.sql",
     "0267_work_under_way_lock.sql",
+    "0270_checklist_recheck_later_repair.sql",
   ]);
   assert.deepEqual(await migrate(pool), []);
   assert.deepEqual(await stored(), before);
@@ -217,165 +217,184 @@ const schemaOf = async (pool: pg.Pool) =>
     )
   ).rows.map((r) => r.what);
 
-it("gives rechecks already there the new answers, and changes none of them", async (t) => {
-  const pool = await humBefore(t, "0266_");
-  const { site, inspection, pressures } = await plant(pool);
-  const at = (hour: number) =>
-    new Date(Date.UTC(2026, 11, 20, hour)).toISOString();
-  const results = pressures.map(() => randomUUID());
-  const as = (
-    role: string,
-    work: (client: pg.PoolClient) => Promise<unknown>,
-  ) =>
-    withActor(pool, DANA, async (tx) => {
-      await setAuditContext(tx, { role: { role, company: false } });
-      await work(tx.client);
-    });
-  const step = (n: number) => pressures[n]?.step as string;
-  const ids: Record<string, string> = {};
-  const check = (n: number, hour: number, what: number | string) => {
-    const id = randomUUID();
-    ids[`${n} at ${hour}`] = id;
-    const waiver = typeof what === "string";
-    return as(waiver ? "Supervisor" : "Technician", (client) =>
-      client.query(
-        `INSERT INTO checklist_finding_recheck (id, site_id, work_order_id, result_id, step_id,
+for (const [from, before] of [
+  ["0266_", "as first made"],
+  ["0270_", "judged by when they were made"],
+] as const)
+  it(`gives rechecks already there, ${before}, the new answers, and changes none of them`, async (t) => {
+    const pool = await humBefore(t, from);
+    const { site, inspection, pressures } = await plant(pool);
+    const at = (hour: number) =>
+      new Date(Date.UTC(2026, 11, 20, hour)).toISOString();
+    const results = pressures.map(() => randomUUID());
+    const as = (
+      role: string,
+      work: (client: pg.PoolClient) => Promise<unknown>,
+    ) =>
+      withActor(pool, DANA, async (tx) => {
+        await setAuditContext(tx, { role: { role, company: false } });
+        await work(tx.client);
+      });
+    const step = (n: number) => pressures[n]?.step as string;
+    const ids: Record<string, string> = {};
+    const check = (n: number, hour: number, what: number | string) => {
+      const id = randomUUID();
+      ids[`${n} at ${hour}`] = id;
+      const waiver = typeof what === "string";
+      return as(waiver ? "Supervisor" : "Technician", (client) =>
+        client.query(
+          `INSERT INTO checklist_finding_recheck (id, site_id, work_order_id, result_id, step_id,
            kind, reading, reason, recorded_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          id,
-          site,
-          inspection,
-          results[n],
-          step(n),
-          waiver ? "waiver" : "reading",
-          waiver ? null : what,
-          waiver ? what : null,
-          at(hour),
-        ],
-      ),
-    );
-  };
-  const link = (n: number, hour: number) =>
-    as("Technician", (client) =>
-      client.query(
-        `INSERT INTO checklist_finding_response (site_id, work_order_id, result_id, step_id,
-           kind, linked_work_order_id, decided_at) VALUES ($1, $2, $3, $4, 'link', $5, $6)`,
-        [site, inspection, results[n], step(n), pressures[n]?.repair, at(hour)],
-      ),
-    );
-  await as("Technician", async (client) => {
-    for (const [n, id] of results.entries())
-      await client.query(
-        `INSERT INTO checklist_result (id, site_id, work_order_id, step_id, reading, recorded_at)
-         VALUES ($1, $2, $3, $4, 7.4, $5)`,
-        [id, site, inspection, step(n), at(8)],
+          [
+            id,
+            site,
+            inspection,
+            results[n],
+            step(n),
+            waiver ? "waiver" : "reading",
+            waiver ? null : what,
+            waiver ? what : null,
+            at(hour),
+          ],
+        ),
       );
-  });
-  /** The repair reached this status at that hour. */
-  const moved = async (n: number, hour: number, status: string) => {
-    const client = await pool.connect();
-    try {
-      await client.query("SET session_replication_role = replica");
-      await client.query("SELECT set_config('hum.actor', $1, false)", [DANA]);
-      await client.query("UPDATE work_order SET status = $2 WHERE id = $1", [
-        pressures[n]?.repair,
-        status,
-      ]);
-      await client.query(
-        `INSERT INTO work_order_event (site_id, work_order_id, kind, from_status, to_status,
+    };
+    const link = (n: number, hour: number) =>
+      as("Technician", (client) =>
+        client.query(
+          `INSERT INTO checklist_finding_response (site_id, work_order_id, result_id, step_id,
+           kind, linked_work_order_id, decided_at, made_offline)
+         VALUES ($1, $2, $3, $4, 'link', $5, $6, true)`,
+          [
+            site,
+            inspection,
+            results[n],
+            step(n),
+            pressures[n]?.repair,
+            at(hour),
+          ],
+        ),
+      );
+    await as("Technician", async (client) => {
+      for (const [n, id] of results.entries())
+        await client.query(
+          `INSERT INTO checklist_result (id, site_id, work_order_id, step_id, reading, recorded_at)
+         VALUES ($1, $2, $3, $4, 7.4, $5)`,
+          [id, site, inspection, step(n), at(8)],
+        );
+    });
+    /** The repair reached this status at that hour. */
+    const moved = async (n: number, hour: number, status: string) => {
+      const client = await pool.connect();
+      try {
+        await client.query("SET session_replication_role = replica");
+        await client.query("SELECT set_config('hum.actor', $1, false)", [DANA]);
+        await client.query("UPDATE work_order SET status = $2 WHERE id = $1", [
+          pressures[n]?.repair,
+          status,
+        ]);
+        await client.query(
+          `INSERT INTO work_order_event (site_id, work_order_id, kind, from_status, to_status,
            reason, actor_name, made_at)
          VALUES ($1, $2, $3, 'in_progress', $4, $5, 'Dana Reyes', $6)`,
-        [
-          site,
-          pressures[n]?.repair,
-          status === "cancelled" ? "cancelled" : "moved",
-          status,
-          status === "cancelled" ? "Raised twice" : null,
-          at(hour),
-        ],
-      );
-    } finally {
-      await client.query("RESET session_replication_role; RESET hum.actor");
-      client.release();
-    }
-  };
-  await check(0, 10, 4); // never a repair
-  await link(1, 9);
-  await moved(1, 10, "complete");
-  await check(1, 11, 4); // after its repair
-  await link(2, 9);
-  await moved(2, 10, "cancelled");
-  await check(2, 11, 4); // its repair was cancelled
-  await check(3, 10, "Pump is being replaced");
-  await check(4, 10, 4); // a repair linked only after it
-  await link(4, 11);
-  await check(5, 10, 4);
-  await check(5, 11, 7); // high again
-  await link(6, 9);
-  await check(6, 10, 4); // before its repair was finished
-  await moved(6, 11, "complete");
+          [
+            site,
+            pressures[n]?.repair,
+            status === "cancelled" ? "cancelled" : "moved",
+            status,
+            status === "cancelled" ? "Raised twice" : null,
+            at(hour),
+          ],
+        );
+      } finally {
+        await client.query("RESET session_replication_role; RESET hum.actor");
+        client.release();
+      }
+    };
+    await check(0, 10, 4); // never a repair
+    await link(1, 9);
+    await moved(1, 10, "complete");
+    await check(1, 11, 4); // after its repair
+    await link(2, 9);
+    await moved(2, 10, "cancelled");
+    await check(2, 11, 4); // its repair was cancelled
+    await check(3, 10, "Pump is being replaced");
+    await check(4, 10, 4); // a repair linked only after it
+    await link(4, 11);
+    await check(5, 10, 4);
+    await check(5, 11, 7); // high again
+    await link(6, 9);
+    await check(6, 10, 4); // before its repair was finished
+    await moved(6, 11, "complete");
 
-  const stored = async () =>
-    Promise.all(
-      [
-        "checklist_result",
-        "checklist_step",
-        "checklist_finding_response",
-        "checklist_finding_recheck",
-        "work_order",
-        "work_order_event",
-        "audit_entry",
-      ].map(
-        async (table) =>
+    const stored = async () =>
+      Promise.all(
+        [
+          "checklist_result",
+          "checklist_step",
+          "checklist_finding_response",
+          "checklist_finding_recheck",
+          "work_order",
+          "work_order_event",
+          "audit_entry",
+        ].map(
+          async (table) =>
+            (
+              await pool.query(
+                `SELECT to_jsonb(t)::text AS row FROM ${table} t ORDER BY id`,
+              )
+            ).rows,
+        ),
+      );
+    const settled = async () => {
+      const out: (string | null)[] = [];
+      for (const { step } of pressures)
+        out.push(
           (
             await pool.query(
-              `SELECT to_jsonb(t)::text AS row FROM ${table} t ORDER BY id`,
+              "SELECT hum_checklist_finding_settled_by($1) AS id",
+              [step],
             )
-          ).rows,
-      ),
+          ).rows[0].id,
+        );
+      return out;
+    };
+    const rows = await stored();
+    assert.equal(rows[3]?.length, 8);
+    const [repaired, waived] = [ids["1 at 11"], ids["3 at 10"]];
+    const chronology = from === "0270_";
+    assert.deepEqual(await settled(), [
+      chronology ? ids["0 at 10"] : null,
+      repaired,
+      null,
+      waived,
+      chronology ? ids["4 at 10"] : null,
+      null,
+      null,
+    ]);
+    assert.deepEqual(
+      await migrate(pool),
+      chronology
+        ? ["0270_checklist_recheck_later_repair.sql"]
+        : [
+            "0266_checklist_recheck_chronology.sql",
+            "0267_work_under_way_lock.sql",
+            "0270_checklist_recheck_later_repair.sql",
+          ],
     );
-  const settled = async () => {
-    const out: (string | null)[] = [];
-    for (const { step } of pressures)
-      out.push(
-        (
-          await pool.query(
-            "SELECT hum_checklist_finding_settled_by($1) AS id",
-            [step],
-          )
-        ).rows[0].id,
-      );
-    return out;
-  };
-  const rows = await stored();
-  assert.equal(rows[3]?.length, 8);
-  const [repaired, waived] = [ids["1 at 11"], ids["3 at 10"]];
-  assert.deepEqual(await settled(), [
-    null,
-    repaired,
-    null,
-    waived,
-    null,
-    null,
-    null,
-  ]);
-  assert.deepEqual(await migrate(pool), [
-    "0266_checklist_recheck_chronology.sql",
-    "0267_work_under_way_lock.sql",
-  ]);
-  assert.deepEqual(await migrate(pool), []);
-  assert.deepEqual(await stored(), rows, "no row changed");
-  assert.deepEqual(await settled(), [
-    ids["0 at 10"],
-    repaired,
-    null,
-    waived,
-    ids["4 at 10"],
-    null,
-    null,
-  ]);
+    assert.deepEqual(await migrate(pool), []);
+    assert.deepEqual(await stored(), rows, "no row changed");
+    assert.deepEqual(await settled(), [
+      ids["0 at 10"],
+      repaired,
+      null,
+      waived,
+      null, // its repair, linked at 11, was never finished
+      null,
+      null,
+    ]);
 
-  const fresh = await freshDatabase();
-  t.after(fresh.close);
-  assert.deepEqual(await schemaOf(pool), await schemaOf(fresh.pool));
-});
+    const fresh = await freshDatabase();
+    t.after(fresh.close);
+    assert.deepEqual(await schemaOf(pool), await schemaOf(fresh.pool));
+  });

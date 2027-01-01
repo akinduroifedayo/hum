@@ -2237,6 +2237,7 @@ for (const [made, before, missing] of [
   ["before the coverage exceptions", "0261_", [EXCEPTIONS, RECHECKS]],
   ["before the rechecks of a reading", "0264_", [RECHECKS]],
   ["before the rechecks were judged by when they were made", "0266_", []],
+  ["before a later repair opened a finding again", "0270_", []],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {

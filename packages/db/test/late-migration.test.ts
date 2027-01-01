@@ -162,11 +162,13 @@ const RECHECKS = "0264_checklist_recheck.sql";
 // Replaces functions of RECHECKS's, so it never lands before it.
 const CHRONOLOGY = "0266_checklist_recheck_chronology.sql";
 // Reads what ORDERS_UNDO adds to a work order (#1701).
+const LATER_REPAIR = "0270_checklist_recheck_later_repair.sql";
 const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
   RECHECKS,
   CHRONOLOGY,
+  LATER_REPAIR,
 ];
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Uses 0169's link check (#1709).
@@ -461,11 +463,15 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "main with everything but the rechecks",
-      missing: [RECHECKS, CHRONOLOGY],
+      missing: [RECHECKS, CHRONOLOGY, LATER_REPAIR],
     },
     {
       name: "a Hum with the rechecks as first made",
-      missing: [CHRONOLOGY],
+      missing: [CHRONOLOGY, LATER_REPAIR],
+    },
+    {
+      name: "a Hum where a later repair left a finding verified",
+      missing: [LATER_REPAIR],
     },
     {
       name: "the rechecks before the shortage fills and the coverage exceptions",

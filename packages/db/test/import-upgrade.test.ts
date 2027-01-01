@@ -485,6 +485,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0264_checklist_recheck.sql",
     "0266_checklist_recheck_chronology.sql",
     "0267_work_under_way_lock.sql",
+    "0270_checklist_recheck_later_repair.sql",
   ]);
 });
 

@@ -42,7 +42,7 @@ import { wholeTime } from "./whole-time.ts";
 // gets two answers. None of it writes the result, the sign-off or the
 // inspection's status. The database keeps the rules too (`0257`,
 // `0260`). A recheck of an abnormal reading, or its waiver (#1703), goes
-// through `applyFindingRecheck` under the same lock (`0264`, `0266`).
+// through `applyFindingRecheck` under the same lock (`0264`, `0266`, `0270`).
 
 type Db = Pool | PoolClient;
 
