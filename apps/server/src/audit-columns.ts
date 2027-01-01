@@ -2499,6 +2499,27 @@ export const AUDIT_COLUMNS = perLanguage(
           ),
         ),
       },
+      checklist_finding_recheck: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "result_id",
+          "kind",
+          "recorded_by_name",
+          "made_offline",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        step_id: reference(auditDisplayWords.step),
+        reading: count(auditDisplayWords.reading),
+        reason: literal(auditDisplayWords.whyWaived),
+        recorded_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at"),
+        ),
+      },
       checkpoint_result: {
         ...hidden(
           "id",

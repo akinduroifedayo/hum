@@ -107,6 +107,7 @@ const LATER_IMPORTS = [
   // Reads what 0227 adds to a work order.
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
+  "0264_checklist_recheck.sql",
 ];
 /** It guards a link with a function 0169 makes, and landed after every import. */
 const FAILED_COMPONENT = "0245_failed_component.sql";
@@ -743,6 +744,7 @@ for (const kind of [
         ...ORDER_TABLES,
         "work_order_part_fill",
         "checklist_finding_response",
+        "checklist_finding_recheck",
         ...WEBHOOK_TABLES,
         ...MACHINE_TABLES,
       ]);
@@ -754,6 +756,7 @@ for (const kind of [
         ...ORDER_TABLES,
         "work_order_part_fill",
         "checklist_finding_response",
+        "checklist_finding_recheck",
         ...WEBHOOK_TABLES,
         ...MACHINE_TABLES,
       ]);

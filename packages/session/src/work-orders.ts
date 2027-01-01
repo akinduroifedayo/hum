@@ -370,6 +370,8 @@ export const WORK_ORDER_REFUSALS = [
   "checklist_finding_decided",
   "checklist_finding_needs_recheck",
   "checklist_finding_work_missing",
+  "checklist_finding_settled",
+  "checklist_finding_person_required",
   // Routes (#522).
   "work_order_checkpoints_undecided",
   "work_order_checkpoint_invalid",

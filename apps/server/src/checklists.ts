@@ -24,6 +24,7 @@ import {
   checklistStepOf,
   checklistStepProblem,
   checklistTemplateOf,
+  type FindingRecheckInput,
   type FindingResponseInput,
   isAssignedTo,
   isLocked,
@@ -36,6 +37,7 @@ import {
   mayBuildChecklist,
   mayRecordChecklist,
   maySignOff,
+  mayWaiveRecheck,
   normaliseStepFields,
   resultValueFor,
   stepsHoldingComplete,
@@ -58,6 +60,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import {
+  applyFindingRecheck,
   applyFindingResponse,
   findingsOf,
   stepFollowUpRefusal,
@@ -103,7 +106,14 @@ export interface ChecklistView {
    */
   findings: ChecklistFinding[];
   /** What the person asking may do here now. */
-  may: { build: boolean; record: boolean; sign: boolean };
+  may: {
+    build: boolean;
+    record: boolean;
+    sign: boolean;
+    /** Record another reading for an abnormal one, or waive that (#1703), also once it is finished. */
+    recheck: boolean;
+    waive: boolean;
+  };
 }
 
 type Locked = Pick<
@@ -262,8 +272,8 @@ async function view(
   const plan = workOrderPlanOf(order);
   const crews = await crewsOf(tx.client, order.site_id);
   const roles = heldList(held);
-  const mayRecord =
-    !isLocked(order.status) && mayRecordChecklist(plan, personId, crews, roles);
+  const assigned = mayRecordChecklist(plan, personId, crews, roles);
+  const mayRecord = !isLocked(order.status) && assigned;
   return {
     work_order_id: id,
     steps,
@@ -282,6 +292,8 @@ async function view(
         mayRecord &&
         maySignOff(state, personId) &&
         isAssignedTo(plan, personId, crews),
+      recheck: assigned,
+      waive: mayWaiveRecheck(roles),
     },
   };
 }
@@ -845,7 +857,8 @@ function refusal(err: unknown): ChecklistError | null {
   if (
     err.constraint === "checklist_result_pkey" ||
     err.constraint === "checkpoint_result_pkey" ||
-    err.constraint === "checklist_finding_response_pkey"
+    err.constraint === "checklist_finding_response_pkey" ||
+    err.constraint === "checklist_finding_recheck_pkey"
   )
     return { error: "id_taken" };
   return null;
@@ -908,6 +921,12 @@ export interface ChecklistsService {
     personId: string,
     id: string,
     input: FindingResponseInput & { id: string; result_id: string },
+  ): Promise<ChecklistView | ChecklistError>;
+  /** Records another reading for an abnormal one, or waives that with a reason (#1703). */
+  recheckFinding(
+    personId: string,
+    id: string,
+    input: FindingRecheckInput & { id: string; result_id: string },
   ): Promise<ChecklistView | ChecklistError>;
   /** A route stop done or skipped with a reason (#522). */
   recordCheckpoint(
@@ -1020,6 +1039,10 @@ export function createChecklistsService({
           { ...input, work_order_id: id },
           { reuse: true },
         ),
+      ),
+    recheckFinding: (personId, id, input) =>
+      thenView(personId, id, (tx) =>
+        applyFindingRecheck(tx, personId, { ...input, work_order_id: id }),
       ),
     recordCheckpoint: (personId, id, input) =>
       write(personId, (tx) =>

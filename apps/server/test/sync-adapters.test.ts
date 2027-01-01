@@ -75,7 +75,8 @@ describe("sync table adapters", () => {
       ({ table, inbox }) =>
         inbox.workOrderOf &&
         table !== "part_movement" &&
-        table !== "checklist_finding_response",
+        table !== "checklist_finding_response" &&
+        table !== "checklist_finding_recheck",
     ).map(({ table }) => table);
     assert.deepEqual(onWorkOrder.sort(), [...WORK_ORDER_ENTRY_TABLES].sort());
     for (const table of WORK_ORDER_ENTRY_TABLES)
@@ -84,9 +85,13 @@ describe("sync table adapters", () => {
     const movement = adapterFor("part_movement").inbox;
     assert.equal(movement.workOrderOf?.({ work_order_id: "w" }), "w");
     assert.equal(movement.workOrderOf?.({ id: "m" }), null);
-    // An answer to a finding shows on its inspection, which can be closed (#1701).
-    const answer = adapterFor("checklist_finding_response").inbox;
-    assert.equal(answer.workOrderOf?.({ id: "w" }), "w");
+    // An answer to a finding, and a recheck of its reading (#1703), show on
+    // their inspection, which can be closed (#1701).
+    for (const table of [
+      "checklist_finding_response",
+      "checklist_finding_recheck",
+    ] as const)
+      assert.equal(adapterFor(table).inbox.workOrderOf?.({ id: "w" }), "w");
   });
 
   it("judges checklist entries late by their work order (#171)", () => {

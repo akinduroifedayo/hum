@@ -703,7 +703,8 @@ export function briefChange(entry: AuditEntryView): string | null {
   const fields = auditDisplayFields(entry);
   if (
     entry.table === "checklist_result" ||
-    entry.table === "checklist_finding_response"
+    entry.table === "checklist_finding_response" ||
+    entry.table === "checklist_finding_recheck"
   )
     return (
       fields

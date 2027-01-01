@@ -4211,4 +4211,10 @@ export const session = {
     "That work order was closed, cancelled or removed, or isn’t at this site. Choose another.",
   "session.findings.words.refused.invalid":
     "This step no longer needs an answer. Nothing was changed.",
+  "session.findings.words.refused.settled":
+    "This reading no longer needs a recheck. Nothing was changed.",
+  "session.findings.words.refused.person_required":
+    "Only a person can record or waive a recheck. Nothing was changed.",
+  "session.findings.waiverReason": "Why the recheck was waived",
+  "session.findings.recheck": "Recheck",
 } as const satisfies Catalog;

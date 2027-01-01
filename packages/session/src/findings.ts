@@ -5,6 +5,7 @@ import {
   type ChecklistResult,
   type ChecklistStep,
   MAX_CHECKLIST_NOTE,
+  MAX_READING,
   mayRecordChecklist,
   orderedSteps,
   type ReadingCheck,
@@ -21,7 +22,9 @@ import type { WorkOrder } from "./work-orders.ts";
 // its value, times and author, the sign-off and PM compliance never change.
 // What people decide about it is kept beside it, add-only: a link to the work
 // that fixes it, or for a failed step a reason why nothing is needed. A
-// follow-up raised from the step (#171) is a link too.
+// follow-up raised from the step (#171) is a link too. A reading stays open
+// after that work is finished, until a recheck settles it (#1703): a normal
+// reading taken after the repair, or a waiver. Rechecks are add-only too.
 
 export const MAX_FINDING_REASON = MAX_CHECKLIST_NOTE;
 
@@ -44,22 +47,53 @@ export interface FindingResponse {
   created_at: string | null;
 }
 
+/** A later reading for an abnormal one, or the waiver of it, as Hum or this phone keeps it. */
+export interface FindingRecheck {
+  id: string;
+  site_id: string;
+  /** The inspection the original result is on. */
+  work_order_id: string;
+  result_id: string;
+  kind: "reading" | "waiver";
+  reading: number | null;
+  /** Why a waiver skips the recheck. */
+  reason: string | null;
+  /** When the person read or waived it, by their device's clock. */
+  recorded_at: string;
+  recorded_by: string;
+  recorded_by_name: string;
+  made_offline: boolean;
+  /** When it reached Hum; null while it is only on this phone. */
+  created_at: string | null;
+}
+
 /** What a finding needs to know of the work that may answer it. */
 export type ChecklistFindingWork = Pick<
   WorkOrder,
   "id" | "status" | "lead_id" | "follow_up_step_id"
-> & { created_at: string | null };
+> & {
+  created_at: string | null;
+  /**
+   * Each status it moved to and when, in the order Hum stored them: a normal
+   * reading counts only when taken while the work was finished.
+   */
+  moves?: readonly { to: string; at: string }[];
+};
 
 /**
  * `needs_action`: nobody answered it, or the work linked to it was cancelled.
- * `linked`: its work is still to be finished. `work_done`: it is finished.
- * `no_action`: a person gave the reason a failed step needs none.
+ * `linked`: its work is still to be finished. `work_done`: it is finished,
+ * and a reading waits for its recheck. `no_action`: a person gave the reason a
+ * failed step needs none. `verified`: a normal reading after the repair settled
+ * an abnormal one. `waived`: a person who may Close gave a reason to skip that.
  */
 export const FINDING_STATUSES = [
   "needs_action",
   "linked",
   "work_done",
   "no_action",
+  "verified",
+  "waived",
 ] as const;
 export type FindingStatus = (typeof FINDING_STATUSES)[number];
 
@@ -77,7 +111,7 @@ export interface ChecklistFinding {
   status: FindingStatus;
   /**
    * Someone still has to act. A reading stays open after its work is
-   * finished: only a recheck settles it (#1703).
+   * finished: only a recheck or a waiver settles it (#1703).
    */
   open: boolean;
   /** The work that answers it. */
@@ -92,6 +126,15 @@ export interface ChecklistFinding {
    * from the step, or with no answer.
    */
   answer_id: string | null;
+  /** Every recheck of a reading, by when it was made, oldest first. */
+  rechecks: CheckedRecheck[];
+  /** The recheck that makes it `verified` or `waived`, by its id. */
+  settled_by: string | null;
+}
+
+export interface CheckedRecheck extends FindingRecheck {
+  /** For a reading: the original step's limit it passed, and by how much. */
+  outside: ChecklistFinding["outside"];
 }
 
 /** What makes a recorded result a finding, or null when it is none. */
@@ -126,17 +169,20 @@ function at(time: string | null): number {
  * An inspection's findings in step order: one per step, from the first failed
  * or out-of-range result to reach Hum. A Fail beside another person's Pass
  * still shows. `orders` are the work orders the reader holds: those raised
- * from its steps and those its responses link. `responses` come in the order Hum stored them.
+ * from its steps and those its responses link. `responses` come in the order Hum stored them;
+ * `rechecks` in any.
  */
 export function checklistFindings({
   steps,
   results,
   responses,
+  rechecks = [],
   orders,
 }: {
   steps: readonly ChecklistStep[];
   results: readonly ChecklistResult[];
   responses: readonly FindingResponse[];
+  rechecks?: readonly FindingRecheck[];
   orders: readonly ChecklistFindingWork[];
 }): ChecklistFinding[] {
   const arrived = arrivalOrder(results);
@@ -153,6 +199,15 @@ export function checklistFindings({
         orders.filter((w) => w.follow_up_step_id === step.id),
         works,
       );
+      const checked =
+        found.kind === "reading"
+          ? rechecks
+              .filter((r) => stepOf.get(r.result_id) === step.id)
+              .map((r) => ({ ...r, outside: outsideOf(step, r.reading) }))
+              .sort(byTimeMade)
+          : [];
+      const settled = settledBy(result, checked, answer.standing);
+      const { standing: _, ...shown } = answer;
       return [
         {
           id: result.id,
@@ -161,12 +216,65 @@ export function checklistFindings({
           checkpoint_id: step.checkpoint_id ?? null,
           recorded_at: result.recorded_at,
           ...found,
-          ...answer,
+          ...shown,
+          ...(settled && {
+            status:
+              settled.kind === "waiver"
+                ? ("waived" as const)
+                : ("verified" as const),
+            open: false,
+          }),
+          rechecks: checked,
+          settled_by: settled?.id ?? null,
         },
       ];
     }
     return [];
   });
+}
+
+function outsideOf(
+  step: Pick<ChecklistStep, "reading_min" | "reading_max">,
+  reading: number | null,
+): ChecklistFinding["outside"] {
+  const check = reading === null ? null : readingCheck(step, reading);
+  return check && !check.within ? check : null;
+}
+
+/** By when each was made, then the one outside its limits last, so it decides. */
+function byTimeMade(a: CheckedRecheck, b: CheckedRecheck): number {
+  return (
+    at(a.recorded_at) - at(b.recorded_at) ||
+    Number(a.outside !== null) - Number(b.outside !== null) ||
+    b.kind.localeCompare(a.kind) ||
+    (a.id < b.id ? -1 : 1)
+  );
+}
+
+/**
+ * The recheck that settles an abnormal reading, as
+ * `hum_checklist_finding_settled_by` does: the latest made of its waivers, its
+ * readings outside the limits and its normal readings taken after it, while
+ * the work that answers it was finished. So one that arrives late gives the
+ * same answer, and another abnormal reading opens the finding again. Work
+ * reopened since leaves what was read while it was finished.
+ */
+function settledBy(
+  found: Pick<ChecklistResult, "recorded_at">,
+  rechecks: readonly CheckedRecheck[],
+  standing: readonly (ChecklistFindingWork | undefined)[],
+): CheckedRecheck | null {
+  const afterRepair = (r: CheckedRecheck) =>
+    at(r.recorded_at) > at(found.recorded_at) &&
+    standing.length > 0 &&
+    standing.every((w) => {
+      const last = w?.moves?.findLast((m) => at(m.at) < at(r.recorded_at));
+      return last?.to === "complete" || last?.to === "closed";
+    });
+  const last = rechecks.findLast(
+    (r) => r.kind === "waiver" || r.outside !== null || afterRepair(r),
+  );
+  return last && last.outside === null ? last : null;
 }
 
 function answerTo(
@@ -182,7 +290,7 @@ function answerTo(
   | "responsible_id"
   | "decision"
   | "answer_id"
-> {
+> & { standing: (ChecklistFindingWork | undefined)[] } {
   const links = [
     ...raised.map((w) => ({ id: w.id, response: null })),
     ...responses.flatMap((r) =>
@@ -199,6 +307,7 @@ function answerTo(
     const status = works.get(id)?.status;
     return status === "complete" || status === "closed";
   };
+  const held = standing.map(({ id }) => works.get(id));
   const link = standing.find((l) => !finished(l)) ?? standing.at(-1);
   if (link) {
     const done = finished(link);
@@ -209,6 +318,7 @@ function answerTo(
       responsible_id: works.get(link.id)?.lead_id ?? null,
       decision: null,
       answer_id: link.response,
+      standing: held,
     };
   }
   // The last response, unless a link: as `hum_checklist_finding_decision` does.
@@ -225,6 +335,7 @@ function answerTo(
     responsible_id: null,
     decision: decision ?? null,
     answer_id: decision?.id ?? null,
+    standing: held,
   };
 }
 
@@ -307,6 +418,61 @@ export function checklistFindingOf(row: unknown): ChecklistFinding | null {
     responsible_id: text(row.responsible_id),
     decision,
     answer_id: text(row.answer_id),
+    rechecks: (Array.isArray(row.rechecks) ? row.rechecks : []).flatMap((r) => {
+      const recheck = findingRecheckOf(
+        isObject(r) ? { ...r, created_by: r.recorded_by } : r,
+      );
+      return recheck
+        ? [
+            {
+              ...recheck,
+              outside: isObject(r.outside)
+                ? (r.outside as unknown as ChecklistFinding["outside"])
+                : null,
+            },
+          ]
+        : [];
+    }),
+    settled_by: text(row.settled_by),
+  };
+}
+
+/** A recheck from a row: Hum's, a pulled one or one queued on this phone. */
+export function findingRecheckOf(row: unknown): FindingRecheck | null {
+  if (!isObject(row)) return null;
+  const { id, site_id, work_order_id, result_id, kind } = row;
+  const reason = text(row.reason);
+  // `pg` gives a numeric column as text.
+  const reading =
+    row.reading === null || row.reading === undefined
+      ? null
+      : Number(row.reading);
+  const recorded = timeOf(row.recorded_at);
+  if (
+    typeof id !== "string" ||
+    typeof site_id !== "string" ||
+    typeof work_order_id !== "string" ||
+    typeof result_id !== "string" ||
+    recorded === null ||
+    !(
+      (kind === "reading" && reading !== null && Number.isFinite(reading)) ||
+      (kind === "waiver" && reason !== null)
+    )
+  )
+    return null;
+  return {
+    id,
+    site_id,
+    work_order_id,
+    result_id,
+    kind,
+    reading: kind === "reading" ? reading : null,
+    reason: kind === "waiver" ? reason : null,
+    recorded_at: recorded,
+    recorded_by: text(row.created_by) ?? "",
+    recorded_by_name: text(row.recorded_by_name) ?? "",
+    made_offline: row.made_offline === true,
+    created_at: timeOf(row.created_at),
   };
 }
 
@@ -384,6 +550,42 @@ export function parseFindingResponseInput(
     : { kind, reason: why, ...when };
 }
 
+export type FindingRecheckInput = (
+  | { kind: "reading"; reading: number }
+  | { kind: "waiver"; reason: string }
+) & {
+  /** When the person read or waived it; Hum's now when not given. */
+  recorded_at?: string;
+};
+
+/** A recheck body or a sync change's fields: one reading or one reason, never both. */
+export function parseFindingRecheckInput(
+  value: unknown,
+): FindingRecheckInput | null {
+  if (!isObject(value)) return null;
+  const { kind, reading, reason, recorded_at, ...rest } = value;
+  if (Object.keys(rest).length > 0) return null;
+  if (
+    recorded_at !== undefined &&
+    (typeof recorded_at !== "string" || Number.isNaN(Date.parse(recorded_at)))
+  )
+    return null;
+  const when = recorded_at === undefined ? {} : { recorded_at };
+  if (kind === "reading")
+    return typeof reading === "number" &&
+      Number.isFinite(reading) &&
+      Math.abs(reading) <= MAX_READING &&
+      reason === undefined
+      ? { kind, reading, ...when }
+      : null;
+  if (kind !== "waiver" || typeof reason !== "string" || reading !== undefined)
+    return null;
+  const why = reason.trim();
+  return why === "" || why.length > MAX_FINDING_REASON
+    ? null
+    : { kind, reason: why, ...when };
+}
+
 /** The two answers beside `Raise a follow-up`, in the same words on web and phone. */
 export const findingWords = perLanguage(() => ({
   link: t("session.findings.words.link"),
@@ -414,6 +616,10 @@ export const findingWords = perLanguage(() => ({
       "session.findings.words.refused.work_unlinkable",
     ),
     checklist_finding_invalid: t("session.findings.words.refused.invalid"),
+    checklist_finding_settled: t("session.findings.words.refused.settled"),
+    checklist_finding_person_required: t(
+      "session.findings.words.refused.person_required",
+    ),
   },
 }));
 
@@ -429,6 +635,13 @@ export function mayAnswerFinding(
     mayRecordChecklist(plan, personId, crews, roles)
   );
 }
+
+/** Who may record a recheck reading: whoever may record on the inspection, also once it is finished. */
+export const mayRecheckFinding = mayRecordChecklist;
+
+/** Who may waive a recheck: a person who may Close, never one who may only Complete. */
+export const mayWaiveRecheck = (roles: readonly Role[]): boolean =>
+  roles.some((r) => can(r, "closeWorkOrders"));
 
 /** The answers a finding offers: only a recheck settles a reading (#1703). */
 export const findingAnswers = (

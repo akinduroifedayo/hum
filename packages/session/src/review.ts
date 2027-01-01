@@ -614,6 +614,18 @@ export function wasNowOf(
           },
     ];
   }
+  if (entry.table_name === "checklist_finding_recheck") {
+    const { reading, reason } = entry.fields;
+    return [
+      typeof reason === "string"
+        ? { field: t("session.findings.waiverReason"), was: null, now: reason }
+        : {
+            field: t("session.findings.recheck"),
+            was: null,
+            now: typeof reading === "number" ? String(reading) : null,
+          },
+    ];
+  }
   if (entry.table_name === "checklist_signoff")
     return [
       {

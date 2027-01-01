@@ -5,10 +5,14 @@ import {
   type ChecklistResult,
   type ChecklistStep,
   checklistFindings,
+  type FindingRecheck,
+  type FindingRecheckInput,
   type FindingResponse,
   type FindingResponseInput,
   findingIn,
+  findingRecheckOf,
   findingResponseOf,
+  mayRecheckFinding,
   mayRecordChecklist,
   workOrderPlanOf,
 } from "@hum/session";
@@ -36,7 +40,8 @@ import { crewsOf } from "./schedule.ts";
 // step asks `stepFollowUpRefusal` under the same lock, so one finding never
 // gets two answers. None of it writes the result, the sign-off or the
 // inspection's status. The database keeps the rules too (`0257`,
-// `0260`).
+// `0260`). A recheck of an abnormal reading, or its waiver (#1703), goes
+// through `applyFindingRecheck` under the same lock (`0264`).
 
 type Db = Pool | PoolClient;
 
@@ -60,6 +65,25 @@ async function responsesOf(
     .filter((r): r is FindingResponse => r !== null);
 }
 
+// i18n-ignore: SQL, never shown
+const MOVED_AT = "least(e.made_at, e.created_at)";
+// i18n-ignore: SQL, never shown
+const RECHECK = `c.*, ${wholeTime("c.recorded_at")} AS recorded_at, ${wholeTime("c.created_at")} AS created_at`;
+
+async function rechecksOf(
+  db: Db,
+  workOrderId: string,
+): Promise<FindingRecheck[]> {
+  const { rows } = await db.query(
+    `SELECT ${RECHECK} FROM checklist_finding_recheck c
+     WHERE c.work_order_id = $1 ORDER BY c.sync_seq`,
+    [workOrderId],
+  );
+  return rows
+    .map(findingRecheckOf)
+    .filter((r): r is FindingRecheck => r !== null);
+}
+
 /** The findings on a work order's checklist, with the work that answers each. */
 export async function findingsOf(
   db: Db,
@@ -79,11 +103,17 @@ export async function findingsOf(
   });
   if (!found) return [];
   const responses = await responsesOf(db, workOrderId);
+  const rechecks = await rechecksOf(db, workOrderId);
   // Linked work that was removed answers nothing, like cancelled work.
   const orders = await db.query<ChecklistFindingWork>(
     `SELECT w.id, CASE WHEN w.undone_at IS NULL AND w.deleted_at IS NULL
               THEN w.status ELSE 'cancelled' END AS status, w.lead_id, w.follow_up_step_id,
-            ${wholeTime("w.created_at")} AS created_at
+            ${wholeTime("w.created_at")} AS created_at,
+            coalesce((
+              SELECT json_agg(json_build_object('to', e.to_status,
+                       'at', ${wholeTime(MOVED_AT)}) ORDER BY e.sync_seq)
+              FROM work_order_event e
+              WHERE e.work_order_id = w.id AND e.to_status IS NOT NULL), '[]') AS moves
      FROM work_order w
      WHERE w.id = ANY ($2::uuid[])
        OR (w.follow_up_of = $1 AND w.follow_up_step_id IS NOT NULL
@@ -91,7 +121,13 @@ export async function findingsOf(
      ORDER BY w.created_at, w.id`,
     [workOrderId, responses.flatMap((r) => r.linked_work_order_id ?? [])],
   );
-  return checklistFindings({ steps, results, responses, orders: orders.rows });
+  return checklistFindings({
+    steps,
+    results,
+    responses,
+    rechecks,
+    orders: orders.rows,
+  });
 }
 
 /**
@@ -230,7 +266,9 @@ export async function applyFindingResponse(
   }
   if (linked === null && finding.kind === "reading")
     return { error: "checklist_finding_needs_recheck" };
-  if (finding.decision) return { error: "checklist_finding_decided" };
+  // A waiver in force is a decision too (#1703).
+  if (finding.decision || finding.status === "waived")
+    return { error: "checklist_finding_decided" };
   await actAs(tx, held, plans ? "planWorkOrders" : "startAndCompleteWork", {
     siteId: order.site_id,
     madeAt: options.madeAt ?? null,
@@ -253,4 +291,115 @@ export async function applyFindingResponse(
     ],
   );
   return { response: findingResponseOf(made.rows[0]) as FindingResponse };
+}
+
+/** Whether two sends gave one time; Hum keeps a time ahead of its clock as its own. */
+function sameTime(given: string | undefined, kept: FindingRecheck): boolean {
+  if (given === undefined) return true;
+  const sent = Date.parse(given);
+  return (
+    Date.parse(kept.recorded_at) ===
+    Math.min(sent, Date.parse(kept.created_at ?? given))
+  );
+}
+
+/**
+ * A recheck of an abnormal reading (#1703): another reading, by a person who
+ * may record on the inspection, or a waiver with its reason, by a person who
+ * may Close. Only a person makes one. Each is kept beside the finding, also
+ * after the inspection is finished, and changes nothing on it. Whether it
+ * settles the finding follows from when it was made (`checklistFindings`), so
+ * a reading is never refused for coming too early or too late. A repeat of the
+ * same one returns it again.
+ */
+export async function applyFindingRecheck(
+  tx: ActorTx,
+  personId: string,
+  input: FindingRecheckInput & {
+    id: string;
+    work_order_id: string;
+    result_id: string;
+  },
+  options: RecordOptions = {},
+): Promise<{ recheck: FindingRecheck } | ChecklistError> {
+  const locked = await lockOrder(
+    tx,
+    personId,
+    input.work_order_id,
+    options.siteId,
+  );
+  if ("error" in locked) return locked;
+  const { order, held } = locked;
+  const needs =
+    input.kind === "waiver" ? "closeWorkOrders" : "startAndCompleteWork";
+  if (!mayDo(held, needs)) return { error: "role_refused" };
+  if (
+    input.kind === "reading" &&
+    !mayRecheckFinding(
+      workOrderPlanOf(order),
+      personId,
+      await crewsOf(tx.client, order.site_id),
+      heldList(held),
+    )
+  )
+    return { error: "work_order_not_assigned" };
+  const acting = await tx.client.query<{ person: boolean }>(
+    "SELECT hum_acts_as_person() AS person",
+  );
+  if (!acting.rows[0]?.person)
+    return { error: "checklist_finding_person_required" };
+
+  const reading = input.kind === "reading" ? input.reading : null;
+  const reason = input.kind === "waiver" ? input.reason : null;
+  const earlier = await tx.client.query(
+    `SELECT ${RECHECK} FROM checklist_finding_recheck c WHERE c.id = $1`,
+    [input.id],
+  );
+  if (earlier.rows[0]) {
+    const was = findingRecheckOf(earlier.rows[0]);
+    return was &&
+      was.recorded_by === personId &&
+      was.work_order_id === input.work_order_id &&
+      was.result_id === input.result_id &&
+      was.reading === reading &&
+      was.reason === reason &&
+      sameTime(input.recorded_at, was)
+      ? { recheck: was }
+      : { error: "id_taken" };
+  }
+
+  const steps = await stepsOf(tx.client, input.work_order_id);
+  const results = await resultsOf(tx.client, input.work_order_id);
+  const result = results.find((r) => r.id === input.result_id);
+  const step = steps.find((s) => s.id === result?.step_id);
+  if (!result || !step || findingIn(step, result)?.kind !== "reading")
+    return { error: "checklist_finding_invalid" };
+  if (input.kind === "waiver") {
+    const finding = (
+      await findingsOf(tx.client, input.work_order_id, { steps, results })
+    ).find((f) => f.step_id === step.id);
+    if (finding?.settled_by) return { error: "checklist_finding_settled" };
+  }
+  await actAs(tx, held, needs, {
+    siteId: order.site_id,
+    madeAt: options.madeAt ?? null,
+  });
+  const made = await tx.client.query(
+    `INSERT INTO checklist_finding_recheck AS c (id, site_id, work_order_id, result_id,
+       step_id, kind, reading, reason, recorded_at, made_offline)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${RECHECK}`,
+    [
+      input.id,
+      order.site_id,
+      input.work_order_id,
+      input.result_id,
+      step.id,
+      input.kind,
+      reading,
+      reason,
+      input.recorded_at ?? options.madeAt?.toISOString() ?? null,
+      options.offline === true,
+    ],
+  );
+  return { recheck: findingRecheckOf(made.rows[0]) as FindingRecheck };
 }

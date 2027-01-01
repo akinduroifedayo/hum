@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import type { SyncedRow } from "@hum/sync";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import {
+  answerFinding,
+  checklistOf,
+  followUpProblem,
+  stepAnswers,
+} from "../src/work-orders/checklist.ts";
+import { workOrdersOf } from "../src/work-orders/store.ts";
+
+// What a phone reads of a recheck that Hum sent it (#1703). Sample: WO-1021
+// Inspect drive motor, its discharge pressure at 7.4 bar over a limit of 6,
+// and WO-1022, the repair linked to it.
+
+const uuid = (n: number) =>
+  `0a000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const site = uuid(1);
+const pressure = uuid(12);
+const inspection = uuid(21);
+const repair = uuid(22);
+const spare = uuid(23);
+const high = uuid(51);
+const dana = {
+  id: uuid(31),
+  name: "Dana Reyes",
+  role: "Technician" as const,
+};
+const order = { id: inspection, site_id: site, status: "complete" };
+const clock = (hour: number) => `2026-12-07T${hour}:00:00.000000Z`;
+
+const row = (table: string, data: Record<string, unknown>): SyncedRow =>
+  ({
+    table,
+    row: {
+      site_id: site,
+      version: 1,
+      field_versions: {},
+      deleted_at: null,
+      created_at: clock(10),
+      created_by: dana.id,
+      ...data,
+    },
+  }) as unknown as SyncedRow;
+
+const job = (id: string, status: string) =>
+  row("work_order", {
+    id,
+    code: `WO-10${id.slice(-2)}`,
+    title: "Reseat relief valve",
+    location_id: uuid(41),
+    work_type: "corrective",
+    status,
+    urgency: "normal",
+    priority: 3,
+    target_from: clock(10),
+    finish_by: clock(10),
+    status_since: clock(10),
+    lead_id: null,
+    assignee_ids: [],
+  });
+
+/** The repair's moves as they reached Hum: Complete was made at 13:00 with no signal. */
+const moves = [
+  row("work_order_event", {
+    id: uuid(62),
+    work_order_id: repair,
+    kind: "moved",
+    to_status: "complete",
+    made_at: clock(13),
+    created_at: clock(15),
+    sync_seq: "10",
+  }),
+  row("work_order_event", {
+    id: uuid(61),
+    work_order_id: repair,
+    kind: "moved",
+    to_status: "in_progress",
+    made_at: null,
+    created_at: clock(11),
+    sync_seq: "9",
+  }),
+];
+
+const recheck = (n: number, hour: number, more: Record<string, unknown>) =>
+  row("checklist_finding_recheck", {
+    id: uuid(n),
+    work_order_id: inspection,
+    result_id: high,
+    step_id: pressure,
+    kind: "reading",
+    reading: 4,
+    reason: null,
+    recorded_at: clock(hour),
+    recorded_by_name: "Dana Reyes",
+    made_offline: true,
+    ...more,
+  });
+
+const link = row("checklist_finding_response", {
+  id: uuid(71),
+  work_order_id: inspection,
+  result_id: high,
+  step_id: pressure,
+  kind: "link",
+  linked_work_order_id: repair,
+  reason: null,
+  decided_at: clock(10),
+  decided_by_name: "Dana Reyes",
+});
+
+/** The finding as a phone that pulled these rows shows it. */
+function phone(rows: SyncedRow[]) {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  store.applyPull({
+    sites: [site],
+    pages: [
+      {
+        site_id: site,
+        cursor: "next",
+        more: false,
+        rows: [
+          job(inspection, "complete"),
+          job(repair, "complete"),
+          job(spare, "approved"),
+          row("checklist_step", {
+            id: pressure,
+            work_order_id: inspection,
+            section: "",
+            required: true,
+            position: 1,
+            kind: "reading",
+            title: "Discharge pressure",
+            reading_min: 2,
+            reading_max: 6,
+            reading_unit: "bar",
+          }),
+          row("checklist_result", {
+            id: high,
+            work_order_id: inspection,
+            step_id: pressure,
+            reading: 7.4,
+            outcome: null,
+            note: null,
+            recorded_at: clock(10),
+            recorded_by_name: "Dana Reyes",
+          }),
+          ...rows,
+        ],
+      },
+    ],
+  });
+  const checklist = checklistOf(store, order, dana);
+  const orders = workOrdersOf(store, site, dana, []).orders;
+  const finding = stepAnswers(checklist, orders, inspection).findings.get(
+    pressure,
+  );
+  assert.ok(finding);
+  return { store, checklist, orders, finding };
+}
+
+it("settles a finding as Hum does, by when the repair was finished and not when that arrived", () => {
+  const read = (...rows: SyncedRow[]) => {
+    const { store, finding } = phone([link, ...moves, ...rows]);
+    store.close();
+    return [finding.status, finding.open];
+  };
+  assert.deepEqual(read(), ["work_done", true]);
+  assert.deepEqual(read(recheck(81, 12, {})), ["work_done", true]);
+  assert.deepEqual(read(recheck(81, 14, {})), ["verified", false]);
+  assert.deepEqual(read(recheck(82, 15, { reading: 7 }), recheck(81, 14, {})), [
+    "work_done",
+    true,
+  ]);
+  assert.deepEqual(
+    read(
+      recheck(81, 14, { kind: "waiver", reading: null, reason: "Gauge gone" }),
+    ),
+    ["waived", false],
+  );
+});
+
+it("takes no other answer while a waiver stands with no work", () => {
+  const { store, checklist, orders, finding } = phone([
+    recheck(81, 14, { kind: "waiver", reading: null, reason: "Gauge gone" }),
+  ]);
+  try {
+    assert.equal(finding.status, "waived");
+    const made = answerFinding(
+      store,
+      order,
+      high,
+      { kind: "link", linked_work_order_id: spare },
+      orders,
+      clock(16),
+    );
+    assert.deepEqual(made, { ok: false, problem: "decided" });
+    assert.equal(
+      followUpProblem(checklist, orders, {
+        follow_up_of: inspection,
+        follow_up_step_id: pressure,
+      }),
+      "stepDecided",
+    );
+  } finally {
+    store.close();
+  }
+});

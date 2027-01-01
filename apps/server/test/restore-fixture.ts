@@ -415,9 +415,16 @@ export function before0189(m: About, files: Map<string, Uint8Array>) {
 
 /** An archive from before 0257 has no answers to an inspection's findings. */
 export function before0257(m: About, files: Map<string, Uint8Array>) {
+  before0264(m, files);
   omitEmpty(m, files, FINDING_ANSWERS);
 }
 const FINDING_ANSWERS = "checklist_finding_response";
+
+/** An archive from before 0264 has no recheck of an abnormal reading. */
+export function before0264(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, FINDING_RECHECKS);
+}
+const FINDING_RECHECKS = "checklist_finding_recheck";
 
 /** An archive from before 0226 and 0227 holds no work order an import brought, and no mark that one was undone. */
 export function before0226(m: About, files: Map<string, Uint8Array>) {

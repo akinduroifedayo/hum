@@ -1368,6 +1368,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   const older = await checkRestore(path, server, limits);
   assert.ok(older.ok);
   assert.deepEqual([...older.missingTables].sort(), [
+    "checklist_finding_recheck",
     "checklist_finding_response",
     "import_proposal_decision",
     "import_proposal_set",
@@ -2191,6 +2192,7 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
 const FILLS = "work_order_part_fill";
 const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
+const RECHECKS = "checklist_finding_recheck";
 const STOPS = "stop_observation";
 for (const [made, before, missing] of [
   [
@@ -2204,30 +2206,36 @@ for (const [made, before, missing] of [
       STOPS,
       ...MACHINE_TABLES,
       EXCEPTIONS,
+      RECHECKS,
     ],
   ],
   [
     "before the failed component",
     "0245_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, RECHECKS],
   ],
   [
     "before the shortage fills",
     "0256_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, RECHECKS],
   ],
   [
     "before the inspection findings",
     "0257_",
-    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, RECHECKS],
   ],
   [
     "before the stops with no work order",
     "0258_",
-    [STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [STOPS, ...MACHINE_TABLES, EXCEPTIONS, RECHECKS],
   ],
-  ["before the machine feeds", "0259_", [...MACHINE_TABLES, EXCEPTIONS]],
-  ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
+  [
+    "before the machine feeds",
+    "0259_",
+    [...MACHINE_TABLES, EXCEPTIONS, RECHECKS],
+  ],
+  ["before the coverage exceptions", "0261_", [EXCEPTIONS, RECHECKS]],
+  ["before the rechecks of a reading", "0264_", [RECHECKS]],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {

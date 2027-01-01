@@ -416,6 +416,8 @@ export function ChecklistStepList({
     | "results"
     | "responses"
     | "raisedAt"
+    | "rechecks"
+    | "moves"
     | "refusedAnswers"
   >;
   /** At a checkpoint, the work order with that checkpoint's asset. */

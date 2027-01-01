@@ -30,6 +30,7 @@ import {
   parseCheckpointResultInput,
   parseCloseOutChanges,
   parseConflictCommand,
+  parseFindingRecheckInput,
   parseFindingResponseInput,
   parseFlagCommand,
   parseLateChoice,
@@ -126,7 +127,11 @@ import {
   emitWorkOrderCreated,
   readWorkPlan,
 } from "./events.ts";
-import { applyFindingResponse, keptWorkOf } from "./findings.ts";
+import {
+  applyFindingRecheck,
+  applyFindingResponse,
+  keptWorkOf,
+} from "./findings.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
   parseMeterReading,
@@ -1140,8 +1145,12 @@ export function createSyncService({
       return timeEntry(tx, who, change, late);
     if (change.op === "create" && CHECKLIST_TABLES.includes(entry.table))
       return checklistEntry(tx, who, entry, change, late);
-    if (change.op === "create" && entry.table === "checklist_finding_response")
-      return findingEntry(tx, who, change, late);
+    if (
+      change.op === "create" &&
+      (entry.table === "checklist_finding_response" ||
+        entry.table === "checklist_finding_recheck")
+    )
+      return findingEntry(tx, who, entry, change, late);
     if (change.op === "create" && entry.table === "work_order_other_cost")
       return otherCostEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "asset_downtime") {
@@ -1394,43 +1403,58 @@ export function createSyncService({
   }
 
   /**
-   * An answer to an inspection's finding from a device (#1701): only ever
-   * added, judged by `applyFindingResponse`. The inspection being finished
+   * An answer to an inspection's finding from a device (#1701), or a recheck
+   * of its reading (#1703): only ever added, judged by `applyFindingResponse`
+   * or `applyFindingRecheck`. The inspection being finished
    * doesn't make it late. When someone else answered first, it is refused and
    * the phone keeps it under Needs review.
    */
   async function findingEntry(
     tx: ActorTx,
     who: Identity,
+    entry: SyncedTable,
     change: Change,
     late: boolean,
   ): Promise<Receipt> {
     const { work_order_id, result_id, ...rest } = change.fields;
-    const input = parseFindingResponseInput(rest);
     if (
       typeof work_order_id !== "string" ||
       !UUID_TEXT.test(work_order_id) ||
       typeof result_id !== "string" ||
-      !UUID_TEXT.test(result_id) ||
-      !input
+      !UUID_TEXT.test(result_id)
     )
       return refuse(change, "invalid", "bad_request");
-    const result = await applyFindingResponse(
-      tx,
-      who.person_id,
-      {
-        ...input,
-        id: change.record_id,
-        work_order_id: work_order_id.toLowerCase(),
-        result_id: result_id.toLowerCase(),
-      },
-      {
-        siteId: change.site_id,
-        madeAt: deviceTime(change.made_at),
-        offline: change.made_offline === true,
-        late,
-      },
-    );
+    const ids = {
+      id: change.record_id,
+      work_order_id: work_order_id.toLowerCase(),
+      result_id: result_id.toLowerCase(),
+    };
+    const options = {
+      siteId: change.site_id,
+      madeAt: deviceTime(change.made_at),
+      offline: change.made_offline === true,
+      late,
+    };
+    let result: { error: string } | object;
+    if (entry.table === "checklist_finding_recheck") {
+      const input = parseFindingRecheckInput(rest);
+      if (!input) return refuse(change, "invalid", "bad_request");
+      result = await applyFindingRecheck(
+        tx,
+        who.person_id,
+        { ...input, ...ids },
+        options,
+      );
+    } else {
+      const input = parseFindingResponseInput(rest);
+      if (!input) return refuse(change, "invalid", "bad_request");
+      result = await applyFindingResponse(
+        tx,
+        who.person_id,
+        { ...input, ...ids },
+        options,
+      );
+    }
     if ("error" in result)
       return commandRefusal(change, result as WorkOrderCommandError);
     return {

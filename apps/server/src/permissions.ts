@@ -801,6 +801,13 @@ export const ROUTE_RULES = {
     actions: ["planWorkOrders", "startAndCompleteWork"],
     why: "a Planner, or someone who may record on the inspection, answers its findings (WO rule 22)",
   },
+  // Another reading for an abnormal one, or the waiver of that (#1703): judged
+  // on the inspection by `applyFindingRecheck`.
+  "POST /api/work-orders/:id/checklist/findings/:resultId/rechecks": {
+    kind: "anyOf",
+    actions: ["startAndCompleteWork", "closeWorkOrders"],
+    why: "someone who may record on the inspection reads it again; waiving that takes the right to Close (WO rule 12)",
+  },
   "GET /api/sites/:siteId/close-out-settings": read,
   "PUT /api/sites/:siteId/close-out-settings": {
     kind: "action",

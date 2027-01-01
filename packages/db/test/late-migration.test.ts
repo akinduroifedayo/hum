@@ -157,10 +157,13 @@ const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 // Guards every table that names a work order, the approval ones too.
 const ORDERS_UNDO = "0227_work_order_import_undo.sql";
+// A recheck of a finding's reading reads and extends the other two (#1703).
+const RECHECKS = "0264_checklist_recheck.sql";
 // Reads what ORDERS_UNDO adds to a work order (#1701).
 const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
+  RECHECKS,
 ];
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Uses 0169's link check (#1709).
@@ -173,7 +176,7 @@ const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const FAILED_COMPONENT = "0245_failed_component.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
-// In the order they run: 0258 comes between the other two.
+// In the order they run: 0258 comes between the first two.
 const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
   // Not an order main had, but the files allow it: 0238 and 0239 widen what
@@ -454,6 +457,14 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...FINDINGS_AND_STOPS, MACHINE_FEEDS, EXCEPTIONS].sort(),
     },
     {
+      name: "main with everything but the rechecks",
+      missing: [RECHECKS],
+    },
+    {
+      name: "the rechecks before the shortage fills and the coverage exceptions",
+      missing: ["0256_part_shortage_fill.sql", EXCEPTIONS],
+    },
+    {
       name: "the coverage exceptions before the inspection findings",
       missing: FINDINGS,
     },
@@ -540,7 +551,7 @@ describe("every order the restore's files can land in ends the same", () => {
           fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
       const older = await freshDatabase(dir);
       t.after(older.close);
-      assert.deepEqual(await migrate(older.pool), missing);
+      assert.deepEqual(await migrate(older.pool), [...missing].sort());
       assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
       assert.deepEqual(await migrate(older.pool), []);
     });

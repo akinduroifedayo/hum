@@ -183,6 +183,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
   ...record(
     "work",
     "agent_proposal",
+    "checklist_finding_recheck",
     "checklist_finding_response",
     "checklist_result",
     "checklist_signoff",

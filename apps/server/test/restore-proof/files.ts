@@ -568,6 +568,27 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       },
       made_offline: true,
     });
+    // Read again with no signal, still outside, then waived (#1703).
+    await push("fitter", {
+      table: "checklist_finding_recheck",
+      fields: {
+        work_order_id: belt,
+        result_id: high,
+        kind: "reading",
+        reading: 51.5,
+      },
+      made_offline: true,
+    });
+    await api(
+      "supervisor",
+      "POST",
+      on(belt, `checklist/findings/${high}/rechecks`),
+      {
+        id: randomUUID(),
+        kind: "waiver",
+        reason: "The belt is being replaced.",
+      },
+    );
 
     const checklist = await api("fitter", "GET", on(burner, "checklist"));
     for (const step of checklist.get("steps").list()) {
@@ -993,6 +1014,8 @@ async function assertStates(h: SyncHarness, site: string) {
     "checklist_result.made_offline": some,
     "checklist_finding_response.kind": ["link", "no_action"],
     "checklist_finding_response.made_offline": some,
+    "checklist_finding_recheck.kind": ["reading", "waiver"],
+    "checklist_finding_recheck.made_offline": some,
     "checklist_signoff.made_offline": ["false"],
     "comment.CASE WHEN work_order_id IS NOT NULL THEN 'work_order' WHEN request_id IS NOT NULL THEN 'request' WHEN asset_id IS NOT NULL THEN 'asset' ELSE 'purchase_order' END":
       ["asset", "purchase_order", "request", "work_order"],

@@ -30,6 +30,10 @@ describe("sync registry", () => {
         "checklist_finding_response",
         ["startAndCompleteWork", "planWorkOrders"],
       ],
+      [
+        "checklist_finding_recheck",
+        ["startAndCompleteWork", "closeWorkOrders"],
+      ],
       ["work_order_other_cost", "addOtherCost"],
       ["comment", "commentOnRecords"],
       ["comment_version", "commentOnRecords"],

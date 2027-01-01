@@ -260,6 +260,12 @@ export const WORK_ORDER_ADAPTERS = {
     review: { late: true },
     inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
   }),
+  // A recheck of an abnormal reading (#1703), late only for the same reason.
+  checklist_finding_recheck: defineTableAdapter("checklist_finding_recheck", {
+    push: { exactReplay: () => true },
+    review: { late: true },
+    inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
+  }),
   work_order_other_cost: defineTableAdapter("work_order_other_cost", {
     pull: { more: () => " || jsonb_build_object('amount', x.amount::text)" },
     review: entry,

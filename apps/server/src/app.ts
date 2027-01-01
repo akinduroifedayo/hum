@@ -82,6 +82,7 @@ import {
   parseConfirmRequest,
   parseCostLinesQuery,
   parseDowntimeCommand,
+  parseFindingRecheckInput,
   parseFindingResponseInput,
   parseFlagCommand,
   parseHoldCommand,
@@ -3536,6 +3537,34 @@ export function createApp({
         return checklistAnswer(
           c,
           await workOrders.checklists.answerFinding(req.personId, req.id, {
+            ...input,
+            id: id.toLowerCase(),
+            result_id: resultId.toLowerCase(),
+          }),
+          201,
+        );
+      },
+    );
+
+    app.post(
+      "/api/work-orders/:id/checklist/findings/:resultId/rechecks",
+      async (c) => {
+        const req = await workOrderRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const resultId = c.req.param("resultId");
+        const body = await readBody(c);
+        const { id, ...rest } = isObject(body) ? body : {};
+        const input = parseFindingRecheckInput(rest);
+        if (
+          !UUID.test(resultId) ||
+          typeof id !== "string" ||
+          !UUID.test(id) ||
+          !input
+        )
+          return workOrderError(c, { error: "bad_request" });
+        return checklistAnswer(
+          c,
+          await workOrders.checklists.recheckFinding(req.personId, req.id, {
             ...input,
             id: id.toLowerCase(),
             result_id: resultId.toLowerCase(),

@@ -720,6 +720,8 @@ export const server = {
   "server.audit.checkpointAction.skipped": "Checkpoint skipped",
   "server.audit.findingAction.linked": "Work order linked to finding",
   "server.audit.findingAction.noAction": "Finding needs no action",
+  "server.audit.findingAction.rechecked": "Recheck reading recorded",
+  "server.audit.findingAction.waived": "Recheck waived",
   "server.audit.actionOf.73": "Checklist template saved",
   "server.audit.actionOf.74": "Checklist template retired",
   "server.audit.actionOf.75": "Checklist template brought back",

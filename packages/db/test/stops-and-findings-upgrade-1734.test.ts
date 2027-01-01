@@ -19,6 +19,8 @@ const STOPS = "0258_stop_without_work_order.sql";
 const FINDINGS = [
   "0257_checklist_findings.sql",
   "0260_checklist_first_answer.sql",
+  // Extends both (#1703).
+  "0264_checklist_recheck.sql",
 ];
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 const TABLES = [
@@ -229,7 +231,7 @@ for (const [name, missing, first, added] of [
   ],
   [
     "an install with the stops takes the findings and the exceptions",
-    [...FINDINGS, EXCEPTIONS],
+    [...FINDINGS, EXCEPTIONS].sort(),
     async (p: Plant) => {
       await p.linkedStop();
       await p.stopAlone();

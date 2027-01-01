@@ -431,6 +431,25 @@ const REGISTRY = [
     needs: ["startAndCompleteWork", "planWorkOrders"],
     addOnly: true,
   },
+  // Another reading for an abnormal one, or the waiver of that (#1703): only
+  // ever added. Judged by `applyFindingRecheck`: a waiver takes the right to
+  // Close. A phone from before it keeps the rows unread and shows the finding
+  // still open.
+  {
+    table: "checklist_finding_recheck",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "result_id",
+      "kind",
+      "reading",
+      "reason",
+      "recorded_at",
+    ],
+    needs: ["startAndCompleteWork", "closeWorkOrders"],
+    addOnly: true,
+  },
   // An other cost on a work order (#416, rule 5): only ever added, from a
   // phone with no signal too, judged by `applyOtherCost`. One after Close or
   // Cancel waits in the review queue. A Supervisor's correction is online only.

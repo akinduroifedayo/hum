@@ -177,6 +177,8 @@ function section(
                     responsible_id: null,
                     decision: null,
                     answer_id: null,
+                    rechecks: [],
+                    settled_by: null,
                   } satisfies ChecklistFinding,
                 ]
               : [],

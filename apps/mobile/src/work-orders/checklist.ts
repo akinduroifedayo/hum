@@ -13,9 +13,11 @@ import {
   checklistState,
   checklistStepOf,
   checklistValueOf,
+  type FindingRecheck,
   type FindingResponse,
   type FindingResponseInput,
   findingIn,
+  findingRecheckOf,
   findingResponseOf,
   type LateChecklistResult,
   MAX_READING,
@@ -46,6 +48,7 @@ const STEP = "checklist_step";
 const RESULT = "checklist_result";
 const SIGNOFF = "checklist_signoff";
 const RESPONSE = "checklist_finding_response";
+const RECHECK = "checklist_finding_recheck";
 
 export type ChecklistOrder = { id: string; site_id: string; status?: string };
 type Order = ChecklistOrder;
@@ -93,6 +96,10 @@ export interface ChecklistOnPhone {
    * microsecond: a work order's own `created_at` stops at the millisecond.
    */
   raisedAt: ReadonlyMap<string, string>;
+  /** Later readings and waivers of its abnormal readings (#1703), but for a refused one. */
+  rechecks: readonly FindingRecheck[];
+  /** Beside a recheck, each work order's moves, as Hum and then this phone made them. */
+  moves: ReadonlyMap<string, NonNullable<ChecklistFindingWork["moves"]>>;
   /**
    * Per step id, this phone's answers that Hum refused, oldest first. By step,
    * as another person's result can be the finding they were not taken for.
@@ -220,6 +227,24 @@ export function checklistOf(
           pending: [],
         };
   for (const [id, sync] of answers.pending) pending.set(id, sync);
+  const rechecks: FindingRecheck[] = [];
+  if (found)
+    for (const { record, sync, refusal } of withSync(
+      store,
+      RECHECK,
+      order.id,
+    )) {
+      const recheck = findingRecheckOf({
+        created_by: me.id,
+        recorded_by_name: me.name,
+        ...record.data,
+        id: record.id,
+        site_id: record.site_id,
+      });
+      if (!recheck || refusal) continue;
+      rechecks.push(recheck);
+      if (sync !== "synced") pending.set(recheck.id, sync);
+    }
   const state = checklistState({
     steps: stepsHoldingComplete(steps, route.checkpoints, route.results),
     results,
@@ -260,6 +285,8 @@ export function checklistOf(
             )
         : [],
     ),
+    rechecks,
+    moves: rechecks.length > 0 ? movesOf(store) : new Map(),
     refusedAnswers: answers.refused,
     signoffIssue: failedSignoff
       ? {
@@ -560,6 +587,41 @@ function answersOf(
   };
 }
 
+/** Each work order's moves (#1703), and a Complete made here that Hum hasn't answered. */
+function movesOf(store: DeviceStore): ChecklistOnPhone["moves"] {
+  const moves = new Map<string, { to: string; at: string }[]>();
+  const add = (id: unknown, to: unknown, at: unknown) => {
+    if (
+      typeof id !== "string" ||
+      typeof to !== "string" ||
+      typeof at !== "string"
+    )
+      return;
+    const known = moves.get(id);
+    if (known) known.push({ to, at });
+    else moves.set(id, [{ to, at }]);
+  };
+  for (const { data } of store
+    .records("work_order_event")
+    .sort((a, b) => Number(a.data.sync_seq) - Number(b.data.sync_seq))) {
+    // When it was made, as Hum reads it: never later than it arrived.
+    const { made_at, created_at } = data;
+    const sooner =
+      typeof made_at === "string" &&
+      Date.parse(made_at) < Date.parse(String(created_at));
+    add(data.work_order_id, data.to_status, sooner ? made_at : created_at);
+  }
+  for (const { change, receipt } of store.outbox())
+    if (
+      change.table === "work_order" &&
+      change.op === "command" &&
+      change.fields.kind === "complete" &&
+      !receipt
+    )
+      add(change.record_id, "complete", change.made_at);
+  return moves;
+}
+
 type StepWork = Pick<
   ChecklistFindingWork,
   "id" | "status" | "lead_id" | "follow_up_step_id"
@@ -569,6 +631,11 @@ type StepWork = Pick<
   refused_create?: true;
 };
 
+type FindingsOnPhone = Pick<
+  ChecklistOnPhone,
+  "steps" | "results" | "responses" | "raisedAt" | "rechecks" | "moves"
+>;
+
 /**
  * Per step id, its finding (#1701) and the work shown at it: follow-ups
  * raised from the step, then work linked to it, then follow-ups Hum refused.
@@ -576,10 +643,7 @@ type StepWork = Pick<
  * follow-up only shows, and never decides which answer stands.
  */
 export function stepAnswers<W extends StepWork>(
-  checklist: Pick<
-    ChecklistOnPhone,
-    "steps" | "results" | "responses" | "raisedAt"
-  >,
+  checklist: FindingsOnPhone,
   orders: readonly W[],
   workOrderId: string,
 ): {
@@ -612,6 +676,7 @@ export function stepAnswers<W extends StepWork>(
             {
               ...w,
               created_at: checklist.raisedAt.get(w.id) ?? w.created_at ?? null,
+              moves: checklist.moves.get(w.id) ?? [],
             },
           ],
     ),
@@ -624,10 +689,7 @@ export function stepAnswers<W extends StepWork>(
  * may have learned of its answer while the form was open.
  */
 export function followUpProblem<W extends StepWork>(
-  checklist: Pick<
-    ChecklistOnPhone,
-    "steps" | "results" | "responses" | "raisedAt"
-  >,
+  checklist: FindingsOnPhone,
   orders: readonly W[],
   raised: { follow_up_of: string; follow_up_step_id: string },
 ): "stepLinked" | "stepDecided" | null {
@@ -637,7 +699,9 @@ export function followUpProblem<W extends StepWork>(
     raised.follow_up_of,
   ).findings.get(raised.follow_up_step_id);
   if (finding?.work_order_id) return "stepLinked";
-  return finding?.decision ? "stepDecided" : null;
+  return finding?.decision || finding?.status === "waived"
+    ? "stepDecided"
+    : null;
 }
 
 export type AnswerFindingResult =
@@ -683,7 +747,8 @@ export function answerFinding<W extends StepWork>(
   }
   if (input.kind === "no_action" && finding.kind === "reading")
     return { ok: false, problem: "needs_recheck" };
-  if (finding.decision) return { ok: false, problem: "decided" };
+  if (finding.decision || finding.status === "waived")
+    return { ok: false, problem: "decided" };
   if (input.kind === "link") {
     const linked = orders.find((w) => w.id === input.linked_work_order_id);
     if (!linked || linked.id === order.id || !mayLinkTo(linked.status))

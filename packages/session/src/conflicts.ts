@@ -271,6 +271,10 @@ export function correctionFor(table: string, field: string): Correction | null {
 const FIELD_LABELS: Record<string, Record<string, string>> = perLanguage(
   () => ({
     checklist_finding_response: { reason: t("session.findings.reason") },
+    checklist_finding_recheck: {
+      reading: t("session.findings.recheck"),
+      reason: t("session.findings.waiverReason"),
+    },
     location: {
       name: t("session.conflicts.FIELD_LABELS.location.name"),
       code: t("session.conflicts.FIELD_LABELS.location.code"),
