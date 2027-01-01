@@ -146,6 +146,23 @@ export class PageChanges {
 const byReader = ({ width, height }: PointerEvent) =>
   width === 0 && height === 0;
 
+/** A key that is held, and what it began on. */
+type Held = Began & Ending & { key: string; code: string };
+/** What it is held on is there for something else now, or can't be pressed. */
+const isStale = ({ control, meant }: Held) =>
+  control !== null && meant !== meaning(control);
+
+/**
+ * Has what a key is held on hear that it was let go somewhere else. A part of
+ * React Aria acts as the key comes up, and never ends its press if it hears of
+ * none: it looks pressed, and the next key to come up would act on it. It
+ * listens on the document, and so does nothing that this could press.
+ */
+const letGo = ({ control, key, code }: Held) =>
+  control?.ownerDocument?.dispatchEvent(
+    new KeyboardEvent("keyup", { key, code }),
+  );
+
 /** Once all that the browser is doing now is done. */
 function afterThis(then: () => void) {
   const { port1, port2 } = new MessageChannel();
@@ -225,7 +242,7 @@ export function watchPresses(
   // A press can end in ways the page never hears. So neither of these says that
   // it still goes on: only `clicks` does, from when its click can come.
   let press: (Began & Ending & { pointer: number }) | null = null;
-  let key: (Began & Ending & { code: string }) | null = null;
+  const keys = new Map<string, Held>();
   const clicksNow = (ended: Ending) => {
     ended.clicks = true;
     after(() => {
@@ -242,7 +259,7 @@ export function watchPresses(
       const { target, pointerId, isPrimary, button } = event;
       // A second finger has no click of its own.
       if (isPrimary === false) return;
-      press = key = null;
+      press = null;
       // Nor has any button but the first.
       if (button > 0 || byReader(event)) return;
       press = { ...begin(target), pointer: pointerId, clicks: false };
@@ -270,7 +287,10 @@ export function watchPresses(
     dragstart: callOff,
     blur({ target }: FocusEvent) {
       // To another window, which hears how it ends.
-      if (target === on) press = key = null;
+      if (target !== on) return;
+      press = null;
+      for (const held of keys.values()) letGo(held);
+      keys.clear();
     },
     // A finger's comes once it lifts, and would take focus to what is there.
     mousedown(event: MouseEvent) {
@@ -284,31 +304,42 @@ export function watchPresses(
       const control = controlOf(target);
       if (!repeat) {
         press = null;
-        key = { ...begin(target), code, clicks: false };
+        const held = { ...begin(target), key: event.key, code, clicks: false };
+        keys.set(code, held);
         if (
           !control ||
           !changes ||
           changes.meant(control, beganAt(event), null)
         )
           return;
-        key.control = null;
+        held.control = null;
         drop(event);
-      } else if (control && !(key?.code === code && same(key, control)))
-        drop(event);
+      } else if (control) {
+        const held = keys.get(code);
+        if (!held || !same(held, control)) drop(event);
+      }
     },
     keyup(event: KeyboardEvent) {
-      const ended = key;
-      if (!ended || ended.code !== event.code) return;
-      if (ended.code !== "Space") {
-        key = null;
+      // A Mac doesn't tell of a key let go with this one down. React Aria takes
+      // them all as let go now.
+      if (event.key === "Meta") {
+        for (const held of keys.values()) if (isStale(held)) letGo(held);
         return;
       }
+      const ended = keys.get(event.code);
+      if (!ended) return;
       // Space presses as it comes up, just after this.
-      if (!ended.control) drop(event);
+      const isSpace = ended.code === "Space";
+      if (isStale(ended)) {
+        drop(event);
+        letGo(ended);
+      } else if (isSpace && !ended.control) drop(event);
+      const forget = () => {
+        if (keys.get(ended.code) === ended) keys.delete(ended.code);
+      };
+      if (!isSpace) return forget();
       ended.clicks = true;
-      after(() => {
-        if (key === ended) key = null;
-      });
+      after(forget);
     },
     click(event: PointerEvent) {
       const control = controlOf(event.target);
@@ -330,7 +361,10 @@ export function watchPresses(
             );
         }
         press = null;
-      } else if (key?.clicks && key.control === control && !same(key, control))
+        return;
+      }
+      const space = keys.get("Space");
+      if (space?.clicks && space.control === control && isStale(space))
         drop(event);
     },
   };
