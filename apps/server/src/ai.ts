@@ -591,17 +591,23 @@ type Unsent = Exclude<AiSendResult, { sent: true }>;
  * one of them is switched or the destination moves, so off and on again still
  * reads as a change, and when a restore makes this another install. Another
  * feature or a new key for the same destination leaves it. `site` is SQL.
+ * With `anywhere`, moving the destination leaves it too.
  */
 export function aiPeriodSql(
   site: string,
   features: readonly AiFeature[],
+  anywhere = false,
 ): string {
   // What an entry's row meant; before the first, what having none means.
   const moved = (read: (row: string) => string) =>
     `${read("e.before_value")} IS DISTINCT FROM ${read("e.after_value")}`;
   const changes = [
-    moved((row) => `coalesce(${row} ->> 'mode', 'on')`),
-    moved((row) => `${row} ->> 'profile_id'`),
+    ...(anywhere
+      ? [moved((row) => `coalesce(${row} ->> 'mode', 'on') = 'off'`)]
+      : [
+          moved((row) => `coalesce(${row} ->> 'mode', 'on')`),
+          moved((row) => `${row} ->> 'profile_id'`),
+        ]),
     ...features.map((feature) =>
       moved(
         (row) =>
@@ -621,9 +627,10 @@ export async function aiPeriod(
   db: Db,
   siteId: string,
   features: readonly AiFeature[],
+  anywhere = false,
 ): Promise<string> {
   const { rows } = await db.query<{ period: string }>(
-    `SELECT ${aiPeriodSql("$1", features)} AS period`,
+    `SELECT ${aiPeriodSql("$1", features, anywhere)} AS period`,
     [siteId],
   );
   return rows[0]?.period ?? "";
@@ -757,8 +764,15 @@ export function createAiGateway({
         return action ? [{ each, action }] : [];
       });
 
-      /** Holds the settings, and says where this may go now or why nowhere. */
-      async function allowed(client: PoolClient): Promise<
+      /**
+       * Holds the settings, and says where this may go now or why nowhere.
+       * `after` it was sent, a move to another destination takes nothing from a
+       * person who was shown the one that answered (#1486).
+       */
+      async function allowed(
+        client: PoolClient,
+        after = false,
+      ): Promise<
         | {
             policy: Extract<Policy, { kind: "ready" }>;
             data: AiPayload;
@@ -795,7 +809,10 @@ export function createAiGateway({
               return no("not_allowed");
           // Of the same row and policy the request below uses.
           for (const { each } of guarded)
-            if (disclosure !== disclosureId(config, siteId, row, each))
+            if (
+              !after &&
+              disclosure !== disclosureId(config, siteId, row, each)
+            )
               return no("changed");
         }
         if (sessionId) {
@@ -808,7 +825,7 @@ export function createAiGateway({
         return {
           policy,
           data: payload.data,
-          period: await aiPeriod(client, siteId, features),
+          period: await aiPeriod(client, siteId, features, guarded.length > 0),
         };
       }
 
@@ -863,7 +880,7 @@ export function createAiGateway({
       // The settings were held only until the headers came. What may not be
       // shown from here on is dropped, and nothing of it is logged.
       const recheck = async (client: PoolClient): Promise<Unsent | null> => {
-        const now = await allowed(client);
+        const now = await allowed(client, true);
         if (!("sent" in now))
           return now.period === period
             ? null

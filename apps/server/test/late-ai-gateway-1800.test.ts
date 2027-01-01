@@ -190,13 +190,11 @@ describe("AI goes off after the headers", () => {
       request_path: "/run",
       no_training: true,
     });
-    const local = gatedAi(
-      h.appPool,
-      parseAiConfig(
-        { local_servers: [server("line-model"), server("plant-model")] },
-        { HUM_AI_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") },
-      ),
+    const LOCAL = parseAiConfig(
+      { local_servers: [server("line-model"), server("plant-model")] },
+      { HUM_AI_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") },
     );
+    const local = gatedAi(h.appPool, LOCAL);
     const pointAt = (id: string) =>
       withActor(h.appPool, h.admin, async (tx) => {
         const { rows } = await tx.client.query<{ id: string }>(
@@ -217,6 +215,35 @@ describe("AI goes off after the headers", () => {
     local.at("afterHeaders", () => pointAt("plant-model"));
     assert.equal(reasonOf(await asked()), "withheld");
     assert.equal(reasonOf(await asked()), "sent");
+
+    // Sam was shown the one that answered, so a move alone leaves it (#1486).
+    await set({ features: { import_matching: true } });
+    const service = createAiService({
+      pool: h.appPool,
+      config: LOCAL,
+      fetch: async () => new Response(),
+    });
+    const shown = async () => {
+      const view = await service.view(sam, site);
+      const disclosure = "import_disclosure" in view && view.import_disclosure;
+      assert.ok(disclosure);
+      return local.gateway.send(
+        site,
+        "ask_hum",
+        { question: "Why?" },
+        undefined,
+        sam,
+        disclosure,
+        ["import_matching"],
+      );
+    };
+    local.at("afterHeaders", () => pointAt("line-model"));
+    assert.equal(reasonOf(await shown()), "sent");
+    local.at("afterHeaders", async () => {
+      await set({ mode: "off" });
+      await pointAt("plant-model");
+    });
+    assert.equal(reasonOf(await shown()), "withheld", "off in between");
   });
 
   it("is withheld from a sender who lost the role, or whose session ended", async () => {
