@@ -159,3 +159,13 @@ web,reports/work/WorkJobs.tsx,refresh the figures and moves,OP-258 OP-260,,WorkJ
 web,reports/work/WorkJobs.tsx,open its work order,OP-140,,WorkJobs,WorkJobs:onClick+onKeyDown+onSelectionChange,readSiteRecords,web unverified
 web,reports/work/WorkReportPage.tsx,export the figures,OP-105,,WorkReportPage,WorkReportPage:onClick,readSiteRecords,web unverified
 web,reports/work/WorkReportPage.tsx,refresh the figures and moves,OP-258 OP-260,,WorkReportPage,WorkReportPage:onClick,readSiteRecords,web unverified
+mobile,reports/WorkReportScreen.tsx,choose a period,OP-258,,DatesControl,DatesControl:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportScreen.tsx,open the moves behind a figure,OP-099 OP-260,,OpenRow,OpenRow:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportScreen.tsx,show every row of the table,OP-258,,OpenRow,OpenRow:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportScreen.tsx,open the work orders behind a count,OP-099 OP-140 OP-659,,OpenRow,OpenRow:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportScreen.tsx,open the backlog,OP-173,,OpenRow,OpenRow:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportScreen.tsx,open this week's plan,OP-047,,OpenRow,OpenRow:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportSheets.tsx,choose which moves show or show more,OP-260,,WorkJobsSheet,WorkJobsSheet:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportSheets.tsx,refresh the figures and moves,OP-258 OP-260,,WorkJobsSheet Told,WorkJobsSheet:onPress Told:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportSheets.tsx,open its work order,OP-140,,WorkJobsSheet Job,WorkJobsSheet:onPress Job:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/WorkReportSheets.tsx,choose a period or pick dates,OP-258,,WorkDatesSheet EndField Calendar,WorkDatesSheet:onPress EndField:onPress Calendar:onPress,readSiteRecords,ios unverified | android unverified
