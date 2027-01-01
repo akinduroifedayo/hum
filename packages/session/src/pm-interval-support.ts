@@ -917,7 +917,9 @@ export function intervalSupported(
       if (cited && (sure === 1 || silent)) {
         const work = settled(title) ? title.work : cited.work;
         const backed = named({ ...cited, work });
-        sure = backed > 1 ? backed : 0;
+        // Cited words that name nothing can't say whose the interval is.
+        const names = cited.things.size > 0 || title.things.size === 0;
+        sure = names && backed > 1 ? backed : 0;
       }
       known.set(other, sure);
     }

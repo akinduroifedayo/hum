@@ -1272,6 +1272,22 @@ describe("only the PM's own component supports it", () => {
         "Belt inspection",
         "Belt",
       ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect every 30 days.",
+        "Belt inspection",
+        "Maintenance schedule",
+      ],
+      [
+        false,
+        30,
+        "every 30 days",
+        "Inspect every 30 days.",
+        "Belt inspection",
+        "",
+      ],
       [false, 30, "every 30 days", LONE, "Revisión de la correa", ""],
       [
         true,
