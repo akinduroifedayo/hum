@@ -59,6 +59,26 @@ export const MACHINE_WORDS_MAX = 100;
 /** The most events one delivery holds. */
 export const MACHINE_BATCH_MAX = 100;
 
+/**
+ * How far back late data is taken (#1737): an event, or a sender's word that it
+ * has sent everything, from longer ago than this repairs no history. A week
+ * covers an outage over a long weekend.
+ */
+export const MACHINE_REPLAY_DAYS = 7;
+export const MACHINE_REPLAY_MS = MACHINE_REPLAY_DAYS * 86_400_000;
+/**
+ * How soon after it happened an event must arrive to be live. It is also how
+ * far ahead a sender's clock may run, since one may be as far behind.
+ */
+export const MACHINE_LIVE_MS = 5 * 60_000;
+/** The longest window one coverage read answers. */
+export const MACHINE_COVERAGE_MAX_MS = 31 * 86_400_000;
+/** The longest time between heartbeats an Admin can set, and the shortest. */
+export const MACHINE_HEARTBEAT_MIN = 10;
+export const MACHINE_HEARTBEAT_MAX = 86_400;
+/** The most periods one heartbeat holds. */
+export const MACHINE_PERIODS_MAX = 100;
+
 /** What one signal means: everything a new version of it can change. */
 export interface MachineMapping {
   asset_id: string;
@@ -161,12 +181,16 @@ export type MachineHeldReason =
   | "quality_uncertain"
   | "quality_bad"
   | "unit_missing"
-  | "unit_uncertain";
+  | "unit_uncertain"
+  /** No approved mapping is known to have been in force when it happened. */
+  | "mapping_not_in_force";
 export type MachineRejectedReason =
   | "unknown_signal"
   | "asset_unavailable"
   | "time_invalid"
   | "time_ahead"
+  /** It happened longer ago than `MACHINE_REPLAY_MS`. */
+  | "time_too_old"
   | "value_invalid"
   | "value_not_set_up"
   | "unit_wrong";
@@ -176,6 +200,24 @@ export type MachineRefusedReason =
   | "event_invalid"
   | "event_id_reused"
   | "signal_not_approved";
+
+/**
+ * Whether an accepted event was the signal's newest and recent when it came.
+ * Only a `live` one may ever start an action. A `late` one is history.
+ */
+export type MachineArrival = "live" | "late";
+
+/**
+ * What kind of evidence an event is. Only `live` and `late` are valid.
+ * `unrecorded` was accepted before Hum kept which of the two it was, so it is
+ * never live. `test` never reaches a machine's records.
+ */
+export type MachineEvidence =
+  | MachineArrival
+  | "unrecorded"
+  | "held"
+  | "rejected"
+  | "test";
 
 /** An event as it came, but for its ID. */
 export interface MachineSent {
@@ -254,6 +296,7 @@ export interface MachineEventView {
   observed_at: string | null;
   received_at: string;
   result: MachineResult;
+  evidence: Exclude<MachineEvidence, "test">;
   reason: MachineReason | null;
   read_with: MachineReadWith | null;
   asset: { id: string; code: string; name: string } | null;
@@ -283,6 +326,7 @@ export interface MachineTestView {
   received_at: string;
   observed_at: string | null;
   result: MachineResult;
+  evidence: "test";
   reason: MachineReason | null;
   read_with:
     | (Omit<MachineReadWith, "created_at"> & {
@@ -319,6 +363,109 @@ export interface MachineSender {
   id: string;
   name: string;
   keys: string[];
+}
+
+/** What a sender says about a period it may have lost touch in (#1737). */
+export const machinePeriodSays = ["sent", "lost"] as const;
+/**
+ * `sent`: it was collecting all through the period and has sent every event.
+ * `lost`: what happened then can't be sent any more.
+ */
+export type MachinePeriodSays = (typeof machinePeriodSays)[number];
+
+export type MachinePeriodRefused =
+  | "period_invalid"
+  | "period_id_reused"
+  | "period_ahead"
+  | "period_too_old";
+
+/** One answer for each period of a heartbeat, in its order. */
+export interface MachinePeriodReceipt {
+  /** Null when the period had no usable ID. */
+  period_id: string | null;
+  result: "saved" | "refused";
+  reason: MachinePeriodRefused | null;
+  message: string | null;
+  /** The part that counts: all of it, or what late data still reaches back to. */
+  counts: { from: string; until: string } | null;
+  received_at: string | null;
+  repeated: boolean;
+}
+
+export interface MachineHeartbeatReceipt {
+  /**
+   * `counted` shows the sender was there. `late` was sent longer ago than the
+   * time Hum expects a heartbeat in, and `ahead` by a clock more than 5 minutes
+   * ahead, so neither shows it is there now. `not_expected`: no Admin set how
+   * often this feed sends one.
+   */
+  heartbeat: "counted" | "late" | "ahead" | "not_expected";
+  received_at: string;
+  periods: MachinePeriodReceipt[];
+}
+
+/**
+ * Whether the sender is there. It says nothing about a machine.
+ * `off`: the feed isn't on. `unknown`: no heartbeat is expected, so silence
+ * can't be told from a lost connection. `missing`: none came in time.
+ * `connected`: one did, and a feed with no events then is quiet and healthy.
+ */
+export type MachineHealthState = "off" | "unknown" | "missing" | "connected";
+
+export interface MachineSpan {
+  from: string;
+  until: string;
+}
+/** Time with no evidence that everything the machines sent is here. */
+export interface MachineGap {
+  from: string;
+  /** Null when it is still going on. */
+  until: string | null;
+  /**
+   * `missed`: no heartbeat in time. `not_expected`: none was asked for.
+   * `lost`: the sender says so. `off`: the feed wasn't on, which includes the
+   * time between a backup and its restore.
+   */
+  cause: "missed" | "not_expected" | "lost" | "off";
+  /** The sender can still fill it with late data. False for good otherwise. */
+  can_fill: boolean;
+}
+
+export interface MachineSignalCoverage {
+  signal_id: string;
+  name: string;
+  /** When each approved mapping was in force. Null `until`: it still is. */
+  in_force: { mapping: number; from: string; until: string | null }[];
+  /** The last accepted reading by when it happened, never stretched past it. */
+  last_valid: {
+    reading: MachineReading;
+    observed_at: string;
+    evidence: MachineArrival | "unrecorded";
+    mapping: number;
+  } | null;
+}
+
+/** What is known of one feed in one window (#1737). */
+export interface MachineCoverage extends MachineSpan {
+  as_of: string;
+  /** How the sender is now, whatever the window. */
+  health: {
+    state: MachineHealthState;
+    heartbeat_seconds: number | null;
+    last_heartbeat_at: string | null;
+    /** When an event last arrived, whatever Hum made of it. */
+    last_received_at: string | null;
+  };
+  covered: MachineSpan[];
+  gaps: MachineGap[];
+  /** From here to now the next heartbeat isn't due yet: neither covered nor a gap. */
+  waiting_from: string | null;
+  /** The sender was heard again at `at`. It proves nothing about a machine. */
+  reconnects: { lost_at: string; at: string }[];
+  /** Events that happened in the window, or arrived in it when their time can't be used. */
+  events: Record<Exclude<MachineEvidence, "test">, number>;
+  signals: MachineSignalCoverage[];
+  last_valid_at: string | null;
 }
 
 export type MachineFeedError =
@@ -361,6 +508,8 @@ export function machineReasonText(
       return t("session.machine-feeds.reason.unitUncertain", {
         unit: units.sent ?? "",
       });
+    case "mapping_not_in_force":
+      return t("session.machine-feeds.reason.mappingNotInForce");
     case "unknown_signal":
       return t("session.machine-feeds.reason.unknownSignal");
     case "asset_unavailable":
@@ -369,6 +518,10 @@ export function machineReasonText(
       return t("session.machine-feeds.reason.timeInvalid");
     case "time_ahead":
       return t("session.machine-feeds.reason.timeAhead");
+    case "time_too_old":
+      return t("session.machine-feeds.reason.timeTooOld", {
+        days: MACHINE_REPLAY_DAYS,
+      });
     case "value_invalid":
       return t("session.machine-feeds.reason.valueInvalid");
     case "value_not_set_up":
@@ -388,5 +541,21 @@ export function machineReasonText(
       return t("session.machine-feeds.reason.eventIdReused");
     case "signal_not_approved":
       return t("session.machine-feeds.reason.signalNotApproved");
+  }
+}
+
+/** Why a period a sender told of wasn't saved. */
+export function machinePeriodText(reason: MachinePeriodRefused): string {
+  switch (reason) {
+    case "period_invalid":
+      return t("session.machine-feeds.period.invalid");
+    case "period_id_reused":
+      return t("session.machine-feeds.period.idReused");
+    case "period_ahead":
+      return t("session.machine-feeds.period.ahead");
+    case "period_too_old":
+      return t("session.machine-feeds.period.tooOld", {
+        days: MACHINE_REPLAY_DAYS,
+      });
   }
 }

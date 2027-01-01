@@ -115,7 +115,7 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
     }),
   );
   const on = await turnedOn("Line gateway", Object.keys(signals));
-  const observed_at = new Date(Date.now() - 60_000).toISOString();
+  const observed_at = new Date().toISOString();
   const temp = { signal: "temp", observed_at, unit: "°C", quality: "good" };
   const good = { ...temp, event_id: "g-1", value: 71.5 };
   const send = (path: string, events: unknown[]) =>

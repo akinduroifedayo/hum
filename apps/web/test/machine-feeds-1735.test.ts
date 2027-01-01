@@ -96,6 +96,7 @@ const event: MachineEventView = {
   observed_at: "2026-12-03T14:05:00.000Z",
   received_at: "2026-12-03T14:07:12.000Z",
   result: "accepted",
+  evidence: "live",
   reason: null,
   read_with: { ...temperature, number: 1, created_at: "2026-12-03T13:00:00Z" },
   asset: { id: "a1", code: "AST-0001", name: "Drive Motor M-304" },
@@ -145,6 +146,7 @@ describe("machine feeds, in words", () => {
   it("reads a test back as the sketch does", () => {
     const test = {
       ...event,
+      evidence: "test" as const,
       read_with: {
         ...temperature,
         number: 1,

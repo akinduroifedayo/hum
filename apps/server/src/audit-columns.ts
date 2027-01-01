@@ -1251,6 +1251,7 @@ export const AUDIT_COLUMNS = perLanguage(
           off: webText("web.machineFeeds.state.off"),
           restored: webText("web.machineFeeds.state.restored"),
         }),
+        heartbeat_seconds: count(webText("web.machineFeeds.audit.heartbeat")),
       },
       machine_signal: {
         ...RECORD,

@@ -2,18 +2,31 @@ import { randomUUID } from "node:crypto";
 import { withActor } from "@hum/db";
 import {
   MACHINE_BATCH_MAX,
+  type MachineHeartbeatReceipt,
   type MachineMapping,
+  type MachinePeriodReceipt,
+  type MachinePeriodRefused,
   type MachineReason,
   type MachineReceipt,
   type MachineReceipts,
   type MachineResult,
   type MachineSent,
+  machinePeriodText,
   machineReasonText,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, personRoles } from "./access.ts";
 import type { AgentCaller } from "./agents.ts";
-import { interpret, readSent } from "./machine-mapping.ts";
+import { arrivalOf, countedPart, inForceAt } from "./machine-coverage.ts";
+import {
+  AHEAD_MS,
+  interpret,
+  readHeartbeat,
+  readSent,
+  type SentPeriod,
+  timeOf,
+} from "./machine-mapping.ts";
+import { setupOf } from "./machine-setup.ts";
 
 /**
  * What a gateway sends with its integration's key (#1735). A delivery is one
@@ -33,6 +46,13 @@ interface SignalRow extends MachineMapping {
   mapping_id: string;
   approved: boolean;
   asset_in_use: boolean;
+  /** When its newest accepted event happened. */
+  newest: Date | null;
+}
+
+interface FeedRow {
+  state: string;
+  heartbeat_seconds: number | null;
 }
 
 interface SavedRow {
@@ -95,7 +115,7 @@ async function hold(
   { agentId, keyId }: AgentCaller,
   siteId: string,
   feedId: string,
-): Promise<{ state: string }> {
+): Promise<FeedRow> {
   await client.query(
     `SELECT 1 FROM person WHERE id = $1::uuid
        OR id = (SELECT acts_for_id FROM agent WHERE id = $1::uuid)
@@ -127,8 +147,8 @@ async function hold(
   )
     return refuse("not_found");
   // One delivery to a feed at a time, so the same event sent twice at once is saved once.
-  const feed = await client.query<{ state: string }>(
-    `SELECT f.state FROM machine_feed f
+  const feed = await client.query<FeedRow>(
+    `SELECT f.state, f.heartbeat_seconds FROM machine_feed f
      JOIN site s ON s.id = f.site_id AND s.deleted_at IS NULL
      WHERE f.id = $1 AND f.site_id = $2 AND f.sender_id = $3 AND f.deleted_at IS NULL
      FOR NO KEY UPDATE OF f`,
@@ -149,13 +169,33 @@ export async function signalsNamed(
   const { rows } = await client.query<SignalRow>(
     `SELECT s.id, s.name, s.asset_id, s.meaning, s.measures, s.unit, s.words, s.mapping,
             m.id AS mapping_id, s.approved IS NOT DISTINCT FROM s.mapping AS approved,
-            a.deleted_at IS NULL AND a.state <> 'retired' AS asset_in_use
+            a.deleted_at IS NULL AND a.state <> 'retired' AS asset_in_use,
+            (SELECT e.observed_at FROM machine_event e
+             WHERE e.signal_id = s.id AND e.asset_id = s.asset_id AND e.result = 'accepted'
+             ORDER BY e.observed_at DESC LIMIT 1) AS newest
      FROM machine_signal s JOIN asset a ON a.id = s.asset_id
      JOIN machine_mapping m ON m.signal_id = s.id AND m.number = s.mapping
      WHERE s.feed_id = $1 AND s.deleted_at IS NULL AND s.name = ANY($2::text[])`,
     [feedId, names],
   );
   return new Map(rows.map((row) => [row.name, row]));
+}
+
+/** One mapping a signal had before, as it was then, with its asset as it is now. */
+async function mappingWas(
+  client: PoolClient,
+  signal: SignalRow,
+  number: number,
+): Promise<SignalRow> {
+  const { rows } = await client.query<Partial<SignalRow>>(
+    `SELECT m.id AS mapping_id, m.number AS mapping, m.asset_id, m.meaning, m.measures, m.unit, m.words,
+            a.deleted_at IS NULL AND a.state <> 'retired' AS asset_in_use
+     FROM machine_mapping m JOIN asset a ON a.id = m.asset_id
+     WHERE m.signal_id = $1 AND m.number = $2`,
+    [signal.id, number],
+  );
+  if (!rows[0]) throw new Error("machine_mapping_missing");
+  return { ...signal, ...rows[0] };
 }
 
 const receiptOf = (row: SavedRow, repeated: boolean): MachineReceipt => ({
@@ -231,6 +271,151 @@ export async function saveTest(
   );
 }
 
+/** Moves the ends of the stretch this heartbeat came in time for, or starts one. */
+async function saveHeartbeat(
+  client: PoolClient,
+  siteId: string,
+  feedId: string,
+  seconds: number | null,
+  sentAt: Date,
+  receivedAt: Date,
+): Promise<MachineHeartbeatReceipt["heartbeat"]> {
+  if (seconds === null) return "not_expected";
+  const ahead = sentAt.getTime() - receivedAt.getTime();
+  if (ahead > AHEAD_MS) return "ahead";
+  // One kept back during an outage doesn't show the sender is there now.
+  if (-ahead > seconds * 1000) return "late";
+  const at = ahead > 0 ? receivedAt : sentAt;
+  const { rowCount } = await client.query(
+    `UPDATE machine_heartbeat SET from_at = least(from_at, $2), until_at = greatest(until_at, $2),
+       seconds = CASE WHEN $2 >= until_at THEN $3 ELSE seconds END
+     WHERE feed_id = $1 AND until_at >= $2::timestamptz - interval '1 day'
+       AND until_at + make_interval(secs => seconds) >= $2
+       AND from_at - make_interval(secs => $3) <= $2`,
+    [feedId, at, seconds],
+  );
+  if (!rowCount)
+    await client.query(
+      `INSERT INTO machine_heartbeat (site_id, feed_id, from_at, until_at, seconds)
+       VALUES ($1, $2, $3, $3, $4)`,
+      [siteId, feedId, at, seconds],
+    );
+  return "counted";
+}
+
+/** Saves what the sender says of each period, each once. */
+async function savePeriods(
+  client: PoolClient,
+  siteId: string,
+  feedId: string,
+  periods: { periodId: string | null; period: SentPeriod | null }[],
+  receivedAt: Date,
+): Promise<MachinePeriodReceipt[]> {
+  if (periods.length === 0) return [];
+  const { rows } = await client.query<{
+    period_id: string;
+    from_at: Date;
+    until_at: Date;
+    says: SentPeriod["says"];
+    received_at: Date;
+  }>(
+    `SELECT period_id, from_at, until_at, says, received_at FROM machine_period
+     WHERE feed_id = $1 AND period_id = ANY($2::text[])`,
+    [feedId, periods.flatMap((p) => p.periodId ?? [])],
+  );
+  const saved = new Map(
+    rows.map((r) => [
+      r.period_id,
+      {
+        from: r.from_at,
+        until: r.until_at,
+        says: r.says,
+        received: r.received_at,
+      },
+    ]),
+  );
+  const counts = (p: SentPeriod, received: Date) =>
+    countedPart({
+      from: p.from.getTime(),
+      until: p.until.getTime(),
+      says: p.says,
+      received: received.getTime(),
+    });
+  const refused = (
+    period_id: string | null,
+    reason: MachinePeriodRefused,
+  ): MachinePeriodReceipt => ({
+    period_id,
+    result: "refused",
+    reason,
+    message: machinePeriodText(reason),
+    counts: null,
+    received_at: null,
+    repeated: false,
+  });
+  const receipts: MachinePeriodReceipt[] = [];
+  for (const { periodId, period } of periods) {
+    if (periodId === null || !period) {
+      receipts.push(refused(periodId, "period_invalid"));
+      continue;
+    }
+    const before = saved.get(periodId);
+    if (
+      before &&
+      (before.from.getTime() !== period.from.getTime() ||
+        before.until.getTime() !== period.until.getTime() ||
+        before.says !== period.says)
+    ) {
+      receipts.push(refused(periodId, "period_id_reused"));
+      continue;
+    }
+    const received = before?.received ?? receivedAt;
+    if (!before && period.until.getTime() > receivedAt.getTime() + AHEAD_MS) {
+      receipts.push(refused(periodId, "period_ahead"));
+      continue;
+    }
+    const part = counts(period, received);
+    if (!before && !part) {
+      receipts.push(
+        refused(
+          periodId,
+          period.from >= receivedAt ? "period_ahead" : "period_too_old",
+        ),
+      );
+      continue;
+    }
+    if (!before) {
+      await client.query(
+        `INSERT INTO machine_period (site_id, feed_id, period_id, from_at, until_at, says, received_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          siteId,
+          feedId,
+          periodId,
+          period.from,
+          period.until,
+          period.says,
+          receivedAt,
+        ],
+      );
+      saved.set(periodId, { ...period, received: receivedAt });
+    }
+    receipts.push({
+      period_id: periodId,
+      result: "saved",
+      reason: null,
+      message: null,
+      counts: part && {
+        from: new Date(part.from).toISOString(),
+        until: new Date(part.until).toISOString(),
+      },
+      received_at: received.toISOString(),
+      repeated: before !== undefined,
+    });
+  }
+  return receipts;
+}
+
 export function createMachineIngest({
   pool,
   now = () => new Date(),
@@ -238,33 +423,42 @@ export function createMachineIngest({
   pool: Pool;
   now?: () => Date;
 }) {
-  function delivery(
+  /** One delivery, with the right to make it held until it is saved. */
+  const delivery = <T>(
+    caller: AgentCaller,
+    siteId: string,
+    feedId: string,
+    take: (client: PoolClient, feed: FeedRow) => Promise<T>,
+  ): Promise<T | MachineIngestError> =>
+    withActor(pool, caller.agentId, async ({ client }) =>
+      take(client, await hold(client, caller, siteId, feedId)),
+    ).catch((error: unknown) => {
+      if (error instanceof Refusal) return error.refused;
+      throw error;
+    });
+
+  const events = (
     caller: AgentCaller,
     siteId: string,
     feedId: string,
     body: unknown,
     take: (
       client: PoolClient,
-      feed: { state: string },
+      feed: FeedRow,
       events: ReturnType<typeof readSent>[],
       signals: Map<string, SignalRow>,
       receivedAt: Date,
     ) => Promise<MachineReceipt[]>,
-  ): Promise<MachineReceipts | MachineIngestError> {
-    return withActor(pool, caller.agentId, async ({ client }) => {
-      const feed = await hold(client, caller, siteId, feedId);
+  ) =>
+    delivery<MachineReceipts>(caller, siteId, feedId, async (client, feed) => {
       const raw = eventsOf(body);
       if (!raw) return refuse("bad_request");
-      const events = raw.map(readSent);
+      const read = raw.map(readSent);
       const signals = await signalsNamed(client, feedId, [
-        ...new Set(events.flatMap((e) => (e.sent ? [e.sent.signal] : []))),
+        ...new Set(read.flatMap((e) => (e.sent ? [e.sent.signal] : []))),
       ]);
-      return { receipts: await take(client, feed, events, signals, now()) };
-    }).catch((error: unknown) => {
-      if (error instanceof Refusal) return error.refused;
-      throw error;
+      return { receipts: await take(client, feed, read, signals, now()) };
     });
-  }
 
   return {
     /** Saves what a turned-on feed sends, each event once. */
@@ -274,7 +468,7 @@ export function createMachineIngest({
       feedId: string,
       body: unknown,
     ) =>
-      delivery(
+      events(
         caller,
         siteId,
         feedId,
@@ -295,6 +489,12 @@ export function createMachineIngest({
           >();
           const receipts: MachineReceipt[] = [];
           const ids = idsInOrder(events.length);
+          const setup = await setupOf(
+            client,
+            feedId,
+            [...signals.values()].map((signal) => signal.id),
+          );
+          const earlier = new Map<string, SignalRow>();
           for (const { eventId, sent } of events) {
             if (!sent) {
               receipts.push(refusedOf(eventId, "event_invalid"));
@@ -321,16 +521,32 @@ export function createMachineIngest({
               receipts.push(refusedOf(eventId, "signal_not_approved"));
               continue;
             }
-            const { result, reason, observedAt } = interpret(
-              sent,
-              signal ?? null,
-              { receivedAt, assetInUse: signal?.asset_in_use ?? false },
-            );
+            // Read as it was set up when it happened, whenever it comes (#1737).
+            const at = timeOf(sent.observed_at)?.getTime();
+            const then =
+              signal && at !== undefined
+                ? inForceAt(setup, signal.id, at)
+                : null;
+            let as = signal;
+            if (signal && then && then.mapping !== signal.mapping) {
+              const key = `${signal.id} ${then.mapping}`;
+              as =
+                earlier.get(key) ??
+                (await mappingWas(client, signal, then.mapping));
+              earlier.set(key, as);
+            }
+            const { result, reason, observedAt } = interpret(sent, as ?? null, {
+              receivedAt,
+              assetInUse: as?.asset_in_use ?? false,
+              inForce: then !== null,
+            });
+            // None was in force then, so it was read with none.
+            const mapped = at !== undefined && !then ? undefined : as;
             const id = ids.shift() ?? randomUUID();
             await client.query(
               `INSERT INTO machine_event (id, site_id, feed_id, event_id, sent, observed_at,
-                 received_at, result, reason, signal_id, mapping_id, asset_id)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+                 received_at, result, reason, signal_id, mapping_id, asset_id, arrival)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
               [
                 id,
                 siteId,
@@ -341,9 +557,17 @@ export function createMachineIngest({
                 receivedAt,
                 result,
                 reason,
-                signal?.id ?? null,
-                signal?.mapping_id ?? null,
-                signal?.asset_id ?? null,
+                mapped?.id ?? null,
+                mapped?.mapping_id ?? null,
+                mapped?.asset_id ?? null,
+                result === "accepted" && at !== undefined
+                  ? arrivalOf({
+                      observed: at,
+                      received: receivedAt.getTime(),
+                      current: then?.until === Infinity,
+                      newest: signal?.newest?.getTime() ?? null,
+                    })
+                  : null,
               ],
             );
             const row: SavedRow = {
@@ -353,8 +577,8 @@ export function createMachineIngest({
               received_at: receivedAt,
               result,
               reason,
-              mapping: signal?.mapping ?? null,
-              unit: signal?.unit ?? null,
+              mapping: mapped?.mapping ?? null,
+              unit: mapped?.unit ?? null,
             };
             saved.set(eventId, row);
             receipts.push(receiptOf(row, false));
@@ -372,6 +596,47 @@ export function createMachineIngest({
         },
       ),
 
+    /**
+     * The sender is there, apart from anything a machine said (#1737). It may
+     * also say that it has sent, or lost, all of a period. Hum never takes
+     * silence, or a reconnect, for either.
+     */
+    heartbeat: (
+      caller: AgentCaller,
+      siteId: string,
+      feedId: string,
+      body: unknown,
+    ) =>
+      delivery<MachineHeartbeatReceipt>(
+        caller,
+        siteId,
+        feedId,
+        async (client, feed) => {
+          const read = readHeartbeat(body);
+          if (!read) return refuse("bad_request");
+          if (feed.state !== "on") return refuse("feed_off");
+          const receivedAt = now();
+          return {
+            heartbeat: await saveHeartbeat(
+              client,
+              siteId,
+              feedId,
+              feed.heartbeat_seconds,
+              read.sentAt,
+              receivedAt,
+            ),
+            received_at: receivedAt.toISOString(),
+            periods: await savePeriods(
+              client,
+              siteId,
+              feedId,
+              read.periods,
+              receivedAt,
+            ),
+          };
+        },
+      ),
+
     /** The test address: nothing sent here is an event, whatever the feed's state. */
     test: (
       caller: AgentCaller,
@@ -379,7 +644,7 @@ export function createMachineIngest({
       feedId: string,
       body: unknown,
     ) =>
-      delivery(
+      events(
         caller,
         siteId,
         feedId,

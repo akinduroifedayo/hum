@@ -192,6 +192,7 @@ function result(v: unknown): MachineResult {
   if (!isMachineResult(v)) throw new Error("expected a result");
   return v;
 }
+const evidence = oneOf("live", "late", "unrecorded", "held", "rejected");
 // A reason a newer Hum gives is words this page lacks, so it reads as an error.
 const reason = (v: unknown) => orNull(text)(v) as MachineReason | null;
 
@@ -204,6 +205,7 @@ function eventView(v: unknown): MachineEventView {
     observed_at: orNull(time)(o.observed_at),
     received_at: time(o.received_at),
     result: result(o.result),
+    evidence: evidence(o.evidence),
     reason: reason(o.reason),
     read_with: orNull((with_) => {
       const m = object(with_);
@@ -230,6 +232,7 @@ function testView(v: unknown): MachineTestView {
     received_at: time(o.received_at),
     observed_at: orNull(time)(o.observed_at),
     result: result(o.result),
+    evidence: oneOf("test")(o.evidence),
     reason: reason(o.reason),
     read_with: orNull((with_) => {
       const m = object(with_);
