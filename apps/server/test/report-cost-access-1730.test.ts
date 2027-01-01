@@ -21,8 +21,8 @@ import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 /** 09:00 on 15 December at the site. */
 const NOW = Date.parse("2026-12-15T15:00:00.000Z");
 const WORKER = "Example Access Fitter";
-/** One in each period; no other figure on any page adds up to these. */
-const LABOUR = ["71.00", "93.00"];
+/** One in each period, and too long to turn up in an id or a time by chance. */
+const LABOUR = ["71113.00", "93337.00"];
 /** Parts issued while the site was in dollars, one in each period. */
 const IN_DOLLARS = ["8.0000", "5.0000"];
 const FORMATS = ["summary_csv", "detail_csv", "pdf"] as const;
@@ -251,18 +251,18 @@ const bothSides = (results: readonly ReportResult[] | null | undefined) => {
 };
 const MANAGER = [
   {
-    total: 125,
+    total: 93369,
     usd: [5],
     groups: [
-      ["labour", 93],
+      ["labour", 93337],
       ["parts", 32],
     ],
   },
   {
-    total: 77,
+    total: 71119,
     usd: [8],
     groups: [
-      ["labour", 71],
+      ["labour", 71113],
       ["parts", 6],
     ],
   },
@@ -273,7 +273,7 @@ const NO_LABOUR = [
 ];
 /** Any trace of the time worked, its money, or that some of it had no rate. */
 const HINTS =
-  /Example Access Fitter|\b(71|93|125|77|130|85)(\.00?)?\b|"labour"|"time"|states_missing_rates|no_rate|no price or rate/;
+  /Example Access Fitter|\b(71,?1(13|19|27)|93,?3(37|69|74))\b|"labour"|"time"|states_missing_rates|no_rate|no price or rate/;
 
 it("takes labour out of both sides of a saved comparison wherever it is read, then everything", async () => {
   const report = randomUUID();
