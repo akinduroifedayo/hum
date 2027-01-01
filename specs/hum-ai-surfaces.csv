@@ -119,6 +119,7 @@ web,import/RecordGrid.tsx,navigate import grid,OP-665,,RecordGrid,RecordGrid:onK
 web,labels/PrintLabels.tsx,print label,OP-130,,PrintLabels CopiesStepper,PrintLabels:onChange+onClick+onSelectionChange CopiesStepper:onClick,unknown,web unverified
 web,people/CopyLink.tsx,copy access link,OP-666,,CopyButton,CopyButton:onClick,unknown,web unverified
 web,guest/unsent-photos.ts,manage unsent photos,OP-667,,createUnsentPhotos,,unknown,web unverified
+web,guest/CloseOutChoices.tsx,choose which close-out answer to save,OP-039,,choiceControls,choiceControls:onChange+onClick+onKeyDown,unknown,web unverified
 web,locations/MainPhotoDialog.tsx,choose main photo,OP-668,,MainPhotoDialog,MainPhotoDialog:onChange+onClick+onSubmit,unknown,web unverified
 web,nameplate-photo.ts,prepare nameplate photo,OP-669,,platePhotoOf,,unknown,web unverified
 web,pm-compliance-filters.ts,filter compliance,OP-670,,pmComplianceFilterChoices,,unknown,web unverified
