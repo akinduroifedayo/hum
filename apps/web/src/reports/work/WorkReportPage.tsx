@@ -137,6 +137,17 @@ export function WorkReportPage({
   }, [lost, hadFocus]);
   // A drawer that went keeps focus off the page until its own effects end.
   useEffect(() => afterRefusal(), [lost]);
+  const again = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const was = again.current;
+    again.current =
+      page.current?.querySelector(
+        ":is(.wkr-failed, .state-failed-actions) > button",
+      ) ?? null;
+    // `Try again` has gone, with focus on it.
+    if (!lost && was && was === hadFocus.current && tookFocus(was))
+      ringHeading(heading.current, false);
+  });
   /** The window got wide enough for the jobs, so the drawer goes by itself. */
   const widened = beside && drawer;
   const inDrawer = useRef<Element | null>(null);
@@ -306,7 +317,7 @@ export function WorkReportPage({
         {read && failed ? (
           <div className="wkr-failed" role="alert">
             <p>{t("session.work-report.failed")}</p>
-            <TryAgain onClick={report.reload} busy={busy} />
+            <TryAgain onClick={report.tryAgain} busy={busy} keepsFocus />
           </div>
         ) : null}
         {!read && (failed || !online) ? (
@@ -319,8 +330,9 @@ export function WorkReportPage({
             }
             body=""
             offline={!online}
-            onRetry={report.reload}
+            onRetry={report.tryAgain}
             busy={busy}
+            keepsFocus
           />
         ) : null}
         {!read && !failed && online ? <Waiting /> : null}

@@ -169,12 +169,15 @@ export function showWhole(section: HTMLElement | null, el: Element) {
   if (by !== 0) areaOf(section)?.scrollBy({ top: by, behavior: "instant" });
 }
 
-/** Focus on a heading, which then shows Hum's ring where a key was used. */
-export function ringHeading(heading: HTMLElement | null) {
+/**
+ * Focus on a heading, which then shows Hum's ring where a key was used. After
+ * a press of theirs the browser may bring it into view.
+ */
+export function ringHeading(heading: HTMLElement | null, preventScroll = true) {
   if (!heading) return;
   heading.toggleAttribute("data-ring", true);
   heading.addEventListener("blur", unring, { once: true });
-  heading.focus({ preventScroll: true });
+  heading.focus({ preventScroll });
 }
 
 /**
@@ -449,13 +452,6 @@ export function plannedScroll(
   const scrolls = Math.max(0, Math.min(ending, down + by)) - down;
   if (above && Math.abs(goes(names[first] ?? "") - scrolls) >= 0.5) return null;
   return scrolls;
-}
-
-/** Focus on a row, with the page left where it is. */
-export function focusRecord(section: HTMLElement | null, record: string) {
-  const button = rowOf(section, record)?.querySelector("button");
-  button?.focus({ preventScroll: true });
-  return Boolean(button);
 }
 
 /**

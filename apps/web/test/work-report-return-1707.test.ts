@@ -167,6 +167,8 @@ const focusOn = (on: unknown) => {
   window.dispatchEvent(new Event("focusin"));
 };
 let focus: unknown = BODY;
+/** What the browser takes focus from once it has gone, before any effect. */
+let goneWithFocus: { isConnected: boolean } | null = null;
 let scroll = 0;
 let drawnRows: string[] = [];
 /** How tall each row is that isn't of one line. */
@@ -399,7 +401,11 @@ beforeEach(() => {
       },
     },
   });
-  Object.defineProperty(page, "activeElement", { get: () => focus });
+  goneWithFocus = null;
+  Object.defineProperty(page, "activeElement", {
+    get: () =>
+      focus === goneWithFocus && !goneWithFocus?.isConnected ? BODY : focus,
+  });
   Object.assign(globalThis, {
     document: page,
     CSS: { escape: (text: string) => text },
@@ -1136,8 +1142,10 @@ describe("A search that can't go on (#1707, F1)", () => {
     at.tryAgain();
     await at.settle();
     asks(0, 100, ...starts(5));
-    neverLeft("job100:0");
+    assert.ok(drawnRows.includes("job100:0"));
     assert.equal(topOf("job100:0"), 300);
+    // The browser shows the heading then, which no test page does by itself.
+    assert.equal(focusName(), "jobs heading");
   });
 
   it("stops at a cursor it has already followed", async () => {
@@ -1271,7 +1279,7 @@ describe("A visit with no row to go back to (#1707)", () => {
 });
 
 describe("Show more that fails (#1707)", () => {
-  it("leaves focus on Try again, and back on Show more once pressed", async () => {
+  it("leaves focus on Try again, and on the jobs' heading once it has gone", async () => {
     const at = await opened(500);
     const fail = () => refusal(500, "failed");
     pages = [];
@@ -1291,7 +1299,7 @@ describe("Show more that fails (#1707)", () => {
     instead = () => undefined;
     at.tryAgain();
     await at.settle();
-    assert.equal(focusName(), "Show more");
+    assert.equal(focusName(), "jobs heading");
     assert.equal(drawnRows.length, 200);
     assert.equal(scroll, top);
     assert.deepEqual(pages, [100, 100, 100]);
@@ -1308,6 +1316,178 @@ describe("Show more that fails (#1707)", () => {
     assert.equal(at.control.moves.notice, "failed");
     assert.equal(focusName(), "what was pressed");
   });
+});
+
+describe("A button that goes once it is pressed (#1786)", () => {
+  const fail = () => refusal(500, "failed");
+  /** The report's own Try again, over the old figures or in place of them. */
+  const ofReport = (
+    at: ReturnType<typeof open>,
+  ):
+    | { press: () => void; busy?: boolean; keepsFocus?: boolean }
+    | undefined => {
+    const own = at.page().find((each) => nameOf(each) === "TryAgain");
+    const whole = at.page().find((each) => nameOf(each) === "LoadFailed");
+    return own
+      ? { ...own.props, press: own.props.onClick }
+      : whole && { ...whole.props, press: whole.props.onRetry };
+  };
+  const ofJobs = (at: ReturnType<typeof open>) =>
+    at.jobs().find((each) => nameOf(each) === "TryAgain")?.props;
+  /** The report, with figures on screen or none, that failed to load. */
+  const failedReport = async (figures: boolean) => {
+    work = run("job", 30);
+    if (!figures) figuresSay = fail();
+    const at = open();
+    await at.settle();
+    if (figures) {
+      figuresSay = fail();
+      at.control.reload();
+      await at.settle();
+    }
+    assert.ok(ofReport(at));
+    return at;
+  };
+  /** Its Try again has focus, and is off the page once nothing failed. */
+  const again = named("the report's Try again");
+  const query = reportNode.querySelector;
+  afterEach(() => {
+    reportNode.querySelector = query;
+  });
+  const press = async (at: ReturnType<typeof open>, then?: () => void) => {
+    again.isConnected = true;
+    reportNode.querySelector = () => (again.isConnected ? again : null);
+    focusOn(again);
+    let letGo = () => {};
+    figuresHeld = new Promise((done) => {
+      letGo = done;
+    });
+    ofReport(at)?.press();
+    await at.settle();
+    const reads = ofReport(at);
+    assert.ok(reads?.keepsFocus && reads.busy, "it is there while it reads");
+    goneWithFocus = again;
+    then?.();
+    figuresHeld = null;
+    // It goes as the page is drawn, before any effect.
+    Object.defineProperty(again, "isConnected", {
+      configurable: true,
+      get: () => at.control.failed !== null,
+      set() {},
+    });
+    letGo();
+    await at.settle();
+    const on = document.activeElement;
+    goneWithFocus = null;
+    Object.defineProperty(again, "isConnected", {
+      configurable: true,
+      writable: true,
+      value: false,
+    });
+    return on;
+  };
+  for (const figures of [true, false]) {
+    const where = figures ? "over old figures" : "in place of the figures";
+    it(`goes to Work from the report's own, ${where}`, async () => {
+      const at = await failedReport(figures);
+      const on = await press(at, () => {
+        figuresSay = null;
+      });
+      assert.equal(ofReport(at), undefined);
+      assert.equal(on, nodes.page);
+    });
+    it(`keeps focus there when it fails again, ${where}`, async () => {
+      const at = await failedReport(figures);
+      assert.equal(await press(at), again);
+      assert.equal(ofReport(at)?.busy, false);
+    });
+    it(`is not what something else did that took focus, ${where}`, async () => {
+      const at = await failedReport(figures);
+      // A choice in a menu goes with focus on it, and the failure with it.
+      const choice = named("a choice");
+      const on = await press(at, () => {
+        figuresSay = null;
+        focusOn(choice);
+        choice.isConnected = false;
+        goneWithFocus = choice;
+      });
+      assert.equal(on, BODY);
+    });
+    it(`leaves focus they moved or let go meanwhile, ${where}`, async () => {
+      for (const act of ["moved", "let go"]) {
+        const at = await failedReport(figures);
+        const menu = named("a menu");
+        const on = await press(at, () => {
+          figuresSay = null;
+          if (act === "moved") focusOn(menu);
+          else pressNothing();
+        });
+        assert.equal(on, act === "moved" ? menu : BODY);
+        unmountAll();
+      }
+    });
+  }
+
+  for (const by of ["the list", "Show more"] as const) {
+    /** The list's Try again, at the top or at its foot. */
+    const failedJobs = async () => {
+      work = run("job", 250);
+      if (by === "the list") instead = fail;
+      const at = open();
+      await at.settle();
+      if (by === "Show more") {
+        await at.more();
+        instead = fail;
+        nodes.more.focus();
+        await at.more();
+      }
+      assert.ok(ofJobs(at));
+      return at;
+    };
+    const reading = async (at: ReturnType<typeof open>) => {
+      let letGo = () => {};
+      held = new Promise((done) => {
+        letGo = done;
+      });
+      at.tryAgain();
+      await at.settle();
+      assert.ok(ofJobs(at)?.keepsFocus && ofJobs(at)?.busy, "while it reads");
+      assert.equal(focusName(), "Try again");
+      return async () => {
+        held = null;
+        letGo();
+        await at.settle();
+      };
+    };
+    it(`goes to the jobs' heading once ${by} has loaded`, async () => {
+      const at = await failedJobs();
+      instead = () => undefined;
+      await (await reading(at))();
+      assert.equal(ofJobs(at), undefined);
+      assert.equal(focusName(), "jobs heading");
+    });
+    it(`keeps it when ${by} fails again, and says so`, async () => {
+      const at = await failedJobs();
+      const said = at.control.moves.failures;
+      await (await reading(at))();
+      assert.equal(ofJobs(at)?.busy, false);
+      assert.equal(focusName(), "Try again");
+      assert.equal(at.control.moves.failures, said + 1);
+    });
+    it(`leaves focus they moved or let go while ${by} loads`, async () => {
+      for (const act of ["moved", "let go"]) {
+        const at = await failedJobs();
+        instead = () => undefined;
+        const answer = await reading(at);
+        if (act === "moved") focusOn(nodes.kinds);
+        else pressNothing();
+        await answer();
+        assert.equal(ofJobs(at), undefined);
+        assert.equal(focusName(), act === "moved" ? "All" : "nothing");
+        unmountAll();
+      }
+    });
+  }
 });
 
 describe("Back, Forward and Back again (#1707, F1)", () => {
@@ -1816,7 +1996,8 @@ describe("What a person is on while the list is read again (#1707)", () => {
         await at.settle();
       }
       assert.equal(topOf("job001:0"), HEAD);
-      neverLeft("job001:0");
+      if (retry) assert.equal(focusName(), "jobs heading");
+      else neverLeft("job001:0");
     });
 
   for (const count of [3, 110])
@@ -1845,7 +2026,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     assert.ok(drawnRows.includes("job100:0"));
   });
 
-  it("still returns to an untouched row at the top after Try again", async () => {
+  it("still puts an untouched row back at the top after Try again", async () => {
     work = run("job", 250);
     const at = open();
     await at.settle();
@@ -1859,7 +2040,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
     instead = () => undefined;
     at.tryAgain();
     await at.settle();
-    assert.equal(focusName(), "job001:0");
+    assert.equal(focusName(), "jobs heading");
     assert.equal(topOf("job001:0"), top);
   });
 
@@ -2143,20 +2324,6 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
     await at.more();
     await at.more();
     assert.equal(focusName(), "Show more");
-  });
-
-  it("gives Try again's focus to the job only where it shows", async () => {
-    const { finish, at } = await reading("before", run("new", 3, 500), false);
-    instead = () => refusal(500, "failed");
-    await finish();
-    // The browser shows Try again, which is at the top here.
-    showsStop(0, nodes.retry);
-    instead = () => undefined;
-    at.tryAgain();
-    assert.equal(focusName(), "jobs heading");
-    await at.settle();
-    assert.equal(focusName(), "jobs heading");
-    assert.equal(scroll, 0);
   });
 });
 

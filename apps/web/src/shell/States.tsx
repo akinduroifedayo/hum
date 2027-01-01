@@ -87,13 +87,34 @@ export function TryAgain({
   onClick,
   disabled,
   busy,
+  keepsFocus,
   label = statesCopy.tryAgain,
 }: {
   onClick: () => void;
   disabled?: boolean;
   busy?: boolean;
+  /** It keeps focus while it can't be pressed, as a disabled one doesn't. */
+  keepsFocus?: boolean;
   label?: string;
 }) {
+  if (keepsFocus)
+    return (
+      <button
+        type="button"
+        className={`hum-btn hum-btn--secondary${disabled && !busy ? " is-locked" : ""}`}
+        aria-disabled={disabled || busy || undefined}
+        aria-busy={busy || undefined}
+        onClick={({ currentTarget }) => {
+          if (disabled || busy) return;
+          // Not every browser gives a button focus when it's pressed.
+          currentTarget.focus({ preventScroll: true });
+          onClick();
+        }}
+      >
+        <Icon id="refresh" size={14} />
+        {label}
+      </button>
+    );
   return (
     <button
       type="button"
@@ -120,6 +141,7 @@ export function LoadFailed({
   onRetry,
   busy,
   disabled,
+  keepsFocus,
   detail,
   actions,
   className,
@@ -137,6 +159,8 @@ export function LoadFailed({
   onRetry?: () => void;
   busy?: boolean;
   disabled?: boolean;
+  /** Try again keeps focus while it reads. */
+  keepsFocus?: boolean;
   className?: string;
 }) {
   const retry = useRef(onRetry);
@@ -162,7 +186,12 @@ export function LoadFailed({
         <div className="state-failed-actions">
           {actions}
           {onRetry && !offline ? (
-            <TryAgain onClick={onRetry} busy={busy} disabled={disabled} />
+            <TryAgain
+              onClick={onRetry}
+              busy={busy}
+              disabled={disabled}
+              keepsFocus={keepsFocus}
+            />
           ) : null}
         </div>
       ) : null}

@@ -41,14 +41,12 @@ import {
   pageTop,
   recordPlace,
   returnToRecord,
-  rowOf,
 } from "../record-place.ts";
 import {
   type Edge,
   type Focus,
   focusAfterRefusal,
   focusNow,
-  focusRecord,
   hasMoved,
   inSight,
   keepStill,
@@ -183,16 +181,17 @@ export function WorkJobs({
   const given = useRef<Element | null>(null);
   /** What the person has done since. Once they chose, focus is theirs. */
   const moved = useRef<"scrolled" | "chose" | null>(null);
+  /** Buttons that go once they have done what they are for, as drawn last. */
+  const goes = useRef<{ again?: Element }>({});
   /** The press that has begun and has not been a click yet. */
   const press = useRef<Event | null>(null);
   /** Hum is moving focus, not the person. */
   const byHum = useRef(false);
-  const focusTheRow = (record: string) => {
-    byHum.current = true;
-    const there = focusRecord(section.current, record);
-    byHum.current = false;
-    return there;
-  };
+  /** That button has gone in this update, with focus on it. */
+  const wentWithFocus = (which: keyof typeof goes.current) =>
+    hadFocus.current !== null &&
+    hadFocus.current === goes.current[which] &&
+    tookFocus(hadFocus.current);
   /** What has focus and where, as it was before the next rows are drawn. */
   const focused = useRef<Focus | null>(null);
   const focusHeading = (to: HTMLElement | null) => {
@@ -351,6 +350,11 @@ export function WorkJobs({
       return;
     }
     if (!left) return;
+    // `Try again` has gone, and its own answer says where focus goes.
+    if (rows.length > 0 && !placed.current && wentWithFocus("again")) {
+      report.recordPlace.current = null;
+      return setLeft(null);
+    }
     const forget = () => {
       report.recordPlace.current = null;
       stay.current = null;
@@ -390,6 +394,23 @@ export function WorkJobs({
         return setOpen({ of: listed, to: Infinity });
     }
     if (readSince) forget();
+  });
+  useLayoutEffect(() => {
+    const was = goes.current;
+    goes.current = {
+      again: failure.current?.querySelector("button") ?? undefined,
+    };
+    // One press of theirs took its own button away. Where focus goes next can
+    // be out of view, and the browser then shows it (Ife, 2027-01-01, #1786).
+    const to = (el: HTMLElement | null | undefined) => {
+      byHum.current = true;
+      el?.focus();
+      byHum.current = false;
+      focused.current = null;
+    };
+    const had = hadFocus.current;
+    if (!had || !tookFocus(had)) return;
+    if (had === was.again) to(name.current);
   });
   useLayoutEffect(() => watch.current(left !== null));
   useEffect(() => {
@@ -508,19 +529,14 @@ export function WorkJobs({
   }, [keeps]);
   const changedAtFoot = notice === "changed" && moves.foundByMore;
   const failedAtFoot = notice === "failed" && moves.foundByMore;
-  const wasFailed = useRef(false);
   useLayoutEffect(() => {
-    const retried = wasFailed.current && !failedAtFoot;
-    wasFailed.current = failedAtFoot;
-    // The button that was pressed has gone. What took its place has focus.
+    // `Show more` has gone. What took its place has focus.
     if (!tookFocus(hadFocus.current)) return;
     const next = changedAtFoot
       ? refresh.current
       : failedAtFoot
         ? failure.current?.querySelector("button")
-        : retried
-          ? showMore.current
-          : null;
+        : null;
     next?.focus({ preventScroll: true });
   }, [changedAtFoot, failedAtFoot]);
   useOneUpdate(hadFocus);
@@ -826,33 +842,13 @@ export function WorkJobs({
       </ul>
       {notice === "failed" ? (
         <div className="wkr-list-failed" role="alert" ref={failure}>
-          <p>{t("session.work-report.listFailed")}</p>
+          {/* Each failure is said, though its words are the same. */}
+          <p key={moves.failures}>{t("session.work-report.listFailed")}</p>
           <TryAgain
+            keepsFocus
             onClick={() => {
-              if (moves.foundByMore && current) {
-                failure.current
-                  ?.querySelector("button")
-                  ?.focus({ preventScroll: true });
-                return moves.more();
-              }
+              if (moves.foundByMore && current) return moves.more();
               look.current();
-              // This button goes, and the row is still being looked for.
-              if (left && placed.current && stay.current) {
-                const row = rowOf(section.current, left.record);
-                // Someone who hasn't moved is still on the row they left.
-                if (!moved.current) focusTheRow(left.record);
-                else {
-                  if (inSight(section.current, row)) focusTheRow(left.record);
-                  else
-                    focusHeading(
-                      inSight(section.current, name.current) || close
-                        ? name.current
-                        : pageHeading.current,
-                    );
-                  moved.current = "scrolled";
-                  stay.current = whatTheyAreOn(section.current);
-                }
-              }
               moves.retry();
             }}
             busy={moves.busy}

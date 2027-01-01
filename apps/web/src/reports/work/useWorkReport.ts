@@ -163,12 +163,15 @@ export function useWorkReport({
    */
   const mayLetIn = useRef<(next: MovesList) => boolean>(() => true);
   const [attempt, setAttempt] = useState(0);
+  /** `Try again` was pressed, so what it is under stays until that is read. */
+  const [again, setAgain] = useState(false);
   const show = useCallback(
     (next: WorkPlace) => {
       moveTo(null);
       // The same choice again reads its list again too.
       if (keepsRows.current) setAttempt((n) => n + 1);
       keepsRows.current = false;
+      setAgain(false);
       setChoices((n) => n + 1);
       setRefusedAt(null);
       setChosen({ siteId, place: next });
@@ -328,7 +331,10 @@ export function useWorkReport({
       if (!live && access !== "lost") return;
       // Jobs asked for later were given, so Hum is asked which is true now.
       if (access === "past") return setAttempt((n) => n + 1);
-      if (live) setBusy(false);
+      if (live) {
+        setBusy(false);
+        setAgain(false);
+      }
       if (!result.ok && access === "lost") {
         if (readSignedOut(result.error.error)) signedOut.current();
         forgetPlace();
@@ -347,9 +353,14 @@ export function useWorkReport({
     };
   }, [api, askAccess, attempt, forgetPlace, query, reading, siteId, visit]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const tryAgain = useCallback(() => {
+    setAgain(true);
+    reload();
+  }, [reload]);
   /** The figures on screen answer what is asked now. */
   const settled = read.key === query && !busy;
-  const failed = read.failed?.key === query && !busy ? read.failed.error : null;
+  const failed =
+    read.failed?.key === query && (!busy || again) ? read.failed.error : null;
   /** A refusal took the figures away, and the jobs with them. */
   const gone = read.failed !== null && accessLost(read.failed.error);
   // No frame runs in a hidden tab, so one can wait long after what it was for.
@@ -415,6 +426,7 @@ export function useWorkReport({
     busy,
     failed,
     reload,
+    tryAgain,
     beside,
     drawer,
     setDrawer,
@@ -492,6 +504,10 @@ function useMoves({
   const [differs, setDiffers] = useState(false);
   /** `Show more` found what the notice says, so it shows in that place. */
   const [foundByMore, setFoundByMore] = useState(false);
+  /** How many times the list failed to load, so each is said. */
+  const [failures, setFailures] = useState(0);
+  /** `Try again` was pressed, so it stays until its answer is in. */
+  const again = useRef(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   /** How many times a reading has ended, so a kept list is known from a new one. */
@@ -535,6 +551,7 @@ function useMoves({
   };
   useEffect(() => {
     readAgain.current = false;
+    again.current = false;
   }, [selection]);
   useEffect(() => {
     if (!gone) return;
@@ -571,7 +588,9 @@ function useMoves({
         readAgain.current = true;
         return latest.current.onStale();
       }
+      again.current = false;
       setFoundByMore(by === "more");
+      setFailures((n) => n + 1);
       setNotice(movesChanged(error) ? "changed" : "failed");
       // After any other failure Try again goes on looking for the job's row.
       if (by !== "more" && (gone || movesChanged(error)))
@@ -594,7 +613,7 @@ function useMoves({
     setBusy(true);
     // A notice beside rows that stay does too: it is still true.
     if (!keepsRows.current) {
-      setNotice(null);
+      if (!again.current) setNotice(null);
       setDiffers(false);
     }
     void (async () => {
@@ -647,6 +666,7 @@ function useMoves({
       if (lets && (held || (place && was?.where === where)))
         lets = mayLetIn.current(next);
       if (!lets) keepsRows.current = true;
+      again.current = false;
       flushSync(() => {
         const rows = lets ? null : latest.current.list;
         const keeps = rows !== null;
@@ -686,7 +706,8 @@ function useMoves({
     if (!ask || !list?.cursor || busy || list.key !== key) return;
     const mine = ++turn.current;
     setBusy(true);
-    setNotice(null);
+    // Under `Try again` it stays until this is answered.
+    if (notice !== "failed") setNotice(null);
     const accessOf = askAccess();
     void api
       .moves(
@@ -702,6 +723,7 @@ function useMoves({
         if (access === "past") return;
         if (!result.ok) return refused(result.error.error, "more");
         setBusy(false);
+        setNotice(null);
         // Rows that have gone since stay gone.
         setList((was) => was && { ...list, ...moreMoves(list, result.value) });
       });
@@ -718,12 +740,14 @@ function useMoves({
     refusals,
     notice,
     foundByMore,
+    failures,
     busy,
     more,
     pageSize: WORK_MOVES_PAGE,
     /** Reads the figures and the jobs again, so they agree. */
     refresh: () => {
       keepsRows.current = false;
+      again.current = false;
       setDiffers(false);
       setNotice(null);
       readAgain.current = false;
@@ -731,6 +755,7 @@ function useMoves({
     },
     retry: () => {
       readAgain.current = false;
+      again.current = true;
       setAttempt((n) => n + 1);
     },
   };
