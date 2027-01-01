@@ -38,7 +38,7 @@ describe("busy dialogs (#942)", () => {
   });
 
   it("keeps the grab bar while busy, with the drag off", () => {
-    const sheet = read("sheet-drag.tsx");
+    const sheet = read("sheet-drag.tsx") + read("sheet-drag-slot.tsx");
     // The grabber follows the width alone, so busy never moves the layout.
     assert.match(sheet, /const enabled = useMedia\(when\);/);
     assert.match(sheet, /const active = enabled && !isBusy;/);

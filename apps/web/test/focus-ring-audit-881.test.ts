@@ -52,10 +52,15 @@ const AUDITED: Record<string, number> = {
   // .loc-tree: the selected row draws the ring on :focus-visible. .loc-open: the
   // whole row rings while its button holds focus.
   "locations.css": 2,
+  // The heading and panels that take focus from code, and .pmp-open, whose
+  // whole row rings.
+  "pm-page.css": 2,
   // .pm-row-open: the whole row rings, as in locations.css.
   "pms.css": 1,
   // .register-tabs button: the ring moves to ::after, inside the strip's edge.
   "register.css": 1,
+  // .wkr-head h1: a heading that takes focus on arrival, never a control.
+  "reports/work/work-report.css": 1,
   // .req-photo-remove: the ring moves to ::before.
   "requests.css": 1,
   // Switcher search field: a 2px ring on its own edge so it never clips.
@@ -63,6 +68,8 @@ const AUDITED: Record<string, number> = {
   "sites.css": 2,
   // Each has ui-focus:ui-focus-ring beside it.
   "ui/button.tsx": 1,
+  // Its grip draws the ring: group-focus-visible/end:ui-focus-ring.
+  "ui/chart-ends.tsx": 1,
   "ui/chip.tsx": 1,
   "ui/icon-button.tsx": 1,
   "ui/segmented-control.tsx": 1,

@@ -27,7 +27,11 @@ import { CloseButton } from "./close-button.tsx";
 import { cx } from "./cx.ts";
 import { busyDialog, useBusyFocus } from "./dialog-busy.ts";
 import { useDirection } from "./direction.tsx";
-import { SheetDrag, sheetDragStyles, useSheetDrag } from "./sheet-drag.tsx";
+import {
+  SheetDrag,
+  sheetDragStyles,
+  useSheetDrag,
+} from "./sheet-drag-slot.tsx";
 
 /**
  * Modal: Hum's shared dialog frame (DESIGN.md › Dialogs (web)), built on

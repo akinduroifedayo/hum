@@ -2,6 +2,8 @@ import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import type { ComplianceError } from "../src/pm-compliance/api.ts";
 import { complianceCache } from "../src/pm-compliance/cache.ts";
+import type { CoverageError } from "../src/pm-compliance/coverage-api.ts";
+import { coverageStore } from "../src/pm-compliance/coverage-store.ts";
 import { complianceStore } from "../src/pm-compliance/store.ts";
 import type { Look } from "./draw-part.ts";
 import {
@@ -14,6 +16,7 @@ import {
   type Step,
   says,
   siteOf,
+  type,
   uuid,
   walk,
   ZONE,
@@ -92,6 +95,92 @@ const groupsOf = <T>(
   return [...groups.values()];
 };
 
+const line = { id: uuid(1), name: "Line 3", code: "LOC-0001" };
+const pmPlan = (
+  over: Partial<session.PmCoveragePlan> = {},
+): session.PmCoveragePlan => ({
+  id: "pm-90",
+  number: "PM-0190",
+  name: "Grease the chain",
+  kind: "asset",
+  state: "on",
+  switched_off_because: null,
+  covers: false,
+  ...over,
+});
+const row = (
+  n: number,
+  name: string,
+  criticality: session.CriticalityLevel | null,
+  plans: session.PmCoveragePlan[],
+  over: Partial<session.PmCoverageMachine> = {},
+): session.PmCoverageMachine => ({
+  asset: { id: uuid(n), name, code: `M-${n}`, location: line },
+  criticality,
+  plans,
+  exception: null,
+  cover: "gap",
+  ...over,
+});
+/** The site's machines now: one for each reason a machine has no active PM. */
+export const machines: session.PmCoverageMachine[] = [
+  row(71, "Palletizer PZ-2", "A", []),
+  row(72, "Pump Skid PS-1", "A", [
+    pmPlan({ state: "switched_off", switched_off_because: "import" }),
+  ]),
+  row(73, "Labeller LB-4", "B", [
+    pmPlan({ state: "switched_off", switched_off_because: "person" }),
+  ]),
+  row(74, "Cooling Tower CT-1", "D", [pmPlan({ state: "ended" })]),
+  row(75, "Case Erector CE-2", null, [pmPlan({ state: "paused" })]),
+  row(76, "Backup Fan BF-9", "C", [], {
+    cover: "excepted",
+    exception: {
+      id: uuid(81),
+      version: 2,
+      reason: "A spare, run to failure.",
+      by_name: "Site supervisor",
+      at: "2026-12-15T15:00:00.000Z",
+    },
+  }),
+  row(77, "Mixer MX-3", "A", [pmPlan({ covers: true })], { cover: "covered" }),
+];
+export const coverageOf = (
+  machines: session.PmCoverageMachine[],
+  over: Partial<session.PmCoverageAnswer> = {},
+): session.PmCoverageAnswer => {
+  const many = (cover: session.PmCover) =>
+    machines.filter((machine) => machine.cover === cover).length;
+  return {
+    as_of: { day: TODAY, at: "2026-12-22T15:02:00.000Z", time_zone: ZONE },
+    may_except: true,
+    counts: {
+      in_service: machines.length,
+      covered: many("covered"),
+      excepted: many("excepted"),
+      gaps: many("gap"),
+      in_storage: 1,
+      out_of_service: 0,
+    },
+    machines,
+    in_storage: [
+      {
+        asset: {
+          id: uuid(78),
+          name: "Old Wrapper OW-1",
+          code: "M-78",
+          location: line,
+        },
+        criticality: null,
+        plans: [],
+        exception: null,
+      },
+    ],
+    out_of_service: [],
+    ...over,
+  };
+};
+
 export interface PmSite {
   cycles: session.PmComplianceCycle[];
   target: number | null;
@@ -102,6 +191,12 @@ export interface PmSite {
   summary: null | "never" | "down" | "gone";
   behind: null | "never" | "down" | "gone";
   recovery: null | "never" | "down" | "gone" | "none";
+  coverage: null | "never" | "down" | "gone";
+  cover: session.PmCoverageAnswer;
+  /** What the server says to an exception; it says the view unless told. */
+  except: (
+    request: session.PmExceptionRequest,
+  ) => Answer<session.PmCoverageAnswer, CoverageError>;
 }
 const site: PmSite = {
   cycles,
@@ -112,6 +207,9 @@ const site: PmSite = {
   summary: null,
   behind: null,
   recovery: null,
+  coverage: null,
+  cover: coverageOf(machines),
+  except: () => ok(coverageOf(machines)),
 };
 const definition = (target: number | null) => ({
   metric: "Cycles done inside their window, out of the cycles that were due.",
@@ -343,6 +441,21 @@ export function complianceProps(over: Partial<PmSite> = {}) {
   return {
     net,
     store,
+    coverage: coverageStore({
+      api: {
+        read: async () =>
+          net.coverage === "never"
+            ? never()
+            : net.coverage === "down"
+              ? down
+              : net.coverage === "gone"
+                ? { kind: "refused", error: { error: "role_refused" } }
+                : ok(net.cover),
+        write: async (request) => net.except(request),
+      },
+      onLost: () => {},
+    }),
+    machines: { holds: () => true, open: () => {} },
     siteName: "Dallas Plant 02",
     timeZone: ZONE,
     online: true,
@@ -486,27 +599,90 @@ const suggested = (jobs: session.RecoveryPlanJob[], can_apply = true) => ({
 });
 
 const RANGE = "Range: Last 30 days";
-const RECOVERY = "PM work needing attention";
+const RECOVERY = ["More", "PM work needing attention"];
+const CYCLES = "Cycles in range";
+const DUE = [CYCLES, "Due cycles, 10"];
+const noGaps = coverageOf(
+  machines.map((machine) => ({ ...machine, cover: "covered" as const })),
+);
 export const complianceShows: Record<string, Show> = {
   "PM compliance": compliance(),
   "PM compliance, no target": compliance({ target: null }),
   "PM compliance, target met": compliance({ target: 50 }),
   "PM compliance, nothing due": compliance({ cycles: [], off: false }),
-  "PM compliance, four periods": compliance({
-    cycles: cycles.slice(0, 4),
-    earlier: null,
+  "PM compliance, all on time": compliance({ cycles: cycles.slice(2, 4) }),
+  "PM compliance, every machine covered": compliance({ cover: noGaps }),
+  "PM compliance, someone who can’t decide": compliance({
+    cover: coverageOf(machines, { may_except: false }),
   }),
-  "PM compliance, an older server": compliance({ earlier: null }),
-  "PM compliance, trend first": compliance({}, {}, "Timeline"),
-  "PM compliance, how it’s counted": compliance({}, {}, "How this is counted"),
-  "PM compliance, many machines": compliance({ machines: 12 }),
+  "PM compliance, machines with an exception": compliance(
+    {},
+    {},
+    "Machines now",
+    "Exceptions",
+  ),
+  "PM compliance, every cycle": compliance({}, {}, "Due work, Missed", "All"),
+  "PM compliance, by week": compliance({}, {}, "By week"),
+  "PM compliance, one machine’s cycles": compliance(
+    {},
+    {},
+    "By week",
+    "Case Sealer CS-3",
+  ),
+  "PM compliance, a search": compliance(
+    {},
+    {},
+    type("Search machines", "palletizer"),
+  ),
+  "PM compliance, showing those behind a number": compliance(
+    {},
+    {},
+    type("Search machines", "palletizer"),
+    "Show the 5",
+  ),
   "PM compliance, its range": compliance({}, {}, RANGE),
   "PM compliance, its own dates": compliance({}, {}, RANGE, "Choose dates"),
-  "PM compliance, a filter": compliance({}, {}, "Crew"),
-  "PM compliance, one crew": compliance({}, {}, "Crew", "Packaging crew"),
-  "PM compliance, saving a view": compliance({}, {}, "Save this view"),
-  "PM compliance, loading": compliance({ summary: "never" }),
-  "PM compliance, not loaded": compliance({ summary: "down" }),
+  "PM compliance, its scope": compliance({}, {}, "Scope"),
+  "PM compliance, a place to keep": compliance({}, {}, "Scope", "Locations"),
+  "PM compliance, one location": compliance(
+    {},
+    {},
+    "Scope",
+    "Locations",
+    "Line 4",
+  ),
+  "PM compliance, its crew and PM": compliance({}, {}, "Crew and PM"),
+  "PM compliance, one crew": compliance(
+    {},
+    {},
+    "Crew and PM",
+    "Crew, All",
+    "Packaging crew",
+  ),
+  "PM compliance, what else it does": compliance({}, {}, "More"),
+  "PM compliance, saving a view": compliance({}, {}, "More", "Save this view"),
+  "PM compliance, an exception": compliance(
+    {},
+    {},
+    "Document exception for Palletizer PZ-2",
+  ),
+  "PM compliance, withdrawing an exception": compliance(
+    {},
+    {},
+    "Machines now",
+    "Exceptions",
+    "Withdraw the exception for Backup Fan BF-9",
+  ),
+  "PM compliance, loading": compliance({
+    summary: "never",
+    behind: "never",
+    coverage: "never",
+  }),
+  "PM compliance, not loaded": compliance({
+    summary: "down",
+    behind: "down",
+    coverage: "down",
+  }),
   "PM compliance, a range that didn’t load": compliance(
     {},
     {},
@@ -519,70 +695,104 @@ export const complianceShows: Record<string, Show> = {
   "PM compliance, one crew, no signal": compliance(
     {},
     {},
-    "Crew",
+    "Crew and PM",
+    "Crew, All",
     "Packaging crew",
     goOffline,
   ),
   "PM compliance, no signal, nothing saved": compliance({}, { online: false }),
-  "PM compliance, a crew": compliance({}, {}, "Packaging crew"),
-  "PM compliance, the PMs behind it": compliance({}, {}, "Due cycles, 10"),
+  "PM compliance, how it’s counted": compliance({}, {}, "How this is counted"),
+  "PM compliance, cycles in range": compliance({}, {}, CYCLES),
+  "PM compliance, cycles in range, nothing due": compliance(
+    { cycles: [], off: false },
+    {},
+    CYCLES,
+  ),
+  "PM compliance, four periods": compliance(
+    { cycles: cycles.slice(0, 4), earlier: null },
+    {},
+    CYCLES,
+  ),
+  "PM compliance, trend first": compliance({}, {}, CYCLES, "Timeline"),
+  "PM compliance, by crew": compliance({}, {}, "By crew"),
+  "PM compliance, a crew": compliance({}, {}, "By crew", "Packaging crew"),
+  "PM compliance, by asset": compliance({}, {}, "By asset"),
+  "PM compliance, many machines": compliance({ machines: 12 }, {}, "By asset"),
+  "PM compliance, PMs switched off": compliance({}, {}, "PMs switched off"),
+  "PM compliance, no PM switched off": compliance(
+    { off: false },
+    {},
+    "PMs switched off",
+  ),
+  "PM compliance, the PMs behind it": compliance({}, {}, ...DUE),
   "PM compliance, the PMs behind it, reader": compliance(
     {},
     { onOpenPm: null, orderLinks: null },
-    "Due cycles, 10",
+    ...DUE,
   ),
-  "PM compliance, the PMs behind it, none late": compliance({}, {}, "Overdue"),
-  "PM compliance, the PMs behind it, loading": compliance(
-    { behind: "never" },
+  "PM compliance, the PMs behind it, none late": compliance(
     {},
-    "Due cycles, 10",
+    {},
+    CYCLES,
+    "Overdue",
+  ),
+  "PM compliance, the PMs behind it, loading": compliance(
+    {},
+    {},
+    CYCLES,
+    net({ behind: "never" }),
+    "Late, 10%",
   ),
   "PM compliance, the PMs behind it, not loaded": compliance(
-    { behind: "down" },
     {},
-    "Due cycles, 10",
+    {},
+    CYCLES,
+    net({ behind: "down" }),
+    "Late, 10%",
   ),
   "PM compliance, the PMs behind it, no access": compliance(
-    { behind: "gone" },
     {},
+    {},
+    CYCLES,
+    net({ behind: "gone" }),
     "Due cycles, 10",
   ),
   "PM compliance, the PMs behind it, no signal": compliance(
     {},
     {},
-    "Due cycles, 10",
+    ...DUE,
     goOffline,
   ),
-  "PM recovery": compliance({}, {}, RECOVERY),
-  "PM recovery, planner": compliance({}, { planning }, RECOVERY),
+  "PM recovery": compliance({}, {}, ...RECOVERY),
+  "PM recovery, planner": compliance({}, { planning }, ...RECOVERY),
   "PM recovery, planner, all chosen": compliance(
     {},
     { planning },
-    RECOVERY,
+    ...RECOVERY,
     "Select all",
   ),
   "PM recovery, changing the work": compliance(
     {},
     { planning },
-    RECOVERY,
+    ...RECOVERY,
     "Select all",
     "Change",
   ),
   "PM recovery, the change reviewed": compliance(
     {},
     { planning },
-    RECOVERY,
+    ...RECOVERY,
     "Select all",
     "Change",
     "Crew",
     "Packaging crew",
     "Review changes",
   ),
-  "PM recovery, none": compliance({ recovery: "none" }, {}, RECOVERY),
-  "PM recovery, loading": compliance({ recovery: "never" }, {}, RECOVERY),
-  "PM recovery, not loaded": compliance({ recovery: "down" }, {}, RECOVERY),
-  "PM recovery, no access": compliance({ recovery: "gone" }, {}, RECOVERY),
-  "PM recovery, no signal": compliance({}, {}, RECOVERY, goOffline),
+  "PM recovery, none": compliance({ recovery: "none" }, {}, ...RECOVERY),
+  "PM recovery, loading": compliance({ recovery: "never" }, {}, ...RECOVERY),
+  "PM recovery, not loaded": compliance({ recovery: "down" }, {}, ...RECOVERY),
+  "PM recovery, no access": compliance({ recovery: "gone" }, {}, ...RECOVERY),
+  "PM recovery, no signal": compliance({}, {}, ...RECOVERY, goOffline),
   "Suggested plan": plan(),
   "Suggested plan, reader": plan(async () => ok(suggested([slot], false))),
   "Suggested plan, nothing to plan": plan(async () => ok(suggested([]))),

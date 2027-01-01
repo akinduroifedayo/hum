@@ -1,0 +1,563 @@
+surface,source,controls
+web,App.tsx,App
+web,LiveAllocatedOrder.tsx,LiveAllocatedOrder
+web,LivePurchaseAllocations.tsx,AllocationRow LivePurchaseAllocations
+web,LivePurchaseDraft.tsx,BinFinder LivePurchaseDraft ShortagePurchaseDialog
+web,LivePurchases.tsx,PurchasesNotLoaded LivePurchases
+web,PurchaseApprovalSettingsPage.tsx,PurchaseApprovalSettingsPage
+web,PurchaseDeliveryResolution.tsx,PurchaseDeliveryResolution
+web,PurchaseOrderPage.tsx,PurchaseOrderPage
+web,PurchaseReceiving.tsx,PurchaseReceiving
+web,PurchaseRecordParts.tsx,PurchaseWorkLink PurchaseJobs PurchaseReadNote
+web,Purchases.tsx,Settings Fields Activity Purchases
+web,ServiceVendorDate.tsx,ServiceVendorDate
+web,TokensSample.tsx,TokensSample
+web,ai/AiSettingsPage.tsx,AiSettingsPage AiSwitch Overview FeatureSetting ProviderSetup SetupFields
+web,ai/RecordingSettings.tsx,RecordingSettings
+web,approval-rules/ApprovalRulesPage.tsx,ApprovalRulesPage RuleRow
+web,approval-rules/EndApprovals.tsx,EndApprovals
+web,approval-rules/RuleSheet.tsx,RuleSheet PersonSelect
+web,ask/AskHum.tsx,AskHumTrigger Conversation Minimized Starters Turns Records
+web,ask/AskWindow.tsx,AskWindow
+web,asset-types/AssetTypesPage.tsx,AssetTypesPage PageBanner TypesTray TypePage
+web,asset-types/DefaultPmDialog.tsx,DefaultPmFormDialog DefaultPmReadDialog RemoveDefaultPmDialog
+web,asset-types/DefaultPms.tsx,DefaultPms PmMenu
+web,asset-types/FieldMenu.tsx,FieldMenu
+web,asset-types/TypeDialogs.tsx,TypeDialog Modal Secondary DrawingPicker NewTypeDialog EditTypeDialog FieldDialog RemoveFieldDialog CriticalityInstrument DefaultsDialog ArchiveDialog
+web,asset-types/TypeRail.tsx,TypeRail TypeRailSkeleton
+web,asset-types/TypeSubPages.tsx,TypeSubPages
+web,audit/AuditEntry.tsx,Value RuleLink ActivityEntry
+web,audit/AuditTrailPage.tsx,ChipMenu ChipMenuRows MenuOption AuditTrailPage
+web,audit/EntryRail.tsx,EntryRail
+web,audit/ExportDialog.tsx,ExportDialog
+web,audit/RecordActivity.tsx,CarriedLabel ActivityKindSelect KindMenu RecordActivity
+web,auth/AuthApp.tsx,Sheet AuthApp
+web,auth/ChooseSiteSheet.tsx,ChooseSiteSheet
+web,auth/Field.tsx,PasswordInput TimeZoneInput
+web,auth/FirstRunSheet.tsx,UnitsField FirstRunSheet
+web,auth/LinkSheet.tsx,BrokenSheet LinkSheet
+web,auth/RestoreSheet.tsx,RestoreSheet Form Back Note FileStep DropArea AdminStep Files
+web,auth/SetupChoiceSheet.tsx,SetupChoiceSheet
+web,auth/SignInSheet.tsx,Note SignInSheet ForgotSheet NoSiteSheet
+web,automation-rules/AutomationRulesPage.tsx,AutomationRulesPage RuleRow
+web,automation-rules/RuleDescribe.tsx,RuleDescribe ReplaceDialog
+web,automation-rules/RuleDid.tsx,RuleDid
+web,automation-rules/RuleEditor.tsx,RuleEditor
+web,automation-rules/RuleFields.tsx,RemoveButton ConditionRow ReadingValue ConditionValue ActionBox FillBlanks ChooseChecks UseChecklist RaiseWork SuggestPurchase TellPeople CallWebhook
+web,automation-rules/RulePreview.tsx,RulePreviewPanel
+web,charts/chart-figures.tsx,ChartFigures
+web,charts/plain-chart.tsx,PlainTrend
+web,close-out/CloseOutSettingsPage.tsx,CloseOutSettingsPage
+web,comments/MentionField.tsx,MentionField
+web,comments/Thread.tsx,CommentActions CommentComposer CommentThreadState
+web,conflicts/AgentProposalsInbox.tsx,AgentProposalsInbox RecordHeader
+web,conflicts/ApprovalDialogs.tsx,RejectApproval ReassignApproval
+web,conflicts/ApprovalItemView.tsx,ApprovalItemView ApprovalFoot
+web,conflicts/ApprovalsInbox.tsx,ApprovalsInbox Row
+web,conflicts/ConflictInboxPage.tsx,ConflictInboxPage InboxRows ClashSheet KeepButton LateSheet
+web,conflicts/ProposalBlock.tsx,ProposalBlock ReadingTable CommentControl FieldControl RejectProposalDialog
+web,conflicts/RefusalSheet.tsx,RefusalSheet
+web,conflicts/ReviewBanner.tsx,LateBanner ClashBanner
+web,conflicts/ReviewQueue.tsx,ReviewRows ReviewSheet RejectDialog
+web,conflicts/SheetParts.tsx,SheetHead
+web,conflicts/UndoToast.tsx,UndoCard
+web,cost/AssetCostSection.tsx,AssetCostSection ScopeChip GroupRow
+web,cost/CostLedger.tsx,CostLedger CostFilter CostRow CorrectMenu
+web,cost/CostReadout.tsx,CostReadout
+web,cost/CostSection.tsx,CostSection
+web,cost/OtherCostDialog.tsx,OtherCostDialog
+web,delivery-log/DeliveryLogPage.tsx,DeliveryLogPage Filters PersonMenu RecordCell
+web,documents/AddDocument.tsx,AddDocument
+web,documents/DocumentDialog.tsx,DocumentDialog DocumentMoreActions Retry Viewer History NoteForm ArchiveConfirm ApproveVersion KeepOnPhones
+web,documents/DocumentsSection.tsx,ListError DocumentsSection DocumentGroups Row
+web,documents/WorkOrderDocuments.tsx,WorkOrderDocuments Instruction
+web,flags/FlagsUI.tsx,FlagsEntry FlagsSheet FlagRail FlagForm WithdrawDialog DismissDialog AttachDialog AddDialog AssetFlagsCard
+web,full-export/FullExportPage.tsx,FullExportPage ExportPanel
+web,full-export/FullExportTray.tsx,FullExportTrayRow
+web,full-export/RestoredPanels.tsx,RestoredPanels
+web,guest/GuestShell.tsx,Today Work Account
+web,hold-reasons/HoldReasonsPage.tsx,HoldReasonsPage
+web,home/FirstWeek.tsx,Suggestion Step FirstWeekPanel
+web,home/HomeBacklog.tsx,AgeRows BacklogAges PmCard
+web,home/HomeBar.tsx,LayoutMenu ChooseHome Shortcuts HomeFilterBar
+web,home/HomeDefaultsPanel.tsx,DraftFields HomeDefaultsEditor
+web,home/HomeDuties.tsx,Breakdown SiteSectionsForScope SiteCards PlannerSections PlannerWeek StockList ShortageSections ShortageCards
+web,home/HomeInsight.tsx,HomeInsight
+web,home/HomePage.tsx,Workspace
+web,home/HomeParts.tsx,Freshness WidgetFailed SlotBody LinkButton
+web,home/HomePins.tsx,PinCard PinTools TextSetting DesignTools PinBoard DefaultPm
+web,home/HomeRequests.tsx,Report RequestDetail RequestsHome RequestsView
+web,home/HomeRow.tsx,HomeRow
+web,home/HomeWidgetPanel.tsx,Preview DiscardWidgetEdits HomeWidgetEditor
+web,home/HomeWork.tsx,MyWork CrewSections OpenJob JobDetail ShiftSections FollowFilters SiteWork
+web,import/AssetQuestions.tsx,QuestionForm TypeSelect TypeRuleQuestion NamesTable TypesQuestion ParentsQuestion AssetsPanel
+web,import/ImportAskPanel.tsx,AnswerLines ImportAskPanel Answer
+web,import/ImportFiles.tsx,AddFiles SupplyStatus
+web,import/ImportPage.tsx,ImportPage
+web,import/ImportParts.tsx,KeptList ImportFilters ImportCountsTable HeaderQuestion KindQuestion IdentifyQuestion ValueQuestion
+web,import/ImportPeople.tsx,Tick PairsNotice MergeAction MergeDialog PeopleDone
+web,import/ImportReportView.tsx,NextPms SummaryPanel ImportReportView
+web,import/ImportSheet.tsx,DownloadErrors usePages
+web,import/ImportStart.tsx,ImportStart
+web,import/ImportTray.tsx,ImportTrayRow
+web,import/OpenImport.tsx,OpenImport DecideList
+web,import/ProposalNotes.tsx,SentToAi ProposalStatus LastAnswer
+web,import/ProposalQuestion.tsx,askHeader ColumnQuestion Answers HoldsQuestion
+web,import/SaveSets.tsx,SaveSets
+web,import/SavedList.tsx,SavedList
+web,import/SourceQuestions.tsx,Question SourceQuestion SameIdsQuestion
+web,import/SplitQuestion.tsx,SplitQuestion
+web,import/UndoImport.tsx,UndoImport
+web,import/ValueQuestion.tsx,ValueQuestion
+web,labels/CodeDialog.tsx,CodeDialog
+web,labels/LabelChoice.tsx,LabelChoice SelectAllLabels
+web,labels/QrCard.tsx,QrCard RequestsRow
+web,labels/useLabels.tsx,OutcomeDialog useLabels
+web,labour/LabourSettingsPage.tsx,Button LabourSettingsPage LabourDialog
+web,labour/TimeSheetExportDialog.tsx,PersonRow PeopleList TimeSheetExportDialog
+web,labour/TimeSheetExportStrip.tsx,TimeSheetExportStrip
+web,locations/AssetActivity.tsx,ActivityList RailTabs ArrivalNote MovedOut
+web,locations/AssetDialogs.tsx,ReasonField StateDialog MoveAssetDialog RetireDialog RestoreDialog ScoreDialog AssetActions
+web,locations/AssetForm.tsx,AssetForm
+web,locations/AssetPage.tsx,TablePager AssetRowView AssetPage AssetLeadSlot Value AssetRail CopyAssetCode
+web,locations/AssetPicture.tsx,AssetPicture
+web,locations/AssetRegister.tsx,AssetRegister
+web,locations/DraftForm.tsx,DraftForm
+web,locations/LocationTree.tsx,LocationTree
+web,locations/MoveDialog.tsx,MovePlace
+web,locations/NameplatePanel.tsx,NameplatePanel
+web,locations/RowMenu.tsx,RowMenu
+web,locations/SideTabs.tsx,SideTabs
+web,machine-feeds/EventSheet.tsx,EventSheet
+web,machine-feeds/EventsPanel.tsx,EventsPanel
+web,machine-feeds/MachineFeedsPage.tsx,MachineFeedsPage FeedRow FeedHead SignalsPanel Ask FeedDialog
+web,machine-feeds/MachineFeedsTray.tsx,MachineFeedsTrayRow
+web,machine-feeds/SignalSheet.tsx,SignalSheet
+web,machine-feeds/TestDialog.tsx,TestDialog
+web,mail-service/MailServicePage.tsx,MailServicePage TurnOffDialog
+web,mail-service/MailServiceTray.tsx,MailServiceTrayRow
+web,meters/MeterDialogs.tsx,TaskDialog RecordInput RecordDialog EditMeterDialog ReadingDecisionDialog ResetDialog
+web,meters/MeterScreens.tsx,LoadingState AddMeter AssetMeters MeterHeaderActions DailyUse CheckNote HistoryRow Readings MeterRail ReadingActivity
+web,notifications/NotificationList.tsx,UpgradeOrders Row Waiting NotificationList
+web,notifications/NotificationSettingsPage.tsx,NotificationSettingsPage
+web,notifications/NotificationsPage.tsx,NotificationsPage
+web,notifications/NotificationsPanel.tsx,MarkAllRead NotificationsPanel
+web,notifications/PushModeSection.tsx,PushModeSection
+web,parts/BinCountDialog.tsx,BinCountDialog
+web,parts/LinkPartDialog.tsx,LinkPartDialog
+web,parts/OpeningBalanceActivity.tsx,OpeningBalanceActivity
+web,parts/PartDialogs.tsx,AddPartDialog StockTargetsDialog AddBinDialog
+web,parts/PartIssues.tsx,PartIssues ReturnHistory MovementDialog
+web,parts/PartMovementActivity.tsx,MovementRow PartMovementActivity
+web,parts/PartStock.tsx,PartStorerooms
+web,parts/PartsPage.tsx,PartsPage
+web,parts/SerialRepair.tsx,SerialRepair RepairDialog
+web,parts/SerialSpares.tsx,SerialSparesSection SerialSpareDialog
+web,parts/SparePartsSection.tsx,AssetSparePartsSection TypeSparePartsSection
+web,parts/StockTargetSuggestion.tsx,StockTargetSuggestion
+web,parts/Transfers.tsx,Transfers TransferDialog
+web,parts/VendorEditor.tsx,VendorEditor
+web,parts/VendorOffers.tsx,VendorOffers
+web,people/AddAgent.tsx,AddAgent
+web,people/AddPerson.tsx,TakenCard AddPerson PersonAdded
+web,people/AgentGrants.tsx,AgentReadOnly AgentGrants
+web,people/AgentLastActivity.tsx,AgentActivity
+web,people/AgentPage.tsx,KeyOnce RevokeConfirm AgentRoles AgentPage
+web,people/AgentsTray.tsx,AgentsTrayRow
+web,people/NotInvited.tsx,NotInvitedPage InviteDialog
+web,people/PeoplePage.tsx,PersonListRow NotInvitedListRow AgentListRow PeopleTray OnlyYou PeoplePage
+web,people/PersonPage.tsx,ChangeButton RoleEditor RolesSection CanDo EndConfirm LockCard PersonPage LinkCard
+web,people/RolePicker.tsx,SitePicker RolePicker
+web,people/RolesMatrix.tsx,RolesMatrix
+web,planner/DraftWeek.tsx,DraftWeekRow PlacementEditor PlacementRow DraftWeekSheet
+web,planner/PlannerWeekPage.tsx,PlannerWeekPage JumpForm CapacityCell WeekOptions
+web,planner/PmGroupSheet.tsx,PmGroupSheet MoveBackDialog
+web,planner/ScheduleChangesSheet.tsx,ChangeRows ScheduleChangesSheet
+web,planner/WeekBand.tsx,WeekBand
+web,planner/WeekLockDialogs.tsx,LockWeekDialog UnlockWeekDialog
+web,planner/WeekPmTiles.tsx,WeekTile WeekGroupTile BacklogCardView BacklogGroupCard
+web,planner/WeekSheet.tsx,WeekSheet
+web,pms/AssetPms.tsx,AssetPms
+web,pms/IntervalReadingLinks.tsx,IntervalReadingLinks
+web,pms/PmAfterSave.tsx,PmAfterSave
+web,pms/PmContents.tsx,PmContents ChecklistPanel UseTemplate SaveTemplate InstructionsPanel
+web,pms/PmDialogs.tsx,SkipDialog
+web,pms/PmIntervalDialogs.tsx,PmIntervalDialog
+web,pms/PmIntervalProposal.tsx,Chips OpenRecords ProposalCard PmIntervalProposal
+web,pms/PmListStates.tsx,PmListNotes
+web,pms/PmPartChoice.tsx,PmPartChoice
+web,pms/PmPlannedParts.tsx,PmPlannedParts
+web,pms/PmScreens.tsx,PmOrderLine WithOrderLink PmRegister PmRow Crumbs DetailMissing DetailNotes PmRecord PmSetupForm PreviewCard
+web,pms/PmStaleList.tsx,StaleRow PmStaleList
+web,pms/PmSwitch.tsx,OpenOrder PmControlDialog
+web,pms/PmTriggerFields.tsx,PmTriggerFields TimeBlock MeterSelect MeterBlock MeterFields
+web,pms/PmVersions.tsx,PmVersionRow PmCarries VersionCrumbs SavedNote PmVersionHistory PmVersionPage
+web,pms/RouteBuilder.tsx,RouteBuilder BuilderNote
+web,pms/RouteCheckpointEditor.tsx,RouteCheckpointEditor Readings ReadingRow MeterChoice
+web,pms/RouteDialogs.tsx,AddAssetsDialog ConfirmDialog
+web,pms/RouteFields.tsx,RouteFields DaysRow MoreFields
+web,pms/RoutePage.tsx,RoutePage RouteStops RouteHistory RouteSchedule
+web,pms/RouteRows.tsx,RouteGroup RouteListRow
+web,pms/RouteWalk.tsx,RouteWalk
+web,pms/SiteTolerance.tsx,SiteTolerance
+web,pms/pm-drafts/PmDraftHost.tsx,PmDraftHost
+web,pms/pm-drafts/PmDraftPanel.tsx,PmDraftPanelView NoneState
+web,pms/pm-drafts/PmDraftPartChoice.tsx,PmDraftPartChoice
+web,pms/pm-drafts/PmDraftReject.tsx,PmDraftRejectDialog
+web,pms/pm-drafts/PmDraftRow.tsx,PmDraftRowView Control
+web,pms/pm-drafts/PmDraftSafety.tsx,PmDraftSafetyBlock PickProcedure
+web,pms/pm-drafts/PmDraftSaved.tsx,PmDraftSaved
+web,priority/PrioritySettingsPage.tsx,PrioritySettingsPage TablePage TargetsPage LeaveDialog
+web,reports/BacklogChangePanel.tsx,BacklogChangePanel ViewButton Explanation
+web,reports/BacklogReport.tsx,BacklogReport Population PriorityBars PriorityBar BacklogTable BacklogRow
+web,reports/BacklogSummary.tsx,BacklogSummary
+web,reports/ChartInsight.tsx,ChartInsightView
+web,reports/ChooseDates.tsx,ChooseDates
+web,reports/CountedRows.tsx,CountedRows
+web,reports/CycleTimeline.tsx,CycleTimeline PeriodTable
+web,reports/CyclesSheet.tsx,CyclesSheet CycleRow
+web,reports/PmComparison.tsx,StepFigures WholePeriod
+web,reports/PmComplianceControls.tsx,PmComplianceControls
+web,reports/PmComplianceReport.tsx,PmComplianceReport RangeMenu Card NumberCell RateCell GroupBreakdown TableHead GroupRow Breakdown
+web,reports/RecoveryPlan.tsx,RecoveryPlan Choice Form Review Actions
+web,reports/RecoveryPlanPlate.tsx,RecoveryPlanPlate PlanRow
+web,reports/RecoveryPlate.tsx,RecoveryPlate RecoveryRow
+web,reports/ReportViews.tsx,ReportViews
+web,reports/builder/AskPanel.tsx,Proposal AskPanel
+web,reports/builder/AuthorNotices.tsx,SaveNotice PreviewNotice DiscardDialog
+web,reports/builder/ChartConnections.tsx,LinkFields ChartConnections
+web,reports/builder/ChartOptions.tsx,switchOf IntervalField PaletteField AxesFields ReferencesField LimitFields Control PivotFields
+web,reports/builder/ChartPanel.tsx,FormulaSection ChartPanel
+web,reports/builder/ChartPreview.tsx,PivotView
+web,reports/builder/ChartSettings.tsx,MeasureField ViewField QuickViewField GroupField HeightField CompareSwitch ChartDates ChartFilters SortFields StepButtons ColumnsField
+web,reports/builder/DatesField.tsx,ComparisonField DatesField
+web,reports/builder/FormulaEditor.tsx,WhereField ExpressionField ExpressionParts ConditionField ConditionParts ClassesField FormatsField FormulaEditor
+web,reports/builder/FormulaLibrary.tsx,FormulaPicker FormulaSaver
+web,reports/builder/RecordFilter.tsx,RecordChoice FilterField
+web,reports/builder/ReportBuilder.tsx,Workspace ReportBuilderView
+web,reports/builder/ReportCanvas.tsx,BlockTool SizeFields Unresolved ReportCanvas
+web,reports/builder/ReportInspector.tsx,PanelHead OverPanel ReportInspector
+web,reports/builder/ReportSettings.tsx,ReportSettings
+web,reports/builder/fields.tsx,TextField NumberField SelectField SegmentField DaysField
+web,reports/combined/CombinedPanel.tsx,ValueInput DateRange FilterValue NewFilter Filters Measures Dates CombinedSettings
+web,reports/combined/CombinedResult.tsx,RecordList Records CombinedResult
+web,reports/combined/CombinedSection.tsx,CombinedCard
+web,reports/delivery/DeliveryStatus.tsx,DeliveryStatus
+web,reports/delivery/HandoverPanel.tsx,SendButton Line DiscardAsk HandoverPanel
+web,reports/delivery/ReportDelivery.tsx,ReportExportAction PdfCharts ExportPanel ReportDeliverySheet
+web,reports/delivery/SchedulePanel.tsx,ScheduleEditor Log ScheduleRow SchedulePanel
+web,reports/library/ReportActivity.tsx,ReportActivity Days
+web,reports/library/ReportDetail.tsx,ReportDetail NamedViews ReuseReport
+web,reports/library/ReportFolders.tsx,OrganizeReport MoveReport FolderRights ManageFolders FolderPeople
+web,reports/library/ReportHistory.tsx,ReportVersions ReportSnapshots SnapshotReaders
+web,reports/library/ReportLibrary.tsx,LibraryDialog
+web,reports/library/ReportList.tsx,FindReports ReportRow ReportDrafts
+web,reports/library/ReportSharing.tsx,SharingList
+web,reports/library/ReportTemplates.tsx,ReportTemplates FillTemplate
+web,reports/library/ReportTrash.tsx,DependentChoice ReportTrash
+web,reports/library/SavedViews.tsx,SavedViews SavedViewItem
+web,reports/library/pieces.tsx,Loaded Disclosure ManagedRow Confirm NameForm Choice PersonChoice AccessChoice AddPerson
+web,reports/overview/OverviewInspector.tsx,OverviewInspector InspectorAside InspectorFields
+web,reports/overview/OverviewPeriodMenu.tsx,OverviewPeriodMenu
+web,reports/overview/OverviewPlots.tsx,OverviewTrendPlot OverviewBreakdownPlot
+web,reports/overview/ReportsOverview.tsx,ReportsOverview Filters OpenedChoice PmFailed Unfiltered PmReading Readings Reading Choice TrendCard TrendTable HistoryNote BreakdownCard Ledger PmRecordList ReportLink SortHead RecordTitle PmRecords
+web,reports/viewer/RecordsSheet.tsx,RecordsSheet
+web,reports/viewer/ReportBody.tsx,ReportBody
+web,reports/viewer/ReportControls.tsx,ReportControls
+web,reports/viewer/ReportPage.tsx,BackButton ReportNotOpen OpenReport RunStatus
+web,reports/viewer/ReportRunPage.tsx,OpenRunPage
+web,reports/viewer/ReportSnapshotPage.tsx,ReportSnapshotPage OpenSnapshot
+web,requests/Frame.tsx,Guard
+web,requests/RequestForm.tsx,RequestTextField DraftForm PhotoTile EmailField SentCard
+web,requests/RequestLinksPage.tsx,RequestLinksPage CodeList Confirm
+web,requests/RequestRecord.tsx,OrderRow RequestSide RequestDetails
+web,requests/RequestViewPage.tsx,RequestRefused Sheet ShownRequest ActivitySheet
+web,requests/SimilarRequests.tsx,SimilarHelp SimilarDialog MatchRows
+web,requests/StatusPage.tsx,RefusedChanges StopEmails
+web,requests/TriagePage.tsx,BoardSwitch TriagePage RequestCard RequestSheet
+web,schedule/CrewsShiftsPage.tsx,CrewsShiftsPage RowActions ShiftCalendar ShiftsSection CrewsSection ShiftDialog CrewDialog
+web,settings/SettingsFoot.tsx,SettingsFoot
+web,shell/CommandMenu.tsx,CommandMenu
+web,shell/Dock.tsx,DockButton AccountMenu GuestDock Dock
+web,shell/FilterFold.tsx,FilterFold
+web,shell/ListDivider.tsx,ListDivider
+web,shell/Profile.tsx,Profile
+web,shell/QuickView.tsx,QuickView
+web,shell/RecordPicker.tsx,RecordPicker
+web,shell/RecordSearch.tsx,RecordSearch
+web,shell/SectionMenu.tsx,SectionMenu
+web,shell/Shell.tsx,Shell
+web,shell/SiteSwitcher.tsx,SiteSwitcher
+web,shell/States.tsx,TryAgain LoadFailed
+web,shell/StatusBar.tsx,StatusBar
+web,shell/Toast.tsx,ToastWords
+web,shell/Tray.tsx,Tray
+web,shell/WorkSheet.tsx,PrintLabelButton WorkSheet ContentRow
+web,sites/SiteBacklogLimits.tsx,SiteBacklogLimits LimitField
+web,sites/SiteForm.tsx,SiteForm
+web,sites/SitesPage.tsx,SettingsTray SitePanel SitesPage
+web,webhooks/EventPicker.tsx,EventPicker
+web,webhooks/WebhookSheet.tsx,WebhookSheet SecretOnce
+web,webhooks/WebhooksPage.tsx,WebhooksPage Row PrivateSwitches AskDialog
+web,webhooks/WebhooksTray.tsx,WebhooksTrayRow
+web,webhooks/delivery/DeliverySheet.tsx,DeliverySheet
+web,webhooks/delivery/WebhookDeliveryLogPage.tsx,LogPage SendChosen Filters ChooseRow OpenButton Footer
+web,webhooks/delivery/parts.tsx,RecordLink ResendStatus
+web,work-orders/AssetDowntime.tsx,AssetDowntimePanel DowntimeDialog
+web,work-orders/AssetStops.tsx,AssetStops OrderLink StopDialog ReportedStop
+web,work-orders/AssetWork.tsx,WorkRow
+web,work-orders/AssignBinCount.tsx,AssignBinCount Confirmation
+web,work-orders/ChecklistSection.tsx,ChecklistSection StepRowView ResultEntry StepEditor SaveTemplate UseTemplate
+web,work-orders/CloseOutProposal.tsx,CloseOutProposal RowLine RowEditor
+web,work-orders/CloseOutSection.tsx,CloseOutEditor CloseOutSummary
+web,work-orders/EstimateSheet.tsx,LabourFields EstimateSheet Suggestion
+web,work-orders/FindingDialog.tsx,FindingDialog
+web,work-orders/GuestInvite.tsx,GuestInvite
+web,work-orders/HoldPanel.tsx,TimeWorkedStrip PutOnHoldDialog TimeEntryDialog
+web,work-orders/OrderTable.tsx,OrderTable
+web,work-orders/PartKit.tsx,PartKit PickTable KitDialog
+web,work-orders/PartsRequired.tsx,PartsRequired PartsTable ReservationDialog
+web,work-orders/QueueControls.tsx,QueueLayout SortHeading
+web,work-orders/QueuePane.tsx,QueuePane
+web,work-orders/QueueRows.tsx,GroupedRows QueueRows QueueRow
+web,work-orders/RaisedByRule.tsx,RaisedByRule
+web,work-orders/RecordPage.tsx,RecordPager LeadAction NextStepBlock
+web,work-orders/RecordPanels.tsx,BookingLines ChecksPanel MachinePanel RecordDetails
+web,work-orders/RejectedApproval.tsx,RejectedApproval
+web,work-orders/ReportPhotos.tsx,Photo PhotoDialog ReportPhotos
+web,work-orders/RouteWalk.tsx,RouteWalk
+web,work-orders/SimilarFixes.tsx,fixLink
+web,work-orders/TimeCategoryControl.tsx,TimeCategoryControl
+web,work-orders/TimeCategoryCorrection.tsx,TimeEntries CorrectCategoryDialog
+web,work-orders/VoiceNote.tsx,VoiceNote
+web,work-orders/WorkOrderDialogs.tsx,FormDialog PriorityFields PriorityDialog ReasonDialog CloseDialog StartDialog ChooseChecksDialog SetBackDialog DeleteRecordingDialog MarkMissingDialog MoreMenu PlanDialog StatusPopover
+web,work-orders/WorkOrdersPage.tsx,WorkOrdersPage RecordSections Search WorkOrderList WorkOrderSheet MarkMissing Recording PmProvenance
+mobile,SignedIn.tsx,NoSite
+mobile,TokensSample.tsx,SampleButton TokensSample
+mobile,agent-proposals/CommentEdit.tsx,CommentEdit
+mobile,agent-proposals/CreatePreview.tsx,FailedNote
+mobile,agent-proposals/MoveEdit.tsx,MoveEdit
+mobile,agent-proposals/ProposalBlock.tsx,ProposalBlock FieldRow EditControl PeopleTicks
+mobile,agent-proposals/ProposalsList.tsx,QueueRow
+mobile,agent-proposals/RejectSheet.tsx,RejectSheet
+mobile,agent-proposals/WorkOrderProposals.tsx,RecordProposals
+mobile,agents/AgentScreen.tsx,Sections ReadOnlyRow
+mobile,agents/ui.tsx,AgentRowView
+mobile,ai/AiSettingsScreen.tsx,AiSettingsScreen SwitchRow
+mobile,approvals/ApprovalEvidence.tsx,Source ApprovalSimilar SimilarRow
+mobile,approvals/ApprovalScreen.tsx,Draft ConnectedScreen Detail Confirm
+mobile,ask/AskHum.tsx,AskHumTrigger AskHumRestore AskSheet AskHeader Message Welcome AnswerDetail JobRow Composer
+mobile,asset-types/AssetTypesScreen.tsx,ListFrame TypeList Row ArchivedLink
+mobile,asset-types/CriticalitySheet.tsx,CriticalityQuestions
+mobile,asset-types/DefaultPmSheet.tsx,EditSheet
+mobile,asset-types/DefaultPmsSection.tsx,DefaultPmsSection
+mobile,asset-types/FieldSheet.tsx,FieldSheet
+mobile,asset-types/NewTypeSheet.tsx,NewTypeSheet DrawingPicker
+mobile,asset-types/RemoveDefaultPmSheet.tsx,RemoveDefaultPmSheet
+mobile,asset-types/RemoveFieldSheet.tsx,RemoveFieldSheet
+mobile,asset-types/TypeScreen.tsx,TypeScreen Frame
+mobile,asset-types/TypeSubPages.tsx,TypeRows
+mobile,asset-types/ui.tsx,ReferenceGroup TextAction SecondaryAction SearchEmpty InfoRow ViewChips SegmentTray Fab PickRow OptionSheet SheetBar FormSheet
+mobile,assets/AndroidMovePicker.tsx,AndroidMovePicker
+mobile,assets/AssetDetails.tsx,AssetRow AssetDetails
+mobile,assets/AssetForm.tsx,AssetForm
+mobile,assets/AssetHead.tsx,AssetHead
+mobile,assets/DowntimePanel.tsx,AssetDowntimePanel DowntimeForm
+mobile,assets/Lifecycle.tsx,StateSheet MoveSheet RetireSheet RestoreSheet RetiredBanner MovedOutSection
+mobile,assets/MainPhotoScreen.tsx,MainPhotoScreen
+mobile,assets/NameplatePanel.tsx,NameplatePanel NameplateCamera CameraAction
+mobile,assets/Stops.tsx,StopLead StopsSection StopRow StopsSheet OneStop
+mobile,assets/picture.tsx,AssetPicture
+mobile,audit/AuditTrailScreen.tsx,AuditTrailScreen ExportStrip
+mobile,audit/notice.tsx,ExportNotice
+mobile,audit/ui.tsx,Value EntryRow LocalEditCard KindFilter Chip ActivityPanel TrailFooter EntryScreen
+mobile,auth/ChooseSiteScreen.tsx,ChooseSiteScreen Row
+mobile,auth/DateField.tsx,useDayPicker ClearDay DateField DateRow
+mobile,auth/FirstRunScreen.tsx,FirstRunScreen
+mobile,auth/Picker.tsx,Body
+mobile,auth/SignInScreen.tsx,SignInScreen
+mobile,auth/ui.tsx,PrimaryButton TextButton Note SearchField SearchButton ChoiceField SegmentedField ServerRow EyeButton
+mobile,automation/AutomationScreen.tsx,AutomationScreen
+mobile,backlog/BacklogChangeSection.tsx,BacklogChangeSection Jobs AskHum Causes
+mobile,backlog/BacklogScreen.tsx,Population Filters PriorityBar
+mobile,backlog/SiteLimits.tsx,SiteLimits
+mobile,charts/FigureRows.tsx,FigureRows Row
+mobile,comments/Thread.tsx,CommentRecording PhoneCommentComposer MentionPicks ComposerSheet
+mobile,cost/AssetCostRollup.tsx,AssetCostRollup GroupRow
+mobile,cost/CorrectOtherCostSheet.tsx,CorrectOtherCostSheet
+mobile,cost/CostReadout.tsx,LineRow Ledger CostReadout
+mobile,cost/TimeEntries.tsx,EntryRow CorrectTimeSheet
+mobile,documents/DocumentForms.tsx,UploadDocumentForm DocumentNoteForm
+mobile,documents/DocumentViewer.tsx,DocumentViewer
+mobile,documents/DocumentsEntry.tsx,TechnicalDocumentRow RecordDocuments
+mobile,documents/WorkOrderDocuments.tsx,WorkOrderDocumentsEntry ReadingListScreen ReadingRowView RetryLine RowScreen
+mobile,documents/ui.tsx,DocumentRow DocumentProblem DocumentSearch
+mobile,first-week/FirstWeekCard.tsx,FirstWeekCard
+mobile,first-week/FirstWeekPage.tsx,FirstWeekPage
+mobile,first-week/FirstWeekParts.tsx,ImportRow ImportSheet StepRow
+mobile,first-week/FirstWeekSuggestion.tsx,StepSuggestion
+mobile,first-week/FirstWeekWaiting.tsx,Failed WaitingCard
+mobile,flags/AssetFlags.tsx,AssetFlags
+mobile,flags/FlagsScreen.tsx,FlagsScreen FlagList AddedAssetLink FlagDetail Choice Camera FlagForm FlagLocationPicker AddForm AttachForm DismissForm
+mobile,home/HomeCards.tsx,ReviewItem ComplianceCard BacklogCard AgeBar
+mobile,home/HomeInsight.tsx,HomeInsight
+mobile,home/HomePanels.tsx,Retry PanelRows Measure GroupRows AdminLinks
+mobile,home/HomeParts.tsx,HomeLink Definition
+mobile,home/HomeStart.tsx,HomeStart LayoutChoice PublishedRow PublishedWidgets
+mobile,home/HomeWidgets.tsx,HomeEditButton HomeWidgets EditBar HomeSaveBar SectionHeading WidgetCard WidgetTools MoveButton
+mobile,home/InsightJobs.tsx,InsightJobsBody
+mobile,home/RoleTodayScreen.tsx,RoleTodayScreen Pending CrewGroup MemberRow WeekBody WeekDay WorkOrderRow RequestItem KeptNote BacklogGroup
+mobile,inbox/FieldReview.tsx,FieldMark OpenClashes
+mobile,inbox/InboxTab.tsx,NoteReview LateRow KeptLine LateSheet InboxRow ClashSheet RecordLine NotAppliedSheet CorrectComponent SettledFirstSheet
+mobile,inbox/ItemButton.tsx,ItemButton
+mobile,inbox/NotificationFeed.tsx,WaitingRow Feed FeedRow
+mobile,inbox/NotificationSettingsScreen.tsx,NotificationSettingsMenu MenuRow NotificationSettingsScreen
+mobile,inbox/ReviewBanner.tsx,LateBanner ClashBanner
+mobile,labels/EditCode.tsx,EditCode
+mobile,labels/LabelActions.tsx,LabelActions OpenedLabel
+mobile,labels/PrintScreen.tsx,PrintScreen
+mobile,labels/ScanScreen.tsx,RecordRow ResultSheet
+mobile,labour/LabourSettingsScreen.tsx,LabourSettingsScreen
+mobile,locations/AssetsTab.tsx,AssetsTab LevelBar LevelTitle SearchBox SearchBar
+mobile,locations/LocationForm.tsx,LocationForm RenameDialog
+mobile,locations/LocationRow.tsx,RowPill PlacePath LocationRow
+mobile,locations/MovePicker.tsx,MovePicker Choice
+mobile,locations/RowMenu.tsx,RowMenu
+mobile,meters/MeterPage.tsx,MeterPage CheckNote HistoryRow
+mobile,meters/MeterSheets.tsx,CheckSheet ResetSheet VoidSheet MeterForm
+mobile,meters/MetersGroup.tsx,MetersGroup MeterRow
+mobile,meters/RecordReadingsSheet.tsx,RecordReadingsSheet MeterInput
+mobile,parts/BinCountSheet.tsx,BinCountSheet
+mobile,parts/OpeningBalanceActivity.tsx,OpeningBalanceActivity Batch
+mobile,parts/PartIssues.tsx,PhonePartIssues PhoneReturnHistory MovementSheet Choices
+mobile,parts/PartMovementActivity.tsx,MovementRow PartMovementActivity
+mobile,parts/PartRecordView.tsx,PartRecordView AddBinSheet StockTargetsModal
+mobile,parts/PhoneAllocatedOrder.tsx,PhoneAllocatedOrder AmendLine
+mobile,parts/PhoneDeliveryResolution.tsx,PhoneDeliveryResolution DeliveryReview
+mobile,parts/PhoneOrderActivity.tsx,PhoneOrderActivity
+mobile,parts/PhonePurchaseAllocations.tsx,PhonePurchaseAllocations AllocationRow
+mobile,parts/PhonePurchaseReceiving.tsx,PhoneReceiptSources
+mobile,parts/PhoneServiceVendorDate.tsx,PhoneServiceVendorDate
+mobile,parts/PurchaseApprovalSettingsScreen.tsx,PurchaseApprovalSettingsScreen
+mobile,parts/PurchaseDraftScreen.tsx,PurchasePicker PurchaseDraftScreen
+mobile,parts/PurchaseFixtureScreen.tsx,Action Settings Editor PurchaseFixtureScreen PurchaseActivity CommentCard Composer QueueRow
+mobile,parts/PurchaseList.tsx,PurchaseList PurchaseRow PurchasePick
+mobile,parts/PurchaseOrderLink.tsx,PurchaseOrderLink
+mobile,parts/PurchaseParts.tsx,PurchaseChoice PurchaseField
+mobile,parts/PurchaseReceiptPicker.tsx,PurchaseReceiptPicker
+mobile,parts/PurchaseRecord.tsx,PurchaseRecord
+mobile,parts/SerialRepair.tsx,PhoneSerialRepair RepairSheet
+mobile,parts/SerialSpares.tsx,PhoneSerialSpares SerialSpareSheet
+mobile,parts/ShortagePurchaseScreen.tsx,ShortagePurchaseScreen
+mobile,parts/SparePartsSection.tsx,FitList FitRow LinkPartModal
+mobile,parts/StockScreen.tsx,StockScreen AddPartSheet
+mobile,parts/StockTargetSuggestion.tsx,StockTargetSuggestion
+mobile,parts/TransferNotice.tsx,TransferNotice
+mobile,parts/Transfers.tsx,TransferChoice SerialRow useTransferForm Transfers
+mobile,parts/VendorEditor.tsx,VendorEditor
+mobile,parts/VendorOffers.tsx,VendorOffers
+mobile,parts/facts.tsx,FoldRow
+mobile,parts/vendor-controls.tsx,VendorButton
+mobile,people/AddPersonSheet.tsx,AddPersonSheet RoleList
+mobile,people/GuestEndDate.tsx,GuestEndDate
+mobile,people/PeopleScreen.tsx,PeopleScreen Row Filter
+mobile,people/PersonAdded.tsx,PersonAdded
+mobile,people/PersonScreen.tsx,PersonScreen LockCard SiteRow CompanyRow Current EndAccessAction EndAccessBody
+mobile,people/RolesMatrix.tsx,RolesMatrix
+mobile,people/RolesSheet.tsx,RolesSheet
+mobile,people/ui.tsx,ActionRow ToggleRow PinnedPrimary
+mobile,pm-compliance/CycleTimeline.tsx,PeriodResult
+mobile,pm-compliance/PeriodComparison.tsx,PointRow
+mobile,pm-compliance/PmComplianceScreens.tsx,OutcomeBar LoadFailed ReportPage RangeButton DatesSheet ReportBody Breakdown GroupRow GroupNumbers OutcomeRow CyclesPage CycleRow RecoveryPage RecoveryRow
+mobile,pm-compliance/RecoveryPlanSection.tsx,RecoveryPlanSection PlanRow
+mobile,pm-compliance/RecoveryPlanSheet.tsx,PlanForm PlanReview
+mobile,pm-compliance/SaveViewSheet.tsx,SaveViewSheet
+mobile,pms/AssetPmsSection.tsx,AssetPmsSection
+mobile,pms/IntervalProposal.tsx,WaitingCard LoadFailed DecisionSheet ReadingRows
+mobile,pms/PmContents.tsx,ChecklistSetup StepSheet SectionSheet SavedInstructions InstructionPage
+mobile,pms/PmFacts.tsx,PmFact
+mobile,pms/PmForm.tsx,PmForm
+mobile,pms/PmPages.tsx,PushedPage RemoteState VersionHistoryPage
+mobile,pms/PmPartChoice.tsx,PmPartChoice
+mobile,pms/PmPlannedParts.tsx,PartsSetup
+mobile,pms/PmStaleList.tsx,PmStaleList StaleRow
+mobile,pms/PmSwitchSheet.tsx,PmControlSheet PmSwitchSheet
+mobile,pms/PmTriggerSetup.tsx,PmTriggerSetup TriggerCards NoMeter MeterFields
+mobile,pms/PmsScreen.tsx,PmList listRows PmRow PageBody ContentsSections HistorySection AssetGroup
+mobile,pms/RouteParts.tsx,RouteListRow RoutePage RouteBody StopRow RouteHistory
+mobile,pms/SiteTolerance.tsx,SiteTolerance
+mobile,pms/drafts/DraftPartChoice.tsx,DraftPartChoice
+mobile,pms/drafts/DraftReview.tsx,DraftReview DraftRow SafetyBlock EditSheet RejectSheet SourcePage
+mobile,pms/drafts/DraftWithHum.tsx,EntryRow SourcePage
+mobile,pms/drafts/ui.tsx,DraftValue RowButton SourceLink
+mobile,pms/parts.tsx,SkipSheet
+mobile,reports/ArrangeSheet.tsx,ArrangeSheet SectionRow Move
+mobile,reports/ChartInsight.tsx,ChartInsight
+mobile,reports/CombinedReports.tsx,CombinedStatus CombinedAnswer ScopeRows CombinedRecords
+mobile,reports/CustomReportChart.tsx,CustomReportChart Bars Facts ShowAll Pivot OpeningRow
+mobile,reports/CustomReportControls.tsx,RangeSheet
+mobile,reports/CustomReportScreen.tsx,OpenPage RunStatus OpenChart ChartActions Records
+mobile,reports/ReportLibrarySection.tsx,ReportLibrarySection
+mobile,reports/ReportParts.tsx,FilterChips NothingRow
+mobile,reports/ReportsOverview.tsx,ExportStatus Report PmMeasure Measures Measure PriorityRow WorkRecords PmRecords RemoveChip
+mobile,reports/ViewsSheet.tsx,ViewsSheet
+mobile,requests/MyRequests.tsx,MyRequestsEntry RequestFilterSegments RequestRow QueuedRequestPage Discard RequestPage
+mobile,requests/ReportProblemSheet.tsx,ReportProblemSheet
+mobile,requests/RequestPhotos.tsx,PhotoLine PhotoWindow PhotoDetail
+mobile,requests/RequestsSection.tsx,RequestRowView RequestSheet
+mobile,requests/SimilarRequests.tsx,SimilarHelp SimilarTask
+mobile,shell/ChartStep.tsx,ChartStep
+mobile,shell/DetentSheet.tsx,DetentSheet
+mobile,shell/DevGroup.tsx,DevGroup
+mobile,shell/GuestAccount.tsx,GuestAccount
+mobile,shell/LocalList.tsx,LocalList
+mobile,shell/PhoneShell.tsx,InboxBar HeaderBar TabItems Fab IosBottom ExtendedFab FlagTip FlagEntries MessageCard Frame
+mobile,shell/SiteSheet.tsx,SheetButton Row SheetRows SiteSheet
+mobile,shell/action-button.tsx,ActionButton
+mobile,shell/bar-actions.tsx,ActivityLink PinnedAction BarPrimary
+mobile,shell/parts.tsx,BarPill EmptyState
+mobile,shell/sheet-motion.tsx,SheetScrim
+mobile,shell/ui.tsx,Press
+mobile,sites/SiteForm.tsx,SiteForm
+mobile,sites/SitesScreen.tsx,SitesScreen Row NewSiteFab
+mobile,sites/ui.tsx,BarButton BackControl MoreControl SheetDismiss BarIcon SheetHeader Snackbar
+mobile,work-orders/AddOtherCostSheet.tsx,AddOtherCostSheet
+mobile,work-orders/AssignBinCount.tsx,AssignBinCount
+mobile,work-orders/Attachments.tsx,Attachments RecordingRow PhotoCamera
+mobile,work-orders/BarGap.tsx,BarGap
+mobile,work-orders/ChecklistSection.tsx,ChecklistSection ChecklistStepList ChecklistRow InboxLink
+mobile,work-orders/CloseOutSheet.tsx,CloseOutSheet PickRow PartsSection PickListScreen ConfirmForScreen CloseOutReview CloseOutBlock WaitingBlock DraftRefusedCard CloseOutAiProposal ProposalTextEditor
+mobile,work-orders/DraftWeekSheet.tsx,DraftWeekSheet Placement EditPlacement
+mobile,work-orders/EstimatedCostSheet.tsx,EstimatedCostSheet
+mobile,work-orders/FindingSheet.tsx,WorkSheet ReasonSheet
+mobile,work-orders/GuestBinCount.tsx,GuestBinCount
+mobile,work-orders/HoldPanel.tsx,TimeStrip HoldFields HoldFooter
+mobile,work-orders/HoldSection.tsx,PutOnHoldSheet TimeCategoryField TimeEntrySheet ManualTimeSheet StopTimerSheet PhoneHoldUndoBar
+mobile,work-orders/LiveTranscript.tsx,LiveTranscript
+mobile,work-orders/OnTheSpotSheet.tsx,OnTheSpotSheet
+mobile,work-orders/PartCards.tsx,PartCard
+mobile,work-orders/PartKit.tsx,PartKit KitButton KitSheet
+mobile,work-orders/PartsRequired.tsx,PartsRequired ReservationSheet
+mobile,work-orders/PlannerWeekScreen.tsx,WeekBar PlannerWeekScreen
+mobile,work-orders/ReadinessPanel.tsx,ReadinessPanel CheckRow
+mobile,work-orders/RecordBar.tsx,RecordBar
+mobile,work-orders/RecordTop.tsx,NextStepCard RunningTimer FactRow FactBox
+mobile,work-orders/RouteRun.tsx,runBar RequiredLeft CheckpointsScreen CheckpointRow CheckpointScreen MeterRow SkipCheckpointSheet
+mobile,work-orders/ScheduleChangesScreen.tsx,ScheduleChangesScreen
+mobile,work-orders/SimilarFixes.tsx,useSimilarFixes FixList SummaryLines FixRow
+mobile,work-orders/SlideToComplete.tsx,CompleteBar
+mobile,work-orders/Timeline.tsx,TimelineRow SyncState
+mobile,work-orders/TodayScreen.tsx,TodayScreen NowPlate MoreButton LaterRow DoneRow PlainRow
+mobile,work-orders/WeekAgendaRows.tsx,AgendaRow AgendaGroupRow WeekRow
+mobile,work-orders/WeekBacklogSheet.tsx,BacklogRow BacklogGroupRows BacklogOpenRow
+mobile,work-orders/WeekConflicts.tsx,ConflictsUnchecked
+mobile,work-orders/WeekGroupSheet.tsx,WeekGroupSheet
+mobile,work-orders/WeekLockSheets.tsx,UnlockWeekSheet ReasonField
+mobile,work-orders/WeekParts.tsx,WeekBandGroup WeekChoices ProposalRow WeekDialog DialogFailure WeekOptionsSheet
+mobile,work-orders/WeekPmParts.tsx,WeekLoadFailed
+mobile,work-orders/WorkOrderList.tsx,Tool RunningJob FilterChip Notice WorkOrderList
+mobile,work-orders/WorkOrderRow.tsx,WorkOrderRow
+mobile,work-orders/WorkOrdersScreen.tsx,useQueueChoice NoWorkOrders WorkOrderPage RefusedCard ChecksScreen SetBackScreen PermitReview MoveSheet ReasonFrame ReasonScreen PriorityCard PriorityScreen PlanScreen UrgencyList WorkOrderForm PhoneAssetDowntime AssetWorkSection GuestInvitePanel Choice
+mobile,work-orders/blocks.tsx,PanelRow ListRow RailCard
+mobile,work-orders/step-blocks.tsx,StepFrame Answer EntryField StepInput ChoiceRow StepRefButton
+mobile,work-orders/week-options.ios.tsx,WeekOptionsMenu

@@ -1,5 +1,9 @@
+import { t as report } from "@hum/i18n/session";
 import { t } from "@hum/i18n/web-ui";
+import { useState } from "react";
+import { type ChartEndSide, ChartEnds } from "../../ui/chart-ends.tsx";
 import { Checkbox, CheckboxGroup } from "../../ui/checkbox.tsx";
+import { MenuItem } from "../../ui/menu.tsx";
 import { Radio, RadioGroup } from "../../ui/radio.tsx";
 import {
   SegmentedControl,
@@ -40,6 +44,62 @@ function SegmentedDemo({ state }: { state: StateName }) {
           {t("web-ui.gallery.choice.metric")}
         </SegmentedControlItem>
       </SegmentedControl>
+    </div>
+  );
+}
+
+/** Two ends over a strip of 30 steps, 16px each. */
+function ChartEndsDemo({ state }: { state: StateName }) {
+  const [at, setAt] = useState({ start: 8, end: 24 });
+  const [was, setWas] = useState(at);
+  const limits = { start: [0, at.end - 1], end: [at.start + 1, 30] } as const;
+  const move = (side: ChartEndSide, to: number) => {
+    const [min, max] = limits[side];
+    return { ...at, [side]: Math.min(max, Math.max(min, to)) };
+  };
+  const end = (side: ChartEndSide, name: string) => ({
+    name,
+    x: 60 + at[side] * 16,
+    value: at[side],
+    min: limits[side][0],
+    max: limits[side][1],
+    valueText: String(at[side]),
+    tip: String(at[side]),
+    menuTitle: name,
+    menu: (
+      <MenuItem
+        id="earlier"
+        trailing={{ keys: "←" }}
+        onAction={() => {
+          const next = move(side, at[side] - 1);
+          setAt(next);
+          setWas(next);
+        }}
+      >
+        {report("session.work-report.step.day_earlier")}
+      </MenuItem>
+    ),
+  });
+  return (
+    <div style={{ position: "relative", width: 600, height: 120 }}>
+      <ChartEnds
+        width={600}
+        height={120}
+        start={end("start", report("session.work-report.start"))}
+        end={end("end", report("session.work-report.end"))}
+        isDisabled={state === "disabled"}
+        onDrag={(side, x) => setAt(move(side, Math.round((x - 60) / 16)))}
+        onDrop={() => setWas(at)}
+        onCancel={() => setAt(was)}
+        onKey={(side, { key }) => {
+          const by = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0;
+          if (by === 0) return false;
+          const next = move(side, at[side] + by);
+          setAt(next);
+          setWas(next);
+          return true;
+        }}
+      />
     </div>
   );
 }
@@ -141,8 +201,12 @@ function RadioDemo({ state }: { state: StateName }) {
 }
 
 export const choice: GalleryGroup<
-  "SegmentedControl" | "Tabs" | "Checkbox" | "Radio" | "Switch"
+  "SegmentedControl" | "Tabs" | "Checkbox" | "Radio" | "Switch" | "ChartEnds"
 > = {
+  ChartEnds: {
+    states: ["rest", "disabled"],
+    render: (state) => <ChartEndsDemo state={state} />,
+  },
   SegmentedControl: {
     states: ["rest", "hover", "focus", "pressed", "disabled", "long"],
     render: (state) => <SegmentedDemo state={state} />,

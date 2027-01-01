@@ -149,11 +149,21 @@ const MONTH_SHORT = perLanguage(() => [
   t("session.schedule.MONTH_SHORT.12"),
 ]);
 
-/** `Thu 3 Dec`. */
-export function dayLabel(day: string): string {
-  const [, , m, d] = DAY.exec(day) ?? [];
-  return `${WEEKDAY_SHORT[isoWeekday(day) - 1]} ${Number(d)} ${MONTH_SHORT[Number(m) - 1]}`;
+/** `Dec`. */
+export function monthShort(day: string): string {
+  const [, , m] = DAY.exec(day) ?? [];
+  return MONTH_SHORT[Number(m) - 1] ?? "";
 }
+
+/** `3 Dec`. */
+export function dayMonth(day: string): string {
+  const [, , , d] = DAY.exec(day) ?? [];
+  return `${Number(d)} ${monthShort(day)}`;
+}
+
+/** `Thu 3 Dec`. */
+export const dayLabel = (day: string): string =>
+  `${WEEKDAY_SHORT[isoWeekday(day) - 1]} ${dayMonth(day)}`;
 
 /** `Thu 3 Dec 2026`, for the audit trail and setup, where the year matters. */
 export function dayWithYear(day: string): string {
@@ -348,6 +358,21 @@ export function siteWorkers<P extends SitePerson>(people: readonly P[]): P[] {
   return people
     .filter((p) => p.active && p.roles.some((r) => WORKER_ROLES.includes(r)))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Why a new lead can't take a work order, by the plan trigger's rules
+ * (`hum_work_order_plan_rules`): not one of the others, and a worker at the
+ * site. A lead kept as it was is fine.
+ */
+export function leadProblem(
+  lead: string | null | undefined,
+  order: { lead_id: string | null; assignee_ids: readonly string[] },
+  workers: ReadonlySet<string>,
+): "twice" | "notWorker" | null {
+  if (!lead || lead === order.lead_id) return null;
+  if (order.assignee_ids.includes(lead)) return "twice";
+  return workers.has(lead) ? null : "notWorker";
 }
 
 export interface ShiftInput {

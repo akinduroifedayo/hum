@@ -742,6 +742,7 @@ function draw(
       {
         node: { value: node, configurable: true },
         measure: { value: measureOf(node), configurable: true },
+        focus: { value: () => {}, configurable: true },
         measureLayout: { value: measureLayoutOf(node), configurable: true },
       },
     );

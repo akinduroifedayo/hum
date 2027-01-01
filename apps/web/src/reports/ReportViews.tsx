@@ -7,7 +7,10 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-export type ReportView = "overview" | "pm-compliance" | "backlog";
+/** The reports the control switches between. */
+type StandardReport = "overview" | "pm-compliance" | "backlog";
+/** `work` opens from the overview, with its own way back. */
+export type ReportView = StandardReport | "work";
 
 export function ReportViews({
   view,
@@ -15,7 +18,7 @@ export function ReportViews({
   onHome,
 }: {
   view: ReportView;
-  onView: (view: ReportView) => void;
+  onView: (view: StandardReport) => void;
   /** Only when Reports was opened from Home. */
   onHome?: (() => void) | undefined;
 }) {

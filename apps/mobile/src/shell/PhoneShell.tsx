@@ -203,6 +203,7 @@ import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
 import { complianceCopy } from "../pm-compliance/copy.ts";
+import type { CoverageStore } from "../pm-compliance/coverage-store.ts";
 import {
   PM_COMPLIANCE_START,
   type PmComplianceRange,
@@ -212,6 +213,7 @@ import {
   PmComplianceReport,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
+import type { PmPagePlace } from "../pm-compliance/page-model.ts";
 import { RecoveryPlanSection } from "../pm-compliance/RecoveryPlanSection";
 import type { ComplianceStore } from "../pm-compliance/store.ts";
 import { AssetPmsSection } from "../pms/AssetPmsSection";
@@ -1286,6 +1288,8 @@ export interface PhoneShellProps {
   syncedAt?: number | null;
   /** PM compliance at the open site, for anyone but a guest who reads its records (#523, #1263). */
   compliance?: ComplianceStore | null;
+  /** The machines there with no active PM, read live and never saved (#1709). */
+  pmCoverage?: CoverageStore | null;
   /** Reviews and saves changes to the recovery list's work, for a Planner. */
   recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
@@ -1366,6 +1370,7 @@ function Frame({
   ownRequests,
   syncedAt = null,
   compliance = null,
+  pmCoverage = null,
   recoveryPlan = null,
   backlog = null,
   backlogChange = null,
@@ -1463,6 +1468,10 @@ function Frame({
   const [complianceFilters, setComplianceFilters] = useState(wholeSiteFilters);
   const [complianceRange, setComplianceRange] =
     useState<PmComplianceRange | null>(null);
+  /** How the report was left for a machine, while it is open again. */
+  const [compliancePlace, setCompliancePlace] = useState<PmPagePlace | null>(
+    null,
+  );
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
@@ -1499,6 +1508,8 @@ function Frame({
     siteId: string;
     id: string;
     back: string;
+    /** PM compliance opened it, over this tab and left like this. */
+    report?: { tab: TabId; place: PmPagePlace };
   } | null>(null);
 
   const site = currentSite(session);
@@ -1719,6 +1730,7 @@ function Frame({
     if (!complianceOpen) setComplianceView(null);
     if (!complianceOpen) setComplianceFilters(wholeSiteFilters);
     if (!complianceOpen) setComplianceRange(null);
+    if (!complianceOpen) setCompliancePlace(null);
   }, [complianceOpen]);
   const readsBacklog = backlog !== null;
   const backlogOpen = readsBacklog && backlogSite === site.id;
@@ -2037,6 +2049,27 @@ function Frame({
     firstWeekIn?.siteId === site.id && firstWeekIn.away ? firstWeekIn : null;
   const leaveTab = () =>
     selectTab(leftPage?.from ?? (fromHome ? "home" : "more"));
+  /** A machine in PM compliance opens in Assets; Back finds the report as it was. */
+  const openReportAsset = (id: string, place: PmPagePlace) => {
+    setComplianceSite(null);
+    assets.openAsset(id);
+    if (tab === "home") leaveHome("assets");
+    else selectTab("assets");
+    setLinkedAsset({
+      siteId: site.id,
+      id,
+      back: complianceCopy.title,
+      report: { tab, place },
+    });
+  };
+  const backToReport = () => {
+    if (!linkedAsset?.report) return;
+    const { tab: from, place } = linkedAsset.report;
+    selectTab(from);
+    setCompliancePlace(place);
+    setComplianceFilters(place.filters);
+    setComplianceSite(site.id);
+  };
   useBack(leaveTab, leftPage !== null || fromHome || layout.more.includes(tab));
 
   const approvalPage =
@@ -3739,7 +3772,10 @@ function Frame({
             key={presses}
             linked={
               linkedAsset?.siteId === site.id
-                ? { ...linkedAsset, onBack: leaveTab }
+                ? {
+                    ...linkedAsset,
+                    onBack: linkedAsset.report ? backToReport : leaveTab,
+                  }
                 : null
             }
             assets={assets}
@@ -4578,6 +4614,17 @@ function Frame({
               : null
           }
           store={compliance}
+          coverage={pmCoverage}
+          place={compliancePlace}
+          onMessage={showMessage}
+          machines={
+            reaches(layout, "assets")
+              ? {
+                  holds: (id) => assets.assetTree.get(id) !== undefined,
+                  open: openReportAsset,
+                }
+              : null
+          }
           opening={complianceView}
           onFilters={setComplianceFilters}
           onRange={setComplianceRange}
