@@ -8,13 +8,7 @@ import {
   stopsByAsset,
 } from "../../mobile/src/assets/downtime.ts";
 import { inboxOf } from "../../mobile/src/inbox/model.ts";
-import {
-  type Answer,
-  ago,
-  MINUTE,
-  type StopPerson,
-  stopScene,
-} from "./stop-scene-1736.ts";
+import { type Answer, ago, MINUTE, stopScene } from "./stop-scene-1736.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 // Why a machine stopped, and whether it failed, as separate answers (#1736).
@@ -27,7 +21,6 @@ before(async () => {
 after(() => h?.close());
 
 const plant = () => stopScene(h);
-type Who = StopPerson;
 
 /** An undone work order: today's only one a person at the site can't open. */
 async function hide(order: string) {
