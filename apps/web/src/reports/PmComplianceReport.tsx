@@ -540,7 +540,7 @@ export function PmComplianceReport({
           coverage={coverage}
           onDone={(done) => {
             setAct((was) => (was === act ? null : was));
-            notify(done);
+            if (done !== null) notify(done);
           }}
           onClose={() => setAct(null)}
         />

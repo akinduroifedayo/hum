@@ -47,7 +47,8 @@ export function PmExceptionDialog({
   withdrawing: boolean;
   as_of: PmCoverageAnswer["as_of"];
   coverage: Pick<PmCoverage, "online" | "write">;
-  onDone: (said: string) => void;
+  /** Null when access went first: the form is closed, and nothing is said. */
+  onDone: (said: string | null) => void;
   onClose: () => void;
 }) {
   const was = machine.exception?.reason ?? "";
@@ -78,9 +79,11 @@ export function PmExceptionDialog({
     setBusy(false);
     if (result.ok)
       return onDone(
-        withdrawing
-          ? pmExceptionText.withdrawn(name)
-          : pmExceptionText.saved(name),
+        result.lost
+          ? null
+          : withdrawing
+            ? pmExceptionText.withdrawn(name)
+            : pmExceptionText.saved(name),
       );
     const after = pmExceptionAfter(form, result.error, result.now, newId);
     if (withdrawing && pmExceptionIsWithdrawn(after.notice))

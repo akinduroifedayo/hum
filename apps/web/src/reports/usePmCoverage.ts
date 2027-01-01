@@ -5,11 +5,13 @@ import type {
 } from "@hum/session";
 import { pmCoverageHolds, pmExceptionRereads } from "@hum/session";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { pmComplianceRefused } from "../pm-compliance-model.ts";
 import { createPmCoverageApi } from "../pm-coverage-api.ts";
 import { SIGNED_OUT, usePmRead } from "../pms/usePms.ts";
 
 export type PmExceptionResult =
-  | { ok: true }
+  /** `lost`: access ended while it was out, and its form with it. */
+  | { ok: true; lost?: true }
   | {
       ok: false;
       error: PmExceptionFailure;
@@ -44,14 +46,42 @@ export function usePmCoverage({
 }) {
   const api = useMemo(() => createPmCoverageApi(), []);
   const [losses, setLosses] = useState(0);
-  const lose = useCallback(() => setLosses((n) => n + 1), []);
-  const life = useMemo<object>(() => {
-    void [siteId, may, online, losses];
+  const [denials, setDenials] = useState(0);
+  /** Outlives a lost connection or a failed read, but not lost access. */
+  const access = useMemo<object>(() => {
+    void [siteId, may, denials];
     return {};
-  }, [siteId, may, online, losses]);
+  }, [siteId, may, denials]);
+  const life = useMemo<object>(() => {
+    void [access, online, losses];
+    return {};
+  }, [access, online, losses]);
 
   // For what answers later. Null once the page is gone.
-  const current = useRef<{ siteId: string; life: object } | null>(null);
+  const current = useRef<{
+    siteId: string;
+    life: object;
+    access: object;
+  } | null>(null);
+  /** Why access was lost, until the next read asks again. */
+  const [denied, setDenied] = useState<string | null>(null);
+  /**
+   * The view stops being valid. It counts at once: an answer that comes before
+   * the page is drawn again is from before it too.
+   */
+  const lose = useCallback((error?: string) => {
+    const open = current.current;
+    if (open)
+      current.current = {
+        siteId: open.siteId,
+        life: {},
+        access: error === undefined ? open.access : {},
+      };
+    setLosses((n) => n + 1);
+    if (error === undefined) return;
+    setDenials((n) => n + 1);
+    setDenied(error);
+  }, []);
   /** Loads and saves in the order they were sent. */
   const sent = useRef(0);
   const newest = useRef(0);
@@ -66,18 +96,19 @@ export function usePmCoverage({
   // Before the read's own effect, which asks in the new life.
   useLayoutEffect(() => {
     void active;
-    current.current = { siteId, life };
+    current.current = { siteId, life, access };
     return () => {
       current.current = null;
       settle(null);
     };
-  }, [siteId, life, active, settle]);
+  }, [siteId, life, access, active, settle]);
 
   const load = useCallback(async () => {
     const asked = current.current?.life;
     sent.current += 1;
     const turn = sent.current;
     newest.current = turn;
+    setDenied(null);
     const wanted = () =>
       asked !== undefined &&
       current.current?.life === asked &&
@@ -86,8 +117,11 @@ export function usePmCoverage({
       const before = landed.current;
       const answer = await api.read(siteId);
       if (!answer.ok) {
-        if (wanted()) {
-          lose();
+        const { error } = answer.error;
+        const lost = SIGNED_OUT.includes(error) || pmComplianceRefused(error);
+        // A newer read speaks for one that failed, but not for lost access.
+        if (wanted() || (lost && asked && current.current?.life === asked)) {
+          lose(lost ? error : undefined);
           settle(null);
         }
         return answer;
@@ -117,15 +151,17 @@ export function usePmCoverage({
 
   const write = useCallback(
     async (request: PmExceptionRequest): Promise<PmExceptionResult> => {
-      const asked = current.current?.life;
+      const asked = current.current;
       sent.current += 1;
       const turn = sent.current;
       const result = await api.write(siteId, request);
       const open = current.current;
       const here = open?.siteId === siteId;
-      const valid = here && open.life === asked;
+      const valid = here && open.life === asked?.life;
       if (result.ok) {
-        if (!here) return { ok: true };
+        // Access since then starts from its own read, and owes this nothing.
+        if (!here || open.access !== asked?.access)
+          return { ok: true, lost: true };
         const coverage = result.value;
         landed.current = coverage;
         const last =
@@ -145,6 +181,7 @@ export function usePmCoverage({
       const refused = { ok: false as const, error, now: null };
       if (SIGNED_OUT.includes(error.error)) {
         if (open) onSignedOut();
+        if (valid) lose(error.error);
         return refused;
       }
       // Once its view is gone, the way back reads its own.
@@ -167,7 +204,7 @@ export function usePmCoverage({
     siteId,
     online,
     view,
-    failed: view ? null : read.failed,
+    failed: view ? null : (denied ?? read.failed),
     busy: read.busy,
     reload,
     write,

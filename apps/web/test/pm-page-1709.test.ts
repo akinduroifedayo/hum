@@ -448,7 +448,7 @@ describe("Document exception (#1709)", () => {
           return answers.shift();
         },
       },
-      onDone: (said: string) => done.push(said),
+      onDone: (said: string | null) => done.push(said ?? "nothing"),
       onClose: () => closed++,
     });
     const find = (pick: (e: Drawn) => boolean) =>
