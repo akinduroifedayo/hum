@@ -920,6 +920,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/weeks/:weekStart": read,
   "GET /api/sites/:siteId/weeks/:weekStart/pms": read,
   "GET /api/sites/:siteId/weeks/:weekStart/conflicts": read,
+  "GET /api/sites/:siteId/weeks/:weekStart/ready-alternatives": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "POST /api/sites/:siteId/weeks/:weekStart/lock": {
     kind: "action",
     action: "lockWeek",

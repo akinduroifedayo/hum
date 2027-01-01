@@ -164,6 +164,7 @@ it("adds rechecks beside findings recorded before it, and changes none of them",
   assert.deepEqual(await migrate(pool), [
     "0264_checklist_recheck.sql",
     "0266_checklist_recheck_chronology.sql",
+    "0267_work_under_way_lock.sql",
   ]);
   assert.deepEqual(await migrate(pool), []);
   assert.deepEqual(await stored(), before);
@@ -360,6 +361,7 @@ it("gives rechecks already there the new answers, and changes none of them", asy
   ]);
   assert.deepEqual(await migrate(pool), [
     "0266_checklist_recheck_chronology.sql",
+    "0267_work_under_way_lock.sql",
   ]);
   assert.deepEqual(await migrate(pool), []);
   assert.deepEqual(await stored(), rows, "no row changed");
