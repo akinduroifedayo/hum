@@ -9,6 +9,7 @@ import {
   parsePmCoverageError,
   pmCoverageBars,
   pmCoverageGroups,
+  pmCoverageHolds,
   pmCoverageIn,
   pmCoverageRows,
   pmCoverageTabCounts,
@@ -646,6 +647,22 @@ describe("documenting an exception (#1709)", () => {
     );
     assert.equal(after.notice.kind, "saved_before");
     assert.deepEqual(after.form.editing, { id: "e-1", version: 3 });
+  });
+
+  it("keeps its id when the view after a used id couldn't be read", () => {
+    const form = startPmException(gap, "e-1");
+    const after = pmExceptionAfter(form, { error: "id_taken" }, null, newId);
+    assert.equal(after.notice.kind, "retry");
+    assert.equal(after.form, form);
+  });
+
+  it("knows whether a view holds what a save left", () => {
+    const saved = coverage([held]);
+    assert.ok(pmCoverageHolds(coverage([held]), saved));
+    assert.ok(!pmCoverageHolds(coverage([gap]), saved));
+    assert.ok(!pmCoverageHolds(saved, coverage([gap])));
+    const newer = { ...held, exception: { ...exception, version: 9 } };
+    assert.ok(!pmCoverageHolds(saved, coverage([newer])));
   });
 
   it("reads only refusals it knows", () => {

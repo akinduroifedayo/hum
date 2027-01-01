@@ -63,54 +63,88 @@ function draw({
   online = true,
   narrow = false,
   failed = null as string | null,
+  live = null as ReturnType<typeof usePmCoverage> | null,
 } = {}) {
+  return renderToStaticMarkup(
+    createElement(
+      PmComplianceReport,
+      reportProps({
+        work,
+        coverage,
+        page,
+        filters,
+        online,
+        narrow,
+        failed,
+        live,
+      }),
+    ),
+  );
+}
+function reportProps({
+  work,
+  coverage,
+  page,
+  filters,
+  online,
+  narrow,
+  failed,
+  live,
+}: {
+  work: ReturnType<typeof dueWork>;
+  coverage: PmCoverageAnswer | null;
+  page: Partial<PmPage>;
+  filters: Partial<PmComplianceFilters>;
+  online: boolean;
+  narrow: boolean;
+  failed: string | null;
+  live: ReturnType<typeof usePmCoverage> | null;
+}) {
   const settings = {
     ...openingPmComplianceView,
     filters: { ...noFilters, ...filters },
   };
-  return renderToStaticMarkup(
-    createElement(PmComplianceReport, {
-      pmc: {
-        place: {
-          current: { ask: "", tables: {}, top: null, sheet: null, row: null },
-        },
-        may: true,
-        online,
-        range: settings.range,
-        settings,
-        filtered: false,
-        choices: { crew: [], asset: [], location: [], plan: [] },
-        filterResets: 0,
-        page: { ...openingPmPage, ...page },
-        setPage: nothing,
-        coverage: {
-          online,
-          view: online && !failed ? coverage : null,
-          failed,
-          busy: false,
-          reload: nothing,
-        },
-        report: { site: "s1", ...settings, ...work, at },
-        recovery: {},
-        loading: false,
-        failed: null,
-        askFailed: null,
-        refreshFailed: null,
-        announced: "",
-        sheet: null,
-        retry: nothing,
+  return {
+    pmc: {
+      place: {
+        current: { ask: "", tables: {}, top: null, sheet: null, row: null },
       },
-      timeZone: "UTC",
-      narrow,
-      views: null,
-      recoveryPlan: () => null,
-      onExport: nothing,
-      notify: nothing,
-      onOpenPm: nothing,
-      onOpenOrder: nothing,
-      onOpenAsset: nothing,
-    }),
-  );
+      may: true,
+      online,
+      range: settings.range,
+      settings,
+      filtered: false,
+      choices: { crew: [], asset: [], location: [], plan: [] },
+      filterResets: 0,
+      page: { ...openingPmPage, ...page },
+      setPage: nothing,
+      coverage: live ?? {
+        online,
+        view: online && !failed ? coverage : null,
+        failed,
+        busy: false,
+        reload: nothing,
+      },
+      report: { site: "s1", ...settings, ...work, at },
+      recovery: {},
+      loading: false,
+      failed: null,
+      askFailed: null,
+      refreshFailed: null,
+      announced: "",
+      sheet: null,
+      retry: nothing,
+    },
+    timeZone: "UTC",
+    narrow,
+    views: null,
+    recoveryPlan: () => null,
+    onExport: nothing,
+    notify: nothing,
+    onOpenPm: nothing,
+    onOpenOrder: nothing,
+    onOpenAsset: nothing,
+  };
 }
 const rowsIn = (html: string) => html.match(/data-row/g)?.length ?? 0;
 
@@ -605,11 +639,13 @@ describe("reading coverage (#1709)", () => {
       first = false;
       return Response.json({ error: "asset_covered" }, { status: 409 });
     };
-    const result = await page.now().write({
+    const saved = page.now().write({
       method: "POST",
       path: "",
       body: { id: uuid(60), asset_id: uuid(101), reason: "Leased" },
     } as never);
+    await page.settle();
+    const result = await saved;
     assert.equal(result.ok, false);
     assert.equal(!result.ok && result.now?.machines.length, 1);
   });
@@ -630,4 +666,365 @@ it("keeps the page's styles free of a colour of its own", () => {
   );
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b(?=[;\s])|rgba?\(/i);
   assert.ok(line.id);
+});
+
+describe("coverage that stopped being now (#1709)", () => {
+  const { fetch } = globalThis;
+  type Asked = { method: string; path: string; reply: (r: Response) => void };
+  let held: Asked[] = [];
+  beforeEach(() => {
+    held = [];
+    globalThis.fetch = (path, init) =>
+      new Promise((reply) => {
+        held.push({ method: init?.method ?? "GET", path: String(path), reply });
+      });
+  });
+  afterEach(() => {
+    unmountAll();
+    globalThis.fetch = fetch;
+  });
+
+  const fresh = (...n: number[]) =>
+    Response.json(coverageOf(n.map((each) => machine(each))));
+  const down = () => Response.json({ error: "server_error" }, { status: 500 });
+  const changed = () =>
+    Response.json(
+      { error: "pm_exception_changed", by_name: "Dana Cole", at },
+      { status: 409 },
+    );
+  const create = {
+    method: "POST",
+    path: "",
+    body: { id: uuid(60), asset_id: uuid(101), reason: "Leased" },
+  } as const;
+  const excepted = machine(1, {
+    cover: "excepted",
+    exception: {
+      id: uuid(60),
+      version: 1,
+      reason: "Leased",
+      by_name: "Sam Kim",
+      at,
+    },
+  });
+  const afterSave = () => Response.json(coverageOf([excepted, machine(2)]));
+
+  /** The hook and the page drawn from it, with every request held. */
+  function open() {
+    let coverage = {} as ReturnType<typeof usePmCoverage>;
+    let given = { may: true, siteId: "s1", active: true, online: true };
+    let signedOut = 0;
+    const onSignedOut = () => signedOut++;
+    const drawn = mount(
+      (props) => {
+        coverage = usePmCoverage(props as never);
+        return null;
+      },
+      { ...given, onSignedOut },
+    );
+    const settle = async () => {
+      for (let turn = 0; turn < 8; turn++) {
+        drawn.tree();
+        await new Promise((go) => setTimeout(go));
+      }
+      drawn.tree();
+    };
+    return {
+      now: () => coverage,
+      settle,
+      signedOut: () => signedOut,
+      close: () => drawn.unmount(),
+      change: async (to: Partial<typeof given>) => {
+        given = { ...given, ...to };
+        drawn.update({ ...given, onSignedOut });
+        await settle();
+      },
+      /** Answers the oldest request held, and says which it was. */
+      answer: async (response: Response) => {
+        const asked = held.shift();
+        assert.ok(asked, "nothing was asked");
+        asked.reply(response);
+        await settle();
+        return `${asked.method} ${asked.path}`;
+      },
+      retry: async () => {
+        coverage.reload();
+        await settle();
+      },
+      /** What the page shows. Due work stays, whatever coverage does. */
+      shows: () => {
+        const html = draw({ live: coverage, online: given.online });
+        assert.match(html, /90%/);
+        assert.equal(/Show the 1 missed/.test(html), true);
+        assert.equal(
+          /loaded 12 Dec 2026, 10:00/.test(html),
+          !given.online,
+          "due work says when it was saved once it isn't live",
+        );
+        const figure = /pmp-big[^>]*>(\d+)<\/strong>of \d+ in service/.exec(
+          html,
+        );
+        const gaps = figure ?? /(\d+)<\/strong>of \d+ in service/.exec(html);
+        assert.equal(/Machines now/.test(html), gaps !== null);
+        assert.equal(/Document exception/.test(html), gaps !== null);
+        return {
+          gaps: gaps && Number(gaps[1]),
+          failed: /load coverage/.test(html),
+        };
+      },
+    };
+  }
+  const loaded = async () => {
+    const page = open();
+    await page.settle();
+    await page.answer(fresh(1));
+    assert.deepEqual(page.shows(), { gaps: 1, failed: false });
+    return page;
+  };
+  const hidden = { gaps: null, failed: false };
+  const failed = { gaps: null, failed: true };
+
+  it("keeps a valid view while it refreshes, and hides one that failed until a good answer", async () => {
+    const page = await loaded();
+    await page.retry();
+    assert.equal(held.length, 1);
+    assert.deepEqual(page.shows(), { gaps: 1, failed: false });
+    await page.answer(down());
+    assert.deepEqual(page.shows(), failed);
+
+    await page.retry();
+    assert.equal(held.length, 1, "the retry is waiting");
+    assert.equal(page.now().view, null);
+    assert.deepEqual(page.shows(), hidden);
+    await page.answer(down());
+    assert.deepEqual(page.shows(), failed);
+
+    await page.retry();
+    assert.deepEqual(page.shows(), hidden);
+    await page.answer(fresh(1, 2));
+    assert.deepEqual(page.shows(), { gaps: 2, failed: false });
+  });
+
+  it("hides it from a lost connection until the answer asked for since", async () => {
+    const page = await loaded();
+    await page.retry();
+    await page.change({ online: false });
+    assert.deepEqual(page.shows(), hidden);
+    await page.change({ online: true });
+    assert.equal(held.length, 2);
+    assert.deepEqual(page.shows(), hidden);
+    await page.answer(fresh(7, 8, 9));
+    assert.equal(page.now().view, null, "asked before the connection went");
+    assert.deepEqual(page.shows(), hidden);
+    await page.answer(fresh(1, 2));
+    assert.deepEqual(page.shows(), { gaps: 2, failed: false });
+  });
+
+  it("hides it after another site or lost access, back on the same site too", async () => {
+    const page = await loaded();
+    await page.change({ siteId: "s2" });
+    assert.deepEqual(page.shows(), hidden);
+    assert.equal(
+      await page.answer(fresh(1, 2)),
+      "GET /api/sites/s2/pm-coverage",
+    );
+    assert.deepEqual(page.shows(), { gaps: 2, failed: false });
+    await page.change({ siteId: "s1" });
+    assert.deepEqual(page.shows(), hidden);
+    await page.answer(fresh(1));
+    assert.deepEqual(page.shows(), { gaps: 1, failed: false });
+    await page.change({ may: false });
+    assert.equal(page.now().view, null);
+    await page.change({ may: true });
+    assert.deepEqual(page.shows(), hidden);
+    await page.answer(fresh(1));
+    assert.deepEqual(page.shows(), { gaps: 1, failed: false });
+  });
+
+  it("hides it when the read after a refused exception fails", async () => {
+    const page = await loaded();
+    const saved = page.now().write(create);
+    await page.answer(changed());
+    assert.deepEqual(page.shows(), { gaps: 1, failed: false });
+    assert.equal(held.length, 1);
+    await page.answer(down());
+    const result = await saved;
+    assert.ok(!result.ok);
+    assert.equal(result.error.error, "pm_exception_changed");
+    assert.equal(result.now, null);
+    assert.equal(page.now().view, null);
+    assert.deepEqual(page.shows(), failed);
+    await page.retry();
+    assert.deepEqual(page.shows(), hidden);
+    await page.answer(fresh(1));
+    assert.deepEqual(page.shows(), { gaps: 1, failed: false });
+  });
+
+  for (const [name, said, ok] of [
+    ["a save", () => afterSave(), true],
+    ["a conflict", changed, false],
+    [
+      "a lost role",
+      () => Response.json({ error: "role_refused" }, { status: 403 }),
+      false,
+    ],
+    ["no answer", down, false],
+  ] as const) {
+    it(`is not brought back by ${name} from before the connection went`, async () => {
+      for (const back of [false, true]) {
+        const page = await loaded();
+        const saved = page.now().write(create);
+        await page.change({ online: false });
+        if (back) await page.change({ online: true });
+        const reads = held.length - 1;
+        assert.equal(reads, back ? 1 : 0);
+        await page.answer(said());
+        assert.equal(page.now().view, null);
+        assert.deepEqual(page.shows(), hidden);
+        assert.equal(held.length, reads, "it starts no read");
+        assert.equal((await saved).ok, ok, "the form hears what happened");
+        if (back) {
+          await page.answer(afterSave());
+          assert.equal(held.length, 0);
+          assert.equal(page.now().view?.counts.excepted, 1);
+        }
+        page.close();
+        held = [];
+      }
+    });
+
+    it(`is left alone by ${name} at a site or a page that was left`, async () => {
+      const page = await loaded();
+      const saved = page.now().write(create);
+      await page.change({ siteId: "s2" });
+      assert.equal(held.length, 2);
+      await page.answer(said());
+      assert.equal(held.length, 1, "it starts no read");
+      assert.equal((await saved).ok, ok);
+      await page.answer(fresh(4, 5, 6));
+      assert.deepEqual(page.shows(), { gaps: 3, failed: false });
+      assert.equal(held.length, 0);
+      const last = page.now().write(create);
+      page.close();
+      held.shift()?.reply(said());
+      assert.equal((await last).ok, ok);
+      assert.equal(held.length, 0);
+    });
+  }
+
+  it("comes back with a save from the form that stayed open", async () => {
+    const page = await loaded();
+    await page.retry();
+    await page.answer(down());
+    assert.deepEqual(page.shows(), failed);
+    const saved = page.now().write(create);
+    await page.answer(afterSave());
+    assert.deepEqual(await saved, { ok: true });
+    assert.equal(page.now().view?.counts.excepted, 1);
+    assert.equal(page.now().failed, null);
+    assert.equal(held.length, 0);
+  });
+
+  it("says nothing of a session that ended after the page closed", async () => {
+    const page = await loaded();
+    const saved = page.now().write(create);
+    page.close();
+    held
+      .shift()
+      ?.reply(Response.json({ error: "signed_out" }, { status: 401 }));
+    assert.equal((await saved).ok, false);
+    assert.equal(page.signedOut(), 0);
+  });
+
+  it("never shows a newer read that doesn't hold a save that landed meanwhile", async () => {
+    for (const lost of [false, true]) {
+      const page = await loaded();
+      const saved = page.now().write(create);
+      if (lost) {
+        await page.change({ online: false });
+        await page.change({ online: true });
+      } else await page.retry();
+      const [save, read] = held;
+      held = [save, read].filter((each) => each !== undefined);
+      await page.answer(afterSave());
+      assert.deepEqual(await saved, { ok: true });
+      assert.equal(page.now().view?.counts.excepted ?? null, lost ? null : 1);
+      await page.answer(fresh(1, 2));
+      assert.notEqual(page.now().view?.counts.excepted, 0, "from before it");
+      assert.equal(held.length, 1, "it asks again");
+      await page.answer(afterSave());
+      assert.equal(page.now().view?.counts.excepted, 1);
+      page.close();
+      held = [];
+    }
+  });
+
+  it("drops a newer view from before a save that lands after it", async () => {
+    for (const lost of [false, true]) {
+      const page = await loaded();
+      const saved = page.now().write(create);
+      if (lost) {
+        await page.change({ online: false });
+        await page.change({ online: true });
+      } else await page.retry();
+      held.reverse();
+      await page.answer(fresh(1, 2));
+      assert.deepEqual(page.shows(), { gaps: 2, failed: false });
+      await page.answer(afterSave());
+      assert.deepEqual(await saved, { ok: true });
+      assert.equal(page.now().view, null);
+      await page.answer(afterSave());
+      assert.equal(page.now().view?.counts.excepted, 1);
+      assert.equal(held.length, 0);
+      page.close();
+      held = [];
+    }
+  });
+
+  it("keeps a newer view that already holds the save", async () => {
+    const page = await loaded();
+    const saved = page.now().write(create);
+    await page.change({ online: false });
+    await page.change({ online: true });
+    held.reverse();
+    await page.answer(afterSave());
+    await page.answer(afterSave());
+    assert.deepEqual(await saved, { ok: true });
+    assert.equal(page.now().view?.counts.excepted, 1);
+    assert.equal(held.length, 0);
+  });
+
+  it("leaves an open form and its words on the page, for its own site only", () => {
+    const nobody = { online: true, view: null, failed: "server_error" };
+    const props = (coverage: object) =>
+      reportProps({
+        work: dueWork(ten()),
+        coverage: null,
+        page: {},
+        filters: {},
+        online: true,
+        narrow: false,
+        failed: null,
+        live: coverage as never,
+      });
+    const drawn = mount(
+      PmComplianceReport as Drawn["type"],
+      props({ ...nobody, siteId: "s1", view: coverageOf([machine(1)]) }),
+    );
+    const part = (name: string) =>
+      elements(drawn.tree()).find((e) => nameOf(e) === name);
+    part("PmMachinesNow")?.props.onExcept({
+      kind: "document",
+      machine: machine(1),
+    });
+    const form = part("PmExceptionDialog");
+    assert.ok(form);
+    drawn.update(props({ ...nobody, siteId: "s1" }));
+    assert.equal(part("PmMachinesNow"), undefined);
+    assert.equal(part("PmExceptionDialog")?.props.machine, form.props.machine);
+    drawn.update(
+      props({ ...nobody, siteId: "s2", view: coverageOf([machine(1)]) }),
+    );
+    assert.equal(part("PmExceptionDialog"), undefined);
+  });
 });

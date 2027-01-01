@@ -3,8 +3,8 @@ import type {
   PmExceptionFailure,
   PmExceptionRequest,
 } from "@hum/session";
-import { pmExceptionRereads } from "@hum/session";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { pmCoverageHolds, pmExceptionRereads } from "@hum/session";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPmCoverageApi } from "../pm-coverage-api.ts";
 import { SIGNED_OUT, usePmRead } from "../pms/usePms.ts";
 
@@ -17,9 +17,17 @@ export type PmExceptionResult =
       now: PmCoverageAnswer | null;
     };
 
+/** One answer, with when it was asked for. */
+interface Read {
+  coverage: PmCoverageAnswer;
+  life: object;
+  turn: number;
+}
+
 /**
- * Coverage is only ever about now. Without a connection, or after a read that
- * failed, there is no view at all, never an earlier one.
+ * Coverage is only ever about now. A lost connection, another site, lost access
+ * or a failed read ends the view's life, and only an answer asked for since then
+ * brings one back: never an earlier view, also while a retry waits.
  */
 export function usePmCoverage({
   may,
@@ -35,44 +43,133 @@ export function usePmCoverage({
   onSignedOut: () => void;
 }) {
   const api = useMemo(() => createPmCoverageApi(), []);
-  const load = useCallback(() => api.read(siteId), [api, siteId]);
+  const [losses, setLosses] = useState(0);
+  const lose = useCallback(() => setLosses((n) => n + 1), []);
+  const life = useMemo<object>(() => {
+    void [siteId, may, online, losses];
+    return {};
+  }, [siteId, may, online, losses]);
+
+  // For what answers later. Null once the page is gone.
+  const current = useRef<{ siteId: string; life: object } | null>(null);
+  /** Loads and saves in the order they were sent. */
+  const sent = useRef(0);
+  const newest = useRef(0);
+  /** The last answer shown, and the last save's own view. */
+  const shown = useRef<Read | null>(null);
+  const landed = useRef<PmCoverageAnswer | null>(null);
+  /** Refused saves waiting for the next load. */
+  const waiting = useRef<((now: PmCoverageAnswer | null) => void)[]>([]);
+  const settle = useCallback((now: PmCoverageAnswer | null) => {
+    for (const tell of waiting.current.splice(0)) tell(now);
+  }, []);
+  // Before the read's own effect, which asks in the new life.
+  useLayoutEffect(() => {
+    void active;
+    current.current = { siteId, life };
+    return () => {
+      current.current = null;
+      settle(null);
+    };
+  }, [siteId, life, active, settle]);
+
+  const load = useCallback(async () => {
+    const asked = current.current?.life;
+    sent.current += 1;
+    const turn = sent.current;
+    newest.current = turn;
+    const wanted = () =>
+      asked !== undefined &&
+      current.current?.life === asked &&
+      newest.current === turn;
+    for (;;) {
+      const before = landed.current;
+      const answer = await api.read(siteId);
+      if (!answer.ok) {
+        if (wanted()) {
+          lose();
+          settle(null);
+        }
+        return answer;
+      }
+      const coverage = answer.value;
+      const saved = landed.current;
+      // A save landed while this was out, and it may have been read before it.
+      if (
+        wanted() &&
+        saved &&
+        saved !== before &&
+        !pmCoverageHolds(coverage, saved)
+      )
+        continue;
+      const value: Read = { coverage, life: asked ?? {}, turn };
+      if (wanted()) {
+        shown.current = value;
+        settle(coverage);
+      }
+      return { ok: true as const, value };
+    }
+  }, [api, siteId, lose, settle]);
   const read = usePmRead(siteId, active && may, online, load, onSignedOut);
-  const { saved, put } = read;
-  /** When the view that a lost connection ended was read. */
-  const [ended, setEnded] = useState<string | null>(null);
-  const at = saved?.at ?? null;
-  useEffect(() => {
-    if (!online) setEnded(at);
-  }, [online, at]);
+  const { saved, put, reload } = read;
   const view =
-    online && saved && !read.failed && at !== ended ? saved.value : null;
+    online && saved?.value.life === life ? saved.value.coverage : null;
 
   const write = useCallback(
     async (request: PmExceptionRequest): Promise<PmExceptionResult> => {
+      const asked = current.current?.life;
+      sent.current += 1;
+      const turn = sent.current;
       const result = await api.write(siteId, request);
+      const open = current.current;
+      const here = open?.siteId === siteId;
+      const valid = here && open.life === asked;
       if (result.ok) {
-        put(result.value);
+        if (!here) return { ok: true };
+        const coverage = result.value;
+        landed.current = coverage;
+        const last =
+          shown.current?.life === open.life ? shown.current : undefined;
+        if (valid && (last?.turn ?? 0) < turn) {
+          const value: Read = { coverage, life: open.life, turn };
+          shown.current = value;
+          put(value);
+        } else if (last && !pmCoverageHolds(last.coverage, coverage)) {
+          // The newer load on show is from before this save, so it is repeated.
+          lose();
+          reload();
+        }
         return { ok: true };
       }
       const { error } = result;
+      const refused = { ok: false as const, error, now: null };
       if (SIGNED_OUT.includes(error.error)) {
-        onSignedOut();
-        return { ok: false, error, now: null };
+        if (open) onSignedOut();
+        return refused;
       }
-      if (!pmExceptionRereads(error)) return { ok: false, error, now: null };
-      const again = await api.read(siteId);
-      if (again.ok) put(again.value);
-      return { ok: false, error, now: again.ok ? again.value : null };
+      // Once its view is gone, the way back reads its own.
+      if (!valid || !pmExceptionRereads(error)) return refused;
+      if (error.error === "role_refused") {
+        lose();
+        reload();
+        return refused;
+      }
+      const now = new Promise<PmCoverageAnswer | null>((tell) => {
+        waiting.current.push(tell);
+      });
+      reload();
+      return { ...refused, now: await now };
     },
-    [api, siteId, put, onSignedOut],
+    [api, siteId, put, reload, lose, onSignedOut],
   );
 
   return {
+    siteId,
     online,
     view,
-    failed: read.failed,
+    failed: view ? null : read.failed,
     busy: read.busy,
-    reload: read.reload,
+    reload,
     write,
   };
 }

@@ -133,6 +133,23 @@ export const pmExceptionRereads = (failure: PmExceptionFailure): boolean =>
   failure.error !== "no_connection" &&
   failure.error !== "server_error";
 
+const exceptionsOf = ({ machines }: PmCoverageAnswer) =>
+  machines
+    .flatMap(({ asset, exception: e }) =>
+      e ? [`${asset.id}/${e.id}/${e.version}`] : [],
+    )
+    .sort()
+    .join();
+
+/**
+ * Whether a view has every exception as a save's own answer gave them. One that
+ * doesn't may be from before the save, so it isn't shown as now.
+ */
+export const pmCoverageHolds = (
+  view: PmCoverageAnswer,
+  saved: PmCoverageAnswer,
+): boolean => exceptionsOf(view) === exceptionsOf(saved);
+
 /**
  * What to say after a refusal and what the next press sends. `now` is the
  * coverage read after it, or null when that read failed.
@@ -177,6 +194,8 @@ export function pmExceptionAfter(
             : { kind: "retry" },
       };
     case "id_taken":
+      // Unread, so the id may be this form's own first try: it stays.
+      if (!now) return { form, notice: { kind: "retry" } };
       return standing?.id === form.id
         ? { form: over(standing), notice: { kind: "saved_before" } }
         : standing

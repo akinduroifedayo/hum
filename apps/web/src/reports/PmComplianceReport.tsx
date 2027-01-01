@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type PmComplianceFilterField,
+  type PmCoverageAnswer,
   type PmCoverageMachine,
   pmCoverageIn,
   pmDueFacts,
@@ -139,7 +140,11 @@ export function PmComplianceReport({
   const openPm = leaving(onOpenPm);
   const [choosing, setChoosing] = useState(false);
   const [changes, setChanges] = useState(0);
-  const [act, setAct] = useState<PmExceptionAct | null>(null);
+  // The form outlives the view it was opened from, with what was typed.
+  const [act, setAct] = useState<
+    | (PmExceptionAct & { siteId: string; as_of: PmCoverageAnswer["as_of"] })
+    | null
+  >(null);
   const [jumps, setJumps] = useState({ missed: 0, gaps: 0 });
   const [said, setSaid] = useState("");
   const shown = pmc.report;
@@ -416,7 +421,9 @@ export function PmComplianceReport({
             turn={jumps.gaps}
             narrow={narrow}
             onOpen={openMachine}
-            onExcept={setAct}
+            onExcept={(next) =>
+              setAct({ ...next, siteId: coverage.siteId, as_of: cover.as_of })
+            }
           />
         ) : null}
         {shown && facts ? (
@@ -511,15 +518,15 @@ export function PmComplianceReport({
           place={place}
         />
       ) : null}
-      {act && site ? (
+      {act?.siteId === coverage.siteId && act ? (
         <PmExceptionDialog
           key={`${act.kind}/${act.machine.asset.id}`}
           machine={act.machine}
           withdrawing={act.kind === "withdraw"}
-          as_of={site.as_of}
+          as_of={act.as_of}
           coverage={coverage}
           onDone={(done) => {
-            setAct(null);
+            setAct((was) => (was === act ? null : was));
             notify(done);
             // The row may have left this tab, and its button with it.
             requestAnimationFrame(() => {
