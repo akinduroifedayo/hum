@@ -12,6 +12,7 @@ import {
   closeOutMissing,
   closeOutRowsView,
   closeOutRuleFor,
+  closeOutValueFields,
   componentId,
   confirmReasonLabels,
   confirmReasons,
@@ -83,6 +84,7 @@ import {
   confirmForError,
   draftOfCloseOut,
   editCloseOutForm,
+  faultyParts,
   finishSubmission,
   firstName,
   formatError,
@@ -381,11 +383,14 @@ export function CloseOutEditor({
   const [saving, setBusy] = useState(false);
   const [issue, setIssue] = useState<{
     text: string;
-    about?: "draft" | undefined;
+    /** The answer it is about, or Hum's draft. */
+    about?: CloseOutValueField | "draft" | undefined;
   } | null>(null);
   const problem = issue?.text ?? null;
-  const setProblem = (text: string | null, about?: "draft") =>
-    setIssue(text === null ? null : { text, about });
+  const setProblem = (
+    text: string | null,
+    about?: CloseOutValueField | "draft",
+  ) => setIssue(text === null ? null : { text, about });
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [typing, setTyping] = useState("");
 
@@ -974,7 +979,11 @@ export function CloseOutEditor({
       compared && ((!draft && refused.current) || unansweredSave(failure))
         ? null
         : message,
-      draft ? "draft" : undefined,
+      draft
+        ? "draft"
+        : failure.error === "invalid"
+          ? closeOutValueFields.find((key) => key === failure.field)
+          : undefined,
     );
     if (
       failure.error.startsWith("work_order_closeout_draft_") &&
@@ -1018,7 +1027,7 @@ export function CloseOutEditor({
         lists ?? defaultCloseOutSetting.lists[order.work_type],
       );
       if (problem) {
-        setProblem(problem);
+        setProblem(problem, "parts_used");
         return false;
       }
     }
@@ -1131,7 +1140,7 @@ export function CloseOutEditor({
       return;
     }
     if (saveForLater && quantityWaits(selected))
-      return setProblem(words.partBlank);
+      return setProblem(words.partBlank, "parts_used");
     if (!beginPress("complete")) return;
     setBusy(true);
     setProblem(null);
@@ -1185,7 +1194,7 @@ export function CloseOutEditor({
     if (lock.current || !online || blocked()) return;
     const incomplete = quantityWaits(selected);
     if (Object.keys(changes).length === 0) {
-      if (incomplete) return setProblem(words.partBlank);
+      if (incomplete) return setProblem(words.partBlank, "parts_used");
       // Save for later cannot revise a follow-up created by Confirm all.
       if (form.followUpEdit !== undefined) {
         saveTop.current = saveButton.current?.getBoundingClientRect().top;
@@ -1220,7 +1229,7 @@ export function CloseOutEditor({
     sending.current = false;
     setSavingLater(false);
     setShowErrors(false);
-    if (incomplete) setProblem(words.partBlank);
+    if (incomplete) setProblem(words.partBlank, "parts_used");
     else notify(words.savedForLater, true);
     firstFieldRef.current?.focus();
     onCompleted();
@@ -1238,7 +1247,7 @@ export function CloseOutEditor({
     )
       return;
     if (saveForLater && quantityWaits(selected))
-      return setProblem(words.partBlank);
+      return setProblem(words.partBlank, "parts_used");
     setLocalResult(null);
     if (!beginPress("confirm_draft")) return;
     setDraftBusy("confirm");
@@ -1303,6 +1312,20 @@ export function CloseOutEditor({
     !finalMove &&
     inline &&
     (!review || (problem && (!choices?.locked || issue?.about === "draft")));
+  // Ties a guest's save error to the input it is about.
+  const problemId = `${base}-issue`;
+  const about = guest && inlineShown ? issue?.about : undefined;
+  const faulty = (is: boolean) =>
+    is ? { "aria-invalid": true, "aria-describedby": problemId } : undefined;
+  const partFaults =
+    about === "parts_used" && problem
+      ? faultyParts(
+          draft,
+          problem,
+          lists ?? defaultCloseOutSetting.lists[order.work_type],
+        )
+      : undefined;
+
   const pickField = (which: PickList) => {
     const label = closeOutFieldLabels[which];
     const current = draft[which];
@@ -1327,6 +1350,9 @@ export function CloseOutEditor({
                 disabled={busy}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId(which) : undefined}
+                {...faulty(
+                  !error && about === which && current?.key !== OTHER_KEY,
+                )}
                 onChange={(e) =>
                   edit(choosePick(draft, which, e.target.value, lists[which]))
                 }
@@ -1350,6 +1376,7 @@ export function CloseOutEditor({
                 value={current.text}
                 disabled={busy}
                 aria-invalid={error ? true : undefined}
+                {...faulty(!error && about === which)}
                 onChange={(e) => edit(typeOther(draft, which, e.target.value))}
               />
             ) : null}
@@ -1382,6 +1409,7 @@ export function CloseOutEditor({
           }
           value={draft.component ? componentId(draft.component) : ""}
           disabled={busy}
+          {...faulty(about === "component")}
           onChange={(e) =>
             edit(chooseComponent(draft, e.target.value, components))
           }
@@ -1588,6 +1616,7 @@ export function CloseOutEditor({
                         value={part.name}
                         disabled={busy}
                         aria-invalid={partsError ? true : undefined}
+                        {...faulty(partFaults?.get(part.id) === "name")}
                         onFocus={() => setTyping(part.name)}
                         onChange={(e) => {
                           edit(
@@ -1606,6 +1635,7 @@ export function CloseOutEditor({
                       aria-label={words.quantityLabel(i + 1)}
                       value={part.quantity}
                       disabled={busy}
+                      {...faulty(partFaults?.get(part.id) === "quantity")}
                       onChange={(e) =>
                         edit(
                           changePartRow(draft, part.id, {
@@ -1716,6 +1746,7 @@ export function CloseOutEditor({
             value={draft.note}
             disabled={busy}
             aria-invalid={errors.note ? true : undefined}
+            {...faulty(!errors.note && about === "note")}
             onChange={(e) => edit({ ...draft, note: e.target.value })}
           />,
         )}
@@ -1740,7 +1771,7 @@ export function CloseOutEditor({
       {inlineShown ? (
         <div className="wo-note is-redline" role="alert">
           <Icon id="alert" size={16} />
-          <p>{inline}</p>
+          <p id={problemId}>{inline}</p>
         </div>
       ) : null}
 

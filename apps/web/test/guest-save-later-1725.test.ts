@@ -5949,6 +5949,40 @@ describe("guest recovery across visits", () => {
       ]);
     });
 
+    it("ties a save's part error to its input until that is corrected", async () => {
+      const server = hum();
+      const guest = await openForComplete(server);
+      const input = (label: string) =>
+        guest
+          .rows()
+          .find((e) => e.type === "input" && e.props["aria-label"] === label)
+          ?.props ?? assert.fail(label);
+      const tied = (label: string) => {
+        const { "aria-invalid": invalid, "aria-describedby": by } =
+          input(label);
+        if (!invalid) return null;
+        const line = guest.rows().find((e) => e.props.id === by);
+        return line?.props.children;
+      };
+      await guest.press(words.addPart);
+      guest.part(name, "Seal");
+      await guest.press(words.addPart);
+      guest.part(words.quantityLabel(2), "3");
+      await guest.press(words.saveForLater);
+      assert.equal(guest.alert(), words.partBlank);
+      assert.equal(tied(words.partNameLabel(2)), words.partBlank);
+      for (const other of [name, qty, words.quantityLabel(2)])
+        assert.equal(tied(other), null, other);
+      guest.part(words.partNameLabel(2), "Gasket");
+      assert.equal(tied(words.partNameLabel(2)), null);
+      guest.part(qty, "0");
+      await guest.press(words.saveForLater);
+      assert.equal(tied(qty), words.quantity);
+      assert.equal(tied(name), null);
+      guest.part(qty, "1");
+      assert.equal(tied(qty), null);
+    });
+
     it("saves both named parts and the recovered note while another quantity waits", async () => {
       const server = hum();
       const guest = await openForComplete(server);

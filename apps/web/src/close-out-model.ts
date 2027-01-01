@@ -991,6 +991,27 @@ export function formatError(
   }
 }
 
+/** The input in each part row that a parts message is about. Too many parts is about no one row. */
+export function faultyParts(
+  draft: CloseOutDraft,
+  message: string,
+  lists: PickLists,
+): Map<string, "name" | "quantity"> {
+  const found = new Map<string, "name" | "quantity">();
+  for (const row of draft.parts) {
+    const fault = quantityWaits({ ...draft, parts: [row] })
+      ? words.partBlank
+      : formatError(
+          valuesOfDraft({ ...draft, parts: [row], noParts: false }),
+          "parts_used",
+          lists,
+        );
+    if (fault === message)
+      found.set(row.id, message === words.quantity ? "quantity" : "name");
+  }
+  return found;
+}
+
 /**
  * What stands between this draft and Complete: each required field filled
  * (`closeOutMissing`; an explicit "No parts used" counts, time is what
