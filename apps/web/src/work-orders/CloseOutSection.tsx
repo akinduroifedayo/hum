@@ -521,8 +521,10 @@ export function CloseOutEditor({
       !checking &&
       typeof document !== "undefined" &&
       document.activeElement === document.body
-    )
+    ) {
       checkMove.current?.focus({ preventScroll: true });
+      reveal(checkMove.current?.parentElement);
+    }
   }, [finalMove, checking]);
   // A matching read proves the earlier answers. Only the reconciled
   // editor can say whether there is still work to save.
