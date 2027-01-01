@@ -73,7 +73,7 @@ export function checkedMessage(press: Press, noteOnly?: boolean) {
   return words.savedForLater;
 }
 
-function message(review: Review, single: boolean) {
+function message(review: Review, single: boolean, unsent: boolean) {
   const a = review.action;
   if (review.check)
     return [t("web.guestChoice.unanswered"), t("web.guestChoice.checkBody")];
@@ -81,7 +81,11 @@ function message(review: Review, single: boolean) {
     const title = single
       ? t("web.guestChoice.passive")
       : t("web.guestChoice.changedFields");
-    if (!a) return [title, t("web.guestChoice.beforeSave")];
+    if (!a)
+      return [
+        title,
+        unsent ? t("web.guestChoice.unsent") : t("web.guestChoice.beforeSave"),
+      ];
     return [
       title,
       a.press === "complete"
@@ -131,6 +135,7 @@ export function choiceControls(
   canCheck: boolean,
   hasProposal: boolean,
   canSave: boolean,
+  unsent: boolean,
 ) {
   const keys = reviewFields(review);
   const missing = outstanding(review, draft);
@@ -168,7 +173,7 @@ export function choiceControls(
       ? t("web.guestChoice.both", { name: repeated[0].name })
       : t("web.guestChoice.list");
   };
-  const [title, body] = message(review, keys.length === 1);
+  const [title, body] = message(review, keys.length === 1, unsent);
   const progress =
     missing.length === 0
       ? keys.length === 1
@@ -185,6 +190,7 @@ export function choiceControls(
   const summary = (
     <div
       className="co-choice-summary"
+      data-component={review.fields.component ? true : undefined}
       id={summaryId}
       tabIndex={-1}
       role={locked ? "alert" : "status"}
@@ -324,7 +330,7 @@ export function choiceControls(
               ) : null}
               {parts && omitted.length ? (
                 <div>
-                  <strong>{t("web.guestChoice.leftOut")}</strong>
+                  <strong>{t("web.guestChoice.omissions")}</strong>
                   {omitted.map((p, i) => (
                     <div key={i}>{words.partLine(p.name, p.quantity)}</div>
                   ))}

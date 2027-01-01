@@ -53,6 +53,7 @@ interface Editor {
 
 /** A request owns its reply. A verified visit owns the latest local edits. */
 export function guestSaves() {
+  const sent = new Set<string>();
   const completions = new Map<string, Completion>();
   const saves = new Map<string, Save>();
   const proposals = new Map<string, Pick<Editor, "proposal" | "edits">>();
@@ -67,15 +68,17 @@ export function guestSaves() {
     for (const notify of listeners) notify();
   }
   function clear(id: string) {
-    const pending = saves.get(id)?.pending;
+    sent.delete(id);
     saves.delete(id);
     editors.delete(id);
     proposals.delete(id);
-    if (completions.delete(id) || pending) pendingChanged();
+    completions.delete(id);
+    pendingChanged();
   }
   return {
     subscribePending: subscribe,
     end: () => {
+      sent.clear();
       completions.clear();
       saves.clear();
       editors.clear();
@@ -106,6 +109,7 @@ export function guestSaves() {
       };
       return {
         canSubmit,
+        hasSent: () => sent.has(id),
         // Bind the promise of recovery to the exact request at opening.
         // Never put a deleted or superseded request back into the map.
         prepareDiscard(closeOut: boolean) {
@@ -117,7 +121,7 @@ export function guestSaves() {
             status() {
               if (!keep) return null;
               if (keep.saved) return "saved";
-              if (saves.get(id) !== keep) return null;
+              if (saves.get(id) !== keep) return "ended";
               return keep.pending ? "pending" : "failed";
             },
             discard: () => forget(keep),
@@ -174,6 +178,7 @@ export function guestSaves() {
           move?: Pick<Completion, "values" | "origins">,
         ) {
           if (!canSubmit()) return;
+          sent.add(id);
           if (move) completions.set(id, { ...move, state: "preparing" });
           else completions.delete(id);
           original = form;

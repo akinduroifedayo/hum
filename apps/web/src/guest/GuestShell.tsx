@@ -523,14 +523,17 @@ export function GuestShell({
       {nav === "bar" ? null : statusBar}
       {leaving?.owner === given.saves ? (
         <LeaveDialog
+          announceIntro={discardStatus !== null}
           intro={
             discardStatus === "pending"
-              ? t("web.guest.leavePendingSave")
+              ? t("web.guest.leaveSending")
               : discardStatus === "failed"
-                ? t("web.guest.leaveRecoverableSave")
+                ? t("web.guest.leaveFailed")
                 : discardStatus === "saved"
                   ? t("web.guest.leaveFinishedSave")
-                  : draftLeaveIntro(leaving.draft)
+                  : discardStatus === "ended"
+                    ? t("web.guest.leaveEnded")
+                    : draftLeaveIntro(leaving.draft)
           }
           onStay={leaving.stay}
           onLeave={leaving.go}
@@ -538,7 +541,8 @@ export function GuestShell({
       ) : null}
       <ToastRegion />
       <Toast
-        message={notice}
+        // The compact sheet owns the bottom edge until the guest decides.
+        message={leaving?.owner === given.saves ? null : notice}
         onDone={() => {
           if (notice) notices.dismiss(notice.id);
         }}

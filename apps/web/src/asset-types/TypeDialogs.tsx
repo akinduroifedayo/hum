@@ -139,6 +139,7 @@ export function Modal({
   className = "",
   title,
   intro,
+  announceIntro = false,
   busy,
   onClose,
   onSubmit,
@@ -154,6 +155,7 @@ export function Modal({
   title: string;
   /** What it is about, under the title. Empty when the title says it all. */
   intro: string;
+  announceIntro?: boolean;
   busy: boolean;
   onClose: () => void;
   onSubmit: (e: FormEvent) => void;
@@ -231,7 +233,12 @@ export function Modal({
               {title}
             </h2>
             {intro ? (
-              <p id={introId} className="at-dialog-intro">
+              <p
+                id={introId}
+                className="at-dialog-intro"
+                aria-live={announceIntro ? "polite" : undefined}
+                aria-atomic={announceIntro || undefined}
+              >
                 {intro}
               </p>
             ) : null}

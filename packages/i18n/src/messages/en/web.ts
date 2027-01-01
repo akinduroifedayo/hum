@@ -2148,6 +2148,8 @@ export const web = {
   "web.guestChoice.passive": "This changed in Hum while you were editing",
   "web.guestChoice.changedFields":
     "These changed in Hum while you were editing",
+  "web.guestChoice.unsent":
+    "You haven’t sent anything. Choose what to keep before you save.",
   "web.guestChoice.beforeSave": "Choose what to keep before you save.",
   "web.guestChoice.retrySave": "Choose what to keep, then save again.",
   "web.guestChoice.retryComplete":
@@ -2209,7 +2211,7 @@ export const web = {
     "Choosing this replaces the whole saved list. Make it match the parts used on this job.",
   "web.guestChoice.replaceNone":
     "Choosing this replaces the whole saved list with No parts used.",
-  "web.guestChoice.leftOut": "Saved parts this leaves out",
+  "web.guestChoice.omissions": "Saved parts this list leaves out",
   "web.guestChoice.empty": "Empty.",
   "web.guestChoice.cleared": "Empty. The note was cleared.",
   "web.guestChoice.youCleared": "Empty. You cleared it.",
@@ -4074,12 +4076,14 @@ export const web = {
     "Your changes to the report layout at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.pms":
     "Your changes to this PM at {site} aren’t saved. Leaving discards them.",
-  "web.guest.leaveRecoverableSave":
-    "Discard removes only unsent changes. Reopen this job in this tab to recover the answers you sent.",
+  "web.guest.leaveFailed":
+    "Discard removes only unsent changes. To recover your answers, reopen this job in this tab while it’s in progress and you still have access.",
+  "web.guest.leaveEnded":
+    "Discard removes only unsent changes. The answers you sent are no longer available to recover here.",
   "web.guest.leaveFinishedSave":
     "The answers you sent were saved. Discard removes only unsent changes.",
-  "web.guest.leavePendingSave":
-    "Discard removes only unsent changes. Your save may still go through. If it fails, reopen this job in this tab to recover the answers you sent.",
+  "web.guest.leaveSending":
+    "Discard removes only unsent changes. Your save may still go through. If it fails, reopen this job in this tab while it’s in progress and you still have access.",
   "web.leave-guard.draft.close-out":
     "What you entered in this close-out isn’t saved. Leaving discards it.",
   "web.leave-guard.draft.report":

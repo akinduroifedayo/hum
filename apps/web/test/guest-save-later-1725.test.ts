@@ -6999,7 +6999,7 @@ describe("guest recovery across visits", () => {
     assert.ok(
       guest
         .rows()
-        .some((e) => e.props.children === "Saved parts this leaves out"),
+        .some((e) => e.props.children === "Saved parts this list leaves out"),
     );
   });
 
@@ -7018,6 +7018,23 @@ describe("guest recovery across visits", () => {
             String(e.props.children).startsWith(
               "This changed in Hum while you were editing.",
             ),
+        ),
+    );
+  });
+
+  it("names unsent edits on a passive comparison before any submission", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    guest.ask();
+    await guest.settled();
+    assert.equal(server.attempts.length, 0);
+    assert.ok(
+      guest
+        .rows()
+        .some((e) =>
+          String(e.props.children).includes("You haven’t sent anything."),
         ),
     );
   });
@@ -7143,6 +7160,35 @@ describe("guest recovery across visits", () => {
     return { server, guest, dialog, reply };
   }
 
+  for (const ended of ["complete", "revoked"]) {
+    it(`withdraws pending recovery wording if the job is ${ended}`, async () => {
+      const { guest, server, reply } = await leaveWhileSaving();
+      assert.match(guest.discardIntro(), /in progress.*access/);
+      assert.equal(guest.dialog().announceIntro, true);
+      if (ended === "complete") server.become("complete");
+      else server.allowed = false;
+      guest.ask();
+      await guest.settled();
+      await reply(true);
+      await guest.settled();
+      assert.equal(
+        guest.discardIntro(),
+        "Discard removes only unsent changes. The answers you sent are no longer available to recover here.",
+      );
+      assert.equal(server.patches.length, 0);
+    });
+  }
+
+  it("keeps a saved toast off the open Discard dialog", async () => {
+    const { guest, reply } = await leaveWhileSaving();
+    await reply(false);
+    await guest.settled();
+    assert.equal(guest.notice, null);
+    guest.dialog().onStay();
+    await guest.settled();
+    assert.equal((guest.notice as Props | null)?.text, words.savedForLater);
+  });
+
   for (const redraw of [false, true]) {
     for (const failed of [true, false]) {
       it(`keeps Discard scoped to the submitted note across settlement, failed=${failed}, redraw=${redraw}`, async () => {
@@ -7163,7 +7209,7 @@ describe("guest recovery across visits", () => {
           assert.equal(
             current,
             failed
-              ? "Discard removes only unsent changes. Reopen this job in this tab to recover the answers you sent."
+              ? "Discard removes only unsent changes. To recover your answers, reopen this job in this tab while it’s in progress and you still have access."
               : "The answers you sent were saved. Discard removes only unsent changes.",
           );
         if (!failed) assert.equal(unsavedDraft(), null);
@@ -7230,7 +7276,7 @@ describe("guest recovery across visits", () => {
           guest.follow(OTHER);
           assert.equal(
             guest.discardIntro(),
-            "Discard removes only unsent changes. Your save may still go through. If it fails, reopen this job in this tab to recover the answers you sent.",
+            "Discard removes only unsent changes. Your save may still go through. If it fails, reopen this job in this tab while it’s in progress and you still have access.",
           );
           guest.discard();
         }

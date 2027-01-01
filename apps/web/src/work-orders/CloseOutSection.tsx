@@ -538,6 +538,7 @@ export function CloseOutEditor({
       online && !checking,
       detail.closeout_draft?.state === "ready",
       saveForLater,
+      memory ? !memory.hasSent() : !attempt.current && !recovery,
     );
   const lock = useRef(false);
   lock.current = !!choices?.locked;

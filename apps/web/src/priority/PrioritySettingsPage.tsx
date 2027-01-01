@@ -652,12 +652,14 @@ function TargetsPage({
 /** Asked before leaving Priority with unsaved changes. */
 export function LeaveDialog({
   intro,
+  announceIntro = false,
   checking,
   onStay,
   onLeave,
 }: {
   /** Names the page being left and its site (leave-guard.ts `leaveIntro`). */
   intro: string;
+  announceIntro?: boolean;
   /** What Hum is checking before it leaves. Keep editing still cancels. */
   checking?: string;
   onStay: () => void;
@@ -669,6 +671,7 @@ export function LeaveDialog({
       className="at-confirm-sheet"
       title={words.leaveTitle}
       intro={intro}
+      announceIntro={announceIntro}
       busy={false}
       onClose={onStay}
       onSubmit={(e) => {
