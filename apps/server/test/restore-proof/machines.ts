@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import type {
   MachineFeedView,
@@ -11,8 +12,8 @@ import { callHeaders, type SyncHarness } from "../sync-harness.ts";
 
 /**
  * Machine feeds (#1735) at an invented mill: one in each state, a signal of each
- * meaning, and an accepted, a held and a rejected event, one of them sent again.
- * The feed also promises a heartbeat, sent one, and says it lost a minute (#1737).
+ * meaning, and an accepted, a late, a held and a rejected event, one of them sent again.
+ * The feed also promises a heartbeat, sent one, says it lost a minute, and that it sent the rest (#1737).
  * Returns the gateway's key, which no package may hold.
  */
 export async function seedMachines(h: SyncHarness): Promise<string[]> {
@@ -118,6 +119,8 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
     }),
   );
   const on = await turnedOn("Line gateway", Object.keys(signals));
+  const earlier = new Date().toISOString();
+  await setTimeout(5);
   const observed_at = new Date().toISOString();
   const temp = { signal: "temp", observed_at, unit: "°C", quality: "good" };
   const good = { ...temp, event_id: "g-1", value: 71.5 };
@@ -142,6 +145,10 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
       ["accepted", true],
     ],
   );
+  const late = await send("", [
+    { ...good, event_id: "g-0", value: 69, observed_at: earlier },
+  ]);
+  assert.equal(late.receipts[0]?.result, "accepted");
   await send("/test", [good]);
 
   const { version } = await ask<MachineFeedView>(
@@ -164,9 +171,18 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
           until: new Date(now).toISOString(),
           says: "lost",
         },
+        {
+          period_id: "sent-1",
+          from: earlier,
+          until: new Date(now).toISOString(),
+          says: "sent",
+        },
       ],
     },
   );
-  assert.equal(beat.periods[0]?.result, "saved");
+  assert.deepEqual(
+    beat.periods.map(({ result }) => result),
+    ["saved", "saved"],
+  );
   return [key.key];
 }
