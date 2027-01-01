@@ -22,6 +22,7 @@ sync,equipment_flag,attach,OP-444,,,,handleEquipmentFlag,web unknown | ios unkno
 sync,equipment_flag,dismiss,OP-445,,,,handleEquipmentFlag,web unknown | ios unknown | android unknown
 sync,asset_downtime,create,OP-109,,,,recordAssetDowntime or recordStopWithoutWorkOrder,web unknown | ios unknown | android unknown
 sync,asset_downtime,downtime_restart,OP-671,,,,recordAssetDowntime or recordStopWithoutWorkOrder,web unknown | ios unverified | android unverified
+sync,asset_downtime,downtime_classify,OP-111,,,,recordAssetDowntime or recordStopWithoutWorkOrder,web unknown | ios unverified | android unverified
 sync,asset_downtime,downtime_correct,OP-110 OP-111,,,,correctAssetDowntime,web unknown | ios unknown | android unknown
 sync,asset_downtime,downtime_link,OP-452,,,,linkAssetDowntime,web unknown | ios unknown | android unknown
 sync,asset_downtime,downtime_unlink,OP-453,,,,correctAssetDowntime,web unknown | ios unknown | android unknown

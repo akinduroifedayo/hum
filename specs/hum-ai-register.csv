@@ -671,3 +671,6 @@ OP-669,Guide,prepare nameplate photo,client or sync,,web nameplate-photo.ts,unte
 OP-670,Read,filter compliance,client or sync,,web pm-compliance-filters.ts,untested
 OP-671,Propose,record restart,route,674,sync asset_downtime,untested
 OP-672,Read,find work for an opening,route,,,untested
+OP-673,Read,see what stops came to,route,,,untested
+OP-674,Read,stop reasons,route,,,untested
+OP-675,Guide,set stop reasons,route,,,untested
