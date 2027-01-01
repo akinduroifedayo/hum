@@ -44,6 +44,7 @@ The kinds of work are simple questions, answers from documents, recordings, look
 - **Time for a task** is every try, plus every wait between tries, plus the fallback if it was used. It ends at an answer or at being told it failed. Failed tasks count, because people wait for those too.
 - **One try's time** is drawn from a lognormal spread with the median and 95th percentile the fixture gives.
 - **Median and 95th percentile** are nearest rank: the smallest time with at least 50% or 95% of the started tasks at or under it.
+- **Few tasks give rough times.** The small installation has 25 investigations a month, so its 95th percentile is its second slowest one. Don't read a difference between sizes into that.
 - **Cost of a task** is every try at full cost, whether it worked or not, plus the fallback and storage. A real provider may not charge for a try it turned away, so this leans high.
 - **Storage** is a steady month: a month's tasks, times megabytes, times months kept. 1,000 megabytes make a gigabyte.
 - **Cost per successful task** is all of that kind's cost over the tasks that succeeded. For the month as a whole it also includes the fixed cost. With no successes it says `not available`.
