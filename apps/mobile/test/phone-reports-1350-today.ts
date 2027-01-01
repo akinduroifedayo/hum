@@ -357,195 +357,6 @@ Change the pusher seal, WO-2612, To plan, CV-12 Conveyor 12
 [Repair the glue nozzle, WO-2610 · In progress · CV-10 Conveyor 10]
 A work order opens here once it’s on this phone.
 `,
-  "PM compliance in PM compliance": `
-# PM compliance
-Dallas Plant 02 · Whole site
-[PM work needing attention, Open work orders now, whatever the range]
-[Range: Last 30 days, 23 Nov to 22 Dec 2026]
-`,
-  Filters: `
-# Filters
-[Crew, All crews]
-[Asset, All assets]
-[Location, All locations]
-[PM, All PMs]
-Show first
-[Headline] chosen
-[Timeline]
-[Comparison]
-[Save this view]
-`,
-  "On time": `
-# On time
-PM compliance for the whole site is 60%, target at least 90%: Below target.
-6 of 10 due cycles were done on time.
-2 on-time cycles short of target
-On time
-Not on time
-Due cycles by date
-[Open 22 Dec so far, 1 of 1 on time · 100%]
-[Previous period · 21 Dec]
-[Next period] dimmed
-[22 Dec so far, On time 1, Not on time 0, Due 1, Rate 100%] chosen
-21 Dec, No cycles due
-[20 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-19 Dec, No cycles due
-[18 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-17 Dec, No cycles due
-[16 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-15 Dec, No cycles due
-[14 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-13 Dec, No cycles due
-[12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-11 Dec, No cycles due
-[Show all 30]
-[How this is counted]
-[Due cycles, 10 due cycles, 60%]
-`,
-  Counted: `
-[Counted · 10 due cycles]
-[On time, 60% · 6]
-[Early, 10% · 1]
-[Late, 10% · 1]
-[Overdue, 10% · 1]
-[Skipped, 10% · 1]
-`,
-  "Compared with the period before": `
-# Compared with the period before
-This period
-Previous period
-Compared with the period before
-20 Dec to 22 Dec 2026 so far · 1 of 2 on time · 50%
-Previous period · 20 Nov to 22 Nov 2026 · 0 of 1 on time · 0%
-[Earlier date · 17 Dec to 19 Dec 2026 · 1 of 1 on time · 100%]
-[Later date] dimmed
-[This period, 23 Nov to 22 Dec 2026 · 6 of 10 on time · 2 left out, 60%]
-[Previous period, 24 Oct to 22 Nov 2026 · 6 of 10 on time · 2 left out, 60%]
-No change
-Each rate is on-time cycles over all due cycles in its period, not an average of percentages.
-`,
-  "This period by date": `
-# This period by date
-[20 Dec to 22 Dec 2026 so far, On time 1, Not on time 1, Due 2, Rate 50%] chosen
-[17 Dec to 19 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
-[14 Dec to 16 Dec 2026, On time 1, Not on time 1, Due 2, Rate 50%]
-[11 Dec to 13 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
-[8 Dec to 10 Dec 2026, On time 0, Not on time 2, Due 2, Rate 0%]
-[5 Dec to 7 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
-[2 Dec to 4 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
-29 Nov to 1 Dec 2026, No cycles due
-26 Nov to 28 Nov 2026, No cycles due
-23 Nov to 25 Nov 2026, No cycles due
-`,
-  "Previous period by date": `
-# Previous period by date
-[20 Nov to 22 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%] chosen
-[17 Nov to 19 Nov 2026, On time 2, Not on time 0, Due 2, Rate 100%]
-[14 Nov to 16 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
-[11 Nov to 13 Nov 2026, On time 1, Not on time 1, Due 2, Rate 50%]
-[8 Nov to 10 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
-[5 Nov to 7 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
-[2 Nov to 4 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
-[30 Oct to 1 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
-27 Oct to 29 Oct 2026, No cycles due
-24 Oct to 26 Oct 2026, No cycles due
-`,
-  "By crew": `
-[By crew]
-[Packaging crew, 5 of 8 on time · 1 left out, 63%]
-[No crew, 1 of 2 on time · 1 left out, 50%]
-The PM’s default crew at the due point. Targets apply to the whole site.
-`,
-  "By asset": `
-[By asset]
-[Palletizer 1, 4 of 6 on time, 67%]
-[Case Sealer CS-3, 2 of 4 on time · 2 left out, 50%]
-Lowest first · 2 of 2 assets. Targets apply to the whole site.
-`,
-  "By location": `
-[By location]
-[Line 4, 4 of 6 on time, 67%]
-[Line 3, 2 of 4 on time · 2 left out, 50%]
-Lowest first · 2 of 2 locations, by where each asset is now. Targets apply to the whole site.
-`,
-  "By PM": `
-[By PM]
-[Inspect the seals, PM-0121 · 1 of 1 on time, 100%]
-[Clean the belts, PM-0122 · 0 of 1 on time, 0%]
-[Monthly gearbox oil check, PM-0123 · 1 of 1 on time, 100%]
-[Inspect the seals, PM-0124 · 1 of 1 on time, 100%]
-Lowest first · 4 of 12 PMs. A route counts each checkpoint. Targets apply to the whole site.
-[Show all 12 PMs]
-`,
-  "PMs switched off": `
-# PMs switched off
-Check the old wrapper
-PM-0140, Case Sealer CS-3, 1 cycle
-“The wrapper is being replaced.”
-Site planner · 1 Dec 2026, 09:00
-1 PM · 1 cycle left out
-`,
-  "On time in PM compliance, one crew": `
-# On time
-PM compliance for part of the site is 63%. Targets apply to the whole site.
-5 of 8 due cycles were done on time.
-On time
-Not on time
-Due cycles by date
-[Open 22 Dec so far, 1 of 1 on time · 100%]
-[Previous period · 21 Dec]
-[Next period] dimmed
-[22 Dec so far, On time 1, Not on time 0, Due 1, Rate 100%] chosen
-21 Dec, No cycles due
-[20 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-19 Dec, No cycles due
-[18 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-17 Dec, No cycles due
-16 Dec, No cycles due
-15 Dec, No cycles due
-[14 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-13 Dec, No cycles due
-[12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-11 Dec, No cycles due
-[Show all 30]
-[How this is counted]
-[Due cycles, 8 due cycles, 63%]
-`,
-  "Counted in PM compliance, one crew": `
-[Counted · 8 due cycles]
-[On time, 63% · 5]
-[Early, 13% · 1]
-[Late, 13% · 1]
-[Overdue, 13% · 1]
-Skipped, 0%, 0
-`,
-  "By asset in PM compliance, one crew": `
-[By asset]
-[Palletizer 1, 4 of 6 on time, 67%]
-[Case Sealer CS-3, 1 of 2 on time · 1 left out, 50%]
-Lowest first · 2 of 2 assets. Targets apply to the whole site.
-`,
-  "By location in PM compliance, one crew": `
-[By location]
-[Line 4, 4 of 6 on time, 67%]
-[Line 3, 1 of 2 on time · 1 left out, 50%]
-Lowest first · 2 of 2 locations, by where each asset is now. Targets apply to the whole site.
-`,
-  "By PM in PM compliance, one crew": `
-[By PM]
-[Inspect the seals, PM-0121 · 1 of 1 on time, 100%]
-[Clean the belts, PM-0122 · 0 of 1 on time, 0%]
-[Monthly gearbox oil check, PM-0123 · 1 of 1 on time, 100%]
-[Clean the belts, PM-0125 · 0 of 1 on time, 0%]
-Lowest first · 4 of 9 PMs. A route counts each checkpoint. Targets apply to the whole site.
-[Show all 9 PMs]
-`,
-  "PM compliance in PM compliance, loading": `
-# PM compliance
-Dallas Plant 02 · Whole site
-[PM work needing attention, Open work orders now, whatever the range]
-[Range: Last 30 days]
-`,
 };
 
 export const today: Record<string, string> = {
@@ -1996,72 +1807,1095 @@ Hum can’t check your access right now, so these figures are hidden. Reconnect 
 `,
   "PM compliance": `
 [Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-(On time)
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
 `,
   "PM compliance, no target": `
 [Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-# On time
-PM compliance for the whole site is 60%. No target set.
-6 of 10 due cycles were done on time.
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. No target set.
 On time
+6
 Not on time
-Due cycles by date
-[Open 22 Dec so far, 1 of 1 on time · 100%]
-[Previous period · 21 Dec]
-[Next period] dimmed
-[22 Dec so far, On time 1, Not on time 0, Due 1, Rate 100%] chosen
-21 Dec, No cycles due
-[20 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-19 Dec, No cycles due
-[18 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-17 Dec, No cycles due
-[16 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-15 Dec, No cycles due
-[14 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-13 Dec, No cycles due
-[12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-11 Dec, No cycles due
-[Show all 30]
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
 [How this is counted]
-[Due cycles, 10 due cycles, 60%]
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
 `,
   "PM compliance, target met": `
 [Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-# On time
-PM compliance for the whole site is 60%, target at least 50%: On target.
-6 of 10 due cycles were done on time.
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. On target. Target at least 50%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, nothing due": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+No PM cycles fell due
+No PM cycle reached its due point between 23 Nov and 22 Dec 2026, so there is no share to show.
+Target at least 90%
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 0]
+[By date] chosen
+[By week]
+None here
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, all on time": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+2 of 2 due cycles done on time, 100%. 0 not on time. On target. Target at least 90%.
+On time
+2
+Not on time
+0
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+None missed
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 0]
+[By date] chosen
+[By week]
+None here
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, every machine covered": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+0
+of 7 in service
+Every machine has an active PM or a documented exception
+7 covered · 0 exceptions
+# Machines now
+[Machines now, No active PM, 0]
+None here
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, someone who can’t decide": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, machines with an exception": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, Exceptions, 1]
+[Criticality C, 1]
+[Backup Fan BF-9, M-76, Criticality C, A spare, run to failure., Site supervisor, 15 Dec 09:00]
+[Edit the exception for Backup Fan BF-9]
+[Withdraw the exception for Backup Fan BF-9]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, every cycle": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, All, 12]
+[By date] chosen
+[By week]
+[Palletizer 1, Inspect the seals, On time, done 22 Dec, due 22 Dec]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Monthly gearbox oil check, On time, done 18 Dec, due 18 Dec]
+[Case Sealer CS-3, Inspect the seals, On time, done 16 Dec, due 16 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Case Sealer CS-3, Monthly gearbox oil check, On time, done 12 Dec, due 12 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+[Palletizer 1, Monthly gearbox oil check, On time, done 6 Dec, due 6 Dec]
+[Case Sealer CS-3, Inspect the seals, Paused, due 4 Dec]
+[Palletizer 1, Clean the belts, On time, done 2 Dec, due 2 Dec]
+[Case Sealer CS-3, Monthly gearbox oil check, Switched off, The line was down for the week., due 30 Nov]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, by week": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date]
+[By week] chosen
+[Case Sealer CS-3. CS-3. Clean the belts, Skipped, The line was down for the week., due 8 Dec. Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1. PL-1. Inspect the seals, Early, done 10 Dec, due 10 Dec. Clean the belts, Overdue, the one before is still open, due 14 Dec]
+All machines, on time. 23 to 29 Nov, None due. 30 Nov to 6 Dec, 2 of 2. 7 to 13 Dec, 1 of 3. 14 to 20 Dec, 2 of 4. 21 to 22 Dec, so far, 1 of 1
+Skipped
+Late, done
+Early
+Overdue
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, one machine’s cycles": `
+[Back to PM compliance]
+# Case Sealer CS-3
+CS-3 · 2 cycles
+[Clean the belts, PM-0122, Case Sealer CS-3, Packaging crew, due 20 Dec 2026, Late · done 20 Dec, 3 days after the window closed]
+[Clean the belts, PM-0128, Case Sealer CS-3, No crew, due 8 Dec 2026, Skipped · Site planner · 8 Dec 2026, 09:00, “The line was down for the week.”]
+`,
+  "PM compliance, a search": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = palletizer
+[Clear search]
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+Criticality A, 1
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, showing those behind a number": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Labeller LB-4, M-73, Criticality B, PM switched off]
+[Document exception for Labeller LB-4]
+[Criticality D, 1]
+[Cooling Tower CT-1, M-74, Criticality D, PM ended]
+[Document exception for Cooling Tower CT-1]
+[Not scored, 1]
+[Case Erector CE-2, M-75, Not scored, PM paused]
+[Document exception for Case Erector CE-2]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, its range": `
+(over the page)
+[]
+# Range
+[Last 7 days]
+[Last 30 days] chosen
+[Last 90 days]
+[Choose dates]
+[Cancel]
+`,
+  "PM compliance, its own dates": `
+(over the page)
+[Cancel]
+# Choose dates
+[Show these dates]
+[First day, Mon 23 Nov 2026]
+[Last day, Tue 22 Dec 2026]
+`,
+  "PM compliance, its scope": `
+(over the page)
+[Close]
+# Scope
+[Assets, All]
+[Locations, All]
+`,
+  "PM compliance, a place to keep": `
+(over the page)
+[]
+# Location
+[All locations] chosen
+[Line 3, LOC-0001]
+[Line 4]
+[Cancel]
+`,
+  "PM compliance, one location": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Part of the site
+Search machines = (Search machines)
+[Scope, All assets · Line 4 · applies to both sections]
+All assets · Line 4 · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+4 of 6 due cycles done on time, 67%. 2 not on time. Targets apply to the whole site.
+On time
+4
+Not on time
+2
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 early
+[Show the 2 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+0
+of 0 in service
+No machine in service here
+0 covered · 0 exceptions
+# Machines now
+[Machines now, No active PM, 0]
+None here
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 2]
+[By date] chosen
+[By week]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, its crew and PM": `
+(over the page)
+[Close]
+# Crew and PM
+[Crew, All]
+[PM, All]
+`,
+  "PM compliance, one crew": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Part of the site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+5 of 8 due cycles done on time, 63%. 3 not on time. Targets apply to the whole site.
+On time
+5
+Not on time
+3
+[Crew and PM, Crew: Packaging crew]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+Crew: Packaging crew
+1 overdue · 1 late · 1 early
+[Show the 3 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 3]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, what else it does": `
+(over the page)
+[]
+# More
+[PM work needing attention]
+[Save this view]
+[Cancel]
+`,
+  "PM compliance, saving a view": `
+(over the page)
+[Cancel]
+# Save this view
+[Save view]
+View name = ()
+Your own views at this site. Only you see them. Saves the range, the filters and what shows first. Last 7, 30 or 90 days moves with today. Dates you chose stay as they are.
+`,
+  "PM compliance, an exception": `
+(over the page)
+[Cancel]
+# Document exception
+# Document exception for Palletizer PZ-2
+M-71
+This only writes down why. It never starts, changes or switches on a PM.
+Reason (required) = ()
+Say why this machine needs no PM, in up to 500 characters.
+[Save exception]
+[Cancel]
+`,
+  "PM compliance, withdrawing an exception": `
+(over the page)
+[Cancel]
+# Withdraw
+# Withdraw this exception?
+Backup Fan BF-9 · M-76
+The machine goes back to No active PM unless a PM covers it. No PM is started or changed.
+“A spare, run to failure.”
+[Withdraw]
+[Cancel]
+`,
+  "PM compliance, loading": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+# Due work done on time
+Loading due work
+# Machines with no active PM
+Loading coverage
+`,
+  "PM compliance, not loaded": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+Load failed
+# Couldn’t load due work
+Nothing was changed. The range stays at Last 30 days.
+[Try again]
+Load failed
+# Couldn’t load coverage
+Nothing older shows here, because coverage is only about now. Try again in a moment.
+[Try again]
+`,
+  "PM compliance, a range that didn’t load": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+[Scope, All assets · All locations · applies to both sections]
+All assets · All locations · applies to both sections
+Load failed
+# Couldn’t load PM compliance
+Nothing was changed. The range stays at Last 30 days.
+[Try again]
+# Due work done on time
+23 Nov to 22 Dec
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+[Crew and PM]
+[Range: Last 30 days, 23 Nov to 22 Dec]
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Now, 22 Dec 09:02
+5
+of 7 in service
+2 at criticality A
+Criticality A: 2 with no active PM
+Criticality B: 1 with no active PM
+Criticality C: 0 with no active PM
+Criticality D: 1 with no active PM
+Not scored: 1 with no active PM
+1 covered · 1 exception
+[Show the 5, Machines with no active PM]
+# Machines now
+[Machines now, No active PM, 5]
+[Criticality A, 2]
+[Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
+[Document exception for Palletizer PZ-2]
+[Pump Skid PS-1, M-72, Criticality A, Imported PM not switched on]
+[Document exception for Pump Skid PS-1]
+[Criticality B, 1]
+[Criticality D, 1]
+[Not scored, 1]
+Not counted: 1 in storage
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, no access": `
+[Back to Reports]
+# PM compliance
+Dallas Plant 02 · Whole site
+You can’t see PM compliance at this site
+Ask an Admin for a role that reads site records.
+`,
+  "PM compliance, no signal": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+No connection
+Loaded 22 Dec 2026, 09:00
+6 of 10 due cycles done on time, 60%. 4 not on time. Below target. Target at least 90%.
+On time
+6
+Not on time
+4
+1 overdue · 1 late · 1 early · 1 skipped
+[Show the 4 missed]
+# Machines with no active PM
+Coverage is live, so it needs a connection.
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 4]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+[Case Sealer CS-3, Clean the belts, Skipped, The line was down for the week., due 8 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, one crew, no signal": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Part of the site
+Search machines = (Search machines)
+All assets · All locations · applies to both sections
+# Due work done on time
+23 Nov to 22 Dec
+No connection
+Loaded 22 Dec 2026, 09:00
+5 of 8 due cycles done on time, 63%. 3 not on time. Targets apply to the whole site.
+On time
+5
+Not on time
+3
+Crew: Packaging crew
+1 overdue · 1 late · 1 early
+[Show the 3 missed]
+# Machines with no active PM
+Coverage is live, so it needs a connection.
+# Due work
+Due 23 Nov to 22 Dec
+[Due work, Missed, 3]
+[By date] chosen
+[By week]
+[Case Sealer CS-3, Clean the belts, Late, done 20 Dec, due 20 Dec]
+[Palletizer 1, Clean the belts, Overdue, the one before is still open, due 14 Dec]
+[Palletizer 1, Inspect the seals, Early, done 10 Dec, due 10 Dec]
+# More on due work
+23 Nov to 22 Dec
+[How this is counted]
+[Cycles in range]
+[By crew]
+[By asset]
+[PMs switched off]
+`,
+  "PM compliance, no signal, nothing saved": `
+[Back to Reports]
+[More]
+# PM compliance
+Dallas Plant 02 · Whole site
+Search machines = (Search machines)
+All assets · All locations · applies to both sections
+# Couldn’t load PM compliance
+Connect to Hum to load PM compliance.
+# Machines with no active PM
+Coverage is live, so it needs a connection.
+`,
+  "PM compliance, how it’s counted": `
+[Back to PM compliance]
+# How this is counted
+23 Nov to 22 Dec 2026
+Cycles done inside their window, out of the cycles that were due.
+The site’s target is 90%.
+A route counts once for each machine on it.
+`,
+  "PM compliance, cycles in range": `
+[Back to PM compliance]
+# Cycles in range
+23 Nov to 22 Dec 2026
+Show first
+[Headline] chosen
+[Timeline]
+[Comparison]
+[Due cycles, 10 due cycles, 60%]
+[Counted · 10 due cycles]
+[On time, 60% · 6]
+[Early, 10% · 1]
+[Late, 10% · 1]
+[Overdue, 10% · 1]
+[Skipped, 10% · 1]
+2 on-time cycles short of target
+[Left out · 2 cycles, not in the 10]
+[Paused, 1]
+[Switched off, 1]
 On time
 Not on time
 Due cycles by date
@@ -2081,31 +2915,49 @@ Due cycles by date
 [12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
 11 Dec, No cycles due
 [Show all 30]
-[How this is counted]
-[Due cycles, 10 due cycles, 60%]
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
+# Compared with the period before
+This period
+Previous period
+Compared with the period before
+20 Dec to 22 Dec 2026 so far · 1 of 2 on time · 50%
+Previous period · 20 Nov to 22 Nov 2026 · 0 of 1 on time · 0%
+[Earlier date · 17 Dec to 19 Dec 2026 · 1 of 1 on time · 100%]
+[Later date] dimmed
+[This period, 23 Nov to 22 Dec 2026 · 6 of 10 on time · 2 left out, 60%]
+[Previous period, 24 Oct to 22 Nov 2026 · 6 of 10 on time · 2 left out, 60%]
+No change
+Each rate is on-time cycles over all due cycles in its period, not an average of percentages.
+# This period by date
+[20 Dec to 22 Dec 2026 so far, On time 1, Not on time 1, Due 2, Rate 50%] chosen
+[17 Dec to 19 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[14 Dec to 16 Dec 2026, On time 1, Not on time 1, Due 2, Rate 50%]
+[11 Dec to 13 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[8 Dec to 10 Dec 2026, On time 0, Not on time 2, Due 2, Rate 0%]
+[5 Dec to 7 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[2 Dec to 4 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+29 Nov to 1 Dec 2026, No cycles due
+26 Nov to 28 Nov 2026, No cycles due
+23 Nov to 25 Nov 2026, No cycles due
+# Previous period by date
+[20 Nov to 22 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%] chosen
+[17 Nov to 19 Nov 2026, On time 2, Not on time 0, Due 2, Rate 100%]
+[14 Nov to 16 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
+[11 Nov to 13 Nov 2026, On time 1, Not on time 1, Due 2, Rate 50%]
+[8 Nov to 10 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
+[5 Nov to 7 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[2 Nov to 4 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[30 Oct to 1 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+27 Oct to 29 Oct 2026, No cycles due
+24 Oct to 26 Oct 2026, No cycles due
 `,
-  "PM compliance, nothing due": `
-[Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-# No PM cycles fell due
-target at least 90%
-No PM cycle reached its due point between 23 Nov and 22 Dec 2026, so there is no share to show.
-[Change range]
-[How this is counted]
+  "PM compliance, cycles in range, nothing due": `
+[Back to PM compliance]
+# Cycles in range
+23 Nov to 22 Dec 2026
+Show first
+[Headline] chosen
+[Timeline]
+[Comparison]
 [Counted · 0 due cycles]
 On time, 0
 Early, 0
@@ -2128,31 +2980,27 @@ This period, 23 Nov to 22 Dec 2026, No cycles due
 No PM cycles fell due in this period, so there is no change to show.
 Each rate is on-time cycles over all due cycles in its period, not an average of percentages.
 # This period by date
-20 Dec to 22 Dec 2026 so far, No cycles due
-17 Dec to 19 Dec 2026, No cycles due
-14 Dec to 16 Dec 2026, No cycles due
-11 Dec to 13 Dec 2026, No cycles due
-8 Dec to 10 Dec 2026, No cycles due
-5 Dec to 7 Dec 2026, No cycles due
-2 Dec to 4 Dec 2026, No cycles due
-29 Nov to 1 Dec 2026, No cycles due
-26 Nov to 28 Nov 2026, No cycles due
-23 Nov to 25 Nov 2026, No cycles due
-(Previous period by date)
+No PM cycles fell due
+# Previous period by date
+[20 Nov to 22 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%] chosen
+[17 Nov to 19 Nov 2026, On time 2, Not on time 0, Due 2, Rate 100%]
+[14 Nov to 16 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
+[11 Nov to 13 Nov 2026, On time 1, Not on time 1, Due 2, Rate 50%]
+[8 Nov to 10 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
+[5 Nov to 7 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[2 Nov to 4 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[30 Oct to 1 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+27 Oct to 29 Oct 2026, No cycles due
+24 Oct to 26 Oct 2026, No cycles due
 `,
   "PM compliance, four periods": `
-[Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-# On time
-PM compliance for the whole site is 75%, target at least 90%: Below target.
-3 of 4 due cycles were done on time.
-2 on-time cycles short of target
-[Open 16 Dec, 1 of 1 on time · 100%]
-[Open 18 Dec, 1 of 1 on time · 100%]
-[Open 20 Dec, 0 of 1 on time · 0%]
-[Open 22 Dec so far, 1 of 1 on time · 100%]
-[How this is counted]
+[Back to PM compliance]
+# Cycles in range
+23 Nov to 22 Dec 2026
+Show first
+[Headline] chosen
+[Timeline]
+[Comparison]
 [Due cycles, 4 due cycles, 75%]
 [Counted · 4 due cycles]
 [On time, 75% · 3]
@@ -2160,156 +3008,136 @@ Early, 0%, 0
 [Late, 25% · 1]
 Overdue, 0%, 0
 Skipped, 0%, 0
+2 on-time cycles short of target
 [Left out · 0 cycles, not in the 4]
 Paused, 0
 Switched off, 0
-[By crew]
-[Packaging crew, 2 of 3 on time, 67%]
-[No crew, 1 of 1 on time, 100%]
+[Open 22 Dec so far, 1 of 1 on time · 100%]
+[Open 20 Dec, 0 of 1 on time · 0%]
+[Open 18 Dec, 1 of 1 on time · 100%]
+[Open 16 Dec, 1 of 1 on time · 100%]
+`,
+  "PM compliance, trend first": `
+[Back to PM compliance]
+# Cycles in range
+23 Nov to 22 Dec 2026
+Show first
+[Headline]
+[Timeline] chosen
+[Comparison]
+On time
+Not on time
+Due cycles by date
+[Open 22 Dec so far, 1 of 1 on time · 100%]
+[Previous period · 21 Dec]
+[Next period] dimmed
+[22 Dec so far, On time 1, Not on time 0, Due 1, Rate 100%] chosen
+21 Dec, No cycles due
+[20 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
+19 Dec, No cycles due
+[18 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
+17 Dec, No cycles due
+[16 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
+15 Dec, No cycles due
+[14 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
+13 Dec, No cycles due
+[12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
+11 Dec, No cycles due
+[Show all 30]
+[Due cycles, 10 due cycles, 60%]
+[Counted · 10 due cycles]
+[On time, 60% · 6]
+[Early, 10% · 1]
+[Late, 10% · 1]
+[Overdue, 10% · 1]
+[Skipped, 10% · 1]
+2 on-time cycles short of target
+[Left out · 2 cycles, not in the 10]
+[Paused, 1]
+[Switched off, 1]
+# Compared with the period before
+This period
+Previous period
+Compared with the period before
+20 Dec to 22 Dec 2026 so far · 1 of 2 on time · 50%
+Previous period · 20 Nov to 22 Nov 2026 · 0 of 1 on time · 0%
+[Earlier date · 17 Dec to 19 Dec 2026 · 1 of 1 on time · 100%]
+[Later date] dimmed
+[This period, 23 Nov to 22 Dec 2026 · 6 of 10 on time · 2 left out, 60%]
+[Previous period, 24 Oct to 22 Nov 2026 · 6 of 10 on time · 2 left out, 60%]
+No change
+Each rate is on-time cycles over all due cycles in its period, not an average of percentages.
+# This period by date
+[20 Dec to 22 Dec 2026 so far, On time 1, Not on time 1, Due 2, Rate 50%] chosen
+[17 Dec to 19 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[14 Dec to 16 Dec 2026, On time 1, Not on time 1, Due 2, Rate 50%]
+[11 Dec to 13 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[8 Dec to 10 Dec 2026, On time 0, Not on time 2, Due 2, Rate 0%]
+[5 Dec to 7 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[2 Dec to 4 Dec 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+29 Nov to 1 Dec 2026, No cycles due
+26 Nov to 28 Nov 2026, No cycles due
+23 Nov to 25 Nov 2026, No cycles due
+# Previous period by date
+[20 Nov to 22 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%] chosen
+[17 Nov to 19 Nov 2026, On time 2, Not on time 0, Due 2, Rate 100%]
+[14 Nov to 16 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
+[11 Nov to 13 Nov 2026, On time 1, Not on time 1, Due 2, Rate 50%]
+[8 Nov to 10 Nov 2026, On time 0, Not on time 1, Due 1, Rate 0%]
+[5 Nov to 7 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[2 Nov to 4 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+[30 Oct to 1 Nov 2026, On time 1, Not on time 0, Due 1, Rate 100%]
+27 Oct to 29 Oct 2026, No cycles due
+24 Oct to 26 Oct 2026, No cycles due
+`,
+  "PM compliance, by crew": `
+[Back to PM compliance]
+# By crew
+23 Nov to 22 Dec 2026
+[Packaging crew, 5 of 8 on time · 1 left out, 63%]
+[No crew, 1 of 2 on time · 1 left out, 50%]
 The PM’s default crew at the due point. Targets apply to the whole site.
+`,
+  "PM compliance, a crew": `
+[Back to By crew]
+# Packaging crew
+5 of 8 on time · 1 left out · 63%
+[Due cycles, 8 due cycles, 63%]
+[Counted · 8 due cycles]
+[On time, 63% · 5]
+[Early, 13% · 1]
+[Late, 13% · 1]
+[Overdue, 13% · 1]
+Skipped, 0%, 0
+[Left out · 1 cycle, not in the 8]
+[Paused, 1]
+Switched off, 0
+`,
+  "PM compliance, by asset": `
+[Back to PM compliance]
+# By asset
+23 Nov to 22 Dec 2026
 [By asset]
-[Palletizer 1, 2 of 2 on time, 100%]
-[Case Sealer CS-3, 1 of 2 on time, 50%]
+[Palletizer 1, 4 of 6 on time, 67%]
+[Case Sealer CS-3, 2 of 4 on time · 2 left out, 50%]
 Lowest first · 2 of 2 assets. Targets apply to the whole site.
 [By location]
-[Line 4, 2 of 2 on time, 100%]
-[Line 3, 1 of 2 on time, 50%]
+[Line 4, 4 of 6 on time, 67%]
+[Line 3, 2 of 4 on time · 2 left out, 50%]
 Lowest first · 2 of 2 locations, by where each asset is now. Targets apply to the whole site.
+[Find PM or ID]
 [By PM]
 [Inspect the seals, PM-0121 · 1 of 1 on time, 100%]
 [Clean the belts, PM-0122 · 0 of 1 on time, 0%]
 [Monthly gearbox oil check, PM-0123 · 1 of 1 on time, 100%]
 [Inspect the seals, PM-0124 · 1 of 1 on time, 100%]
-Lowest first · 4 of 4 PMs. A route counts each checkpoint. Targets apply to the whole site.
-(PMs switched off)
-`,
-  "PM compliance, an older server": `
-[Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-(On time)
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
-`,
-  "PM compliance, trend first": `
-[Back to Reports]
-(PM compliance in PM compliance)
-# Filters
-[Crew, All crews]
-[Asset, All assets]
-[Location, All locations]
-[PM, All PMs]
-Show first
-[Headline]
-[Timeline] chosen
-[Comparison]
-[Save this view]
-On time
-Not on time
-Due cycles by date
-[Open 22 Dec so far, 1 of 1 on time · 100%]
-[Previous period · 21 Dec]
-[Next period] dimmed
-[22 Dec so far, On time 1, Not on time 0, Due 1, Rate 100%] chosen
-21 Dec, No cycles due
-[20 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-19 Dec, No cycles due
-[18 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-17 Dec, No cycles due
-[16 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-15 Dec, No cycles due
-[14 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-13 Dec, No cycles due
-[12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-11 Dec, No cycles due
-[Show all 30]
-# On time
-PM compliance for the whole site is 60%, target at least 90%: Below target.
-6 of 10 due cycles were done on time.
-2 on-time cycles short of target
-[How this is counted]
-[Due cycles, 10 due cycles, 60%]
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
-`,
-  "PM compliance, how it’s counted": `
-[Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-# On time
-PM compliance for the whole site is 60%, target at least 90%: Below target.
-6 of 10 due cycles were done on time.
-2 on-time cycles short of target
-On time
-Not on time
-Due cycles by date
-[Open 22 Dec so far, 1 of 1 on time · 100%]
-[Previous period · 21 Dec]
-[Next period] dimmed
-[22 Dec so far, On time 1, Not on time 0, Due 1, Rate 100%] chosen
-21 Dec, No cycles due
-[20 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-19 Dec, No cycles due
-[18 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-17 Dec, No cycles due
-[16 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-15 Dec, No cycles due
-[14 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-13 Dec, No cycles due
-[12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-11 Dec, No cycles due
-[Show all 30]
-[How this is counted]
-Cycles done inside their window, out of the cycles that were due.
-The site’s target is 90%.
-A route counts once for each machine on it.
-[Due cycles, 10 due cycles, 60%]
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
+Lowest first · 4 of 12 PMs. A route counts each checkpoint. Targets apply to the whole site.
+[Show all 12 PMs]
 `,
   "PM compliance, many machines": `
-[Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-(On time)
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
+[Back to PM compliance]
+# By asset
+23 Nov to 22 Dec 2026
 [Find asset or code]
 [By asset]
 [Palletizer 1, 4 of 6 on time, 67%]
@@ -2318,255 +3146,37 @@ A route counts once for each machine on it.
 [Conveyor 2, 1 of 1 on time, 100%]
 Lowest first · 4 of 12 assets. Targets apply to the whole site.
 [Show all 12 assets]
-(By location)
+[By location]
+[Line 4, 4 of 6 on time, 67%]
+[Line 3, 2 of 4 on time · 2 left out, 50%]
+Lowest first · 2 of 2 locations, by where each asset is now. Targets apply to the whole site.
 [Find PM or ID]
-(By PM)
-(PMs switched off)
+[By PM]
+[Inspect the seals, PM-0121 · 1 of 1 on time, 100%]
+[Clean the belts, PM-0122 · 0 of 1 on time, 0%]
+[Monthly gearbox oil check, PM-0123 · 1 of 1 on time, 100%]
+[Inspect the seals, PM-0124 · 1 of 1 on time, 100%]
+Lowest first · 4 of 12 PMs. A route counts each checkpoint. Targets apply to the whole site.
+[Show all 12 PMs]
 `,
-  "PM compliance, its range": `
-(over the page)
-[]
-# Range
-[Last 7 days]
-[Last 30 days] chosen
-[Last 90 days]
-[Choose dates]
-[Cancel]
-`,
-  "PM compliance, its own dates": `
-(over the page)
-[Cancel]
-# Choose dates
-[Show these dates]
-[First day, 23 Nov 2026]
-[Last day, 22 Dec 2026]
-`,
-  "PM compliance, a filter": `
-[Back to Reports]
-(PM compliance in PM compliance)
-# Filters
-[Crew, All crews]
-[Asset, All assets]
-[Location, All locations]
-[PM, All PMs]
-[]
-# Crew
-[All crews] chosen
-[Packaging crew]
-[No crew]
-[Cancel]
-Show first
-[Headline] chosen
-[Timeline]
-[Comparison]
-[Save this view]
-(On time)
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
-`,
-  "PM compliance, one crew": `
-[Back to Reports]
-# PM compliance
-Dallas Plant 02 · Part of the site
-[PM work needing attention, Open work orders now, whatever the range]
-[Range: Last 30 days, 23 Nov to 22 Dec 2026]
-# Filters
-[Clear filters]
-[Crew, Packaging crew]
-[Asset, All assets]
-[Location, All locations]
-[PM, All PMs]
-PM work needing attention still covers the whole site.
-Show first
-[Headline] chosen
-[Timeline]
-[Comparison]
-[Save this view]
-(On time in PM compliance, one crew)
-(Counted in PM compliance, one crew)
-[Left out · 1 cycle, not in the 8]
-[Paused, 1]
-Switched off, 0
-[By crew]
-[Packaging crew, 5 of 8 on time · 1 left out, 63%]
-The PM’s default crew at the due point. Targets apply to the whole site.
-(By asset in PM compliance, one crew)
-(By location in PM compliance, one crew)
-[Find PM or ID]
-(By PM in PM compliance, one crew)
-(PMs switched off)
-`,
-  "PM compliance, saving a view": `
-(over the page)
-[Cancel]
-# Save this view
-[Save view]
-View name = ()
-Your own views at this site. Only you see them. Saves the range, the filters and what shows first. Last 7, 30 or 90 days moves with today. Dates you chose stay as they are.
-`,
-  "PM compliance, loading": `
-[Back to Reports]
-(PM compliance in PM compliance, loading)
-# Filters
-[Crew, All crews]
-[Asset, All assets]
-[Location, All locations]
-[PM, All PMs]
-Loading PM compliance
-Loading…
-`,
-  "PM compliance, not loaded": `
-[Back to Reports]
-(PM compliance in PM compliance, loading)
-# Filters
-[Crew, All crews]
-[Asset, All assets]
-[Location, All locations]
-[PM, All PMs]
-Load failed
-# Couldn’t load PM compliance
-Nothing was changed. The range stays at Last 30 days.
-[Try again]
-`,
-  "PM compliance, a range that didn’t load": `
-[Back to Reports]
-(PM compliance in PM compliance)
-(Filters)
-Load failed
-# Couldn’t load PM compliance
-Nothing was changed. The range stays at Last 30 days.
-[Try again]
-(On time)
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
-`,
-  "PM compliance, no access": `
-[Back to Reports]
-# PM compliance
-Dallas Plant 02 · Whole site
-You can’t see PM compliance at this site
-Ask an Admin for a role that reads site records.
-`,
-  "PM compliance, no signal": `
-[Back to Reports]
-# PM compliance
-Dallas Plant 02 · Whole site
-[PM work needing attention, Open work orders now, whatever the range]
-Show first
-[Headline] chosen
-[Timeline]
-[Comparison]
-No connection
-Loaded 22 Dec 2026, 09:00
-# On time
-PM compliance for the whole site is 60%, target at least 90%: Below target.
-6 of 10 due cycles were done on time.
-On time
-Not on time
-Due cycles by date
-[Open 22 Dec so far, 1 of 1 on time · 100%]
-[Previous period · 21 Dec]
-[Next period] dimmed
-[22 Dec so far, On time 1, Not on time 0, Due 1, Rate 100%] chosen
-21 Dec, No cycles due
-[20 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-19 Dec, No cycles due
-[18 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-17 Dec, No cycles due
-[16 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-15 Dec, No cycles due
-[14 Dec, On time 0, Not on time 1, Due 1, Rate 0%]
-13 Dec, No cycles due
-[12 Dec, On time 1, Not on time 0, Due 1, Rate 100%]
-11 Dec, No cycles due
-[Show all 30]
-[How this is counted]
-[Due cycles, 10 due cycles, 60%]
-(Counted)
-[Left out · 2 cycles, not in the 10]
-[Paused, 1]
-[Switched off, 1]
-(Compared with the period before)
-(This period by date)
-(Previous period by date)
-(By crew)
-(By asset)
-(By location)
-[Find PM or ID]
-(By PM)
-(PMs switched off)
-`,
-  "PM compliance, one crew, no signal": `
-[Back to Reports]
-# PM compliance
-Dallas Plant 02 · Part of the site
-[PM work needing attention, Open work orders now, whatever the range]
-# Filters
-[Clear filters]
-Crew, Packaging crew
-PM work needing attention still covers the whole site.
-Show first
-[Headline] chosen
-[Timeline]
-[Comparison]
-No connection
-Loaded 22 Dec 2026, 09:00
-(On time in PM compliance, one crew)
-(Counted in PM compliance, one crew)
-[Left out · 1 cycle, not in the 8]
-[Paused, 1]
-Switched off, 0
-[By crew]
-[Packaging crew, 5 of 8 on time · 1 left out, 63%]
-The PM’s default crew at the due point. Targets apply to the whole site.
-(By asset in PM compliance, one crew)
-(By location in PM compliance, one crew)
-[Find PM or ID]
-(By PM in PM compliance, one crew)
-(PMs switched off)
-`,
-  "PM compliance, no signal, nothing saved": `
-[Back to Reports]
-# PM compliance
-Dallas Plant 02 · Whole site
-[PM work needing attention, Open work orders now, whatever the range]
-# Couldn’t load PM compliance
-Connect to Hum to load PM compliance.
-`,
-  "PM compliance, a crew": `
+  "PM compliance, PMs switched off": `
 [Back to PM compliance]
-# Packaging crew
-5 of 8 on time · 1 left out · 63%
-[Due cycles, 8 due cycles, 63%]
-(Counted in PM compliance, one crew)
-[Left out · 1 cycle, not in the 8]
-[Paused, 1]
-Switched off, 0
+# PMs switched off
+23 Nov to 22 Dec 2026
+Check the old wrapper
+PM-0140, Case Sealer CS-3, 1 cycle
+“The wrapper is being replaced.”
+Site planner · 1 Dec 2026, 09:00
+1 PM · 1 cycle left out
+`,
+  "PM compliance, no PM switched off": `
+[Back to PM compliance]
+# PMs switched off
+23 Nov to 22 Dec 2026
+None here
 `,
   "PM compliance, the PMs behind it": `
-[Back to PM compliance]
+[Back to Cycles in range]
 # Due cycles
 10 cycles · whole site · 23 Nov to 22 Dec 2026
 [How this is counted]
@@ -2583,7 +3193,7 @@ Switched off, 0
 [Clean the belts, PM-0131, Palletizer 1, Packaging crew, due 2 Dec 2026, On time · done 2 Dec]
 `,
   "PM compliance, the PMs behind it, reader": `
-[Back to PM compliance]
+[Back to Cycles in range]
 # Due cycles
 10 cycles · whole site · 23 Nov to 22 Dec 2026
 [How this is counted]
@@ -2599,21 +3209,21 @@ Monthly gearbox oil check, PM-0129, Palletizer 1, Packaging crew, due 6 Dec 2026
 Clean the belts, PM-0131, Palletizer 1, Packaging crew, due 2 Dec 2026, On time, done 2 Dec
 `,
   "PM compliance, the PMs behind it, none late": `
-[Back to PM compliance]
+[Back to Cycles in range]
 # Overdue cycles
 1 cycle · whole site · 23 Nov to 22 Dec 2026
 Fell due while the previous work order was still open
 [Clean the belts, PM-0125, Palletizer 1, Packaging crew, due 14 Dec 2026, Overdue]
 `,
   "PM compliance, the PMs behind it, loading": `
-[Back to PM compliance]
-# Due cycles
+[Back to Cycles in range]
+# Late cycles
 [How this is counted]
 Loading…
 `,
   "PM compliance, the PMs behind it, not loaded": `
-[Back to PM compliance]
-# Due cycles
+[Back to Cycles in range]
+# Late cycles
 [How this is counted]
 Load failed
 # Couldn’t load these cycles
@@ -2621,14 +3231,14 @@ Nothing was changed. Try again, or go back and open the number again.
 [Try again]
 `,
   "PM compliance, the PMs behind it, no access": `
-[Back to PM compliance]
+[Back to Cycles in range]
 # Due cycles
 [How this is counted]
 You can’t see PM compliance at this site
 Ask an Admin for a role that reads site records.
 `,
   "PM compliance, the PMs behind it, no signal": `
-[Back to PM compliance]
+[Back to Cycles in range]
 # Due cycles
 10 cycles · whole site · 23 Nov to 22 Dec 2026
 [How this is counted]

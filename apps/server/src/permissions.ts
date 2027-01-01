@@ -457,6 +457,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/pm-compliance/dismissal": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-coverage": read,
+  "GET /api/sites/:siteId/repeat-breakdowns": read,
   "POST /api/sites/:siteId/pm-coverage/exceptions": pmCoverageExceptions,
   "PUT /api/sites/:siteId/pm-coverage/exceptions/:exceptionId":
     pmCoverageExceptions,

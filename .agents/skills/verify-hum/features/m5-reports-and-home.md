@@ -30,10 +30,20 @@ Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM complianc
 2. **Missing history.** On a fresh fixture, expect "Backlog records start on {date}. Earlier dates are left blank, not counted as zero." A blank must not read as zero or as no change.
 3. **Edit the overview.** Press **Edit report**, change a chart and leave Reports. Hum asks first. **Save changes** says "Layout saved" and survives a reload. The layout belongs to one person at one site, so Sam's is unchanged. Save from two windows: the second says the layout "was saved somewhere else", and saving again replaces it.
 4. **Backlog.** Use **Filter Backlog**, then **Headline**, **Priority bars** and **Table**. Check the count, known hours and **Show missing estimates** against the readback. With a filter on, the site judgement gives way to "Targets apply to the whole site". Set limits with the [Sites recipe](sites.md). Open an order and return with **Backlog**.
-5. **PM compliance.** Change the range, including **Choose dates**, and use **Filter PM compliance**. Check on-time and due counts, then open a row's cycles. Open an order from the cycles sheet and go back: the sheet reopens. With nothing due, expect "No PM cycles fell due", not 0%.
-6. **Offline.** Loaded figures stay with their time. With nothing loaded, expect "Connect to Hum to load Backlog." or "Connect to Hum to load PM compliance."
+5. **PM compliance.** Sign in as Sam, a Supervisor. The page has two figures that are never combined: **Due work done on time**, for its dates, and **Machines with no active PM**, now.
+   - **Scope.** Pick an asset, then a location: both cards, both lists, every tab count and **Not counted** follow, and the target gives way to "Targets apply to the whole site". **Crew and PM** and the dates change due work only. **Search machines** narrows both lists and changes no figure.
+   - **Show the N.** Press it in each card from another tab, with a search typed. The search clears, the right tab opens with exactly N rows, the first row has focus and the rows stay marked for 2 seconds. Past 25 rows they are all there, with no **Show all** left.
+   - **Machines now.** Each machine without a PM says why, such as **Imported PM not switched on** or **No PM, not on a route**. Nothing is switched on from here. Open a machine, then press the browser's Back: the same tab, place and row return.
+   - **Document exception.** Save with no reason: it asks for one. Save one, **Edit** it, then **Withdraw** it: the counts move each time, and `GET /api/sites/:siteId/pms` shows no PM changed. Change the same exception in two windows: the second names who changed it and when, and keeps what was typed. Priya and Mei see no such buttons.
+   - **Due work.** Check **Missed**, **On time**, **Left out** and **All** against the cycles readback. **By week** puts each mark under the week of its due date, and the current week says **so far**. Open a mark, then its work order, and go back with **PM compliance**: the sheet reopens.
+   - **More on due work** opens **How this is counted**, **Cycles in range** (with the timeline and comparison), **By crew**, **By asset** and **PMs switched off**. **More** beside the filters has **Views**, **Export CSV** and **PM work needing attention**.
+   - **By keyboard.** **Show all** puts focus on the first new row and scrolls nothing. After a save or **Withdraw**, focus is on the row in the old one's place, or the tab when the list is empty. After **Cancel** it is on the button that opened the form. A refusal shows by the form's buttons.
+   - **Lost access.** With the exception form open and words typed, have Ada take the Supervisor role away. Once Hum reads that, the form closes, and it stays closed when the role returns. Focus lands on the **Machines with no active PM** heading and stays there as coverage loads, so Space and Enter open nothing. Any other role added or removed leaves the form open with its words, and its button waits for Hum's answer. A lost connection leaves it open.
+   - With nothing due, expect "No PM cycles fell due", no doughnut and no 0%.
+   - **A failed refresh.** Make `GET /pm-coverage` fail, then hold the next one and press **Try again**. While it waits, no coverage figure, row or exception button shows. They come back only with a good answer.
+6. **Offline.** Loaded figures stay with their time. With nothing loaded, expect "Connect to Hum to load Backlog." or "Connect to Hum to load PM compliance." PM compliance also takes coverage off the page at once: "Coverage is live, so it needs a connection." **Machines now** and its buttons go, while due work stays with the time it loaded. An exception form that was open stays with its words. Back online, nothing of coverage shows until Hum answers.
 
-Read back `GET /api/sites/:siteId/backlog`, `/backlog/change` or `/pm-compliance` with the same filters and dates. Wiring: [ReportViews.tsx](../../../../apps/web/src/reports/ReportViews.tsx), [Shell.tsx](../../../../apps/web/src/shell/Shell.tsx).
+Read back `GET /api/sites/:siteId/backlog`, `/backlog/change`, `/pm-compliance` or `/pm-compliance/cycles` with the same filters and dates, and `/pm-coverage`, which takes none. Retest PM compliance with `pm-page-1709.test.ts` in `apps/web/test` and in `packages/session/test`. Wiring: [ReportViews.tsx](../../../../apps/web/src/reports/ReportViews.tsx), [Shell.tsx](../../../../apps/web/src/shell/Shell.tsx).
 
 ### Work for selected dates, API only
 
@@ -198,12 +208,24 @@ Open **Reports** from the tab bar or **More**. It opens on the overview.
 5. Go offline after loading. The saved figures show their time. **Views** and **Export CSV** need a connection. With nothing saved, expect "Connect to Hum to load Backlog."
 6. Remove site access while an export runs. Figures and export go: "You can’t export reports at this site."
 
+### PM compliance on the phone
+
+1. As Sam, press **Open PM compliance**. Compare both cards with web, using the same dates. Under **Scope**, choose an asset, then a location: both cards, **Machines now** and "Not counted" follow. Choose a crew under **Crew and PM**, then other dates: only the due work changes.
+2. Press **Show the N missed**, then **Show the N**. Each goes to its rows, sets the choice and lists exactly N, past the first 25. **Show all** moves VoiceOver or TalkBack to the first new row. With VoiceOver or TalkBack, focus lands on the rows. With reduced motion, the page doesn't glide.
+3. Check every choice of **Machines now** and **Due work**: its count is its rows. Each machine without a PM says why. Press a machine, then go back: the page is where it was, on that machine.
+4. Press **Document exception**. Save without a reason, then with one. Under **Exceptions**, **Edit** it and **Withdraw** it. Change it on web meanwhile: the phone names who and when and keeps the words typed. As Priya, a Planner, none of the three shows. At the largest text, with the keyboard up, type several lines: the line you type stays in sight, and **Save exception** and **Cancel** are after the field, reached by scrolling.
+5. Press **By week**. Each mark opens in words, and **Earlier** and **Later** step through a long range. At the largest text there is no **By week**, only the list by date.
+6. Open all five rows of **More on due work**. **PM work needing attention** and **Save this view** are under **More** at the top.
+7. Turn the connection off. Coverage goes at once: "Coverage is live, so it needs a connection." The due work stays with the time it was loaded. Do it again while an exception is being saved: its answer brings no coverage back, and the sheet says what happened and keeps the words.
+
+Retest with `pm-page-1709.test.ts` in `apps/mobile/test`. Wiring: [PmComplianceScreens.tsx](../../../../apps/mobile/src/pm-compliance/PmComplianceScreens.tsx), [coverage-store.ts](../../../../apps/mobile/src/pm-compliance/coverage-store.ts).
+
 ### Saved views and Home pins on the phone
 
 Backlog views are saved from **Views**, and PM compliance views from the PM compliance report. No view can be renamed here.
 
 1. Filter the overview and press **Views**. The sheet is titled **Views and reports**. Under **Custom reports** are the **Backlog** and **PM compliance** views. Fill in **View name** and press **Save current Backlog view**.
-2. Press **Open PM compliance**. Change the range, a filter and **Show first**, then press **Save this view**. Leave **View name** empty and press **Save view**: expect "Give the view a name." Name it and save. Expect "Saved “{name}”. Open it from Views in Reports." A name already used gives "You already have a view with this name." Offline, **Save this view** isn't offered.
+2. Press **Open PM compliance**. Change the range and a filter, and **Show first** under **Cycles in range**. Then press **More** and **Save this view**. Leave **View name** empty and press **Save view**: expect "Give the view a name." Name it and save. Expect "Saved “{name}”. Open it from Views in Reports." A name already used gives "You already have a view with this name." Offline, **Save this view** isn't offered.
 3. Clear the overview's filters, then open the saved Backlog view from **Views**. The filters return. Open the PM compliance view. The report opens with its saved range, filters and **Show first** choice. Leave it and press **Open PM compliance**: it opens without them.
 4. Press **Actions for {name}** on each view and choose **Pin to Home**, then **Pin a copy**. Expect "Pinned to Home." and the pins under **On Home**. If this phone's Home is already arranged, a new pin waits under "New on desktop" until **Edit** adds it.
 5. On **Home**, press **Open Backlog** and **Open PM compliance** on the pins. Each opens with the pin's own filters. Back from Backlog, open **Reports**: the overview's earlier filters are back.

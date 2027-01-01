@@ -6,7 +6,6 @@ import {
   pmComplianceBreakdownText,
   pmComplianceCycleMeta,
   pmComplianceDatesText,
-  pmComplianceEyebrow,
   pmComplianceGroupLine,
   pmComplianceGroupText,
   pmComplianceJudgement,
@@ -54,14 +53,10 @@ function cycle(over: Partial<PmComplianceCycle> = {}): PmComplianceCycle {
 const status = (c: PmComplianceCycle) =>
   pmComplianceStatusText(pmComplianceCycleLine(c).status, tz);
 
-it("names the range as the button and the eyebrow say it", () => {
+it("names the range as the button says it", () => {
   assert.equal(
     pmComplianceRangeText({ kind: "days", days: 30 }),
     "Last 30 days",
-  );
-  assert.equal(
-    pmComplianceEyebrow({ kind: "days", days: 7 }),
-    "PM compliance · whole site · last 7 days",
   );
   assert.equal(
     pmComplianceDatesText("2026-11-13", "2026-12-12"),

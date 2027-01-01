@@ -41,6 +41,13 @@ const answer = {
   assets_with_cycles: 0,
   definition: { metric: "", target: null, route: "" },
 };
+const cycles = {
+  range: answer.range,
+  number: "due",
+  target: null,
+  definition: answer.definition,
+  cycles: [],
+};
 const scope = { number: "due", group: { kind: "site" } } as const;
 const left = { list: null, cycles: { scope, count: 4 } };
 
@@ -54,7 +61,9 @@ async function report() {
     pmc = usePmCompliance({
       may: true,
       siteId: site,
+      personId: "p1",
       accessKey: "me",
+      mayExcept: true,
       active,
       online: true,
       onSignedOut,
@@ -100,7 +109,10 @@ async function report() {
 describe("coming back to the cycle list a record opened from (#1350)", () => {
   const { fetch } = globalThis;
   beforeEach(() => {
-    globalThis.fetch = async () => Response.json(answer);
+    globalThis.fetch = async (path) =>
+      Response.json(
+        String(path).includes("/pm-compliance/cycles") ? cycles : answer,
+      );
   });
   afterEach(() => {
     unmountAll();
