@@ -20,6 +20,8 @@ import {
   temporaryFixes,
   viewerMay,
   type WorkOrderStatus,
+  type WorkType,
+  workTypes,
 } from "../src/index.ts";
 
 // Temporary fixes (#1726). Sample: at Dallas Plant 02, Dana Reyes clamps a
@@ -50,14 +52,35 @@ const supervisor: Viewer = { roles: ["Supervisor"] };
 class Plant {
   #minute = 0;
   #commands = 100;
-  orders = new Map<string, { site_id: string; status: WorkOrderStatus }>();
+  orders = new Map<
+    string,
+    { site_id: string; status: WorkOrderStatus; work_type: WorkType }
+  >();
   events: TemporaryFixEvent[] = [];
   records: TemporaryFixRecord[] = [];
   receipts = new Map<string, TemporaryFixReceipt>();
 
   constructor() {
     for (const order of [PIPE, GUARD, REPAIR, REPAIR_B])
-      this.orders.set(order, { site_id: SITE, status: "in_progress" });
+      this.orders.set(order, {
+        site_id: SITE,
+        status: "in_progress",
+        work_type: "breakdown",
+      });
+  }
+
+  /** Changes a work order as somebody else would. */
+  set(
+    order: string,
+    over: Partial<{
+      site_id: string;
+      status: WorkOrderStatus;
+      work_type: WorkType;
+    }>,
+  ) {
+    const row = this.orders.get(order);
+    assert.ok(row);
+    Object.assign(row, over);
   }
 
   now() {
@@ -283,6 +306,51 @@ describe("2. temporary without a follow-up", () => {
     assert.ok("record" in plant.ask(plant.mark({ ...pipe, round: 1 })));
   });
 
+  for (const work_type of workTypes) {
+    const takes = work_type === "breakdown" || work_type === "corrective";
+    it(`${takes ? "takes" : "refuses"} a mark on ${work_type} work`, () => {
+      const plant = new Plant();
+      plant.set(PIPE, { work_type });
+      const decision = plant.ask(plant.mark(pipe));
+      if (takes) assert.ok("record" in decision && decision.write);
+      else
+        assert.deepEqual(decision, {
+          error: "work_order_closeout_entry_invalid",
+        });
+      // Who may see it and act on it comes first, whatever the type.
+      assert.deepEqual(
+        plant.ask(plant.mark(pipe), dana, technician, { hidden: [PIPE] }),
+        { error: "not_found" },
+      );
+      assert.deepEqual(
+        plant.ask(plant.mark(pipe), dana, { roles: ["Viewer"] }),
+        { error: "role_refused" },
+      );
+      assert.deepEqual(
+        plant.ask(plant.mark(pipe), dana, technician, { works_on: false }),
+        { error: "work_order_not_assigned" },
+      );
+    });
+
+    it(`lets a linked ${work_type} repair resolve a fix`, () => {
+      const plant = clamped({ linked: false });
+      plant.set(REPAIR, { work_type });
+      plant.ok(plant.link(pipe));
+      plant.ok(plant.answer(pipe, "yes"), luis);
+      plant.move(REPAIR, "complete");
+      assert.deepEqual(plant.outstanding(), []);
+    });
+  }
+
+  it("keeps a fix already marked when the work's type is changed", () => {
+    const plant = new Plant();
+    plant.ok(plant.mark(pipe));
+    plant.set(PIPE, { work_type: "preventive" });
+    assert.deepEqual(plant.outstanding(), [PIPE]);
+    plant.ok(plant.link(pipe));
+    assert.ok("record" in plant.ask(plant.resolve(pipe), priya, supervisor));
+  });
+
   it("needs someone who works on it", () => {
     const plant = new Plant();
     assert.deepEqual(
@@ -371,7 +439,7 @@ describe("3. only an explicit Yes on a finished, linked, lasting repair resolves
   it("takes an answer only while the repair can still change, from someone on it", () => {
     const plant = clamped();
     plant.ok(plant.link(pipe, REPAIR_B));
-    plant.orders.set(REPAIR_B, { site_id: SITE, status: "scheduled" });
+    plant.set(REPAIR_B, { site_id: SITE, status: "scheduled" });
     assert.deepEqual(
       plant.ask(plant.answer(pipe, "yes", { repair_id: REPAIR_B })),
       { error: "work_order_status_changed" },
@@ -394,10 +462,10 @@ describe("3. only an explicit Yes on a finished, linked, lasting repair resolves
     const refused = { error: "temporary_fix_repair_unlinkable" };
     assert.deepEqual(plant.ask(plant.link(pipe, PIPE)), refused);
     for (const status of ["cancelled", "closed"] as const) {
-      plant.orders.set(REPAIR, { site_id: SITE, status });
+      plant.set(REPAIR, { site_id: SITE, status });
       assert.deepEqual(plant.ask(plant.link(pipe)), refused);
     }
-    plant.orders.set(REPAIR, { site_id: OTHER_SITE, status: "in_progress" });
+    plant.set(REPAIR, { site_id: OTHER_SITE, status: "in_progress" });
     assert.deepEqual(plant.ask(plant.link(pipe)), { error: "not_found" });
     assert.deepEqual(
       plant.ask(plant.link(pipe, REPAIR_B), dana, technician, {

@@ -1,3 +1,4 @@
+import { componentOffered } from "./close-out.ts";
 import { mayLinkTo } from "./findings.ts";
 import { isObject } from "./parse.ts";
 import type { Action } from "./roles.ts";
@@ -246,6 +247,7 @@ export type TemporaryFixRefusal =
             | "work_order_locked"
             | "work_order_status_changed"
             | "work_order_not_assigned"
+            | "work_order_closeout_entry_invalid"
           >
         | "temporary_fix_missing"
         | "temporary_fix_not_linked"
@@ -266,7 +268,10 @@ export interface TemporaryFixReceipt {
 }
 
 /** A work order the person can open now, and what they may do on it. */
-export type TemporaryFixOrder = Pick<WorkOrder, "id" | "site_id" | "status"> & {
+export type TemporaryFixOrder = Pick<
+  WorkOrder,
+  "id" | "site_id" | "status" | "work_type"
+> & {
   may: (action: Action) => boolean;
   /** WO rule 8 (`mayWorkOn`): theirs, unassigned, or they supervise. */
   works_on: boolean;
@@ -354,8 +359,14 @@ function refusalOf(
     );
   const source = open(fix.work_order_id);
   if (!source) return { error: "not_found" };
-  if (command.kind === "mark")
-    return closeOutRefusal(source, fix.round, events);
+  if (command.kind === "mark") {
+    const refused = workRefusal(source);
+    if (refused) return refused;
+    // The work types that ask which component failed are the ones that ask this.
+    return componentOffered(source.work_type)
+      ? roundRefusal(source, fix.round, events)
+      : { error: "work_order_closeout_entry_invalid" };
+  }
 
   const missing: TemporaryFixRefusal | null =
     remedyOutcome(fix, records) === "temporary"
@@ -384,7 +395,7 @@ function refusalOf(
       r.kind === "link" && sameFix(r.fix, fix) && r.repair_id === repair.id,
   );
   return linked
-    ? closeOutRefusal(repair, command.repair_round, events)
+    ? roundRefusal(repair, command.repair_round, events)
     : { error: "temporary_fix_not_linked" };
 }
 
@@ -397,13 +408,11 @@ const workRefusal = (order: TemporaryFixOrder): TemporaryFixRefusal | null =>
       : { error: "work_order_not_assigned" };
 
 /** Said with the close-out: under way or Complete, and in the round it names. */
-function closeOutRefusal(
+function roundRefusal(
   order: TemporaryFixOrder,
   round: number,
   events: readonly TemporaryFixEvent[],
 ): TemporaryFixRefusal | null {
-  const refused = workRefusal(order);
-  if (refused) return refused;
   if (isLocked(order.status)) return { error: "work_order_locked" };
   return (order.status === "in_progress" || order.status === "complete") &&
     roundOf(order.id, events).round === round
