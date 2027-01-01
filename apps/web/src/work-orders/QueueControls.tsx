@@ -33,6 +33,7 @@ import {
   type queueOf,
   toggleOrderColumn,
   type WorkOrderView,
+  withStatuses,
 } from "../work-orders-model.ts";
 
 function pendingCheck(check: ReadinessCheckName, brief: boolean) {
@@ -99,22 +100,24 @@ export function QueueControls({
   shown: WorkOrderView;
   change: (filters: QueueFilters) => void;
 }) {
-  const { statuses } = filters;
+  const { statuses, late } = filters;
   return (
     <>
       <ChipMenu
         name={words.status}
-        active={statuses.length > 0}
+        active={!!late || statuses.length > 0}
         label={
-          statuses.length
-            ? t("web.workQueue.chosenStatuses", {
-                statuses: statuses
-                  .map((s) => workOrderStatusLabels[s])
-                  .join(", "),
-              })
-            : words.status
+          late
+            ? t("web.workQueue.lateStatus")
+            : statuses.length
+              ? t("web.workQueue.chosenStatuses", {
+                  statuses: statuses
+                    .map((s) => workOrderStatusLabels[s])
+                    .join(", "),
+                })
+              : words.status
         }
-        onClear={() => change({ ...filters, statuses: [] })}
+        onClear={() => change(withStatuses(filters, []))}
         choice="multiple"
       >
         <ChipMenuRows selected={statuses}>
@@ -127,12 +130,14 @@ export function QueueControls({
                 label={workOrderStatusLabels[s]}
                 count={counts.byStatus.get(s) ?? 0}
                 onPick={() =>
-                  change({
-                    ...filters,
-                    statuses: statuses.includes(s)
-                      ? statuses.filter((v) => v !== s)
-                      : [...statuses, s],
-                  })
+                  change(
+                    withStatuses(
+                      filters,
+                      statuses.includes(s)
+                        ? statuses.filter((v) => v !== s)
+                        : [...statuses, s],
+                    ),
+                  )
                 }
               />
             ))}

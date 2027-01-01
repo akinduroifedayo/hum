@@ -480,6 +480,10 @@ button.rov-group {
   min-height: 44px;
   margin-inline: 14px;
 }
+/* This card has sides of its own, so only the link's own inset is taken off. */
+.rov-card > .rov-link {
+  margin-inline: -2px;
+}
 .rov-table {
   width: 100%;
   border-collapse: collapse;
