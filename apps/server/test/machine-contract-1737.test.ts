@@ -235,4 +235,21 @@ describe("what an existing gateway is answered", () => {
       [["rejected", "asset_unavailable", 2]],
     );
   });
+
+  it("for a read of a feed or a machine's signals, which its key can't make", async () => {
+    const feed = await p.feedOn();
+    for (const path of [
+      p.at(),
+      p.at(`/${feed.id}`),
+      p.at(`/${feed.id}/events`),
+      `/api/sites/${p.home}/assets/${p.motor}/machine-signals`,
+    ]) {
+      const { status, body } = await p.ask<{ error: string }>(
+        p.gateway(feed.id),
+        "GET",
+        path,
+      );
+      assert.deepEqual([status, body.error], [403, "person_only"], path);
+    }
+  });
 });

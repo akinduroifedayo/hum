@@ -401,7 +401,12 @@ export type MachinePeriodRefused =
   | "period_invalid"
   | "period_id_reused"
   | "period_ahead"
-  | "period_too_old";
+  | "period_too_old"
+  /**
+   * A signal's change waits for an Admin, so Hum refuses its events and none of
+   * them can have been sent. Only `sent` is refused for it, and the ID stays free.
+   */
+  | "signal_not_approved";
 
 /** One answer for each period of a heartbeat, in its order. */
 export interface MachinePeriodReceipt {
@@ -592,5 +597,7 @@ export function machinePeriodText(reason: MachinePeriodRefused): string {
       return t("session.machine-feeds.period.tooOld", {
         days: MACHINE_REPLAY_DAYS,
       });
+    case "signal_not_approved":
+      return t("session.machine-feeds.period.signalNotApproved");
   }
 }

@@ -532,7 +532,7 @@ What a machine feed's sender sends to show that it is there, apart from anything
 _Avoid_: Ping, machine status
 
 **Feed coverage**:
-The time for which Hum has evidence that a machine feed's sender was there and sent everything. The rest is a signal gap. A gap can still be filled with late data, or is lost for good. Coverage says nothing about whether a machine ran.
+The time for which Hum has evidence that a machine feed's sender was there and sent everything. The rest is a signal gap. A gap can still be filled, once the sender has sent its late data and says so, or is lost for good. Coverage says nothing about whether a machine ran.
 
 **API key**:
 What an agent or an integration signs in with. It acts as a named user or service account, limited to that role and to the grants an admin gave it.

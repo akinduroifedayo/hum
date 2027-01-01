@@ -126,7 +126,7 @@ export async function startPlant() {
       version: feed.version,
       signals: feed.signals.map(({ id, mapping }) => ({ id, mapping })),
     });
-  const addSignal = (feed: string, name: string, asset_id: string) =>
+  const addSignal = (feed: string, name: string, asset_id = motor) =>
     ok<MachineFeedView>("POST", at(`/${feed}/signals`), {
       id: randomUUID(),
       name,
@@ -206,6 +206,7 @@ export async function startPlant() {
     asAda,
     turn,
     newFeed,
+    addSignal,
     feedOn,
     edit,
     changed,

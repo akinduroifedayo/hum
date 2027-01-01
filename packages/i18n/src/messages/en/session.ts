@@ -2172,6 +2172,8 @@ export const session = {
     "Not saved. This period_id was already sent with other values.",
   "session.machine-feeds.period.ahead":
     "Not saved. The period ends more than 5 minutes ahead.",
+  "session.machine-feeds.period.signalNotApproved":
+    "Not saved. A signal changed, and an Admin hasn’t turned the change on yet. Once it’s on, send the events Hum refused, then this period.",
   "session.machine-feeds.period.tooOld":
     "Not saved. The period ended more than {days} days ago, so late data can’t fill it.",
   "session.machine-feeds.reason.unknownSignal": "No signal with this name.",

@@ -519,6 +519,13 @@ async function savePeriods(
       },
     ]),
   );
+  // Events of a signal whose change waits for an Admin are refused, so until
+  // then no period can have been sent in full (#1737).
+  const waiting = await client.query(
+    `SELECT 1 FROM machine_signal
+     WHERE feed_id = $1 AND deleted_at IS NULL AND approved IS DISTINCT FROM mapping LIMIT 1`,
+    [feedId],
+  );
   const counts = (p: SentPeriod, received: Date) =>
     countedPart({
       from: p.from.getTime(),
@@ -567,6 +574,10 @@ async function savePeriods(
           period.from >= receivedAt ? "period_ahead" : "period_too_old",
         ),
       );
+      continue;
+    }
+    if (!before && period.says === "sent" && waiting.rowCount) {
+      receipts.push(refused(periodId, "signal_not_approved"));
       continue;
     }
     if (!before) {

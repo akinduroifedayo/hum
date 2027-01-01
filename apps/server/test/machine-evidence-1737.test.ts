@@ -4,6 +4,7 @@ import type {
   AssetMachineSignals,
   MachineCoverage,
   MachineFeedView,
+  MachineHeartbeatReceipt,
 } from "@hum/session";
 import {
   DAY,
@@ -562,6 +563,166 @@ describe("the evidence a machine event is", () => {
         [late?.result, late?.mapping, late?.evidence, late?.evidence_reason],
         ["rejected", 2, "not_eligible", "time_too_old"],
       );
+    });
+  });
+
+  describe("a period called sent, while a change waits for an Admin", () => {
+    const says = (
+      period_id: string,
+      from: number,
+      until: number,
+      word = "sent",
+    ) => ({
+      period_id,
+      from: iso(from),
+      until: iso(until),
+      says: word,
+    });
+    async function beat(
+      feed: string,
+      periods: ReturnType<typeof says>[],
+      base?: string,
+    ) {
+      const { status, body } = await p.ask<MachineHeartbeatReceipt>(
+        p.gateway(feed),
+        "POST",
+        p.to(feed, "/heartbeat"),
+        { sent_at: iso(p.now()), periods },
+        base,
+      );
+      assert.equal(status, 200, JSON.stringify(body));
+      return body;
+    }
+    const told = (body: MachineHeartbeatReceipt) =>
+      body.periods.map((r) => [r.period_id, r.result, r.reason, r.repeated]);
+    const gaps = async (feed: string, from: number, until: number) =>
+      (
+        await p.ok<MachineCoverage>(
+          "GET",
+          p.at(
+            `/${feed}/coverage?from=${encodeURIComponent(iso(from))}&until=${encodeURIComponent(iso(until))}`,
+          ),
+        )
+      ).gaps.map((g) => g.cause);
+    /** A feed that expects heartbeats, with a gap its sender can fill. */
+    async function gapped(names?: string[]) {
+      const on = await p.feedOn(names);
+      const feed = await p.ok<MachineFeedView>(
+        "PUT",
+        p.at(`/${on.id}/heartbeat`),
+        { version: on.version, heartbeat_seconds: 60 },
+      );
+      await pause();
+      const from = p.now();
+      await pause();
+      const until = p.now();
+      await pause();
+      return { feed, from, until };
+    }
+    const waits = ["period", "refused", "signal_not_approved", false];
+
+    it("is refused, and closes the gap only once the events came after approval", async () => {
+      for (const restarted of [false, true]) {
+        const { feed, from, until } = await gapped();
+        const events = [event("v1", from + 5)];
+        const before = says("before", from - 1, from);
+        const [first] = (await beat(feed.id, [before])).periods;
+        assert.equal(first?.result, "saved");
+        const waiting = await p.edit(feed, { unit: "°F" });
+        assert.equal((await p.send(feed.id, events))[0]?.result, "refused");
+        const word = says("period", from, until);
+        const body = await beat(feed.id, [word, word, before]);
+        assert.equal(body.heartbeat, "counted", "the sender is there");
+        assert.deepEqual(told(body), [
+          waits,
+          waits,
+          ["before", "saved", null, true],
+        ]);
+        assert.match(body.periods[0]?.message ?? "", /^Not saved\. .*Admin/);
+        assert.deepEqual(body.periods[2], { ...first, repeated: true });
+        assert.deepEqual(
+          [body.periods[0]?.counts, body.periods[0]?.received_at],
+          [null, null],
+        );
+        const saved = await p.h.pool.query(
+          "SELECT period_id FROM machine_period WHERE feed_id = $1",
+          [feed.id],
+        );
+        assert.deepEqual(saved.rows, [{ period_id: "before" }]);
+        assert.deepEqual(await gaps(feed.id, from, until), ["missed"]);
+
+        await p.turn(waiting, "on");
+        await pause();
+        const server = restarted
+          ? startServer(p.h.appPool.options.connectionString ?? "")
+          : null;
+        try {
+          const base = await server?.listening;
+          const [late] = await p.send(feed.id, events, "", base);
+          assert.deepEqual(
+            [late?.evidence, late?.evidence_mapping],
+            ["late", 1],
+          );
+          assert.deepEqual(
+            await gaps(feed.id, from, until),
+            ["missed"],
+            "events alone fill nothing",
+          );
+          // Its ID was free, for other values too.
+          const other = says("period", from - 1, until);
+          assert.deepEqual(told(await beat(feed.id, [other], base)), [
+            ["period", "saved", null, false],
+          ]);
+          assert.deepEqual(told(await beat(feed.id, [other], base)), [
+            ["period", "saved", null, true],
+          ]);
+        } finally {
+          server?.child.kill("SIGKILL");
+          await server?.exited;
+        }
+        assert.deepEqual(await gaps(feed.id, from, until), []);
+      }
+    });
+
+    it("is refused for one waiting signal among others, until that one is removed", async () => {
+      const { feed, from, until } = await gapped(["temp", "oil"]);
+      const waiting = await p.edit(feed, { unit: "°F" });
+      const [oil] = await p.send(feed.id, [
+        { ...event("o", from + 5), signal: "oil" },
+      ]);
+      assert.equal(oil?.evidence, "live", "the other still sends");
+      const word = says("period", from, until);
+      assert.deepEqual(told(await beat(feed.id, [word])), [waits]);
+      const signal = waiting.signals.find((s) => s.name === "temp");
+      await p.ok(
+        "DELETE",
+        p.at(`/${feed.id}/signals/${signal?.id}?mapping=${signal?.mapping}`),
+      );
+      assert.deepEqual(told(await beat(feed.id, [word])), [
+        ["period", "saved", null, false],
+      ]);
+      assert.deepEqual(await gaps(feed.id, from, until), []);
+    });
+
+    it("is refused for a signal added since, and never stops what was lost", async () => {
+      const { feed, from, until } = await gapped();
+      const more = await p.addSignal(feed.id, "oil");
+      assert.deepEqual(
+        told(
+          await beat(feed.id, [
+            says("period", from, until),
+            says("gone", from, until, "lost"),
+          ]),
+        ),
+        [waits, ["gone", "saved", null, false]],
+      );
+      assert.deepEqual(await gaps(feed.id, from, until), ["lost"]);
+      await p.turn(more, "on");
+      assert.deepEqual(
+        told(await beat(feed.id, [says("period", from, until)])),
+        [["period", "saved", null, false]],
+      );
+      assert.deepEqual(await gaps(feed.id, from, until), ["lost"], "for good");
     });
   });
 });
