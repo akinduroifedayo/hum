@@ -2417,7 +2417,7 @@ Not scored: 1 with no active PM
 [Show the 5, Machines with no active PM]
 # Machines now
 [Machines now, No active PM, 5]
-[Criticality A, 1]
+Criticality A, 1
 [Palletizer PZ-2, M-71, Criticality A, No PM, not on a route]
 [Document exception for Palletizer PZ-2]
 Not counted: 1 in storage
