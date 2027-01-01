@@ -683,6 +683,8 @@ export function WorkJobs({
       aria-labelledby={heading}
       aria-busy={moves.busy || (old && !keeps)}
       data-keeps={keeps ? edge : undefined}
+      // What its controls are for, once an answer brings other dates.
+      data-of={title}
       data-spare={returned || keeps || undefined}
     >
       <header className="wkr-jobs-head">

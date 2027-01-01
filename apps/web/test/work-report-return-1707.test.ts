@@ -216,6 +216,7 @@ class Row {
   };
   focus = () => focusOn(this);
   querySelector = () => this;
+  matches = () => false;
   contains = (other: unknown) => other === this;
   // Every control but Show more is above the rows.
   compareDocumentPosition = (other: unknown) => (other === nodes.more ? 4 : 2);
@@ -4444,6 +4445,30 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         await finish();
         assert.equal(at.control.moves.differs, shows === 1);
       });
+
+    it("is not a press on what an answer put there, for the whole page", async () => {
+      const at = open();
+      await at.settle();
+      const control = (name: string) => ({
+        name,
+        closest: (what: string) =>
+          what === "[data-of]" ? null : control.of.get(name),
+        matches: () => false,
+      });
+      control.of = new Map<string, object>();
+      for (const name of ["Finished", "Returned"])
+        control.of.set(name, control(name));
+      const press = (from: string, to: string) => {
+        input("pointerdown", { pointerId: 1 }, control.of.get(from));
+        const click = new Event("click", { cancelable: true });
+        Object.assign(click, { pointerId: 1, detail: 1 });
+        Object.defineProperty(click, "target", { value: control.of.get(to) });
+        window.dispatchEvent(click);
+        return !click.defaultPrevented;
+      };
+      assert.equal(press("Finished", "Returned"), false);
+      assert.equal(press("Finished", "Finished"), true);
+    });
 
     describe("a press that began before the bar showed", () => {
       const refreshed = () => pages.length > 0;

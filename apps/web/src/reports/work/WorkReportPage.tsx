@@ -38,6 +38,7 @@ import {
   useHadFocus,
   useOneUpdate,
 } from "../stay-put.ts";
+import { useWholePresses } from "../whole-press.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
@@ -70,6 +71,7 @@ export function WorkReportPage({
   onOpenNow: ((what: WorkNowKind | "plan") => void) | undefined;
 }) {
   const { place, show, read, today, online, failed, busy, moving } = report;
+  useWholePresses();
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const fields = useRef<HTMLDivElement>(null);

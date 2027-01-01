@@ -50,6 +50,9 @@ function Words({ of }: { of: readonly WorkSegment[] }) {
   );
 }
 
+/** The dates its buttons are for, so a press never goes to other ones. */
+const datesOf = ({ from, to }: DatedWorkReport) => `${from}:${to}`;
+
 /** The answer, why, and the sum; each of the four moves opens its jobs. */
 export function WorkAnswer({
   report,
@@ -67,7 +70,7 @@ export function WorkAnswer({
   const note = workNote(report, at);
   const days = workDatesText(report, at.today);
   return (
-    <div className="wkr-answer">
+    <div className="wkr-answer" data-of={datesOf(report)}>
       <div>
         <h2 className="wkr-headline">{workHeadline(report, at)}</h2>
         {why ? (
@@ -128,7 +131,7 @@ export function WorkTable({
   // A chosen row further down is never hidden.
   const shown = all || chosen >= WORK_ROWS ? rows : rows.slice(0, WORK_ROWS);
   return (
-    <div className="wkr-figures">
+    <div className="wkr-figures" data-of={datesOf(report)}>
       <div className="wkr-table-room">
         <Table
           className="wkr-table"
