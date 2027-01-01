@@ -1,0 +1,116 @@
+surface,source or table,action,operation IDs
+sync,sync_conflict,settle,OP-207
+sync,sync_conflict,undo,OP-215
+sync,sync_conflict,accept,OP-654
+sync,sync_conflict,reject,OP-655
+sync,location,create,OP-121
+sync,location,update,OP-122
+sync,asset,create,OP-118
+sync,asset,update,OP-119
+sync,asset,state,OP-427
+sync,asset,move,OP-120
+sync,asset,retire,OP-124
+sync,asset,restore,OP-428
+sync,asset,score,OP-429
+sync,label_print,create,OP-130
+sync,equipment_flag_photo,create,OP-042
+sync,equipment_flag,create,OP-123
+sync,equipment_flag,edit,OP-441
+sync,equipment_flag,withdraw,OP-442
+sync,equipment_flag,add,OP-443
+sync,equipment_flag,attach,OP-444
+sync,equipment_flag,dismiss,OP-445
+sync,asset_downtime,create,OP-109
+sync,asset_downtime,downtime_correct,OP-110 OP-111
+sync,asset_downtime,downtime_link,OP-452
+sync,asset_downtime,downtime_unlink,OP-453
+sync,work_order,create,OP-142
+sync,work_order,update,OP-143 OP-051 OP-052
+sync,work_order,plan,OP-460
+sync,work_order,schedule,OP-048
+sync,work_order,start,OP-147
+sync,work_order,complete,OP-040
+sync,work_order,close,OP-044
+sync,work_order,back,OP-461
+sync,work_order,cancel,OP-150
+sync,work_order,reopen,OP-151
+sync,work_order,priority,OP-144
+sync,work_order,readiness_applies,OP-509
+sync,work_order,readiness_mark,OP-510
+sync,work_order,hold,OP-148
+sync,work_order,resume,OP-149
+sync,work_order,undo_hold,OP-465
+sync,work_order,reserve_part,OP-078
+sync,work_order,move_part_reservation,OP-500
+sync,work_order,pick_part_reservation,OP-081
+sync,work_order,mark_part_kit_ready,OP-508
+sync,part_movement,create,OP-070 OP-071
+sync,part_bin_count,create,OP-074
+sync,serial_spare_repair_cycle,create,OP-602
+sync,serial_spare_action,create,OP-604 OP-605
+sync,part_transfer_site,dispatch_part_transfer,OP-072
+sync,part_transfer_site,receive_part_transfer,OP-652
+sync,work_order_time,create,OP-085
+sync,work_order_closeout,create,OP-039
+sync,work_order_closeout,update,OP-039
+sync,work_order_closeout,confirm,OP-466
+sync,work_order_closeout,confirm_for,OP-467
+sync,work_order_closeout,confirm_draft,OP-043
+sync,work_order_closeout,confirm_draft_for,OP-468
+sync,checklist_result,create,OP-478
+sync,checkpoint_result,create,OP-477
+sync,checklist_signoff,create,OP-035
+sync,checklist_finding_response,create,OP-032
+sync,work_order_other_cost,create,OP-087
+sync,comment,create,OP-135
+sync,comment_version,create,OP-136 OP-138
+sync,media,create,OP-041 OP-042 OP-656
+sync,request,create,OP-013
+sync,request,approve,OP-015
+sync,request,merge,OP-589
+sync,request,reject,OP-016
+sync,request,update,OP-657
+sync,pm,skip,OP-061
+sync,meter_reading,create,OP-159
+mobile,labels/ScanScreen.tsx,scan code,OP-129
+mobile,flags/scan.ts,scan code,OP-129
+mobile,parts/scan-sheet.tsx,scan code,OP-129
+mobile,assets/EquipmentFilter.tsx,filter equipment,OP-658
+mobile,work-orders/WorkFilterSheet.tsx,filter work orders,OP-659
+mobile,requests/filter.ts,filter requests,OP-660
+mobile,work-orders/voice-capture.ts,record voice,OP-041
+mobile,work-orders/speech.ts,enable live transcript,OP-661
+mobile,sync/lane.ts,inspect sync status,OP-203
+mobile,sync/lane.ts,retry sync,OP-206
+mobile,SignedIn.tsx,discard pending edit,OP-208
+mobile,comments/Thread.tsx,discard pending edit,OP-208
+mobile,documents/offline-notes.ts,annotate document,OP-572
+mobile,documents/offline-notes.ts,discard offline note,OP-662
+mobile,documents/phone-copies.ts,store local document,OP-663
+mobile,audit/local.ts,inspect audit,OP-209
+mobile,requests/offline.ts,submit request,OP-013
+mobile,inbox/use-read-undo.ts,undo read,OP-664
+mobile,work-orders/WeekConflicts.tsx,check readiness,OP-045
+mobile,work-orders/WeekConflicts.tsx,simulate move,OP-046
+mobile,parts/part-issue-queue.ts,issue,OP-070
+mobile,parts/transfer-queue.ts,transfer,OP-072
+mobile,work-orders/part-kit-queue.ts,record pickup,OP-081
+mobile,requests/useSuggestions.ts,find duplicates,OP-011
+mobile,requests/useSuggestions.ts,compare urgency,OP-012
+web,requests/useSuggestions.ts,find duplicates,OP-011
+web,requests/useSuggestions.ts,compare urgency,OP-012
+web,import/RecordGrid.tsx,navigate import grid,OP-665
+web,labels/PrintLabels.tsx,print label,OP-130
+web,people/CopyLink.tsx,copy access link,OP-666
+web,guest/unsent-photos.ts,manage unsent photos,OP-667
+web,locations/MainPhotoDialog.tsx,choose main photo,OP-668
+web,nameplate-photo.ts,prepare nameplate photo,OP-669
+web,pm-compliance-filters.ts,filter compliance,OP-670
+web,planner/Conflicts.tsx,simulate move,OP-046
+web,conflicts/FieldReview.tsx,compare versions,OP-204
+web,conflicts/FieldReview.tsx,resolve conflict,OP-207
+web,conflicts/useProposalUndo.ts,undo,OP-215
+web,conflicts/useDecisionUndo.ts,undo,OP-215
+web,pms/pm-drafts/PmDraftSource.tsx,verify interval,OP-056
+web,pms/pm-drafts/PmDraftReview.tsx,compare revisions,OP-024
+web,reports/CyclePlot.tsx,drill down,OP-099
