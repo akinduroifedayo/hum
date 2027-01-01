@@ -447,14 +447,17 @@ export function exportsBefore0226() {
   const copy = CSV_COPIES.find((c) => c.table === "work_order");
   assert.ok(copy?.joins);
   const { columns, joins } = copy;
-  const records = [...WORK_ORDER_IMPORTS, PART_FILL, FINDING_ANSWERS].map(
-    (name) => {
-      const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
-      assert.ok(entry);
-      Reflect.deleteProperty(EXPORT_RECORDS, name);
-      return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
-    },
-  );
+  const records = [
+    ...WORK_ORDER_IMPORTS,
+    PART_FILL,
+    FINDING_ANSWERS,
+    FINDING_RECHECKS,
+  ].map((name) => {
+    const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+    assert.ok(entry);
+    Reflect.deleteProperty(EXPORT_RECORDS, name);
+    return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+  });
   copy.columns = Object.fromEntries(
     Object.entries(columns).filter(
       ([name]) => name !== "undone_at" && !name.startsWith("imported_"),
