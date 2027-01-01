@@ -129,6 +129,7 @@ export function WorkJobs({
   timeZone,
   room,
   close,
+  name,
   pageHeading,
   hadFocus,
   changes,
@@ -143,6 +144,8 @@ export function WorkJobs({
   room: number;
   /** The drawer's own way out. */
   close?: ReactNode;
+  /** Their own heading. */
+  name: RefObject<HTMLHeadingElement | null>;
   pageHeading: RefObject<HTMLElement | null>;
   hadFocus: RefObject<Element | null>;
   changes: PageChanges;
@@ -153,9 +156,9 @@ export function WorkJobs({
   const { lookAtPage, mayLetIn } = report;
   const { list, current, notice } = moves;
   const section = useRef<HTMLElement>(null);
-  const name = useRef<HTMLHeadingElement>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const failure = useRef<HTMLDivElement>(null);
+  const wait = useRef<HTMLDivElement>(null);
   const showMore = useRef<HTMLButtonElement>(null);
   const counts = useRef<HTMLParagraphElement>(null);
   const countsToCome = useRef<HTMLParagraphElement>(null);
@@ -339,11 +342,23 @@ export function WorkJobs({
     // Rows a person scrolled are theirs: Hum has no scroll to make up with.
     if (keepsRows.current) return over === 0;
     const returns = left !== null && placed.current && stay.current !== null;
+    const isOther = !list || list.where !== report.where;
     // Another choice of theirs, or a return with no row to keep still yet.
-    if (!returns && (left || report.own.current)) return true;
+    if (!returns && (report.ownJobs.current || (left && !isOther))) return true;
     const keys = next.rows.map(moveKey);
     const all = keys.slice(0, toDraw(keys));
     const ends = all.length === keys.length && next.cursor === null;
+    if (!list)
+      // Its place is empty, so only what is around that can move.
+      return staysAround(
+        0,
+        over,
+        ends,
+        () =>
+          tallerBy(section.current, all, { over, under: 0 }) -
+          tall(wait.current) -
+          tall(failure.current),
+      );
     const under = ends ? -tall(showMore.current) : 0;
     const scrolls = plannedScroll(
       section.current,
@@ -571,17 +586,19 @@ export function WorkJobs({
 
   /** Rows that stay, with a notice that lies over them and moves none. */
   const keeps = moves.differs || (notice === "changed" && keepsRows.current);
+  /** With no such rows in the drawer, it lies over the foot of that. */
+  const atFoot = close !== undefined && report.waits;
   const [noticeAt, setNoticeAt] = useState<{ row: string | null } | null>(null);
-  const edge = useNoticeEdge(keeps, section, refresh);
+  const edge = useNoticeEdge(keeps || atFoot, section, refresh);
   /** Room for the bar under the rows, where that moves nothing below them. */
   const [spare, setSpare] = useState(false);
   useLayoutEffect(() => {
-    if (!keeps) return;
+    if (!keeps && !atFoot) return;
     setSpare(
       close !== undefined ||
         !shows(section.current?.parentElement?.nextElementSibling),
     );
-  }, [keeps, close]);
+  }, [keeps, atFoot, close]);
   useLayoutEffect(() => {
     if (!keeps) return;
     setNoticeAt({ row: noticeAfter(section.current) });
@@ -600,9 +617,10 @@ export function WorkJobs({
     next?.focus({ preventScroll: true });
   }, [changedAtFoot, failedAtFoot]);
   useOneUpdate(hadFocus);
-  const words = moves.differs
-    ? t("session.work-report.listChanged")
-    : t("session.work-report.changed");
+  const words =
+    moves.differs || atFoot
+      ? t("session.work-report.listChanged")
+      : t("session.work-report.changed");
   // The notice can come under a finger that is already down, for a job. Such a
   // press is not for it, even when the browser tells of it only afterwards.
   const shownAt = useRef(0);
@@ -628,7 +646,7 @@ export function WorkJobs({
     );
   };
   const changed = (
-    <div className="wkr-changed" role={keeps ? undefined : "status"}>
+    <div className="wkr-changed" role={keeps || atFoot ? undefined : "status"}>
       <p>{words}</p>
       <button
         type="button"
@@ -766,12 +784,12 @@ export function WorkJobs({
       className="wkr-jobs"
       ref={section}
       aria-labelledby={heading}
-      aria-busy={moves.busy || (old && !keeps)}
+      aria-busy={moves.busy || (old && !keeps && !report.waits)}
       data-keeps={keeps ? edge : undefined}
       // What its controls are for, but a job and the way out: an answer can
       // bring other dates while one is pressed.
       data-of={title}
-      data-spare={returned || (keeps && spare) || undefined}
+      data-spare={returned || ((keeps || atFoot) && spare) || undefined}
     >
       <PartChanging of={changes} />
       <header className="wkr-jobs-head">
@@ -799,7 +817,9 @@ export function WorkJobs({
                 <span />
               )}
               {/* Said once, from a place that was here before it. */}
-              {keeps ? <span className="sr-only">{words}</span> : null}
+              {keeps || atFoot ? (
+                <span className="sr-only">{words}</span>
+              ) : null}
             </p>
             {swap ? (
               <p data-unseen aria-hidden ref={countsToCome}>
@@ -841,8 +861,8 @@ export function WorkJobs({
         </SegmentedControl>
         {notice === "changed" && !changedAtFoot && !keeps ? changed : null}
       </header>
-      {!list && notice === null ? (
-        <div className="wkr-jobs-wait">
+      {!list && notice === null && (moves.busy || !report.waits) ? (
+        <div className="wkr-jobs-wait" ref={wait}>
           <SkeletonLines
             rows={8}
             label={t("session.work-report.loadingJobs")}
@@ -951,6 +971,11 @@ export function WorkJobs({
           {workMoreText(more)}
           <Icon id="chevron-down" size={14} />
         </button>
+      ) : null}
+      {atFoot ? (
+        <div className="wkr-held" data-edge={edge}>
+          {changed}
+        </div>
       ) : null}
     </section>
   );

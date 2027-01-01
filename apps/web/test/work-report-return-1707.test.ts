@@ -5327,6 +5327,369 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       assert.equal(shownBar(at).length, 0);
       assert.equal(focusName(), "page heading");
     });
+
+    /** Back from another screen, with nothing pressed there. */
+    const again = (at: ReturnType<typeof open>) => {
+      const { place } = at.control;
+      at.go(false);
+      at.control.arrive(place);
+      at.go(true);
+    };
+    /** Whether figures may come in, and how often that is asked. */
+    const judged = (at: ReturnType<typeof open>, may = false) => {
+      const asked = { times: 0 };
+      at.control.mayShow.current = () => {
+        asked.times += 1;
+        return may;
+      };
+      return asked;
+    };
+    /** Each `Refresh list` on the page and in what lies over it. */
+    const refreshes = (at: ReturnType<typeof open>) => [
+      ...shownBar(at),
+      ...at
+        .jobs()
+        .filter(
+          ({ type, props }) =>
+            type === "button" &&
+            [props.children].flat().includes("Refresh list"),
+        ),
+    ];
+    const DATES = { from: "2026-12-10", to: "2026-12-29" };
+    const unavailable = () => refusal(500, "server");
+
+    it("holds moving figures beside a Jobs list that never loaded", async () => {
+      work = run("job", 20);
+      instead = unavailable;
+      const at = open();
+      await at.settle();
+      const { read, place } = at.control;
+      assert.ok(read);
+      assert.equal(at.control.moves.list, null);
+      assert.equal(at.control.moves.notice, "failed");
+      at.go(false);
+      at.control.arrive(place);
+      at.go(true);
+      let checked = 0;
+      at.control.mayShow.current = () => {
+        checked += 1;
+        return false;
+      };
+      await at.settle();
+      assert.deepEqual(
+        {
+          own: at.control.own.current,
+          checked,
+          held: at.control.held,
+          figuresStayed: at.control.read === read,
+          reportBars: shownBar(at).length,
+        },
+        {
+          own: false,
+          checked: 1,
+          held: true,
+          figuresStayed: true,
+          reportBars: 1,
+        },
+      );
+    });
+
+    it("checks Hum's second read after dates they chose", async () => {
+      work = run("job", 20);
+      const at = open();
+      await at.settle();
+      const oldWhere = at.control.moves.list?.where;
+      assert.ok(oldWhere);
+      const requested = pages.length;
+      instead = (n) =>
+        n === requested + 1 ? refusal(409, "figures_changed") : undefined;
+      const previousFigures = figures;
+      let checked = 0;
+      at.control.mayShow.current = () => {
+        checked += 1;
+        return false;
+      };
+      at.control.chooseDates({ from: "2026-12-10", to: "2026-12-29" });
+      await at.settle();
+      assert.notEqual(at.control.where, oldWhere);
+      assert.equal(
+        figures - previousFigures,
+        2,
+        "manual and automatic figure requests",
+      );
+      assert.deepEqual(
+        {
+          checked,
+          held: at.control.held,
+          jobsRequests: pages.length - requested,
+        },
+        { checked: 1, held: true, jobsRequests: 1 },
+      );
+      // The dates they chose are on screen, and the older jobs are marked old.
+      assert.deepEqual(at.control.place.dates, DATES);
+      assert.equal(at.control.settled, true);
+      assert.equal(list(at).props["data-old"], true);
+      assert.equal(shownBar(at).length, 1);
+    });
+
+    it("checks figures on Back after the jobs for chosen dates failed", async () => {
+      work = run("job", 20);
+      const at = open();
+      await at.settle();
+      const oldWhere = at.control.moves.list?.where;
+      assert.ok(oldWhere);
+      instead = unavailable;
+      at.control.chooseDates({ from: "2026-12-10", to: "2026-12-29" });
+      await at.settle();
+      assert.equal(at.control.moves.notice, "failed");
+      assert.equal(at.control.moves.list?.where, oldWhere);
+      assert.notEqual(at.control.where, oldWhere);
+      const { read, place } = at.control;
+      const ownAfterFailure = at.control.own.current;
+      at.go(false);
+      at.control.arrive(place);
+      at.go(true);
+      let checked = 0;
+      at.control.mayShow.current = () => {
+        checked += 1;
+        return false;
+      };
+      await at.settle();
+      assert.deepEqual(
+        {
+          ownAfterFailure,
+          ownAfterBack: at.control.own.current,
+          checked,
+          held: at.control.held,
+          figuresStayed: at.control.read === read,
+        },
+        {
+          ownAfterFailure: false,
+          ownAfterBack: false,
+          checked: 1,
+          held: true,
+          figuresStayed: true,
+        },
+      );
+    });
+
+    for (const wide of [true, false])
+      describe(
+        wide ? "with no such list beside" : "with none in the drawer",
+        () => {
+          /** Newer figures are held, and the jobs for what is chosen failed. */
+          const without = async (older: boolean) => {
+            beside = wide;
+            work = run("job", 20);
+            if (!older) instead = unavailable;
+            const at = open();
+            await at.settle();
+            if (!wide) await at.openFigure();
+            if (older) {
+              instead = unavailable;
+              at.control.chooseDates(DATES);
+              await at.settle();
+            }
+            if (wide) again(at);
+            else {
+              // Still in the drawer, as after a lost connection.
+              at.go(false);
+              at.go(true);
+            }
+            const asked = judged(at);
+            await at.settle();
+            assert.equal(asked.times, 1);
+            assert.equal(at.control.held, true);
+            assert.equal(at.control.moves.notice, "failed");
+            return at;
+          };
+
+          for (const older of [false, true]) {
+            const which = older ? "one for older dates" : "none";
+            it(`has one Refresh list, which brings in both, over ${which}`, async () => {
+              const at = await without(older);
+              const { read } = at.control;
+              const [bar, ...more] = refreshes(at);
+              assert.ok(bar);
+              assert.equal(more.length, 0);
+              // The page behind the drawer can't be reached.
+              assert.equal(shownBar(at).length, wide ? 1 : 0);
+              instead = () => undefined;
+              const button = wide ? one(bar, "button") : bar;
+              button.props.onClick({ detail: 0 });
+              assert.equal(focusName(), "jobs heading");
+              assert.equal(refreshes(at).length, 0, "it goes as it is pressed");
+              await at.settle();
+              assert.equal(at.control.held, false);
+              assert.notEqual(at.control.read, read);
+              assert.equal(at.control.moves.current, true);
+              assert.equal(at.control.moves.list?.where, at.control.where);
+              assert.equal(refreshes(at).length, 0);
+            });
+
+            it(`gives Try again the jobs of the figures on screen, over ${which}`, async () => {
+              const at = await without(older);
+              const { read } = at.control;
+              instead = () => undefined;
+              const asked = pages.length;
+              at.tryAgain();
+              await at.settle();
+              assert.equal(pages.length, asked + 1);
+              assert.equal(at.control.moves.notice, null);
+              assert.equal(at.control.moves.current, true);
+              assert.equal(at.control.read, read, "the figures are still held");
+              assert.equal(at.control.held, true);
+              assert.equal(refreshes(at).length, 1);
+            });
+
+            it(`says the work changed when Try again finds that, once, over ${which}`, async () => {
+              const at = await without(older);
+              const { read } = at.control;
+              const [asked, reads] = [pages.length, figures];
+              instead = () => refusal(409, "figures_changed");
+              at.tryAgain();
+              await at.settle();
+              assert.equal(pages.length, asked + 1, "no more are asked for");
+              assert.equal(figures, reads, "nor the figures again");
+              assert.equal(at.control.moves.notice, "changed");
+              assert.equal(at.control.read, read);
+              assert.equal(shownBar(at).length, 0);
+              assert.equal(refreshes(at).length, 1);
+              assert.equal(focusName(), "jobs heading");
+            });
+
+            it(`lets Try again fail again and be pressed again, over ${which}`, async () => {
+              const at = await without(older);
+              for (let n = 1; n < 3; n++) {
+                const asked = pages.length;
+                const { failures } = at.control.moves;
+                at.tryAgain();
+                await at.settle();
+                assert.equal(pages.length, asked + 1);
+                assert.equal(at.control.moves.failures, failures + 1);
+                assert.equal(at.control.moves.notice, "failed");
+                assert.equal(refreshes(at).length, 1);
+              }
+            });
+          }
+
+          it("clears at once when they may no longer see it", async () => {
+            const at = await without(true);
+            refused = true;
+            at.control.reload();
+            await at.settle();
+            assert.equal(at.control.read, null);
+            assert.equal(at.control.held, false);
+            assert.equal(at.control.moves.list, null);
+            assert.equal(at.control.waits, false);
+          });
+        },
+      );
+
+    it("lets in figures that move nothing, whatever the jobs are", async () => {
+      work = run("job", 20);
+      instead = unavailable;
+      const at = open();
+      await at.settle();
+      const { read } = at.control;
+      again(at);
+      const asked = judged(at, true);
+      await at.settle();
+      assert.equal(asked.times, 1);
+      assert.equal(at.control.held, false);
+      assert.notEqual(at.control.read, read);
+      assert.equal(refreshes(at).length, 0);
+    });
+
+    for (const how of ["Refresh list", "Try again"])
+      it(`keeps back jobs that would push out older ones, until ${how}`, async () => {
+        work = run("job", 20);
+        const at = open();
+        await at.settle();
+        const oldWhere = at.control.moves.list?.where;
+        instead = unavailable;
+        at.control.chooseDates(DATES);
+        await at.settle();
+        again(at);
+        judged(at, true);
+        instead = () => undefined;
+        work = run("other", 20, 50);
+        await at.settle();
+        assert.equal(at.control.held, false, "the figures move nothing");
+        assert.equal(at.control.moves.kept, true);
+        assert.equal(at.control.moves.list?.where, oldWhere);
+        assert.equal(list(at).props["data-old"], true);
+        assert.equal(at.control.moves.notice, "failed", "nothing else changes");
+        const [bar, ...more] = refreshes(at);
+        assert.ok(bar);
+        assert.equal(more.length, 0);
+        if (how === "Try again") at.tryAgain();
+        else one(bar, "button").props.onClick();
+        await at.settle();
+        assert.equal(at.control.moves.kept, false);
+        assert.equal(at.control.moves.current, true);
+        assert.equal(at.control.moves.list?.where, at.control.where);
+        assert.equal(refreshes(at).length, 0);
+      });
+
+    it("lets jobs into an empty place by themselves", async () => {
+      work = run("job", 20);
+      instead = unavailable;
+      const at = open();
+      await at.settle();
+      again(at);
+      judged(at, true);
+      instead = () => undefined;
+      await at.settle();
+      assert.equal(at.control.moves.kept, false);
+      assert.equal(at.control.moves.current, true);
+      assert.equal(refreshes(at).length, 0);
+    });
+
+    it("checks figures already on their way when they choose a kind", async () => {
+      work = run("job", 20);
+      const at = open();
+      await at.settle();
+      const { read } = at.control;
+      again(at);
+      const asked = judged(at);
+      void at.control;
+      at.control.show({ ...at.control.place, kind: "new" });
+      await at.settle();
+      assert.equal(asked.times, 1, "they asked for jobs, not for these");
+      assert.equal(at.control.read, read);
+      // The kind is theirs: its jobs come in, for the figures on screen.
+      assert.equal(at.control.moves.current, true);
+      assert.equal(at.control.moves.list?.where, at.control.where);
+      assert.equal(refreshes(at).length, 1);
+    });
+
+    it("checks what comes after a press that read nothing", async () => {
+      work = run("job", 20);
+      const at = open();
+      await at.settle();
+      // The choice they have already.
+      at.control.show(at.control.place);
+      await at.settle();
+      assert.equal(at.control.own.current, false);
+      assert.equal(at.control.ownJobs.current, false);
+      const asked = judged(at);
+      at.go(false);
+      at.go(true);
+      await at.settle();
+      assert.equal(asked.times, 1);
+    });
+
+    it("checks what comes after Refresh list or Try again failed", async () => {
+      work = run("job", 20);
+      const at = open();
+      await at.settle();
+      instead = unavailable;
+      at.control.moves.refresh();
+      await at.settle();
+      assert.equal(at.control.own.current, false);
+      assert.equal(at.control.ownJobs.current, false);
+    });
   });
 
   it("updates by itself when the window changed size and moved the page", async () => {

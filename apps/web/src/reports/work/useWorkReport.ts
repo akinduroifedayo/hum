@@ -168,11 +168,16 @@ export function useWorkReport({
    */
   const mayShow = useRef<(next: WorkReportRead) => boolean>(() => true);
   /**
-   * The person asked for what is being read: another choice, `Refresh list` or
-   * `Try again`. It comes in however much it moves. What Hum reads by itself
-   * comes in only if it moves nothing that shows (Ife, 2027-01-01, #1786).
+   * The person asked for the figures being read: other dates or filters,
+   * `Refresh list` or `Try again`. They come in however much they move. What
+   * Hum reads by itself comes in only if it moves nothing that shows (Ife,
+   * 2027-01-01, #1786). It ends with that read, answered or not.
    */
   const own = useRef(true);
+  /** The same of the jobs: any choice, those two, or a place made for them. */
+  const ownJobs = useRef(true);
+  /** Figures are being read now. */
+  const asking = useRef(false);
   /** Newer figures were read and are kept back, with the jobs they have. */
   const [held, setHeld] = useState(false);
   const heldNow = useRef(held);
@@ -189,9 +194,16 @@ export function useWorkReport({
     (next: WorkPlace) => {
       moveTo(null);
       // The same choice again reads its list again too.
-      if (keepsRows.current || heldNow.current) setAttempt((n) => n + 1);
+      const keeps = keepsRows.current || heldNow.current || keptNow.current;
+      if (keeps) setAttempt((n) => n + 1);
       keepsRows.current = false;
-      own.current = true;
+      // A kind or a row asks for jobs alone: figures on their way are Hum's.
+      const { dates, filters } = now.current.place;
+      const isSame =
+        JSON.stringify([dates, filters]) ===
+        JSON.stringify([next.dates, next.filters]);
+      if (keeps || !isSame) own.current = true;
+      ownJobs.current = true;
       setHeld(false);
       setAgain(false);
       setAwaits(false);
@@ -243,6 +255,7 @@ export function useWorkReport({
     (next: WorkPlace, returning = true) => {
       show(next);
       own.current = false;
+      ownJobs.current = false;
       const back = returning
         ? readReturn(
             window.history.state,
@@ -278,9 +291,9 @@ export function useWorkReport({
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
   const askAccess = useAccess(visit);
-  /** The jobs as they are, for the figures' answer, which is read before. */
-  const latestList = useRef<{ where: string } | null>(null);
   const holdJobs = useRef(() => {});
+  /** Jobs were read and are kept back, with no list to say so over. */
+  const keptNow = useRef(false);
 
   /* ------------------------------------------------------------- figures */
 
@@ -349,21 +362,21 @@ export function useWorkReport({
   const reading = active && may && online;
   useEffect(() => {
     // Hum reads it again by itself once the connection is back.
-    if (!online) own.current = false;
+    if (!online) own.current = ownJobs.current = false;
   }, [online]);
-  /** What is on screen, for an answer to be judged against. */
-  const onScreen = useRef<(next: WorkReportRead) => boolean>(() => false);
-  onScreen.current = (next) => {
-    if (own.current || read.value === null || read.key !== query) return true;
+  /** The figures on screen are for other choices, or there are none yet. */
+  const isFirst = useRef(true);
+  isFirst.current = read.value === null || read.key !== query;
+  /** Whether figures just read can show now. The jobs have no say in it. */
+  const comesIn = useRef<(next: WorkReportRead) => boolean>(() => false);
+  comesIn.current = (next) => {
+    if (own.current || isFirst.current) return true;
     const today = siteToday(new Date(next.as_of), timeZone);
     // Another day has begun, so the dates and their words would change.
     const same = workReportQuery(
       { dates: notStarted ? "today" : dates, filters },
       today,
     );
-    const jobs = latestList.current;
-    // Jobs for another choice can't stay, so neither do the figures.
-    if ((beside || drawer) && jobs?.where !== where) return true;
     return same === query && mayShow.current(next);
   };
   // Another reader, role or site: what was kept for the last one goes, here
@@ -385,6 +398,7 @@ export function useWorkReport({
     if (!reading) return;
     let live = true;
     setBusy(true);
+    asking.current = true;
     const accessOf = askAccess();
     void api.report(siteId, query).then((result) => {
       const access = accessOf(result);
@@ -393,15 +407,20 @@ export function useWorkReport({
       // Jobs asked for later were given, so Hum is asked which is true now.
       if (access === "past") return setAttempt((n) => n + 1);
       if (live) {
+        // It draws them unseen, so before anything else here is drawn.
+        const comes = !result.ok || comesIn.current(result.value);
+        asking.current = false;
         setBusy(false);
         setAgain(false);
-        if (result.ok && !onScreen.current(result.value)) {
+        own.current = false;
+        if (!comes) {
           setHeld(true);
           return holdJobs.current();
         }
         // After a failure what was kept back before still is.
         if (result.ok || access === "lost") setHeld(false);
-        if (!shown.current) own.current = false;
+        // The jobs beside them are for something else too, and follow them.
+        if (result.ok && isFirst.current) ownJobs.current = true;
       }
       if (!result.ok && access === "lost") {
         if (readSignedOut(result.error.error)) signedOut.current();
@@ -418,17 +437,20 @@ export function useWorkReport({
     });
     return () => {
       live = false;
+      asking.current = false;
     };
   }, [api, askAccess, attempt, forgetPlace, query, reading, siteId, visit]);
+  useEffect(() => {
+    void [choices, attempt];
+    // A press that read none has nothing left to let in.
+    if (!asking.current) own.current = false;
+  }, [choices, attempt]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  /** Jobs show too, and their own answer comes after the figures. */
-  const shown = useRef(false);
-  shown.current = beside || drawer;
   const failedNow = useRef(false);
   const tryAgain = useCallback(() => {
     // Its own answer says where focus goes, with no row to go to after that.
     if (isBlank.current && failedNow.current) recordPlace.current = null;
-    own.current = true;
+    own.current = ownJobs.current = true;
     setAgain(true);
     reload();
   }, [reload]);
@@ -457,6 +479,12 @@ export function useWorkReport({
     null;
   const stretch = report && (row ?? wholeStretch(report));
   const asOf = read.value?.as_of ?? null;
+  const wasBeside = useRef(beside);
+  useEffect(() => {
+    // They made the window wide enough for the jobs, so those may come.
+    if (beside && !wasBeside.current) ownJobs.current = true;
+    wasBeside.current = beside;
+  }, [beside]);
   const moves = useMoves({
     api,
     siteId,
@@ -466,8 +494,12 @@ export function useWorkReport({
       stretch && asOf && (beside || drawer) && reading
         ? { stretch, asOf, filters, kind: place.kind }
         : null,
-    settled: settled && !held,
-    own,
+    settled,
+    held,
+    asking,
+    asks: `${choices}/${beside}`,
+    reading,
+    own: ownJobs,
     gone,
     askAccess,
     back: recordPlace,
@@ -476,6 +508,10 @@ export function useWorkReport({
     mayLetIn,
     where,
     onStale: reload,
+    onRefresh: () => {
+      own.current = true;
+      reload();
+    },
     onRefused: () => {
       restore.current?.();
       forgetPlace();
@@ -484,7 +520,16 @@ export function useWorkReport({
   });
   ended.current.now = moves.ended;
   holdJobs.current = moves.hold;
-  latestList.current = moves.list;
+  keptNow.current = moves.kept;
+  const jobsShow = beside || drawer;
+  /**
+   * Something is kept back, and no list on screen says so. There is only ever
+   * one `Refresh list`, and a press on it takes it away.
+   */
+  const waits =
+    (held || (jobsShow && moves.kept)) &&
+    !own.current &&
+    !(jobsShow && (moves.differs || moves.notice === "changed"));
   const awaiting =
     awaits &&
     online &&
@@ -530,7 +575,9 @@ export function useWorkReport({
     mayLetIn,
     mayShow,
     own,
+    ownJobs,
     held,
+    waits,
     where,
     address,
     leave,
@@ -557,6 +604,10 @@ function useMoves({
   visit,
   ask,
   settled,
+  held,
+  asking,
+  asks,
+  reading,
   own,
   gone,
   askAccess,
@@ -566,6 +617,7 @@ function useMoves({
   mayLetIn,
   where,
   onStale,
+  onRefresh,
   onRefused,
   onSignedOut,
 }: {
@@ -574,6 +626,13 @@ function useMoves({
   visit: string;
   ask: MovesAsk | null;
   settled: boolean;
+  /** Newer figures are kept back from those on screen. */
+  held: boolean;
+  /** Figures are being read now, and the jobs after them. */
+  asking: RefObject<boolean>;
+  /** Changes with all that can ask for jobs. */
+  asks: string;
+  reading: boolean;
   /** The person asked for what is being read. */
   own: RefObject<boolean>;
   /** The reader may not read the report at all, or is signed out. */
@@ -587,6 +646,8 @@ function useMoves({
   where: string;
   /** The figures these jobs belong to have changed. */
   onStale: () => void;
+  /** They asked for both again. */
+  onRefresh: () => void;
   onRefused: () => void;
   onSignedOut: () => void;
 }) {
@@ -601,6 +662,12 @@ function useMoves({
   const [notice, setNotice] = useState<MovesNotice>(null);
   /** The list has been read again and differs from the rows that stay. */
   const [differs, setDiffers] = useState(false);
+  /** A list was read and kept back, and the one there isn't for this choice. */
+  const [kept, setKept] = useState(false);
+  /** What the last answer was for, whatever it said. */
+  const answered = useRef<string | null>(null);
+  /** Jobs are being read now. */
+  const inFlight = useRef(false);
   /** `Show more` found what the notice says, so it shows in that place. */
   const [foundByMore, setFoundByMore] = useState(false);
   /** How many times the list failed to load, so each is said. */
@@ -617,7 +684,10 @@ function useMoves({
   const turn = useRef(0);
   /** Whether this selection has had its one new reading without being asked. */
   const readAgain = useRef(false);
-  const latest = useRef({ ask, onStale, onRefused, onSignedOut, list, where });
+  const latest = useRef({
+    ...{ ask, onStale, onRefused, onSignedOut, list, where },
+    ...{ held, notice },
+  });
 
   const key =
     ask &&
@@ -647,15 +717,19 @@ function useMoves({
     onSignedOut,
     list,
     where,
+    held,
+    notice,
   };
   useEffect(() => {
     readAgain.current = false;
     again.current = false;
+    setKept(false);
   }, [selection]);
   useEffect(() => {
     if (!gone) return;
     keepsRows.current = false;
     setList(null);
+    setKept(false);
   }, [gone, keepsRows]);
 
   /** Access has gone, so the jobs do at once. What is still read goes on. */
@@ -665,6 +739,7 @@ function useMoves({
       lookAtPage.current();
       keepsRows.current = false;
       setList(null);
+      setKept(false);
       setRefusals((n) => n + 1);
       latest.current.onRefused();
       if (readSignedOut(error)) latest.current.onSignedOut();
@@ -685,8 +760,10 @@ function useMoves({
         staleAnswer(error) || (by === "back" && error === "records_changed");
       if (stale && !readAgain.current) {
         readAgain.current = true;
-        return latest.current.onStale();
+        // Newer figures are here already, and only `Refresh list` lets them in.
+        if (gone || !latest.current.held) return latest.current.onStale();
       }
+      own.current = false;
       again.current = false;
       setFoundByMore(by === "more");
       setFailures((n) => n + 1);
@@ -695,13 +772,16 @@ function useMoves({
       if (by !== "more" && (gone || movesChanged(error)))
         setEnded((n) => n + 1);
     },
-    [lookAtPage, lose],
+    [lookAtPage, lose, own],
   );
 
   useEffect(() => {
     void attempt;
     const now = latest.current.ask;
     if (!key || !asOf || !now || !settled) return;
+    // While newer figures are kept back, those on screen need each list once.
+    if (held && answered.current === key) return;
+    inFlight.current = true;
     const mine = ++turn.current;
     const { list: kept, where } = latest.current;
     // Another reader's rows are never these.
@@ -712,13 +792,15 @@ function useMoves({
     setBusy(true);
     // A notice beside rows that stay does too: it is still true.
     if (!keepsRows.current) {
-      if (!again.current) setNotice(null);
+      // Hum reading by itself moves nothing yet, and a failure shows.
+      const stays = !own.current && latest.current.notice === "failed";
+      if (!again.current && !stays) setNotice(null);
       setDiffers(false);
     }
     void (async () => {
       let next: MovesList | null = null;
       const asked = new Set<string>();
-      const byItself = () => !own.current && was?.where === where;
+      const byItself = () => !own.current;
       const goesOn = (list: MovesList) =>
         keepsRows.current && was
           ? mayBeSame(was, list)
@@ -736,12 +818,16 @@ function useMoves({
           return;
         }
         if (access === "past") return;
-        if (!result.ok) return refused(result.error.error, place && "back");
+        if (!result.ok) {
+          inFlight.current = false;
+          answered.current = key;
+          return refused(result.error.error, place && "back");
+        }
         next = next
           ? moreMoves(next, result.value)
           : firstMoves(key, now.asOf, result.value);
         next = endedAt(next, asked, result.value.moves.length);
-        if (goesOn(next) || !was) continue;
+        if (goesOn(next) || (!was && !byItself())) continue;
         if (!place && !keepsRows.current && !byItself()) continue;
         // The new rows are built and laid out first, which is the slow part. A
         // person can start to scroll meanwhile and be heard.
@@ -766,9 +852,18 @@ function useMoves({
       let lets = held === null || sameRows(held, fresh);
       if (lets && (held || byItself() || (place && was?.where === where)))
         lets = mayLetIn.current(next);
-      if (!lets) keepsRows.current = true;
       again.current = false;
       own.current = false;
+      inFlight.current = false;
+      answered.current = key;
+      if (!lets && !held && was?.where !== where) {
+        // What shows isn't this list from before, so all of it stays as it is.
+        setKept(true);
+        setEnded((n) => n + 1);
+        setBusy(false);
+        return setSwap(null);
+      }
+      if (!lets) keepsRows.current = true;
       flushSync(() => {
         const rows = lets ? null : latest.current.list;
         const keeps = rows !== null;
@@ -776,6 +871,7 @@ function useMoves({
         setNotice(null);
         setEnded((n) => n + 1);
         setDiffers(keeps);
+        setKept(false);
         setList(keeps ? rows : fresh);
       });
       // Drawn after that: each of these has the whole page styled again.
@@ -784,6 +880,7 @@ function useMoves({
     })();
     return () => {
       turn.current += 1;
+      inFlight.current = false;
       setBusy(false);
       setSwap(null);
     };
@@ -793,16 +890,24 @@ function useMoves({
     attempt,
     asOf,
     back,
+    held,
     keepsRows,
     key,
     lookAtPage,
     lose,
     mayLetIn,
+    own,
     refused,
     settled,
     siteId,
     visit,
   ]);
+  useEffect(() => {
+    void [asks, key, asOf, attempt, held];
+    // A press that reads none has nothing left to let in.
+    if (reading && settled && !asking.current && !inFlight.current)
+      own.current = false;
+  }, [asks, key, asOf, attempt, held, reading, settled, asking, own]);
 
   const more = () => {
     if (!ask || !list?.cursor || busy || list.key !== key) return;
@@ -838,6 +943,7 @@ function useMoves({
     current: list !== null && list.key === key && !differs,
     /** These rows stay, though a newer list has been read. */
     differs: differs && keepsRows.current,
+    kept,
     ended,
     refusals,
     notice,
@@ -848,7 +954,9 @@ function useMoves({
     pageSize: WORK_MOVES_PAGE,
     /** These rows stay with the figures they agree with, which are held. */
     hold: () => {
-      if (latest.current.list === null) return;
+      const { list, where } = latest.current;
+      // Any other list stays as it is, and can't say it for these figures.
+      if (list?.where !== where) return;
       // A scroll not heard of yet counts.
       lookAtPage.current();
       keepsRows.current = true;
@@ -862,15 +970,18 @@ function useMoves({
       keepsRows.current = false;
       again.current = false;
       setDiffers(false);
+      setKept(false);
       setNotice(null);
       readAgain.current = false;
       own.current = true;
-      onStale();
+      onRefresh();
     },
     retry: () => {
       readAgain.current = false;
       again.current = true;
       own.current = true;
+      answered.current = null;
+      setKept(false);
       setAttempt((n) => n + 1);
     },
   };

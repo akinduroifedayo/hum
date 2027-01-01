@@ -92,6 +92,8 @@ export function WorkReportPage({
     () => document.querySelector(".wkr-drawer") ?? page.current,
   );
   const heading = useRef<HTMLHeadingElement>(null);
+  /** Null where no jobs show. */
+  const jobsHeading = useRef<HTMLHeadingElement>(null);
   const fields = useRef<HTMLDivElement>(null);
   // Where an end is while it moves. Every figure waits until it is let go.
   const days = moving ?? workDays(place.dates, today);
@@ -224,8 +226,8 @@ export function WorkReportPage({
   }, [widened, setDrawer]);
   useOneUpdate(hadFocus);
 
-  /** Newer figures are kept back, and no jobs show to say so over. */
-  const waits = report.held && !beside && !drawer && !awaiting;
+  /** In the drawer the page behind can't be reached, so it says so itself. */
+  const waits = report.waits && !awaiting && (beside || !drawer);
   const refresh = useRef<HTMLButtonElement>(null);
   const edge = useNoticeEdge(waits, page, refresh);
 
@@ -246,7 +248,7 @@ export function WorkReportPage({
   const [coming, setComing] = useState<WorkReportRead | null>(null);
   const unseen = useRef<HTMLDivElement>(null);
   const mayShow = useEffectEvent((next: WorkReportRead) => {
-    if (!page.current || !read || !shown) return true;
+    if (!page.current || !read) return true;
     flushSync(() => setComing(next));
     const moves = movesPage(page.current, unseen.current);
     setComing(null);
@@ -311,6 +313,7 @@ export function WorkReportPage({
         timeZone={timeZone}
         room={beside ? room : DRAWER_ROOM}
         close={close}
+        name={jobsHeading}
         pageHeading={heading}
         hadFocus={hadFocus}
         changes={changes}
@@ -438,25 +441,33 @@ export function WorkReportPage({
           </div>
         ) : null}
         {read ? rightNow(read) : null}
-        {coming?.report ? (
+        {coming ? (
           <div
             className="wkr-coming"
             aria-hidden
             inert
             ref={unseen}
-            style={{ width: left?.parentElement?.offsetWidth }}
+            style={{
+              width: (
+                left?.parentElement ??
+                // i18n-ignore: a CSS selector
+                page.current?.querySelector<HTMLElement>(":scope > .wkr-now")
+              )?.offsetWidth,
+            }}
           >
-            <div
-              className="wkr-report"
-              style={{ width: left?.getBoundingClientRect().width }}
-            >
-              {figures(
-                coming,
-                coming.report,
-                workDaysAt(coming),
-                rowsDrawn(page.current) > WORK_ROWS,
-              )}
-            </div>
+            {shown && coming.report ? (
+              <div
+                className="wkr-report"
+                style={{ width: left?.getBoundingClientRect().width }}
+              >
+                {figures(
+                  coming,
+                  coming.report,
+                  workDaysAt(coming),
+                  rowsDrawn(page.current) > WORK_ROWS,
+                )}
+              </div>
+            ) : null}
             {rightNow(coming)}
           </div>
         ) : null}
@@ -473,7 +484,7 @@ export function WorkReportPage({
                 ref={refresh}
                 onClick={() => {
                   // This button goes with the notice.
-                  heading.current?.focus();
+                  (jobsHeading.current ?? heading.current)?.focus();
                   report.moves.refresh();
                 }}
               >

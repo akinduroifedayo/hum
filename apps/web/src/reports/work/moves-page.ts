@@ -28,8 +28,16 @@ export function movesPage(
   ];
   const panel = report?.parentElement;
   // With no figures there, none can move.
-  if (!report || !now || !next || !nextNow || !panel) return false;
+  if (!now || !nextNow) return false;
   if (isCovered(page, document.querySelector(".wkr-drawer"))) return false;
+  // Dates still to come have only what is true now.
+  if (!report || !panel || !next)
+    return wouldMove(
+      page,
+      [{ now, next: nextNow }],
+      () => nextNow.offsetHeight - now.offsetHeight,
+      ".wkr-plot",
+    );
   // A table they have moved sideways is compared as it is.
   const [from, to] = [each(report, TABLE), each(next, TABLE)];
   if (from && to) to.scrollLeft = from.scrollLeft;
