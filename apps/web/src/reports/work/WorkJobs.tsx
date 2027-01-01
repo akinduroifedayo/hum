@@ -720,7 +720,8 @@ export function WorkJobs({
       aria-labelledby={heading}
       aria-busy={moves.busy || (old && !keeps)}
       data-keeps={keeps ? edge : undefined}
-      // What its controls are for, once an answer brings other dates.
+      // What its controls are for, but a job and the way out: an answer can
+      // bring other dates while one is pressed.
       data-of={title}
       data-spare={returned || keeps || undefined}
     >
@@ -820,6 +821,8 @@ export function WorkJobs({
             >
               <button
                 type="button"
+                // The same job, whatever dates the list is for.
+                data-of={row.id}
                 tabIndex={unseen ? -1 : undefined}
                 disabled={!onOpenOrder}
                 onKeyDown={toRefresh}

@@ -5056,8 +5056,31 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       });
 
     it("is not a press on what an answer put there, for the whole page", async () => {
+      // No `Event` a test makes is the browser's own, as these have to be.
+      const heard: [string, (event: unknown) => void][] = [];
+      const { addEventListener } = window;
+      window.addEventListener = ((
+        ...given: Parameters<typeof window.addEventListener>
+      ) => {
+        heard.push([given[0], given[1] as (event: unknown) => void]);
+        addEventListener.apply(window, given);
+      }) as typeof addEventListener;
       const at = open();
       await at.settle();
+      window.addEventListener = addEventListener;
+      const tell = (type: string, target: unknown) => {
+        const event = {
+          ...{ isTrusted: true, timeStamp: performance.now() },
+          ...{ pointerId: 1, detail: 1, button: 0, width: 1, height: 1 },
+          ...{ type, target, dropped: false },
+          preventDefault: () => {
+            event.dropped = true;
+          },
+          stopImmediatePropagation: () => {},
+        };
+        for (const [of, listener] of heard) if (of === type) listener(event);
+        return event;
+      };
       const control = (name: string) => ({
         name,
         closest: (what: string) =>
@@ -5068,12 +5091,9 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
       for (const name of ["Finished", "Returned"])
         control.of.set(name, control(name));
       const press = (from: string, to: string) => {
-        input("pointerdown", { pointerId: 1 }, control.of.get(from));
-        const click = new Event("click", { cancelable: true });
-        Object.assign(click, { pointerId: 1, detail: 1 });
-        Object.defineProperty(click, "target", { value: control.of.get(to) });
-        window.dispatchEvent(click);
-        return !click.defaultPrevented;
+        tell("pointerdown", control.of.get(from));
+        tell("pointerup", control.of.get(to));
+        return !tell("click", control.of.get(to)).dropped;
       };
       assert.equal(press("Finished", "Returned"), false);
       assert.equal(press("Finished", "Finished"), true);

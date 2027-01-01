@@ -51,7 +51,7 @@ function Words({ of }: { of: readonly WorkSegment[] }) {
 }
 
 /** The dates its buttons are for, so a press never goes to other ones. */
-const datesOf = ({ from, to }: DatedWorkReport) => `${from}:${to}`;
+const datesOf = ({ from, to }: { from: string; to: string }) => `${from}:${to}`;
 
 /** The answer, why, and the sum; each of the four moves opens its jobs. */
 export function WorkAnswer({
@@ -126,7 +126,9 @@ export function WorkTable({
   place: WorkPlace;
   onOpen: Open;
 }) {
-  const [all, setAll] = useState(false);
+  /** The dates every row is shown for. */
+  const [allOf, setAllOf] = useState<string | null>(null);
+  const all = allOf === datesOf(report);
   const size = workRowSize(dayCount(report));
   const rows = rowsOf(report).toReversed();
   const chosen = rows.findIndex(({ from }) => from === place.row);
@@ -154,7 +156,12 @@ export function WorkTable({
               const { from, records } = bucket;
               const isRow = from === place.row;
               return (
-                <TableRow key={from} data-chosen={isRow || undefined}>
+                <TableRow
+                  key={from}
+                  data-chosen={isRow || undefined}
+                  // Its own days: they open the same jobs in any report.
+                  data-of={datesOf(bucket)}
+                >
                   <th scope="row">
                     <button
                       type="button"
@@ -194,7 +201,11 @@ export function WorkTable({
         </Table>
       </div>
       {shown.length < rows.length ? (
-        <button type="button" className="wkr-more" onClick={() => setAll(true)}>
+        <button
+          type="button"
+          className="wkr-more"
+          onClick={() => setAllOf(datesOf(report))}
+        >
           {workShowAllText(size, rows.length)}
           <Icon id="chevron-down" size={14} />
         </button>

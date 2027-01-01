@@ -383,7 +383,6 @@ export function WorkReportPage({
                 onChoose={chooseDay}
               />
               <WorkTable
-                key={`${shown.from}:${shown.to}`}
                 report={shown}
                 at={at}
                 place={place}
@@ -427,6 +426,8 @@ export function WorkReportPage({
                   <button
                     type="button"
                     className="wkr-close"
+                    // It closes the drawer, whatever dates are in it.
+                    data-of="close"
                     aria-label={part("web-ui.close-button.close")}
                     onClick={close}
                   >
