@@ -617,9 +617,9 @@ test("time with no rate and parts with no price make a subtotal, told only to th
       total: shown.total.value,
       completeness: shown.completeness,
       unpriced: shown.unpriced,
-      groups: shown.groups.map((group) => [
+      groups: shown.group_coverage.map((group, i) => [
         group.key,
-        group.value,
+        shown.groups[i]?.value,
         group.completeness,
         group.unpriced,
       ]),

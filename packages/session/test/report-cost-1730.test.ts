@@ -146,6 +146,17 @@ describe("grouping spend by work type", () => {
     assert.equal(maintenanceCostWorkTypeLabel(null), null);
   });
 
+  it("keeps to the group fields that kept and cut results already have", () => {
+    for (const group of shown(spend).groups)
+      assert.deepEqual(Object.keys(group).sort(), [
+        "counted",
+        "key",
+        "label",
+        "records",
+        "value",
+      ]);
+  });
+
   it("says what rounding leaves between the groups and the total", () => {
     const thirds = cost([
       posting("a", "0.0050"),
@@ -207,11 +218,15 @@ describe("saying how complete a figure is", () => {
   ]);
 
   it("calls it a subtotal, with a count, for a reader who may know", () => {
-    const { completeness, unpriced, gaps, groups } = shown(gappy);
+    const { completeness, unpriced, gaps, group_coverage } = shown(gappy);
     assert.deepEqual([completeness, unpriced], ["subtotal", 1]);
     assert.deepEqual(gaps, [{ kind: "no_cost", count: 1 }]);
     assert.deepEqual(
-      groups.map((group) => [group.key, group.completeness, group.unpriced]),
+      group_coverage.map((group) => [
+        group.key,
+        group.completeness,
+        group.unpriced,
+      ]),
       [
         ["corrective", "complete", 0],
         ["preventive", "subtotal", 1],
@@ -226,9 +241,13 @@ describe("saying how complete a figure is", () => {
     ]);
     const hidden = withoutMissingRates(gappy);
     assert.deepEqual(hidden, withoutMissingRates(whole));
-    const { completeness, unpriced, gaps, groups } = shown(hidden);
+    const { completeness, unpriced, gaps, group_coverage } = shown(hidden);
     assert.deepEqual([completeness, unpriced, gaps], ["not_stated", 0, []]);
-    assert.ok(groups.every((group) => group.completeness === "not_stated"));
+    assert.equal(group_coverage.length, 2);
+    for (const group of group_coverage) {
+      assert.equal(group.completeness, "not_stated");
+      assert.equal(group.unpriced, 0);
+    }
     assert.equal(shown(withoutLabourCost(whole)).completeness, "not_stated");
   });
 
@@ -277,7 +296,8 @@ describe("money in more than one currency", () => {
   ]);
 
   it("totals each currency by itself and drops none", () => {
-    const { total, groups, other_currencies, completeness } = shown(mixed);
+    const { total, groups, group_coverage, other_currencies, completeness } =
+      shown(mixed);
     assert.deepEqual(total, { value: 10, records: 3, counted: 1 });
     assert.deepEqual(other_currencies, [
       { currency: "EUR", value: 7, records: 1 },
@@ -285,9 +305,9 @@ describe("money in more than one currency", () => {
     ]);
     assert.equal(completeness, "subtotal");
     assert.deepEqual(
-      groups.map(({ key, value, other_currencies: other }) => [
+      group_coverage.map(({ key, other_currencies: other }, i) => [
         key,
-        value,
+        groups[i]?.value,
         other.map(({ currency, value }) => [currency, value]),
       ]),
       [

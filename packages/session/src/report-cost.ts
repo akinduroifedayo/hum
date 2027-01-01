@@ -387,9 +387,9 @@ export interface MaintenanceCostCoverage {
   /** Charges in other currencies, each totalled by itself. */
   other_currencies: { currency: string; value: number; records: number }[];
 }
-export interface MaintenanceCostGroupFigure
-  extends ReportGroupFigure,
-    MaintenanceCostCoverage {}
+export interface MaintenanceCostGroupCoverage extends MaintenanceCostCoverage {
+  key: ReportGroupFigure["key"];
+}
 
 export interface MaintenanceCostProjection extends MaintenanceCostCoverage {
   unit: "money";
@@ -405,7 +405,12 @@ export interface MaintenanceCostProjection extends MaintenanceCostCoverage {
    * other currencies; never zero.
    */
   total: ReportFigure;
-  groups: MaintenanceCostGroupFigure[];
+  groups: ReportGroupFigure[];
+  /**
+   * One for each of `groups`, in the same order. Apart from them because the
+   * report builder sends `groups` on as they are.
+   */
+  group_coverage: MaintenanceCostGroupCoverage[];
   /** Add this to the groups' rounded values to get the rounded total. */
   rounding: number;
   gaps: { kind: "no_cost"; count: number }[];
@@ -443,6 +448,7 @@ export function projectMaintenanceCost(
       ...head,
       total: { value: null, records: null, counted: null },
       groups: [],
+      group_coverage: [],
       rounding: 0,
       completeness: "not_stated",
       unpriced: 0,
@@ -514,7 +520,7 @@ export function projectMaintenanceCost(
       if (known) known.rows.push(row);
       else found.set(place.key, { place, rows: [row] });
     }
-  const groups = [...found.values()]
+  const figures = [...found.values()]
     .sort(
       (a, b) =>
         compareRanks(a.place.rank, b.place.rank) ||
@@ -525,11 +531,26 @@ export function projectMaintenanceCost(
       label,
       ...figure(own),
     }));
+  const groups = figures.map(({ key, label, value, records, counted }) => ({
+    key,
+    label,
+    value,
+    records,
+    counted,
+  }));
   const { unpriced } = coverage;
   return {
     ...head,
     total: { value, records, counted },
     groups,
+    group_coverage: figures.map(
+      ({ key, completeness, unpriced, other_currencies }) => ({
+        key,
+        completeness,
+        unpriced,
+        other_currencies,
+      }),
+    ),
     rounding:
       group === null
         ? 0
