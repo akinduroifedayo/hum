@@ -101,6 +101,7 @@ import { createPmsService, runPmSweep } from "./pms.ts";
 import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
+import { createReadyAlternatives } from "./ready-alternatives.ts";
 import { createReportBuilderService } from "./report-builder.ts";
 import { createReportDraftAsks } from "./report-draft-asks.ts";
 import { createReportExports } from "./report-exports.ts";
@@ -493,6 +494,7 @@ const services = databaseUrl
       }),
       weekPms: createWeekPmsService({ pool }),
       weekConflicts: createWeekConflictsService({ pool }),
+      readyAlternatives: createReadyAlternatives({ pool }),
       backlog,
       workMovement,
       backlogViews: createBacklogViewsService({ pool }),

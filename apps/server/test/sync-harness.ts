@@ -82,6 +82,7 @@ import { createPurchasingService } from "../src/purchasing.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
+import { createReadyAlternatives } from "../src/ready-alternatives.ts";
 import { createReportBuilderService } from "../src/report-builder.ts";
 import { createReportExports } from "../src/report-exports.ts";
 import { createReportFormulasService } from "../src/report-formulas.ts";
@@ -296,6 +297,7 @@ export function services(
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
     weekConflicts: createWeekConflictsService({ pool }),
+    readyAlternatives: createReadyAlternatives({ pool, now }),
     backlog,
     workMovement: createWorkMovementService({ pool, now }),
     backlogViews: createBacklogViewsService({ pool }),
