@@ -50,8 +50,19 @@ const CAME = [...splitDays("2212300 2213210 2141221 4223210 2122131 20")];
 const WENT = [...splitDays("1103400 4312031 2011412 1212120 2221000 10")];
 /** Days on which one of what came in had come back. */
 const RETURNED = ["2026-12-09", "2026-12-17"];
-/** The day one was cancelled. */
-const CANCELLED = "2026-12-22";
+/** Days on which one was cancelled. */
+const CANCELLED = ["2026-12-01", "2026-12-22"];
+/** The boards' own counts of jobs: some of them moved, or finished, twice. */
+const JOBS: Record<string, { moved: number; finished: number }> = {
+  "2026-11-30": { moved: 63, finished: 39 },
+  "2026-12-03": { moved: 55, finished: 32 },
+  "2026-12-21": { moved: 18, finished: 6 },
+};
+const LAST: Record<string, string> = {
+  "2026-11-30": "2026-12-29",
+  "2026-12-03": "2026-12-29",
+  "2026-12-21": "2026-12-27",
+};
 
 function splitDays(days: string): number[] {
   return [...days.replaceAll(" ", "")].map(Number);
@@ -63,7 +74,7 @@ const moved = (from: string, to: string) => {
     // Before the boards' days, one in and one out each working day.
     const quiet = isoWeekday(day) > 5 ? 0 : 1;
     const back = RETURNED.includes(day) ? 1 : 0;
-    const off = day === CANCELLED ? 1 : 0;
+    const off = CANCELLED.includes(day) ? 1 : 0;
     sum.new += (n < 0 ? quiet : (CAME[n] ?? 0)) - back;
     sum.returned += back;
     sum.finished += (n < 0 ? quiet : (WENT[n] ?? 0)) - off;
@@ -108,6 +119,8 @@ export function reportOf(
   const known = recorded === null || recorded <= from;
   const whole = bucket({ from, to });
   const opening = known ? unfinished(addDays(from, -1)) : null;
+  const counted = known ? from : (recorded ?? from);
+  const jobs = LAST[counted] === to ? JOBS[counted] : undefined;
   return {
     as_of: asOf,
     time_zone: ZONE,
@@ -126,8 +139,8 @@ export function reportOf(
         finished: whole.finished ?? 0,
         cancelled: whole.cancelled ?? 0,
         jobs: {
-          moved: whole.new ?? 0,
-          finished: whole.finished ?? 0,
+          moved: jobs?.moved ?? whole.new ?? 0,
+          finished: jobs?.finished ?? whole.finished ?? 0,
           unplaced: 0,
         },
       },
@@ -200,7 +213,25 @@ export function movesBehind(query: string, site?: Site): WorkMovesRead {
         each.n -= 1;
         kinds.push(each.kind);
       }
-  return movesOf(query, kinds);
+  const read = movesOf(query, kinds);
+  if (!row) return read;
+  const { all, finished } = read.totals;
+  return {
+    ...read,
+    totals: {
+      ...read.totals,
+      all: { ...all, jobs: row.jobs.moved },
+      finished: { ...finished, jobs: row.jobs.finished },
+      unfinished_before: row.opening,
+      unfinished_after: row.closing,
+    },
+    // A job that moved twice has a row for each.
+    moves: read.moves.map((each) => {
+      const n = Number(each.id.slice(-12));
+      const { moved } = row.jobs;
+      return { ...each, id: jobId(n % moved), index: Math.floor(n / moved) };
+    }),
+  };
 }
 
 /** Those moves, 100 a page, all of them one kind when it is asked for. */
