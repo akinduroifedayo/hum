@@ -5,7 +5,7 @@ import {
   crewProblem,
   isScheduleRefusal,
   normaliseShift,
-  type PlannedJob,
+  type OtherWork,
   type ScheduleError,
   type ScheduleSetup,
   type ShiftInput,
@@ -134,6 +134,26 @@ export async function peopleOf(db: Db, siteId: string): Promise<SitePerson[]> {
   return res.rows.map(sitePersonOf).filter((x): x is SitePerson => x !== null);
 }
 
+/** Unfinished work planned for these days, with the crew it is given to. */
+export async function plannedWorkAt(
+  db: Db,
+  siteId: string,
+  from: string,
+  to: string,
+): Promise<(OtherWork & { scheduled_day: string })[]> {
+  const jobs = await db.query<OtherWork & { scheduled_day: string }>(
+    `SELECT id, status, lead_id, assignee_ids, crew_id, planned_headcount,
+            scheduled_day::text AS scheduled_day, scheduled_shift_id,
+            scheduled_start_time, estimated_hours::float8 AS estimated_hours
+     FROM work_order
+     WHERE site_id = $1 AND deleted_at IS NULL AND undone_at IS NULL
+       AND status NOT IN ('complete', 'closed', 'cancelled')
+       AND scheduled_day BETWEEN $2 AND $3 ORDER BY id`,
+    [siteId, from, to],
+  );
+  return jobs.rows;
+}
+
 /**
  * People on two jobs at once where a job is planned for `from` to `to`
  * (#1704). Work from the days around them counts, since a night shift or a
@@ -149,23 +169,19 @@ export async function timeConflictsAt(
     "SELECT time_zone FROM site WHERE id = $1",
     [siteId],
   );
-  const jobs = await db.query<PlannedJob & { scheduled_day: string }>(
-    `SELECT id, status, lead_id, assignee_ids, scheduled_day::text AS scheduled_day,
-            scheduled_shift_id, scheduled_start_time,
-            estimated_hours::float8 AS estimated_hours
-     FROM work_order
-     WHERE site_id = $1 AND deleted_at IS NULL AND undone_at IS NULL
-       AND status NOT IN ('complete', 'closed', 'cancelled')
-       AND scheduled_day BETWEEN $2 AND $3 ORDER BY id`,
-    [siteId, addDays(from, -7), addDays(to, 1)],
+  const jobs = await plannedWorkAt(
+    db,
+    siteId,
+    addDays(from, -7),
+    addDays(to, 1),
   );
   const within = new Set(
-    jobs.rows
+    jobs
       .filter((job) => job.scheduled_day >= from && job.scheduled_day <= to)
       .map((job) => job.id),
   );
   return timeConflicts(
-    jobs.rows,
+    jobs,
     await shiftsOf(db, siteId),
     site.rows[0]?.time_zone ?? "UTC",
   ).filter((conflict) => conflict.work_order_ids.some((id) => within.has(id)));
