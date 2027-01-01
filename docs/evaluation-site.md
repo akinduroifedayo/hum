@@ -34,7 +34,7 @@ That address works while another `pnpm dev` keeps its PostgreSQL running; then g
 
 ## The two profiles
 
-Measured on 1 January 2027 at commit `b0bba03f`, in a cloud container with PostgreSQL 16. Each was reset twice with matching digests.
+Measured on 1 January 2027 at commit `b0bba034`, in a cloud container with PostgreSQL 16. Each was reset twice with matching digests.
 
 | | Small | Multi-year |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Measured on 1 January 2027 at commit `b0bba03f`, in a cloud container with Postg
 | Stops | 37 | 1,207 |
 | Closed work spans | 14 Sep 2023 to 14 Dec 2026 | 7 Dec 2020 to 14 Dec 2026 |
 | Time to reset | about 5 s | about 90 s |
-| Digest at `b0bba03f` | `ffc11ff1e2a7…` | `12cafdc84089…` |
+| Digest at `b0bba034` | `ffc11ff1e2a7…` | `12cafdc84089…` |
 
 `pnpm test` uses the small one. Both hold the same planted records: two sites (one works in Spanish), ten people, seven manuals and two purchase requests. The rest is background plant life.
 
