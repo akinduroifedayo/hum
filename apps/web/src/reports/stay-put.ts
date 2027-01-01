@@ -11,8 +11,10 @@ export interface Stay {
   marks: readonly Mark[];
   /** The row with focus. It is drawn even when it isn't kept still. */
   focused: string | null;
-  /** How far down the page was, so a scroll since can be told apart. */
+  /** Where Hum knows the page to be. Anywhere else, something has moved it. */
   scroll: number;
+  /** The window then. A browser may move the page as that changes. */
+  size: string;
 }
 
 /** A person put back on the row they left, wherever that is in the list. */
@@ -23,6 +25,15 @@ export const onRecord = (
   marks: [{ row: record, top }],
   focused: record,
   scroll: pageTop(section),
+  size: windowSize(),
+});
+
+/** Nothing on it is kept still, but where the page is, is known. */
+export const onlyThePage = (section: HTMLElement | null): Stay => ({
+  marks: [],
+  focused: null,
+  scroll: pageTop(section),
+  size: windowSize(),
 });
 
 const rowsOf = (section: HTMLElement | null) => [
@@ -44,7 +55,7 @@ export interface Focus {
   size: string;
 }
 
-const windowSize = () => `${window.innerWidth} ${window.innerHeight}`;
+export const windowSize = () => `${window.innerWidth} ${window.innerHeight}`;
 
 /** From where to where the page shows, clear of anything that sticks over it. */
 function sight(section: Element | null, area: Element, across: number) {
@@ -113,9 +124,10 @@ export function putOutOfSight(
   const there = was.el.isConnected;
   if (!area || was.size !== windowSize()) return false;
   if (there ? el !== was.el : el && el !== body) return false;
+  const { by, cut } = movedBy(area, was);
   const before = shown(section, area, {
     ...was,
-    top: was.top - scrolledBy(area, was),
+    top: was.top - (cut ? 0 : by),
   });
   if (before < 1) return false;
   if (!there) return true;
@@ -145,7 +157,8 @@ export function whatTheyAreOn(section: HTMLElement | null): Stay {
   const { activeElement: el, body } = document;
   const inRow = el ? rows.findIndex((row) => row.contains(el)) : -1;
   const focused = rows[inRow] ? nameOf(rows[inRow]) : null;
-  if (!area || scroll < 1) return { marks: [], focused, scroll };
+  const size = windowSize();
+  if (!area || scroll < 1) return { marks: [], focused, scroll, size };
   const marks: Mark[] = [];
   let at = -1;
   if (el && el !== body && area.contains(el) && shows(area, el)) {
@@ -157,23 +170,46 @@ export function whatTheyAreOn(section: HTMLElement | null): Stay {
     for (let by = 0; by < rows.length; by++)
       for (const row of by === 0 ? [rows[at]] : [rows[at + by], rows[at - by]])
         if (row) marks.push({ row: nameOf(row), top: topOf(row) });
-  return { marks, focused, scroll };
+  return { marks, focused, scroll, size };
+}
+
+/** How far the page has moved since, and whether that is only its end coming up. */
+function movedBy(area: Element, { scroll }: Pick<Stay, "scroll">) {
+  const by = area.scrollTop - scroll;
+  const end = area.scrollHeight - area.clientHeight;
+  return {
+    by: Math.abs(by) < 1 ? 0 : by,
+    cut: by < 0 && area.scrollTop >= end,
+  };
 }
 
 /**
- * How far the person has scrolled since, heard of or not. A shorter page ends
- * sooner: the browser moved it then, not the person.
+ * Whether the page has moved from where Hum knows it to be, and why isn't
+ * known: a person may have scrolled it, and the page need not have heard.
+ * It is known when the page got shorter and ends here (`cut`), when the window
+ * changed size, and when the browser showed what has just been given focus.
  */
-function scrolledBy(area: Element, { scroll }: Pick<Stay, "scroll">): number {
-  const now = area.scrollTop;
-  const cut = now < scroll && now >= area.scrollHeight - area.clientHeight;
-  return cut || Math.abs(now - scroll) < 1 ? 0 : now - scroll;
-}
-
-/** Whether the page has been scrolled since, by anyone but Hum. */
-export function hasScrolled(section: HTMLElement | null, stay: Stay): boolean {
+export function hasMoved(
+  section: HTMLElement | null,
+  stay: Stay,
+  /** What was given focus since, by anyone but Hum. */
+  given: Element | null,
+): "no" | "cut" | "known" | "unknown" {
   const area = areaOf(section);
-  return area !== null && scrolledBy(area, stay) !== 0;
+  if (!area) return "no";
+  const { by, cut } = movedBy(area, stay);
+  if (by === 0) return "no";
+  if (cut) return "cut";
+  if (stay.size !== windowSize()) return "known";
+  if (!given || given !== document.activeElement) return "unknown";
+  // A press on its scrollbar can give focus to what is around it.
+  if (given === area || !area.contains(given)) return "unknown";
+  const { top, bottom } = given.getBoundingClientRect();
+  const from = area === document.scrollingElement ? 0 : topOf(area);
+  const to = from + area.clientHeight;
+  const inView = (down: number) =>
+    top + down >= from - 1 && bottom + down <= to + 1;
+  return !inView(by) && inView(0) ? "known" : "unknown";
 }
 
 /** How many of a list's rows must be drawn: to the one with focus and the one kept still. */
@@ -195,10 +231,8 @@ export function rowsToDraw(
 }
 
 /**
- * Puts what the person is on back where it was on screen. Their own scroll can
- * be ahead of its event, so what they are on has moved by that much since.
- * `short` when the page ends too soon to scroll that far. `by` is how far Hum
- * scrolled.
+ * Puts what the person is on back where it was on screen. `short` when the
+ * page ends too soon to scroll that far. `by` is how far Hum scrolled.
  */
 export function keepStill(
   section: HTMLElement | null,
@@ -206,14 +240,10 @@ export function keepStill(
 ): { stay: Stay; short: boolean; by: number } {
   const area = areaOf(section);
   if (!area) return { stay, short: false, by: 0 };
-  const by = scrolledBy(area, stay);
-  if (by !== 0 && area.scrollTop < 1)
-    return { stay: whatTheyAreOn(section), short: false, by: 0 };
-  const marks = stay.marks.map((mark) => ({ ...mark, top: mark.top - by }));
   const from = area.scrollTop;
   const rows = new Map(rowsOf(section).map((row) => [nameOf(row), row]));
   let short = false;
-  for (const mark of marks) {
+  for (const mark of stay.marks) {
     const el =
       "row" in mark
         ? rows.get(mark.row)
@@ -226,10 +256,7 @@ export function keepStill(
     break;
   }
   return {
-    stay:
-      by !== 0 && !short
-        ? whatTheyAreOn(section)
-        : { ...stay, marks, scroll: area.scrollTop },
+    stay: { ...stay, scroll: area.scrollTop, size: windowSize() },
     short,
     by: area.scrollTop - from,
   };
@@ -304,29 +331,18 @@ function goesTo(area: Element, target: EventTarget | null, way: number) {
 }
 
 /**
- * Hears when a person scrolls the page: with a wheel, a finger, a key or the
- * scrollbar. It never says how far, or where that ends.
- *
- * A scroll on its own isn't proof of a person. The browser restoring a place,
- * a script, and a Tab that shows its stop all scroll too. So it takes what the
- * person did, or for the scrollbar a scroll while a press is held: a scrollbar
- * sends its press to what it scrolls, and nothing while it moves.
+ * Hears when a person starts to scroll the page, with a wheel, a finger or a
+ * key, before it has moved. It never says how far, or where that ends. Only
+ * `hasMoved` tells of a scroll the page hasn't heard of.
  */
 export function onPersonScroll(
   section: () => HTMLElement | null,
   scrolls: () => void,
-  /**
-   * The page isn't where Hum has it, and hasn't been told yet. A browser can
-   * have scrolled all the way by the time the page hears of the wheel.
-   */
-  ahead: () => boolean,
 ): () => void {
   let finger: { x: number; y: number } | null = null;
-  let onBar = false;
   const acts = (way: number, { target }: Event) => {
     const area = areaOf(section());
-    if (!area || way === 0) return;
-    if (ahead() || goesTo(area, target, way)) scrolls();
+    if (area && goesTo(area, target, way)) scrolls();
   };
   const hear: { [type: string]: (event: never) => void } = {
     wheel: (event: WheelEvent) => {
@@ -343,21 +359,6 @@ export function onPersonScroll(
       if (!at || !finger) return;
       const [x, y] = [at.clientX - finger.x, at.clientY - finger.y];
       if (Math.abs(y) > Math.abs(x)) acts(-Math.sign(y), event);
-    },
-    pointerdown: ({ target }: PointerEvent) => {
-      onBar = target === areaOf(section());
-    },
-    // Letting go of a scrollbar isn't always told. The next move is.
-    pointermove: ({ buttons }: PointerEvent) => {
-      if (!buttons) onBar = false;
-    },
-    pointerup: () => {
-      onBar = false;
-    },
-    scroll: ({ target }: Event) => {
-      const area = areaOf(section());
-      const page = target === document && area === document.scrollingElement;
-      if (onBar && (target === area || page) && ahead()) scrolls();
     },
   };
   const all = { capture: true, passive: true };

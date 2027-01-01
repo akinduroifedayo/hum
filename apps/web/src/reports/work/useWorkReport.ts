@@ -118,6 +118,11 @@ export function useWorkReport({
    * rows they have, until they ask for the new ones or for another list.
    */
   const keepsRows = useRef(false);
+  /**
+   * Looks where the page is, and holds the rows if it has moved unheard. It is
+   * asked just before rows are replaced, in the same turn.
+   */
+  const lookAtPage = useRef(() => {});
   const [attempt, setAttempt] = useState(0);
   const show = useCallback(
     (next: WorkPlace) => {
@@ -321,6 +326,7 @@ export function useWorkReport({
     gone: readRefused(read.failed?.error),
     back: recordPlace,
     keepsRows,
+    lookAtPage,
     where,
     onStale: reload,
     onRefused: forgetPlace,
@@ -352,6 +358,7 @@ export function useWorkReport({
     moves,
     recordPlace,
     keepsRows,
+    lookAtPage,
     where,
     address,
     leave,
@@ -380,6 +387,7 @@ function useMoves({
   gone,
   back,
   keepsRows,
+  lookAtPage,
   where,
   onStale,
   onRefused,
@@ -394,6 +402,7 @@ function useMoves({
   gone: boolean;
   back: RefObject<WorkReturn | null>;
   keepsRows: RefObject<boolean>;
+  lookAtPage: RefObject<() => void>;
   /** The choices on the page now, as `WorkReturn.where` has them. */
   where: string;
   /** The figures these jobs belong to have changed. */
@@ -467,6 +476,8 @@ function useMoves({
         latest.current.onRefused();
       }
       if (readSignedOut(error)) return latest.current.onSignedOut();
+      // What it says can take room above the rows, or end the return.
+      lookAtPage.current();
       const stale =
         staleAnswer(error) || (by === "back" && error === "records_changed");
       if (stale && !readAgain.current) {
@@ -479,7 +490,7 @@ function useMoves({
       if (by !== "more" && (gone || movesChanged(error)))
         setEnded((n) => n + 1);
     },
-    [keepsRows],
+    [keepsRows, lookAtPage],
   );
 
   useEffect(() => {
@@ -518,10 +529,11 @@ function useMoves({
           : firstMoves(key, now.asOf, result.value);
         next = endedAt(next, asked, result.value.moves.length);
         if (goesOn(next) || !was || !(place || keepsRows.current)) continue;
-        // Whether they have scrolled is decided with all the browser has told,
-        // and drawn in that same frame, before it tells of anything more.
+        // In one turn from here to the new rows: an input can be told of late,
+        // so it is the page itself that says whether it has moved.
         await nextFrame();
         if (turn.current !== mine) return;
+        lookAtPage.current();
       } while (goesOn(next));
       const fresh = { ...next, visit };
       flushSync(() => {
@@ -546,6 +558,7 @@ function useMoves({
     back,
     keepsRows,
     key,
+    lookAtPage,
     refused,
     settled,
     siteId,

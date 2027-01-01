@@ -194,6 +194,13 @@ const named = (name: string, at: number | (() => number) = 0) => {
   };
   return node;
 };
+/** What is around the part that scrolls, as the drawer is. It never moves. */
+const around = {
+  name: "around",
+  isConnected: true,
+  closest: () => null,
+  getBoundingClientRect: () => ({ top: 0, bottom: view }),
+};
 const nodes = {
   jobs: named("jobs heading", 30),
   page: named("page heading"),
@@ -288,7 +295,7 @@ beforeEach(() => {
       get scrollHeight() {
         return Math.max(view, HEAD + drawnRows.length * ROW + under);
       },
-      contains: (node: unknown) => node !== BODY,
+      contains: (node: unknown) => node !== BODY && node !== around,
       get scrollTop() {
         return scroll;
       },
@@ -316,9 +323,6 @@ beforeEach(() => {
     }),
     window: Object.assign(new EventTarget(), {
       onscrollend: null,
-      get innerHeight() {
-        return view;
-      },
       innerWidth: 1440,
       history: tab,
       matchMedia: () => ({
@@ -362,6 +366,8 @@ beforeEach(() => {
       return new Response(JSON.stringify(said.body), { status: said.status });
     },
   });
+  // The window's height as it is when it is asked for.
+  Object.defineProperty(window, "innerHeight", { get: () => view });
 });
 afterEach(() => {
   unmountAll();
@@ -1350,6 +1356,19 @@ const scrollTo = (to: number) => {
   scroll = to;
   window.dispatchEvent(new Event("scroll"));
 };
+/** Tab, or the like: the browser moves the page to show what has focus now. */
+const showsStop = (to: number, stop: { focus: () => void }) => {
+  scroll = to;
+  stop.focus();
+  window.dispatchEvent(new Event("scroll"));
+};
+/** As far up, by a stop there, and then a press beside it. */
+const goesTo = (to: number) => {
+  scroll = to;
+  rowNode(drawnRows.find((key) => topOf(key) >= 0) ?? "").focus();
+  window.dispatchEvent(new Event("scroll"));
+  pressNothing();
+};
 const pressNothing = () => {
   window.dispatchEvent(new Event("pointerdown"));
   focus = BODY;
@@ -1398,6 +1417,11 @@ const reading = async (
 };
 
 describe("What a person is on while the list is read again (#1707)", () => {
+  // Nothing says what moved the page in most of these, so the rows stay.
+  const accounted = [
+    "on Close, before the scroll to it is heard of",
+    "pressed on nothing",
+  ];
   const moves: [string, () => void][] = [
     ["scrolled to the top", () => scrollTo(0)],
     ["scrolled part way", () => scrollTo(scroll - 1500)],
@@ -1470,7 +1494,9 @@ describe("What a person is on while the list is read again (#1707)", () => {
             // Hum's own scroll is heard of late.
             window.dispatchEvent(new Event("scroll"));
             await at.settle(5);
-            assert.equal(drawnRows[0], "new001:0", "the new list shows");
+            const fresh = accounted.includes(name);
+            assert.equal(at.control.moves.differs, !fresh);
+            assert.equal(drawnRows[0], fresh ? "new001:0" : "job001:0");
             assert.equal(focusName(), was.focus);
             assert.ok(seen.every(({ focus }) => focus === was.focus));
             if (was.focus === "Close" || was.focus === "All" || !shown)
@@ -1522,7 +1548,10 @@ describe("What a person is on while the list is read again (#1707)", () => {
             window.dispatchEvent(new Event("scroll"));
             await at.settle(5);
             assert.equal(scroll, 0, "the page stays at the top");
-            if (count === 3) {
+            // A scroll that came first has no reason, so the rows stay.
+            const keeps = how === "once the scroll is heard of";
+            assert.equal(at.control.moves.differs, keeps);
+            if (count === 3 || keeps) {
               assert.equal(opensOnEnter(), "job001:0");
               assert.ok(seen.every(({ focus }) => focus === "job001:0"));
             } else {
@@ -1537,8 +1566,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
   ] as const)
     it(`holds ${holds} with focus on the first job, ${from}px down`, async () => {
       const { finish } = await reading("before", run("new", 3, 500));
-      scrollTo(from);
-      rowNode("job001:0").focus();
+      showsStop(from, rowNode("job001:0"));
       const top = topOf("job001:0");
       await finish();
       if (from === 0) assert.equal(scroll, 0);
@@ -1625,11 +1653,11 @@ describe("What a person is on while the list is read again (#1707)", () => {
   it("keeps it drawn, and read, when the opened row has gone", async () => {
     const { finish } = await reading("before", run("new", 110, 500));
     change(work.filter(({ id }) => id !== "job100"));
-    scrollTo(0);
-    rowNode("job099:0").focus();
+    showsStop(HEAD + 90 * ROW, rowNode("job099:0"));
+    const top = topOf("job099:0");
     await finish();
     assert.equal(focusName(), "job099:0");
-    assert.equal(scroll, 0);
+    assert.equal(topOf("job099:0"), top);
     unmountAll();
 
     // Its page is further than the opened row's place.
@@ -1646,13 +1674,13 @@ describe("What a person is on while the list is read again (#1707)", () => {
     ]);
     at.land(-1);
     at.jobs();
-    scrollTo(0);
-    rowNode("job095:0").focus();
+    showsStop(HEAD + 90 * ROW, rowNode("job095:0"));
+    const held = topOf("job095:0");
     seen = [];
     await at.settle();
     neverLeft("job095:0");
     assert.equal(drawnRows.indexOf("job095:0"), 110 + 93);
-    assert.equal(scroll, 0);
+    assert.equal(topOf("job095:0"), held);
   });
 
   it("still returns to an untouched row at the top after Try again", async () => {
@@ -1682,14 +1710,14 @@ describe("What a person is on while the list is read again (#1707)", () => {
     instead = () => undefined;
     at.tryAgain();
     await at.settle();
-    assert.equal(drawnRows[0], "new001:0");
+    assert.equal(drawnRows[0], "job001:0", "nothing says why it moved");
     assert.equal(scroll, 0);
     assert.equal(focusName(), "jobs heading", "not a job out of view");
   });
 
   it("holds the nearest row left when the one looked at has gone", async () => {
     const { finish } = await reading("before", run("new", 110, 500));
-    scrollTo(scroll - 1500);
+    goesTo(scroll - 1500);
     const shown = firstShown() ?? "";
     const next = drawnRows[drawnRows.indexOf(shown) + 1] ?? "";
     const top = topOf(next);
@@ -1707,8 +1735,8 @@ describe("What a person is on while the list is read again (#1707)", () => {
     change(work.filter(({ id }) => id !== "job100"));
     await finish();
     assert.equal(topOf(shown), top);
-    // Focus went with the row. It has somewhere to go on from.
-    assert.equal(focusName(), "page heading");
+    // Focus went with the row. It has somewhere to go on from: these rows stay.
+    assert.equal(focusName(), "jobs heading");
   });
 
   it("nor when that scroll isn't heard of yet", async () => {
@@ -1721,7 +1749,7 @@ describe("What a person is on while the list is read again (#1707)", () => {
       await finish();
       if (to) assert.equal(topOf(shown), top);
       else assert.equal(scroll, 0);
-      assert.equal(focusName(), "page heading");
+      assert.equal(focusName(), "jobs heading");
       unmountAll();
       pages = [];
     }
@@ -1740,13 +1768,13 @@ describe("What a person is on while the list is read again (#1707)", () => {
 
   it("keeps it still too while the page finds its size", async () => {
     const { finish } = await reading("before", run("new", 3, 500));
-    scrollTo(scroll - 1500);
+    goesTo(scroll - 1500);
     const shown = firstShown() ?? "";
     const top = topOf(shown);
     above = 26;
     for (const call of laidOut) call();
     assert.equal(topOf(shown), top);
-    scrollTo(0);
+    goesTo(0);
     above = 60;
     for (const call of laidOut) call();
     assert.equal(scroll, 0, "nothing is held at the top");
@@ -1773,7 +1801,8 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
       wide,
     );
     if (next) change(next);
-    scrollTo(0);
+    // The browser takes them there to show what has focus.
+    scroll = 0;
     on.focus();
     await finish();
     assert.equal(scroll, 0);
@@ -1844,8 +1873,7 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
 
   it("holds a job that only just shows below the top, and leaves it focus", async () => {
     const { finish } = await reading("before", run("new", 110, 500));
-    scrollTo(HEAD + 20 * ROW + 40);
-    rowNode("job021:0").focus();
+    showsStop(HEAD + 20 * ROW + 40, rowNode("job021:0"));
     const top = topOf("job021:0");
     await finish();
     assert.equal(topOf("job021:0"), top);
@@ -1864,7 +1892,7 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
       assert.equal(focusName(), "All");
       unmountAll();
       [pages, kindsAt] = [[], 80];
-      await landOn(kinds, 3, { wide, height: 105 });
+      await landOn(kinds, 3, { wide, height: 112 });
       assert.equal(focusName(), "jobs heading");
     });
 
@@ -1907,8 +1935,7 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
 
   it("minds what the page around it does, and not the person's own window", async () => {
     const { finish } = await reading("before", run("new", 3, 500));
-    scrollTo(0);
-    first().focus();
+    showsStop(0, first());
     view = 150;
     for (const call of laidOut) call();
     assert.equal(focusName(), "job001:0", "they made the window smaller");
@@ -1957,7 +1984,8 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
     const { finish, at } = await reading("before", run("new", 3, 500), false);
     instead = () => refusal(500, "failed");
     await finish();
-    scrollTo(0);
+    // The browser shows Try again, which is at the top here.
+    showsStop(0, nodes.retry);
     instead = () => undefined;
     at.tryAgain();
     assert.equal(focusName(), "jobs heading");
@@ -2192,7 +2220,72 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
           stays(at, was);
         });
 
-  it("keeps nothing for a page that a script scrolled, and never goes to the top", async () => {
+  /** Moves the page in the frame that draws the new rows, before they are. */
+  const movesInTheFrame = (act: () => void) => {
+    const real = globalThis.requestAnimationFrame;
+    let done = false;
+    globalThis.requestAnimationFrame = (call) =>
+      real((time) => {
+        if (!done) act();
+        done = true;
+        call(time);
+      });
+    return () => assert.ok(done, "a frame was asked for");
+  };
+  const wheelUp = () => input("wheel", { deltaY: -12 });
+  const topsOf = (rows: string[]) => rows.map((row) => [row, topOf(row)]);
+  const inView = () =>
+    drawnRows.filter((row) => topOf(row) > -ROW && topOf(row) < view);
+  // job012 is where they come back to, so these are all in view.
+  const changes: [string, (count: number) => Move[]][] = [
+    ["all above", (count) => [...run("job", 250), ...run("new", count, 500)]],
+    [
+      "one between two that show",
+      (count) => [
+        ...run("job", 250),
+        ...run("new", count - 1, 500),
+        move("between", -12.5),
+      ],
+    ],
+    [
+      "one gone from between them",
+      (count) => [
+        ...run("job", 250).filter(({ id }) => id !== "job014"),
+        ...run("new", count, 500),
+      ],
+    ],
+  ];
+  for (const wide of [true, false])
+    for (const count of [3, 35, 110, 160])
+      for (const [shape, next] of changes)
+        for (const order of ["nothing heard", "its scroll heard"] as const)
+          it(`stays when the page has moved 12px and the wheel comes last, ${order}, ${count} newer, ${shape}, ${wide ? "beside" : "drawer"}`, async () => {
+            const { at, from, finish } = await loading(count, {
+              wide,
+              next: next(count),
+            });
+            const ran = movesInTheFrame(() => {
+              scroll = from - 12;
+              if (order === "its scroll heard") heard();
+            });
+            const gone = shape.startsWith("one gone") ? "job014:0" : "";
+            scroll = from - 12;
+            const rows = drawnRows.filter((row) => row !== gone);
+            // A job they have lost goes at once, and what is below it moves up.
+            const still = topsOf(inView().filter((row) => !gone || row < gone));
+            scroll = from;
+            await finish();
+            ran();
+            wheelUp();
+            heard();
+            await at.settle(5);
+            stays(at, { rows, scroll: from - 12 });
+            assert.deepEqual(topsOf(still.map(([row]) => String(row))), still);
+          });
+
+  // At the draw a script's scroll and a wheel that is still to be told of are
+  // the same: the page moved, and it was heard. So the rows stay for both.
+  it("stays for a page that a script scrolled before the draw, and never goes to the top", async () => {
     for (const first of [true, false]) {
       const { at, finish } = await loading(110);
       const script = () => {
@@ -2200,14 +2293,13 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         heard();
       };
       if (first) script();
-      const shown = firstShown() ?? "";
-      const top = topOf(shown);
+      const was = now();
       await finish();
       if (!first) script();
       await at.settle(5);
-      assert.equal(drawnRows[0], "new001:0", "the new rows show");
-      if (first) assert.equal(topOf(shown), top);
-      else assert.equal(scroll, 2000);
+      assert.equal(scroll, 2000);
+      if (first) stays(at, was);
+      else assert.equal(drawnRows[0], "new001:0", "the new rows show");
       unmountAll();
       pages = [];
     }
@@ -2216,9 +2308,8 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
   it("does not take Tab for a scroll, though the page moves to show its stop", async () => {
     const { at, finish } = await loading(3);
     key("Tab");
-    scroll += 200;
-    rowNode("job030:0").focus();
-    heard();
+    assert.ok(topOf("job030:0") > view, "it is out of view");
+    showsStop(scroll + topOf("job030:0") + ROW - view, rowNode("job030:0"));
     const top = topOf("job030:0");
     await finish();
     assert.equal(drawnRows[0], "new001:0");
@@ -2290,6 +2381,101 @@ describe("Rows that stay once a person scrolls them (#1786)", () => {
         neverLeft(row);
         assert.equal(said(at), 0);
       });
+
+  for (const wide of [true, false])
+    for (const count of [3, 35, 110, 160])
+      for (const [shape, next] of changes)
+        it(`updates by itself, untouched, ${count} newer, ${shape}, ${wide ? "beside" : "drawer"}`, async () => {
+          const { at, top, finish } = await loading(count, {
+            wide,
+            next: next(count),
+          });
+          await finish();
+          heard();
+          await at.settle(5);
+          assert.equal(drawnRows[0], "new001:0");
+          assert.equal(
+            drawnRows.includes("between:0"),
+            shape.startsWith("one b"),
+          );
+          assert.equal(
+            drawnRows.includes("job014:0"),
+            !shape.startsWith("one g"),
+          );
+          assert.equal(topOf("job012:0"), top);
+          assert.equal(at.control.moves.differs, false);
+          assert.equal(focusName(), "job012:0");
+        });
+
+  it("updates by itself when the window changed size and moved the page", async () => {
+    const { at, finish } = await loading(3);
+    view -= 200;
+    scroll += 30;
+    await finish();
+    assert.equal(drawnRows[0], "new001:0");
+    assert.equal(at.control.moves.differs, false);
+  });
+
+  for (const wide of [true, false])
+    it(`stays when a press on the scrollbar gives focus to what is around it, ${wide ? "beside" : "drawer"}`, async () => {
+      const { at, from, finish } = await loading(35, { wide });
+      input("pointerdown", {}, document.scrollingElement);
+      focusOn(around);
+      scroll = from - 58;
+      heard();
+      await finish();
+      assert.equal(drawnRows[0], "job001:0");
+      assert.equal(at.control.moves.differs, true);
+      assert.equal(scroll, from - 58);
+    });
+
+  it("stays when the page moves some time after the window changed size", async () => {
+    const { at, from, finish } = await loading(3);
+    view -= 200;
+    window.dispatchEvent(new Event("resize"));
+    const ran = movesInTheFrame(() => {
+      scroll = from - 12;
+    });
+    await finish();
+    ran();
+    assert.equal(drawnRows[0], "job001:0");
+    assert.equal(at.control.moves.differs, true);
+    assert.equal(scroll, from - 12);
+  });
+
+  it("updates by itself when a shorter page moved it, and the page has grown again", async () => {
+    const { at, top, finish } = await loading(3, { row: "job100:0" });
+    const room = under;
+    for (const to of [0, room]) {
+      under = to;
+      const end = HEAD + drawnRows.length * ROW + under - view;
+      scroll = Math.min(scroll, end);
+      heard();
+      for (const call of laidOut) call();
+    }
+    await finish();
+    assert.equal(drawnRows[0], "new001:0");
+    assert.equal(at.control.moves.differs, false);
+    assert.equal(topOf("job100:0"), top);
+  });
+
+  it("looks before Try again, and before a failure is told", async () => {
+    for (const when of ["the failure", "Try again"]) {
+      const { at, from, finish } = await loading(35);
+      instead = () => refusal(500, "failed");
+      if (when === "the failure") scroll = from - 12;
+      await finish();
+      if (when === "Try again") scroll = from - 12;
+      instead = () => undefined;
+      at.tryAgain();
+      await at.settle();
+      assert.equal(at.control.moves.differs, true, when);
+      assert.equal(drawnRows[0], "job001:0");
+      assert.equal(scroll, from - 12);
+      unmountAll();
+      pages = [];
+    }
+  });
 
   it("gives React each row by its own key, so none is made again", async () => {
     const at = await opened(250);
