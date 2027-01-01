@@ -303,8 +303,9 @@ const refusedOf = (
  * Judges events as evidence, one after another (#1737): each with the mapping
  * that was approved when it happened, whatever its sender is answered.
  */
-function judging(client: PoolClient, setup: SetupHistory) {
+function judging(client: PoolClient, setupNow: () => Promise<SetupHistory>) {
   const earlier = new Map<string, SignalRow>();
+  let setup: SetupHistory | undefined;
   return async (
     sent: MachineSent,
     signal: SignalRow | undefined,
@@ -323,6 +324,8 @@ function judging(client: PoolClient, setup: SetupHistory) {
     if (at > received + AHEAD_MS) return judged("rejected", "time_ahead");
     if (at < received - MACHINE_REPLAY_MS)
       return judged("not_eligible", "time_too_old");
+    // Read once, and not for a delivery with nothing new to judge.
+    setup ??= await setupNow();
     const then = inForceAt(setup, signal.id, at);
     if (!then) return judged("not_eligible", "mapping_not_in_force");
     let as = signal;
@@ -688,12 +691,13 @@ export function createMachineIngest({
           >();
           const receipts: MachineReceipt[] = [];
           const ids = idsInOrder(events.length);
-          const setup = await setupOf(
-            client,
-            feedId,
-            [...signals.values()].map((signal) => signal.id),
+          const judge = judging(client, () =>
+            setupOf(
+              client,
+              feedId,
+              [...signals.values()].map((signal) => signal.id),
+            ),
           );
-          const judge = judging(client, setup);
           for (const { eventId, sent } of events) {
             if (!sent) {
               receipts.push(refusedOf(eventId, "event_invalid"));

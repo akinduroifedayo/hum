@@ -89,6 +89,26 @@ function spansOf<T>() {
   };
 }
 
+/** Each mapping's time within `on`. Both are in order, so each is read once: every send asks. */
+function inForceOf(
+  spans: readonly (Span & { value: number })[],
+  on: readonly Span[],
+): InForce[] {
+  const found: InForce[] = [];
+  let first = 0;
+  for (const span of spans) {
+    while ((on[first]?.until ?? Infinity) <= span.from) first++;
+    for (let i = first; i < on.length; i++) {
+      const part = on[i];
+      if (!part || part.from >= span.until) break;
+      const from = Math.max(span.from, part.from);
+      const until = Math.min(span.until, part.until);
+      if (from < until) found.push({ from, until, mapping: span.value });
+    }
+  }
+  return found;
+}
+
 export function setupHistory(changes: readonly SetupChange[]): SetupHistory {
   const on = spansOf<true>();
   const expected = spansOf<true>();
@@ -109,17 +129,14 @@ export function setupHistory(changes: readonly SetupChange[]): SetupHistory {
     );
   }
   const onSpans = on.all().filter((s) => s.from < s.until);
+  const whileOn = union(onSpans);
   return {
     on: onSpans,
     expected: expected.all().filter((s) => s.from < s.until),
     inForce: new Map(
       [...signals].map(([signal, spans]) => [
         signal,
-        spans
-          .all()
-          .flatMap(({ value, ...span }) =>
-            both([span], onSpans).map((s) => ({ ...s, mapping: value })),
-          ),
+        inForceOf(spans.all(), whileOn),
       ]),
     ),
   };

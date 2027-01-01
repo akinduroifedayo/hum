@@ -452,6 +452,31 @@ describe("the mapping in force", () => {
     );
     assert.equal(inForceAt(history, "another", at(5)), null);
   });
+
+  it("is right through many changes and times off", () => {
+    // Each 10 minutes: a change waits at 2, is approved at 4, and the feed is off from 6 to 8.
+    const rounds = 2000;
+    const history = setupHistory([
+      turned(0, true),
+      ...Array.from({ length: rounds }, (_, n) => [
+        approved(n * 10 + 2, null),
+        approved(n * 10 + 4, n + 1),
+        turned(n * 10 + 6, false),
+        turned(n * 10 + 8, true),
+      ]).flat(),
+    ]);
+    assert.deepEqual(
+      history.inForce.get("s1"),
+      Array.from({ length: rounds }, (_, n) => [
+        { from: at(n * 10 + 4), until: at(n * 10 + 6), mapping: n + 1 },
+        {
+          from: at(n * 10 + 8),
+          until: n + 1 === rounds ? Infinity : at(n * 10 + 12),
+          mapping: n + 1,
+        },
+      ]).flat(),
+    );
+  });
 });
 
 describe("live or late", () => {
