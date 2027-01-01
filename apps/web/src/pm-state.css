@@ -23,6 +23,15 @@
   justify-items: start;
   gap: var(--space-sm);
 }
+.pm-control-dialog .at-dialog-note > .hum-field-error {
+  display: block;
+}
+@media (max-width: 767px) {
+  /* In a column its basis is a height, which would part it from its button. */
+  .pm-control-dialog .at-dialog-note:has(> .hum-field-error) {
+    flex-basis: auto;
+  }
+}
 .pm-row-title,
 .pm-row-notes {
   overflow-wrap: anywhere;
