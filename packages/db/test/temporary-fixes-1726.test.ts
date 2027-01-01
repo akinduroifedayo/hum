@@ -14,6 +14,7 @@ import { freshDatabase } from "../src/testing.ts";
 
 const FIXES = "0265_temporary_fixes.sql";
 const WORK_TIME = "0267_work_under_way_lock.sql";
+const HIDDEN_DRAFT = "0268_hidden_draft_lets_go.sql";
 const SETUP = "system:test-setup";
 
 async function plant(pool: pg.Pool) {
@@ -269,7 +270,7 @@ for (const [name, had] of [
 
     assert.deepEqual(
       await migrate(pool),
-      had.length ? [FIXES] : [FIXES, WORK_TIME],
+      had.length ? [FIXES, HIDDEN_DRAFT] : [FIXES, WORK_TIME, HIDDEN_DRAFT],
     );
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);
