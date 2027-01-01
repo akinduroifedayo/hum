@@ -2,6 +2,7 @@ import {
   openingPmComplianceView,
   type PmComplianceAnswer,
   type PmComplianceBreakdownKind,
+  type PmComplianceCycle,
   type PmComplianceCyclesAnswer,
   type PmComplianceFilterField,
   type PmCompliancePresentation,
@@ -30,12 +31,16 @@ import {
   pmComplianceScopeKey,
   pmComplianceSheetNext,
 } from "../pm-compliance-model.ts";
+import { openingPmPage, type PmPage, pmCycleKey } from "../pm-page-model.ts";
 import { usePmRead } from "../pms/usePms.ts";
 import type { OpenerPlace, RecordPlace } from "./record-place.ts";
+import { usePmCoverage } from "./usePmCoverage.ts";
 
 interface Shown extends PmComplianceAsk {
   site: string;
   value: PmComplianceAnswer;
+  /** Every cycle behind those numbers, so a count is always its rows. */
+  work: PmComplianceCyclesAnswer;
   at: string;
 }
 
@@ -75,6 +80,8 @@ export interface PmCompliancePlace {
   /** How far down the page was when a record opened from it. */
   top: number | null;
   sheet: PmSheetPlace | null;
+  /** The row a machine or a work order opened from. */
+  row: RecordPlace | null;
 }
 
 /** The report a place belongs to: its site, range and filters. */
@@ -82,12 +89,19 @@ export const placeAsk = (
   report: (PmComplianceAsk & { site: string }) | null,
 ): string => (report ? `${report.site}/${pmComplianceAskKey(report)}` : "");
 
+/** With no outcome asked for, Hum sends the left-out cycles too. */
+const ALL_CYCLES: PmComplianceScope = {
+  number: "due",
+  group: { kind: "site" },
+};
+
 const freshPlace = (ask: string): PmCompliancePlace => ({
   ask,
   tables: {},
   day: null,
   top: null,
   sheet: null,
+  row: null,
 });
 
 /** The kept place if it is this report's, or a fresh one: reports share nothing. */
@@ -139,11 +153,30 @@ export function usePmCompliance({
   /** Goes up when the filters change other than by typing in them. */
   const [filterResets, setFilterResets] = useState(0);
   const [announced, setAnnounced] = useState("");
-
-  const loadSummary = useCallback(
-    () => api.summary(siteId, range, filters),
-    [api, siteId, range, filters],
+  // Kept here so the page comes back as it was left from a record.
+  const [pageAt, setPageAt] = useState({ site: siteId, page: openingPmPage });
+  const page = pageAt.site === siteId ? pageAt.page : openingPmPage;
+  const setPage = useCallback(
+    (next: (was: PmPage) => PmPage) =>
+      setPageAt((was) => ({
+        site: siteId,
+        page: next(was.site === siteId ? was.page : openingPmPage),
+      })),
+    [siteId],
   );
+
+  const loadSummary = useCallback(async () => {
+    const [summary, work] = await Promise.all([
+      api.summary(siteId, range, filters),
+      api.cycles(siteId, range, ALL_CYCLES, filters),
+    ]);
+    if (!summary.ok) return summary;
+    if (!work.ok) return work;
+    return {
+      ok: true as const,
+      value: { value: summary.value, work: work.value },
+    };
+  }, [api, siteId, range, filters]);
   const summary = usePmRead(
     `${siteId}/${askKey}`,
     active && may,
@@ -172,24 +205,25 @@ export function usePmCompliance({
       site: siteId,
       range,
       filters,
-      value: saved.value,
+      value: saved.value.value,
+      work: saved.value.work,
       at: saved.at,
     });
     if (lastAnnounced.current !== null && lastAnnounced.current !== askKey)
       setAnnounced(
         pmComplianceAnnounce(
           range,
-          saved.value.site.rate,
-          saved.value.scope === "subset",
+          saved.value.value.site.rate,
+          saved.value.value.scope === "subset",
         ),
       );
     lastAnnounced.current = askKey;
   }, [saved, siteId, range, filters, askKey]);
 
-  const wholeSaved = filtered ? wholeRead.saved : saved;
+  const wholeValue = filtered ? wholeRead.saved?.value : saved?.value.value;
   useEffect(() => {
-    if (wholeSaved) setWhole({ site: siteId, value: wholeSaved.value });
-  }, [wholeSaved, siteId]);
+    if (wholeValue) setWhole({ site: siteId, value: wholeValue });
+  }, [wholeValue, siteId]);
 
   const loadRecovery = useCallback(() => api.recovery(siteId), [api, siteId]);
   const recovery = usePmRead(
@@ -265,11 +299,20 @@ export function usePmCompliance({
     } else summary.reload();
   }, [askFailed, change, summary.reload]);
 
+  const coverage = usePmCoverage({
+    may: may && !refused,
+    siteId,
+    active,
+    online,
+    onSignedOut,
+  });
+
   const choicesFrom =
     !refused && whole?.site === siteId ? whole.value : (report?.value ?? null);
+  const coverageView = coverage.view;
   const choices = useMemo(
-    () => pmComplianceFilterChoices(choicesFrom, filters),
-    [choicesFrom, filters],
+    () => pmComplianceFilterChoices(choicesFrom, filters, coverageView),
+    [choicesFrom, filters, coverageView],
   );
 
   const sheetRange = report?.range ?? range;
@@ -284,7 +327,10 @@ export function usePmCompliance({
   const cycleKey = scope
     ? `${siteId}/${pmComplianceRangeKey(sheetRange)}/${pmComplianceFiltersQuery(sheetFilters)}/${pmComplianceScopeKey(scope)}`
     : "";
-  const canReadCycles = active && may && !refused && scope !== null;
+  /** One cycle the page already has needs no read, so it opens offline too. */
+  const one = opened?.one ?? null;
+  const canReadCycles =
+    active && may && !refused && scope !== null && one === null;
   const cycleOpening = useMemo(
     () => ({ cache: cycleAccess, cycleKey, cycleStep, online, canReadCycles }),
     [cycleAccess, cycleKey, cycleStep, online, canReadCycles],
@@ -300,6 +346,9 @@ export function usePmCompliance({
 
   return {
     place,
+    page,
+    setPage,
+    coverage,
     may: may && !refused,
     online,
     /** The range asked for; while it loads, `report` still shows the last one. */
@@ -325,10 +374,15 @@ export function usePmCompliance({
         change({ filters: { ...filters, [field]: id } }),
       [change, filters],
     ),
-    clearFilters: useCallback(() => {
-      change({ filters: noPmComplianceFilters });
-      setFilterResets((n) => n + 1);
-    }, [change]),
+    clearFilters: useCallback(
+      (fields: readonly PmComplianceFilterField[]) => {
+        const next = { ...filters };
+        for (const field of fields) next[field] = null;
+        change({ filters: next });
+        setFilterResets((n) => n + 1);
+      },
+      [change, filters],
+    ),
     present: useCallback(
       (next: PmCompliancePresentation) =>
         setView({
@@ -341,16 +395,21 @@ export function usePmCompliance({
     openView: useCallback(
       (next: PmComplianceViewSettings) => {
         change(next);
+        setPage(() => ({
+          ...openingPmPage,
+          more: next.presentation === "headline" ? null : "cycles",
+        }));
         setFilterResets((n) => n + 1);
         sheetTo({ kind: "close" });
       },
-      [change, sheetTo],
+      [change, setPage, sheetTo],
     ),
     retry,
     sheet:
       active && opened
         ? {
             list: opened.list,
+            one: report?.work.cycles.find((c) => pmCycleKey(c) === one) ?? null,
             cycles: opened.cycles
               ? {
                   ...opened.cycles,
@@ -365,6 +424,16 @@ export function usePmCompliance({
     openSheet: useCallback(
       (scope: PmComplianceScope, count: number) =>
         sheetTo({ kind: "cycles", scope, count }),
+      [sheetTo],
+    ),
+    /** Opens one cycle from its row or its mark. */
+    openCycle: useCallback(
+      (cycle: PmComplianceCycle) =>
+        sheetTo({
+          kind: "one",
+          one: pmCycleKey(cycle),
+          number: cycle.outcome,
+        }),
       [sheetTo],
     ),
     openList: useCallback(

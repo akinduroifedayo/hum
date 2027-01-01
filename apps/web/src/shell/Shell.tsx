@@ -645,6 +645,8 @@ export function Shell({
             view: "pm-compliance";
             /** The number whose cycle list the order opened from. */
             sheet: PmComplianceScope["number"] | null;
+            /** From a row of due work or its sheet, not from the attention list. */
+            row?: boolean;
           }
       ))
     | null
@@ -4098,7 +4100,7 @@ export function Shell({
                               ? t("web.reports-overview.title")
                               : reportSource.sheet
                                 ? pmComplianceSheetTitle(reportSource.sheet)
-                                : reportSource.records
+                                : reportSource.records || reportSource.row
                                   ? t("web.pm-compliance.title")
                                   : t("web.pm-recovery.title"),
                       onBack: () =>
@@ -4118,7 +4120,7 @@ export function Shell({
                               });
                             if (
                               reportSource.view === "pm-compliance" &&
-                              reportSource.sheet
+                              (reportSource.sheet || reportSource.row)
                             )
                               pmCompliance.comeBack();
                             if (reportSource.records)
@@ -4461,7 +4463,9 @@ export function Shell({
                   : undefined
               }
               views={reportViews}
-              exportAction={reportExport}
+              onViews={openLibrary}
+              onExport={() => reportDelivery.open("export")}
+              notify={(text) => notify(text, true)}
               recoveryPlan={(changes) =>
                 workOrders ? (
                   <RecoveryPlanPlate
@@ -4478,26 +4482,30 @@ export function Shell({
               }
               onOpenOrder={
                 workOrders
-                  ? (orderId) => {
-                      const from = pmCompliance.sheet?.cycles;
+                  ? (orderId, row) => {
+                      const { sheet } = pmCompliance;
+                      const from = sheet?.one ? null : sheet?.cycles;
                       openWorkOrder(orderId);
                       setReportSource({
                         siteId: site.id,
                         orderId,
                         view: "pm-compliance",
                         sheet: from?.scope.number ?? null,
+                        row,
                         fromHome: fromHome !== null,
                       });
                     }
                   : undefined
               }
-              siteName={site.name}
               timeZone={site.time_zone}
-              layout={layout}
               narrow={nav === "bar"}
               onOpenPm={(id) => {
                 pms.openPm(id, "pm-compliance");
                 setPage("pms");
+              }}
+              onOpenAsset={(id) => {
+                activityHistory.openedScreens("reports", `asset:${id}`);
+                reopenAsset(id);
               }}
             />
           ) : settings === "conflicts" ? (

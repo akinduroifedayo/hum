@@ -1,0 +1,192 @@
+import {
+  type PmCoverageAnswer,
+  type PmCoverageMachine,
+  type PmExceptionNotice,
+  pmControlText,
+  pmExceptionAfter,
+  pmExceptionEnds,
+  pmExceptionNoticeText,
+  pmExceptionProblem,
+  pmExceptionSave,
+  pmExceptionText,
+  pmExceptionWithdraw,
+  type ReasonProblem,
+  startPmException,
+} from "@hum/session";
+import { type FormEvent, useState } from "react";
+import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { Icon } from "../shell/Icon.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
+import type { PmCoverage } from "./usePmCoverage.ts";
+import "../pm-state.css";
+
+const newId = () => crypto.randomUUID();
+
+const reasonText = (problem: ReasonProblem | null) =>
+  problem === null
+    ? undefined
+    : problem === "blank"
+      ? pmControlText.reasonBlank()
+      : pmControlText.reasonTooLong();
+
+/**
+ * Writes down why a machine needs no PM, or takes that back. What was typed
+ * stays after a refusal, and a second try is the same save, never another.
+ */
+export function PmExceptionDialog({
+  machine,
+  withdrawing,
+  as_of,
+  coverage,
+  onDone,
+  onClose,
+}: {
+  machine: PmCoverageMachine;
+  withdrawing: boolean;
+  as_of: PmCoverageAnswer["as_of"];
+  coverage: Pick<PmCoverage, "online" | "write">;
+  onDone: (said: string) => void;
+  onClose: () => void;
+}) {
+  const was = machine.exception?.reason ?? "";
+  const [form, setForm] = useState(() => startPmException(machine, newId()));
+  const [reason, setReason] = useState(was);
+  const [notice, setNotice] = useState<PmExceptionNotice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const check = useFieldCheck({
+    reason: withdrawing ? undefined : reasonText(pmExceptionProblem(reason)),
+  });
+  const leave = useLeaveAsk({
+    dirty: !withdrawing && reason !== was,
+    onClose,
+  });
+  const ended = notice !== null && pmExceptionEnds(notice);
+  const { name, code } = machine.asset;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (ended) return onClose();
+    if (busy || !coverage.online || check.askAll()) return;
+    setBusy(true);
+    const result = await coverage.write(
+      withdrawing && form.editing
+        ? pmExceptionWithdraw(form.editing)
+        : pmExceptionSave(form, reason),
+    );
+    setBusy(false);
+    if (result.ok)
+      return onDone(
+        withdrawing
+          ? pmExceptionText.withdrawn(name)
+          : pmExceptionText.saved(name),
+      );
+    const after = pmExceptionAfter(form, result.error, result.now, newId);
+    setForm(after.form);
+    setNotice(after.notice);
+  }
+
+  return (
+    <>
+      <Modal
+        width={520}
+        className={`meter-dialog pm-control-dialog${withdrawing || ended ? " at-confirm-sheet" : ""}`}
+        title={
+          withdrawing
+            ? pmExceptionText.withdrawTitle()
+            : machine.exception
+              ? pmExceptionText.editTitle()
+              : pmExceptionText.document()
+        }
+        intro={`${name} · ${code}`}
+        busy={busy}
+        onClose={ended ? onClose : leave.close}
+        onSubmit={(event) => void submit(event)}
+        body={
+          <>
+            {coverage.online || ended ? null : (
+              <p className="meter-offline" role="status">
+                <Icon id="wifi-off" size={16} />
+                {pmExceptionText.offline()}
+              </p>
+            )}
+            {notice && notice.kind !== "field" ? (
+              <div className="pm-form-note is-alert" role="alert">
+                <Icon id="alert" size={16} />
+                <p>{pmExceptionNoticeText(notice, as_of.time_zone)}</p>
+              </div>
+            ) : null}
+            {withdrawing ? (
+              <>
+                <p className="pm-control-words">
+                  {pmExceptionText.withdrawBody()}
+                </p>
+                {was ? <p className="pm-control-words">{`“${was}”`}</p> : null}
+              </>
+            ) : (
+              <>
+                <p className="pm-control-words">
+                  {pmExceptionText.onlyWords()}
+                </p>
+                <Row
+                  label={pmControlText.reason()}
+                  help={pmExceptionText.help()}
+                  error={
+                    check.problems.reason ??
+                    reasonText(notice?.kind === "field" ? notice.problem : null)
+                  }
+                >
+                  {(field) => (
+                    <textarea
+                      {...field}
+                      className="hum-input pm-skip-reason"
+                      rows={3}
+                      value={reason}
+                      disabled={busy}
+                      readOnly={ended}
+                      onChange={(e) => {
+                        setReason(e.target.value);
+                        if (notice?.kind === "field") setNotice(null);
+                      }}
+                      onBlur={(e) => check.leave("reason", e, reason)}
+                    />
+                  )}
+                </Row>
+              </>
+            )}
+          </>
+        }
+        note=""
+        actions={
+          ended ? (
+            <button type="submit" className="hum-btn hum-btn--secondary">
+              {pmExceptionText.close()}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="hum-btn hum-btn--ghost meter-dialog-cancel"
+                disabled={busy}
+                onClick={leave.close}
+              >
+                {pmControlText.cancel()}
+              </button>
+              <button
+                type="submit"
+                className="hum-btn hum-btn--primary"
+                aria-busy={busy || undefined}
+                disabled={busy || !coverage.online}
+              >
+                {withdrawing
+                  ? pmExceptionText.withdraw()
+                  : pmExceptionText.save()}
+              </button>
+            </>
+          )
+        }
+      />
+      {leave.question}
+    </>
+  );
+}
