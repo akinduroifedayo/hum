@@ -24,7 +24,38 @@ class Control {
 /** Words, or blank space. */
 const PLAIN = { closest: () => null };
 
-let page = new EventTarget();
+/** The window. A test's own events are the browser's, as no `Event` can be. */
+class Page extends EventTarget {
+  private on = new Map<string, Set<(event: unknown) => void>>();
+  override addEventListener(type: string, listener: unknown) {
+    const all = this.on.get(type) ?? new Set();
+    this.on.set(type, all.add(listener as (event: unknown) => void));
+  }
+  override removeEventListener(type: string, listener: unknown) {
+    this.on.get(type)?.delete(listener as (event: unknown) => void);
+  }
+  tell(type: string, target: unknown, more: object) {
+    let goesOn = true;
+    const event = {
+      type,
+      target,
+      isTrusted: true,
+      timeStamp: new Event(type).timeStamp,
+      defaultPrevented: false,
+      preventDefault: () => {
+        event.defaultPrevented = true;
+      },
+      stopImmediatePropagation: () => {
+        goesOn = false;
+      },
+      ...more,
+    };
+    for (const listener of [...(this.on.get(type) ?? [])])
+      if (goesOn) listener(event);
+    return event.defaultPrevented;
+  }
+}
+let page = new Page();
 let stop = () => {};
 /** What waits until the browser has done all it is doing. */
 let tasks: (() => void)[] = [];
@@ -32,7 +63,7 @@ const nextTask = () => {
   for (const task of tasks.splice(0)) task();
 };
 beforeEach(() => {
-  page = new EventTarget();
+  page = new Page();
   tasks = [];
   stop = watchPresses(page, null, (then) => tasks.push(then));
 });
@@ -44,18 +75,22 @@ function hears(type: string, target: unknown, more: object = {}): boolean {
   const listen = () => {
     heard = true;
   };
-  page.addEventListener(type, listen, { once: true });
-  const event = Object.assign(new Event(type, { cancelable: true }), more);
-  Object.defineProperty(event, "target", { value: target });
-  page.dispatchEvent(event);
+  page.addEventListener(type, listen);
+  const prevented = page.tell(type, target, more);
   page.removeEventListener(type, listen);
-  assert.equal(event.defaultPrevented, !heard, "the browser does as Hum does");
+  assert.equal(prevented, !heard, "the browser does as Hum does");
   return heard;
 }
 const down = (on: unknown, pointerId = 1, more = {}) =>
   hears("pointerdown", on, { pointerId, isPrimary: true, ...more });
-const click = (on: unknown, pointerId: number | undefined = 1, detail = 1) =>
-  hears("click", on, { pointerId, detail });
+/** A pointer's own click comes just after it lets go. */
+const click = (on: unknown, ...whose: [(number | undefined)?, number?]) => {
+  // An older browser leaves it out: `undefined` then, not left out here.
+  const pointerId = whose.length > 0 ? whose[0] : 1;
+  if (pointerId !== undefined && pointerId >= 0)
+    hears("pointerup", on, { pointerId });
+  return hears("click", on, { pointerId, detail: whose[1] ?? 1 });
+};
 const key = (on: unknown, code: string, repeat = false) =>
   hears("keydown", on, { code, repeat });
 const keyUp = (on: unknown, code: string) => hears("keyup", on, { code });
@@ -276,6 +311,77 @@ describe("A press an answer lands in the middle of (#1707)", () => {
       up(finished, { pointerId: 7, pointerType: "touch" });
       change();
       assert.equal(click(finished, 7), false);
+    });
+    // Nobody can list every way a press can end unheard, so none is waited
+    // for (#1786): a script's click says it is one, and a pointer's own click
+    // comes only once it has let go.
+    const unheard: [string, () => void][] = [
+      ["the mouse let go unheard", () => down(finished)],
+      ["a finger lifted unheard", () => down(finished, 7, touch)],
+      [
+        "a second finger came",
+        () => {
+          down(finished, 7, touch);
+          down(returned, 8, { ...touch, isPrimary: false });
+          up(returned, { ...touch, pointerId: 8 });
+          up(finished, { ...touch, pointerId: 7 });
+        },
+      ],
+      ["Enter came up unheard", () => key(finished, "Enter")],
+      ["Space came up unheard", () => key(finished, "Space")],
+    ];
+    const touch = { pointerType: "touch" };
+    const byScript = { isTrusted: false };
+    for (const [what, begins] of unheard) {
+      for (const [whose, more] of [
+        ["says no pointer", { detail: 1 }],
+        ["counts no press", { detail: 0, pointerId: -1 }],
+        ["says the same pointer", { detail: 1, pointerId: 1 }],
+      ] as const)
+        it(`counts a script's that ${whose}, after ${what}`, () => {
+          begins();
+          nextTask();
+          change();
+          for (const on of [returned, finished]) {
+            assert.ok(hears("mousedown", on, { ...more, ...byScript }));
+            assert.ok(hears("click", on, { ...more, ...byScript }));
+          }
+        });
+      if (what !== "a second finger came")
+        it(`counts a reader's, after ${what}`, () => {
+          begins();
+          nextTask();
+          change();
+          for (const on of [returned, finished])
+            for (const detail of [0, 1])
+              assert.ok(hears("click", on, { detail }));
+        });
+    }
+    it("still hears a browser's own click that says no pointer", () => {
+      for (const more of [{ pointerType: "mouse" }, touch]) {
+        down(finished, 1, more);
+        hears("pointerup", finished, { pointerId: 1, ...more });
+        if (more === touch) nextTask();
+        assert.equal(hears("click", returned, { detail: 1 }), false);
+        down(finished, 1, more);
+        hears("pointerup", finished, { pointerId: 1, ...more });
+        assert.ok(hears("click", finished, { detail: 1 }));
+      }
+    });
+    it("still hears the first button's click, with another still down", () => {
+      down(finished);
+      hears("mouseup", returned, { button: 0 });
+      assert.equal(hears("click", returned, { detail: 1 }), false);
+    });
+    it("keeps a press whatever a script presses meanwhile", () => {
+      down(finished);
+      hears("pointerdown", returned, { pointerId: 1, ...byScript });
+      hears("keydown", returned, { code: "Enter", ...byScript });
+      hears("click", returned, { detail: 1, ...byScript });
+      assert.equal(click(returned), false);
+      down(finished);
+      hears("click", returned, { detail: 1, ...byScript });
+      assert.ok(click(finished));
     });
     it("counts where the reader's own pointer was somewhere else", () => {
       const at = { pointerType: "mouse", width: 0, height: 0 };

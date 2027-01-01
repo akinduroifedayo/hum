@@ -16,6 +16,8 @@ const CONTROL =
 
 /** A control, and what a press on it meant when the press began. */
 type Began = { control: Element | null; meant: string };
+/** Whether a click that comes now can be this press's own. */
+type Ending = { clicks: boolean };
 
 /**
  * What a press on it means now, beyond which control it is: the dates it is
@@ -212,7 +214,7 @@ export function usePartChanged(changes: PageChanges) {
 /**
  * A press does what it meant where it began, or nothing. Hears mouse, touch,
  * pen and keys before any control does. A press with no beginning, as from a
- * screen reader or a script, always counts. One that began before a change in
+ * screen reader, always counts, and so does all that a script does. One that began before a change in
  * `changes` was painted, but is heard after it, meant what was there before.
  */
 export function watchPresses(
@@ -220,8 +222,16 @@ export function watchPresses(
   changes: PageChanges | null = null,
   after: (then: () => void) => void = afterThis,
 ): () => void {
-  let press: (Began & { pointer: number; over: boolean }) | null = null;
-  let key: (Began & { code: string }) | null = null;
+  // A press can end in ways the page never hears. So neither of these says that
+  // it still goes on: only `clicks` does, from when its click can come.
+  let press: (Began & Ending & { pointer: number }) | null = null;
+  let key: (Began & Ending & { code: string }) | null = null;
+  const clicksNow = (ended: Ending) => {
+    ended.clicks = true;
+    after(() => {
+      ended.clicks = false;
+    });
+  };
 
   const callOff = () => {
     press = null;
@@ -235,7 +245,7 @@ export function watchPresses(
       press = key = null;
       // Nor has any button but the first.
       if (button > 0 || byReader(event)) return;
-      press = { ...begin(target), pointer: pointerId, over: false };
+      press = { ...begin(target), pointer: pointerId, clicks: false };
       const { control } = press;
       const point = { x: event.clientX, y: event.clientY };
       if (!control || !changes || changes.meant(control, beganAt(event), point))
@@ -244,13 +254,15 @@ export function watchPresses(
       // Some parts press as it goes down.
       drop(event);
     },
-    pointerup({ pointerType }: PointerEvent) {
-      const ended = press;
-      // A finger's click can come later than this. It says whose it is.
-      if (ended && pointerType !== "touch")
-        after(() => {
-          ended.over = true;
-        });
+    pointerup({ pointerId, pointerType }: PointerEvent) {
+      if (press?.pointer !== pointerId) return;
+      // A finger's click can come much later than this.
+      if (pointerType === "touch") press.clicks = true;
+      else clicksNow(press);
+    },
+    // All that is heard with another button still down.
+    mouseup({ button }: MouseEvent) {
+      if (press && !press.clicks && button === 0) clicksNow(press);
     },
     pointercancel: callOff,
     // It turned into a menu, or into dragging something.
@@ -272,7 +284,7 @@ export function watchPresses(
       const control = controlOf(target);
       if (!repeat) {
         press = null;
-        key = { ...begin(target), code };
+        key = { ...begin(target), code, clicks: false };
         if (
           !control ||
           !changes ||
@@ -293,6 +305,7 @@ export function watchPresses(
       }
       // Space presses as it comes up, just after this.
       if (!ended.control) drop(event);
+      ended.clicks = true;
       after(() => {
         if (key === ended) key = null;
       });
@@ -300,9 +313,9 @@ export function watchPresses(
     click(event: PointerEvent) {
       const control = controlOf(event.target);
       if (!control) return;
-      // A mouse's comes as it lets go. An older browser doesn't say whose it is.
+      // An older browser doesn't say whose it is.
       const itsOwn =
-        press?.over === false &&
+        press?.clicks &&
         (event.pointerId === undefined || event.pointerId === press.pointer);
       if (press && itsOwn && event.detail !== 0) {
         if (!same(press, control)) {
@@ -317,10 +330,17 @@ export function watchPresses(
             );
         }
         press = null;
-      } else if (key?.control === control && !same(key, control)) drop(event);
+      } else if (key?.clicks && key.control === control && !same(key, control))
+        drop(event);
     },
   };
-  const all = Object.entries(hear) as [string, EventListener][];
+  const all = Object.entries(hear).map(([type, does]) => {
+    // What a script does began nowhere, and ends nothing a person began.
+    const listener = (event: Event) => {
+      if (event.isTrusted) does(event as never);
+    };
+    return [type, listener] as const;
+  });
   const first = { capture: true };
   for (const [type, listener] of all)
     on.addEventListener(type, listener, first);
