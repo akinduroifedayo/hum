@@ -535,10 +535,16 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
     },
   ],
   asset_downtime: [
-    { from: "asset_downtime x JOIN asset a ON a.id = x.asset_id", ...ON_ASSET },
+    // The machine, and the part of it the stop named (#1736).
+    {
+      from: "asset_downtime x JOIN asset a ON a.id = x.asset_id",
+      ...ON_ASSET,
+      links: "x.asset_id::text, x.component ->> 'asset_id'",
+    },
     {
       from: "stop_observation x JOIN asset a ON a.id = x.asset_id",
       ...ON_ASSET,
+      links: "x.asset_id::text, x.component ->> 'asset_id'",
     },
   ],
   comment: [

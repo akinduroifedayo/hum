@@ -30,6 +30,7 @@ import {
   agentRowLabel,
   aiFeatureOn,
   aiFeatures,
+  answerFields,
   askedAgainOf,
   askedAgainText,
   assetTypeDrawings,
@@ -83,6 +84,7 @@ import {
   parseNameplateLedger,
   parseOtherCostCategories,
   parsePrioritySetting,
+  parseStopReasons,
   pickLists,
   pmMeterChange,
   priorities,
@@ -95,6 +97,7 @@ import {
   readinessStateWords,
   roleName,
   roles,
+  type SiteStopReason,
   seesCommentHistory,
   sortProposalFields,
   statusProposalFields,
@@ -245,7 +248,7 @@ const MACHINE_FEED_SQL = "('machine_feed', 'machine_signal')";
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('machine_feed', 'machine_signal', 'webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
+  "('machine_feed', 'machine_signal', 'webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_stop_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -271,6 +274,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "site_priority_setting",
   // A decided request's entry belongs to its work order's Activity (#168).
   "request",
+  "site_stop_reasons",
   "site_closeout_setting",
   "site_shift",
   "site_crew",
@@ -372,6 +376,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'import_proposal_decision' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings' WHEN 'site_mail_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
+  WHEN 'site_stop_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
@@ -809,7 +814,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       -- An account made for a webhook isn't an outside agent (issue 1490).
       AND (e.table_name <> 'agent' OR e.after_value ->> 'kind' IS DISTINCT FROM 'webhook')
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_stop_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'checkpoint_result', 'checklist_finding_response', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
@@ -2057,6 +2062,7 @@ function fieldsOf(
   if (row.table_name === "site_mail_setting") return mailFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
   if (row.table_name === "site_hold_reasons") return holdReasonFields(row);
+  if (row.table_name === "site_stop_reasons") return stopReasonFields(row);
   if (row.table_name === "site_other_cost_setting")
     return otherCostCategoryFields(row);
   if (row.table_name === "work_order_other_cost")
@@ -2172,6 +2178,19 @@ function fieldsOf(
         key === "allow_reserved_as_kitted")
     )
       continue;
+    if (STOP_TABLES.includes(row.table_name)) {
+      if (key === "answered") {
+        fields.push(...answeredAgain(row, show));
+        continue;
+      }
+      // Nobody answered: the default Unknown is not an answer (#1736).
+      if (
+        key === "failed" &&
+        row.action === "create" &&
+        !objectOf(row.after_value.answered).failed
+      )
+        continue;
+    }
     const column = auditColumn(row.table_name, key);
     if (column === null || column === "hidden") continue;
     if (
@@ -2808,6 +2827,51 @@ function holdReasonFields(row: Row): AuditField[] {
     if (!old || state(old) !== state(r))
       fields.push({
         name: t("server.audit.holdReasonFields.name"),
+        before: old ? state(old) : null,
+        after: state(r),
+      });
+  }
+  return fields;
+}
+
+const STOP_TABLES = ["asset_downtime", "stop_observation"];
+
+/**
+ * Answers about a stop that were given and changed no value (#1736): that
+ * nobody knows, or a Supervisor settling the one that was there.
+ */
+function answeredAgain(row: Row, show: Show): AuditField[] {
+  const was = objectOf(row.before_value?.answered);
+  const now = objectOf(row.after_value.answered);
+  return answerFields
+    .filter(
+      (field) =>
+        !row.changed.includes(field) &&
+        now[field] !== undefined &&
+        JSON.stringify(was[field]) !== JSON.stringify(now[field]),
+    )
+    .map((field) => ({
+      name: columnName(row.table_name, field),
+      before: was[field] ? show(field, row.before_value?.[field]) : null,
+      after: show(field, row.after_value[field]),
+    }));
+}
+
+/** Each reason for a stop added, renamed, retired or restored (#1736). */
+function stopReasonFields(row: Row): AuditField[] {
+  const read = (value: Record<string, unknown> | null) =>
+    parseStopReasons(value)?.reasons ?? [];
+  const was = new Map(read(row.before_value).map((r) => [r.key, r]));
+  const fields: AuditField[] = [];
+  const state = (r: SiteStopReason) =>
+    r.retired_at === null
+      ? r.name
+      : t("server.audit.holdReasonFields.state", { name: r.name });
+  for (const r of read(row.after_value)) {
+    const old = was.get(r.key);
+    if (!old || state(old) !== state(r))
+      fields.push({
+        name: t("server.audit.stopReasonFields.name"),
         before: old ? state(old) : null,
         after: state(r),
       });
@@ -3481,6 +3545,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       return t("server.audit.actionOf.55");
     case "site_hold_reasons":
       return t("server.audit.actionOf.56");
+    case "site_stop_reasons":
+      return t("server.audit.actionOf.stopReasons");
     case "site_labour_setting":
     case "labour_rate":
     case "work_order_time_cost":
@@ -3620,6 +3686,17 @@ function actionOf(row: Row, viewer: Viewer): string {
         return after.work_order_id
           ? t("server.audit.actionOf.stopLinked")
           : t("server.audit.actionOf.stopUnlinked");
+      if (changed.has("answered")) {
+        const was = objectOf(before.answered);
+        const given = Object.entries(objectOf(after.answered)).filter(
+          ([field, stamp]) =>
+            JSON.stringify(stamp) !== JSON.stringify(was[field]),
+        );
+        if (given.some(([, stamp]) => objectOf(stamp).corrected))
+          return t("server.audit.actionOf.58");
+        if (given.length > 0 && !changed.has("restarted_at"))
+          return t("server.audit.actionOf.stopAnswered");
+      }
       if (
         after.correction_reason &&
         (before.restarted_at ||

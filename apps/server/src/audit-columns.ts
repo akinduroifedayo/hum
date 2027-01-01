@@ -17,6 +17,9 @@ import {
   drawingName,
   durationText,
   type FirstWeekStep,
+  failedChoices,
+  failedLabel,
+  failedQuestion,
   fieldKindLabels,
   fileSizeText,
   formatLocale,
@@ -47,6 +50,7 @@ import {
   siteDayTime,
   siteLanguageLabels,
   sitePhotoTime,
+  stopReasonLabel,
   urgencyLabels,
   WEEKDAY_SHORT,
   weekRangeLabel,
@@ -322,6 +326,17 @@ const oneOf = (
     typeof v === "string" && Object.hasOwn(words, v)
       ? (words[v] ?? UNSHOWN)
       : UNSHOWN,
+});
+
+/** Why a machine stopped and whether it failed (#1736). Who answered is the entry's own. */
+const stopAnswers = (): Record<string, Shown | "hidden"> => ({
+  stop_reason: pick(stopReasonLabel()),
+  failed: oneOf(
+    failedQuestion(),
+    Object.fromEntries(failedChoices.map((c) => [c, failedLabel(c)])),
+  ),
+  component: pick(sessionText("session.failedComponent.label")),
+  ...hidden("answered"),
 });
 
 const plannedStop = (): Shown =>
@@ -1374,6 +1389,12 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.site_hold_reasons.reasons"),
         ),
       },
+      /** Each reason is worded by `stopReasonFields` in `audit.ts` (#1736). */
+      site_stop_reasons: {
+        ...RECORD,
+        ...hidden("site_id"),
+        reasons: composed(t("server.stops.reasonList")),
+      },
       /** Each work type's fields and lists are worded by `closeOutSettingFields` in `audit.ts` (#162). */
       site_closeout_setting: {
         ...RECORD,
@@ -1975,6 +1996,7 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         planned: plannedStop(),
         start_uncertain: yesNo(t("server.stops.startUncertain")),
+        ...stopAnswers(),
       },
       stop_observation: {
         ...RECORD,
@@ -1984,6 +2006,7 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         planned: plannedStop(),
         start_uncertain: yesNo(t("server.stops.startUncertain")),
+        ...stopAnswers(),
       },
       pm_coverage_exception: {
         ...RECORD,

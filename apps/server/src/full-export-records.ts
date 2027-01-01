@@ -106,6 +106,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "site_notification_setting",
     "site_other_cost_setting",
     "site_priority_setting",
+    "site_stop_reasons",
     "sync_change",
     "sync_conflict",
     "sync_era",
