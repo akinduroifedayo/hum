@@ -199,6 +199,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "planner_week_event",
     "request_email",
     "request_suggestion",
+    "temporary_fix_record",
     "work_order",
     "work_order_approval",
     "work_order_approval_decision",

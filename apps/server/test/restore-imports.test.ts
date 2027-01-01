@@ -1363,6 +1363,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     before0230(m, files);
     before0257(m, files);
     omitEmpty(m, files, "pm_coverage_exception");
+    omitEmpty(m, files, "temporary_fix_record");
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0230_");
   });
   const older = await checkRestore(path, server, limits);
@@ -1374,6 +1375,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     ...[...MACHINE_TABLES].sort(),
     "pm_coverage_exception",
     "stop_observation",
+    "temporary_fix_record",
     "work_order_part_fill",
   ]);
 
@@ -2191,6 +2193,7 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
 const FILLS = "work_order_part_fill";
 const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
+const TEMPORARY_FIXES = "temporary_fix_record";
 const STOPS = "stop_observation";
 for (const [made, before, missing] of [
   [
@@ -2204,30 +2207,36 @@ for (const [made, before, missing] of [
       STOPS,
       ...MACHINE_TABLES,
       EXCEPTIONS,
+      TEMPORARY_FIXES,
     ],
   ],
   [
     "before the failed component",
     "0245_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, TEMPORARY_FIXES],
   ],
   [
     "before the shortage fills",
     "0256_",
-    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FILLS, FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, TEMPORARY_FIXES],
   ],
   [
     "before the inspection findings",
     "0257_",
-    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [FINDINGS, STOPS, ...MACHINE_TABLES, EXCEPTIONS, TEMPORARY_FIXES],
   ],
   [
     "before the stops with no work order",
     "0258_",
-    [STOPS, ...MACHINE_TABLES, EXCEPTIONS],
+    [STOPS, ...MACHINE_TABLES, EXCEPTIONS, TEMPORARY_FIXES],
   ],
-  ["before the machine feeds", "0259_", [...MACHINE_TABLES, EXCEPTIONS]],
-  ["before the coverage exceptions", "0261_", [EXCEPTIONS]],
+  [
+    "before the machine feeds",
+    "0259_",
+    [...MACHINE_TABLES, EXCEPTIONS, TEMPORARY_FIXES],
+  ],
+  ["before the coverage exceptions", "0261_", [EXCEPTIONS, TEMPORARY_FIXES]],
+  ["before the temporary fixes", "0265_", [TEMPORARY_FIXES]],
   ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {

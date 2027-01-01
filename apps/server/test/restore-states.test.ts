@@ -217,7 +217,7 @@ report_snapshot_reader report_template report_view request_email request_suggest
 serial_spare_action serial_spare_repair_cycle sign_in_failure site site_closeout_setting
 site_crew site_guest site_hold_reasons site_labour_setting site_member
 site_notification_setting site_other_cost_setting site_priority_setting site_shift
-stop_observation storeroom storeroom_bin sync_change sync_era time_category_multiplier vendor work_order
+stop_observation storeroom storeroom_bin sync_change sync_era temporary_fix_record time_category_multiplier vendor work_order
 work_order_approval work_order_approval_decision work_order_approval_told
 work_order_bin_count_assignment work_order_checkpoint work_order_closeout
 work_order_event work_order_hold work_order_import work_order_import_undo work_order_other_cost work_order_part_fill work_order_part_pick
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "993", tables: "182" }],
+    [{ triggers: "999", tables: "183" }],
   );
   for (const name of [
     "hum_undone_link()",

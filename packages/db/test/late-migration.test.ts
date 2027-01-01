@@ -173,6 +173,8 @@ const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const FAILED_COMPONENT = "0245_failed_component.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
+// Uses functions 0227 makes (#1726).
+const TEMPORARY_FIXES = "0265_temporary_fixes.sql";
 // In the order they run: 0258 comes between the other two.
 const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
@@ -188,6 +190,7 @@ const ORDERS = {
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
     EXCEPTIONS,
+    TEMPORARY_FIXES,
   ],
   // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
@@ -202,6 +205,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -235,6 +239,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -263,6 +268,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -294,6 +300,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -343,6 +350,7 @@ const ORDERS = {
     FAILED_COMPONENT,
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
     // Uses 0169's guard.
     MACHINE_FEEDS,
     EXCEPTIONS,
@@ -473,6 +481,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
+        TEMPORARY_FIXES,
       ],
     },
     {
@@ -518,6 +527,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
+        TEMPORARY_FIXES,
       ],
     },
     {
