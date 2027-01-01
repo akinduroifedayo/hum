@@ -715,6 +715,23 @@ describe("focus when Hum closes the exception form by itself (#1709)", () => {
     heading();
   });
 
+  it("goes there when a read on show takes the right away, and follows the next", () => {
+    const page = opened();
+    page.closes({ view: planner, grant: {} });
+    heading("the read that took it");
+    page.change({ view: null });
+    heading("the next reload");
+    page.change({ view });
+    heading("its answer");
+    for (const where of [new Fake("button", {}), body]) {
+      unmountAll();
+      const other = opened();
+      doc.activeElement = where;
+      other.closes({ view: planner, grant: {} });
+      assert.equal(doc.activeElement, where, "focus outside the form stays");
+    }
+  });
+
   it("leaves focus that was anywhere else, and never picks a machine", () => {
     for (const where of [new Fake("button", {}), body]) {
       const page = opened();

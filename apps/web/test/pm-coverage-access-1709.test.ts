@@ -1432,3 +1432,228 @@ describe("web coverage when roles change at the same site (#1709)", () => {
     assert.equal(held.length, 2, "only what was already out");
   });
 });
+
+describe("web coverage that says the right is gone, on any read (#1709)", () => {
+  const may: Reply = ok(machine(1), excepted(2));
+  const mayNot: Reply = () =>
+    Response.json(coverageOf([machine(1), excepted(2)], false));
+  const FORMS = [
+    ["write", machine(1)],
+    ["write", excepted(2)],
+    ["withdraw", excepted(2)],
+  ] as const;
+  type Page = Awaited<ReturnType<typeof draft>>;
+  const typing = (kind = "write", of = machine(1)) =>
+    draft(undefined, SUPERVISOR, { kind, of, send: false });
+  const closed = (page: Page, name = "") =>
+    assert.deepEqual([page.form(), page.said], [false, []], name);
+  /** Answers the save that is out, whichever way the form sends it. */
+  const saved = async (page: Page, said: Reply) => {
+    reply(held.find(({ method }) => method !== "GET")?.method ?? "save", said);
+    await page.settle();
+  };
+  const clear = () => {
+    unmountAll();
+    held = [];
+  };
+
+  it("closes a draft kept through Planner being added", async () => {
+    const page = await typing();
+    await page.change({ accessKey: BOTH });
+    await page.read(fresh);
+    assert.equal(page.words(), "Leased out", "the same draft");
+    await page.returns();
+    await page.read(mayNot);
+    assert.equal(page.may(), false);
+    closed(page);
+  });
+
+  const WAYS: [string, (page: Page) => Promise<void>][] = [
+    ["a reconnect", (page) => page.returns()],
+    [
+      "Try again",
+      async (page) => {
+        await page.returns();
+        await page.read(down);
+        assert.ok(page.form(), "a failed read takes nothing");
+        page.failed()?.onRetry();
+        await page.settle();
+      },
+    ],
+    [
+      "a return to the page",
+      async (page) => {
+        await page.change({ active: false });
+        await page.change({ active: true });
+      },
+    ],
+    [
+      "the read after a refusal",
+      async (page) => {
+        await page.submit();
+        await saved(page, conflict);
+      },
+    ],
+  ];
+  for (const [name, again] of WAYS)
+    it(`closes the form with no change of roles: ${name}`, async () => {
+      for (const [kind, of] of FORMS) {
+        const page = await typing(kind, of);
+        await again(page);
+        assert.ok(page.form(), "a read on its way takes nothing");
+        assert.equal(reads(), 1);
+        await page.read(mayNot);
+        closed(page, kind);
+        assert.equal(reads(), 0, "and starts no read");
+        await page.returns();
+        await page.read(may);
+        closed(page, "the right is back");
+        await page.open({ kind: "write", machine: machine(1) });
+        assert.deepEqual([page.form(), page.words()], [true, ""], "a new form");
+        assert.equal(page.state().save, true);
+        clear();
+      }
+    });
+
+  it("closes a form that says who changed it first, by a later read", async () => {
+    const page = await typing();
+    await page.submit();
+    await page.save(conflict);
+    await page.read(may);
+    assert.equal(page.state().notice, true);
+    await page.returns();
+    await page.read(mayNot);
+    closed(page);
+  });
+
+  it("closes a newer form by the read after an older save", async () => {
+    const page = await typing();
+    await page.submit();
+    await page.change({ accessKey: PLANNER });
+    await page.read(mayNot);
+    await page.change({ accessKey: SUPERVISOR });
+    await page.read(may);
+    await page.open();
+    await page.save(ok(excepted(1), excepted(2)));
+    assert.ok(page.form());
+    assert.equal(reads(), 1);
+    await page.read(() =>
+      Response.json(coverageOf([excepted(1), excepted(2)], false)),
+    );
+    closed(page);
+  });
+
+  it("closes the form with a save out, and its late answer says nothing", async () => {
+    for (const [name, said] of SAVES) {
+      const page = await draft();
+      await page.read(mayNot);
+      closed(page, name);
+      await page.save(said);
+      while (reads()) await page.read(mayNot);
+      closed(page, name);
+      clear();
+    }
+  });
+
+  it("counts only the newest answer", async () => {
+    for (const newest of [may, mayNot])
+      for (const first of [0, 1]) {
+        const older = newest === may ? mayNot : may;
+        const page = await typing();
+        await page.retry();
+        await page.retry();
+        assert.equal(reads(), 2);
+        await page.read(first ? newest : older, first);
+        await page.read(first ? older : newest);
+        assert.equal(page.form(), newest === may, `${first} first`);
+        assert.equal(page.may(), newest === may);
+        clear();
+      }
+    for (const to of [{ online: false }, { accessKey: BOTH }]) {
+      const page = await typing();
+      await page.returns();
+      await page.change(to);
+      await page.change({ online: true });
+      await page.read(mayNot);
+      assert.ok(page.form(), "an earlier life or role takes nothing away");
+      await page.read(may);
+      assert.ok(page.form());
+      clear();
+    }
+  });
+
+  for (const [name, said, stays] of [
+    ["no right", mayNot, true],
+    ["the right", may, true],
+    ["no answer", down, true],
+    // As before: coverage that is refused itself closes the form.
+    ["a refusal", denied, false],
+  ] as const)
+    it(`lets a refused role say why until it is closed, then ${name}`, async () => {
+      for (const [kind, of] of FORMS) {
+        const page = await typing(kind, of);
+        await page.submit();
+        await saved(page, denied);
+        assert.equal(reads(), 1);
+        await page.read(said);
+        if (stays) {
+          const ends = () => {
+            assert.deepEqual([page.form(), page.state().notice], [true, true]);
+            assert.equal(page.state().save, true, "Close");
+          };
+          ends();
+          assert.equal(reads(), 0);
+          await page.returns();
+          await page.read(mayNot);
+          ends();
+          await page.submit();
+          assert.equal(held.length, 0, "Close sends nothing");
+        }
+        closed(page, kind);
+        clear();
+      }
+    });
+
+  it("closes a refused form too for anyone or anywhere else", async () => {
+    for (const to of [{ personId: "p2" }, { siteId: "s2" }]) {
+      const page = await typing();
+      await page.submit();
+      await page.save(denied);
+      await page.read(may);
+      assert.ok(page.form());
+      await page.change(to);
+      closed(page);
+      clear();
+    }
+  });
+
+  it("says why when the role is refused after other roles came", async () => {
+    const page = await typing();
+    await page.submit();
+    await page.change({ accessKey: BOTH });
+    await page.read(may);
+    await page.save(denied);
+    assert.equal(page.state().notice, true);
+    assert.equal(reads(), 0);
+    await page.returns();
+    await page.read(mayNot);
+    assert.deepEqual([page.form(), page.state().notice], [true, true]);
+    await page.submit();
+    closed(page);
+  });
+
+  it("doesn't let an older save's refused role keep a newer form", async () => {
+    const page = await typing();
+    await page.submit();
+    await page.change({ accessKey: PLANNER });
+    await page.read(mayNot);
+    await page.change({ accessKey: SUPERVISOR });
+    await page.read(may);
+    await page.open();
+    await page.save(denied);
+    assert.equal(page.state().notice, false);
+    await page.returns();
+    await page.read(mayNot);
+    closed(page);
+  });
+});

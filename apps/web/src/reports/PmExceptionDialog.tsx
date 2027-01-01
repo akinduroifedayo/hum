@@ -42,6 +42,7 @@ export function PmExceptionDialog({
   as_of,
   coverage,
   hadFocus,
+  onRefused,
   onDone,
   onClose,
 }: {
@@ -51,6 +52,8 @@ export function PmExceptionDialog({
   coverage: Pick<PmCoverage, "online" | "waiting" | "write">;
   /** Set as the form goes: whether focus was still in it. */
   hadFocus: RefObject<boolean>;
+  /** Hum refused the role: the form now only says why. */
+  onRefused: () => void;
   /** Null when the right to it went first: the form is closed, and nothing is said. */
   onDone: (said: string | null) => void;
   onClose: () => void;
@@ -81,6 +84,7 @@ export function PmExceptionDialog({
       withdrawing && form.editing
         ? pmExceptionWithdraw(form.editing)
         : pmExceptionSave(form, reason),
+      onRefused,
     );
     setBusy(false);
     if (result.ok)

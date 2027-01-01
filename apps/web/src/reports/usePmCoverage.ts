@@ -74,17 +74,21 @@ export function usePmCoverage({
     if (!mayExcept) unable.current += 1;
     return unable.current;
   }, [mayExcept]);
-  /** The answer to new roles can take the right away before the session does. */
+  /** Any answer can take the right away before the session does. */
   const [takenAway, setTakenAway] = useState(0);
-  const met = useRef(0);
+  /** Who reads coverage, and where, whatever their roles. */
+  const reader = useMemo<object>(() => {
+    void [siteId, personId, may];
+    return {};
+  }, [siteId, personId, may]);
   /**
    * The right an exception form is opened with. It outlives other roles that
    * keep it, and a right that returns is a new one.
    */
   const grant = useMemo<object>(() => {
-    void [siteId, personId, may, lostRights, takenAway];
+    void [reader, lostRights, takenAway];
     return {};
-  }, [siteId, personId, may, lostRights, takenAway]);
+  }, [reader, lostRights, takenAway]);
   const life = useMemo<object>(() => {
     void [access, visit, online, losses];
     return {};
@@ -186,9 +190,7 @@ export function usePmCoverage({
       const value: Read = { coverage, life: asked ?? {}, turn };
       if (wanted()) {
         shown.current = value;
-        if (met.current !== visit && !coverage.may_except)
-          setTakenAway((n) => n + 1);
-        met.current = visit;
+        if (!coverage.may_except) setTakenAway((n) => n + 1);
         settle(coverage);
       }
       return { ok: true as const, value };
@@ -206,7 +208,11 @@ export function usePmCoverage({
     online && saved?.value.life === life ? saved.value.coverage : null;
 
   const write = useCallback(
-    async (request: PmExceptionRequest): Promise<PmExceptionResult> => {
+    async (
+      request: PmExceptionRequest,
+      /** Told of a refused role before the read that follows it. */
+      onRefused?: () => void,
+    ): Promise<PmExceptionResult> => {
       const asked = current.current;
       sent.current += 1;
       const turn = sent.current;
@@ -247,6 +253,7 @@ export function usePmCoverage({
         if (valid) lose(error.error);
         return refused;
       }
+      if (error.error === "role_refused") onRefused?.();
       // Once its view is gone, the way back reads its own.
       if (!valid || !pmExceptionRereads(error)) return refused;
       if (error.error === "role_refused") {
@@ -265,6 +272,7 @@ export function usePmCoverage({
 
   return {
     siteId,
+    reader,
     grant,
     /** Other roles, and no answer to them yet: nothing may be sent. */
     waiting: saved === undefined && failedIn !== visit,

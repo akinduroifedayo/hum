@@ -146,7 +146,10 @@ export function PmComplianceReport({
   const [act, setAct] = useState<
     | (PmExceptionAct & {
         siteId: string;
+        reader: object;
         grant: object;
+        /** Its save was refused for the role: it only says so, until closed. */
+        refused?: true;
         opening: number;
         as_of: PmCoverageAnswer["as_of"];
       })
@@ -156,12 +159,13 @@ export function PmComplianceReport({
   const [taken, setTaken] = useState(0);
   // A right that is lost takes the form with it, so no draft waits for it to
   // return. Other roles that keep it, a lost connection, a failed read or a
-  // refused save don't.
+  // refused save don't, and a form that says why it was refused stays to say it.
   if (
     act &&
     (!pmc.may ||
       act.siteId !== coverage.siteId ||
-      act.grant !== coverage.grant ||
+      act.reader !== coverage.reader ||
+      (!act.refused && act.grant !== coverage.grant) ||
       pmComplianceRefused(coverage.failed))
   ) {
     setAct(null);
@@ -461,6 +465,7 @@ export function PmComplianceReport({
               setAct({
                 ...next,
                 siteId: coverage.siteId,
+                reader: coverage.reader,
                 grant: coverage.grant,
                 opening: openings.current,
                 as_of: cover.as_of,
@@ -568,8 +573,13 @@ export function PmComplianceReport({
           as_of={act.as_of}
           coverage={coverage}
           hadFocus={hadFocus}
+          onRefused={() =>
+            setAct((was) =>
+              was?.opening === act.opening ? { ...was, refused: true } : was,
+            )
+          }
           onDone={(done) => {
-            setAct((was) => (was === act ? null : was));
+            setAct((was) => (was?.opening === act.opening ? null : was));
             if (done !== null) notify(done);
           }}
           onClose={() => setAct(null)}
