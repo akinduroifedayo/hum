@@ -97,9 +97,24 @@ async function grouped({
       c.queue(p.stop({ stopped_at: ago(15), restarted_at: null, ...over }));
       await c.sync();
     },
-    correct: async (failed: string, reason: string) => {
-      const row = await p.row(stop);
-      const res = await p.command("supervisor", stop, {
+    /** Every answer on the machine, and the stop whose correction settled it. */
+    settled: async () => {
+      const { body } = await p.impact("reader");
+      const name = (id: string | null) =>
+        id && (id === stop ? "a" : id === mine ? "b" : "c");
+      return Object.fromEntries(
+        body.assets
+          .flatMap((asset: Answer) => asset.stops)
+          .flatMap((each: Answer) => [each, ...each.also_reported])
+          .map((each: Answer) => [
+            name(each.id),
+            [each.failed, name(each.failed_settled_by)],
+          ]),
+      );
+    },
+    correct: async (failed: string, reason: string, on = stop) => {
+      const row = await p.row(on);
+      const res = await p.command("supervisor", on, {
         kind: "downtime_correct",
         from_version: row.version,
         reason,
@@ -391,6 +406,102 @@ describe("what stays on the stop it left", () => {
       trail.filter((e: Answer) => /details added/.test(e.action)).length,
       1,
     );
+  });
+});
+
+describe("a correction and a split that overlaps it", () => {
+  const split = async (s: Awaited<ReturnType<typeof grouped>>) => {
+    s.end();
+    await s.b.sync();
+    assert.deepEqual(s.b.store.notApplied(), []);
+  };
+  for (const when of ["before", "after"] as const)
+    for (const [failed, said, counts] of [
+      ["no", "yes", [0, 0, 0]],
+      ["yes", "no", [1, 0, 0]],
+      ["unknown", "yes", [0, 0, 1]],
+    ] as const)
+      it(`stays settled at ${failed}, made ${when} it`, async () => {
+        const s = await grouped({ overlap: true });
+        s.report({ failed: said });
+        await s.b.sync();
+        if (when === "after") await split(s);
+        await s.correct(failed, "Checked the motor");
+        assert.deepEqual(await s.counts(), counts);
+        if (when === "before") await split(s);
+        assert.deepEqual(await s.counts(), counts);
+        // B's stop keeps what B said. The evidence says what settled it.
+        assert.deepEqual(await s.said(), {
+          a: [failed, s.by("supervisor")],
+          b: [said, s.by("other")],
+        });
+        assert.deepEqual(await s.settled(), {
+          a: [failed, null],
+          b: [said, "a"],
+        });
+      });
+
+  it("is disputed again by an answer Hum receives later", async () => {
+    const s = await grouped({ overlap: true });
+    s.report({ failed: "yes" });
+    await s.b.sync();
+    await s.correct("no", "Checked the motor");
+    await split(s);
+    await s.third({ failed: "yes" });
+    assert.deepEqual(await s.counts(), [0, 1, 0]);
+    assert.deepEqual(await s.settled(), {
+      a: ["no", null],
+      b: ["yes", "a"],
+      c: ["yes", null],
+    });
+  });
+
+  it("settles what Hum had by the time it arrived, though it was made before", async () => {
+    const s = await grouped({ overlap: true, first: { failed: "yes" } });
+    const boss = await s.phone("supervisor");
+    const row = await s.row(s.stop);
+    boss.send(s.stop, {
+      kind: "downtime_correct",
+      from_version: row.version,
+      reason: "Checked the motor",
+      stopped_at: row.stopped_at.toISOString(),
+      restarted_at: row.restarted_at.toISOString(),
+      failed: "yes",
+    });
+    s.report({ failed: "no" });
+    await s.b.sync();
+    assert.deepEqual(await s.counts(), [0, 1, 0]);
+    await boss.sync();
+    assert.deepEqual(boss.store.notApplied(), []);
+    assert.deepEqual(await s.counts(), [1, 0, 0]);
+    await split(s);
+    assert.deepEqual(await s.counts(), [1, 0, 0]);
+  });
+
+  it("gives way to a later one on the other stop", async () => {
+    const s = await grouped({ overlap: true });
+    s.report({ failed: "yes" });
+    await s.b.sync();
+    await split(s);
+    await s.correct("no", "Checked the motor");
+    await s.correct("yes", "Found the bearing seized", s.mine);
+    assert.deepEqual(await s.counts(), [1, 0, 0]);
+    assert.deepEqual(await s.settled(), { a: ["no", "b"], b: ["yes", null] });
+    await s.correct("no", "It was the upstream belt");
+    assert.deepEqual(await s.counts(), [0, 0, 0]);
+  });
+
+  it("settles nothing on a stop apart from it", async () => {
+    const s = await grouped();
+    s.report({ failed: "yes" });
+    await s.b.sync();
+    await split(s);
+    await s.correct("no", "Checked the motor");
+    assert.deepEqual(await s.counts(), [1, 0, 0]);
+    assert.deepEqual(await s.settled(), {
+      a: ["no", null],
+      b: ["yes", null],
+    });
   });
 });
 

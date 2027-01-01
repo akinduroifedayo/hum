@@ -11,11 +11,23 @@ export interface ImpactStop {
   stopped_at: string;
   restarted_at: string | null;
   failed: FailedAnswer;
-  /** When a Supervisor set `failed` with a reason; null when nobody has. */
-  failed_corrected_at: string | null;
+  /** When Hum last received that answer; null when nobody gave one. */
+  failed_received: Received | null;
+  /** When Hum received a Supervisor's correction of `failed`; null when nobody made one. */
+  failed_corrected: Received | null;
   /** What others who reported the same stop answered. */
-  accounts: readonly { failed: FailedAnswer; reached_at: string }[];
+  accounts: readonly {
+    id: string;
+    failed: FailedAnswer;
+    failed_received: Received | null;
+  }[];
 }
+
+/**
+ * A place in the order Hum received things (`sync_seq`), never a clock: a phone
+ * says when an answer was given, and a split makes its stop's row later.
+ */
+type Received = bigint;
 
 export interface AssetImpact {
   asset_id: string;
@@ -31,6 +43,8 @@ export interface AssetImpact {
   disputed_failures: number;
   /** The stops behind these numbers: every one in an interruption they count. */
   stop_ids: string[];
+  /** Each answer a correction settled, by its stop or account, with the stop that was corrected. */
+  settled_by: Record<string, string>;
 }
 
 export interface StopImpact {
@@ -43,22 +57,41 @@ export interface StopImpact {
 
 type Failure = FailedAnswer | "disputed";
 
-/** One interruption's answer. A correction settles what was said before it. */
-function failureOf(stops: readonly ImpactStop[]): Failure {
-  const said = new Set(
-    stops.flatMap((stop) => [
-      stop.failed,
-      ...stop.accounts
-        .filter(
-          ({ reached_at }) =>
-            stop.failed_corrected_at === null ||
-            Date.parse(reached_at) > Date.parse(stop.failed_corrected_at),
-        )
-        .map(({ failed }) => failed),
-    ]),
-  );
-  if (said.has("yes")) return said.has("no") ? "disputed" : "yes";
-  return said.has("no") ? "no" : "unknown";
+/**
+ * One interruption's answer. Its latest correction settles every answer Hum had
+ * by then, on any stop or account in it, an earlier correction too. An answer
+ * received since counts beside it, so one that differs is a dispute again.
+ */
+function failureOf(stops: readonly ImpactStop[]): {
+  failure: Failure;
+  settled_by: Record<string, string>;
+} {
+  let ruling: { stop: string; received: Received } | null = null;
+  for (const { id, failed_corrected: received } of stops)
+    if (received !== null && (!ruling || received > ruling.received))
+      ruling = { stop: id, received };
+  const said = new Set<FailedAnswer>();
+  const settled_by: Record<string, string> = {};
+  for (const { id, failed, failed_received } of stops.flatMap((stop) => [
+    stop,
+    ...stop.accounts,
+  ]))
+    if (
+      ruling &&
+      id !== ruling.stop &&
+      failed_received !== null &&
+      failed_received < ruling.received
+    )
+      settled_by[id] = ruling.stop;
+    else said.add(failed);
+  const failure = said.has("yes")
+    ? said.has("no")
+      ? "disputed"
+      : "yes"
+    : said.has("no")
+      ? "no"
+      : "unknown";
+  return { failure, settled_by };
 }
 
 interface Interruption {
@@ -109,7 +142,7 @@ export function stopImpact(
     );
     if (within.length === 0) return [];
     const started = within.filter((each) => each.from >= start);
-    const failures = started.map((each) => failureOf(each.stops));
+    const failures = started.map((each) => failureOf(each.stops).failure);
     const count = (failure: Failure) =>
       failures.filter((each) => each === failure).length;
     return [
@@ -126,6 +159,10 @@ export function stopImpact(
         unknown_failures: count("unknown"),
         disputed_failures: count("disputed"),
         stop_ids: within.flatMap((each) => each.stops.map(({ id }) => id)),
+        settled_by: Object.assign(
+          {},
+          ...within.map((each) => failureOf(each.stops).settled_by),
+        ),
       },
     ];
   });

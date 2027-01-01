@@ -9,6 +9,7 @@ import {
   savedStopReasons,
   wasNowOf,
 } from "../src/index.ts";
+import type { FailedAnswer } from "../src/stop-answers.ts";
 import { type ImpactStop, stopImpact } from "../src/stop-impact.ts";
 
 const id = (n: number) =>
@@ -181,7 +182,8 @@ describe("affected assets, their impact and their failures", () => {
     stopped_at: at(0),
     restarted_at: at(20),
     failed: "unknown",
-    failed_corrected_at: null,
+    failed_received: BigInt(n),
+    failed_corrected: null,
     accounts: [],
     ...over,
   });
@@ -221,7 +223,11 @@ describe("affected assets, their impact and their failures", () => {
   });
 
   it("confirms nothing two people answered differently, until a correction settles it", () => {
-    const against = { failed: "no" as const, reached_at: at(25) };
+    const against = {
+      id: id(200),
+      failed: "no" as const,
+      failed_received: 25n,
+    };
     const open = stopImpact(
       [stop(1, { failed: "yes", accounts: [against] })],
       within,
@@ -233,13 +239,100 @@ describe("affected assets, their impact and their failures", () => {
         stop(1, {
           failed: "yes",
           accounts: [against],
-          failed_corrected_at: at(40),
+          failed_received: 40n,
+          failed_corrected: 40n,
         }),
       ],
       within,
     );
     assert.equal(settled.confirmed_failures, 1);
     assert.equal(settled.disputed_failures, 0);
+  });
+
+  const counts = (...stops: ImpactStop[]) => {
+    const seen = stopImpact(stops, within);
+    return [
+      seen.confirmed_failures,
+      seen.disputed_failures,
+      seen.unknown_failures,
+      seen.assets[0]?.settled_by,
+    ];
+  };
+  const corrected = (n: number, failed: FailedAnswer, received: bigint) =>
+    stop(n, { failed, failed_received: received, failed_corrected: received });
+  const overlapping = (failed: FailedAnswer, received: bigint) =>
+    stop(2, {
+      failed,
+      failed_received: received,
+      stopped_at: at(10),
+      restarted_at: at(30),
+    });
+
+  it("lets a correction settle what Hum had by then, on every overlapping stop and account", () => {
+    const by = { [id(102)]: id(101) };
+    for (const [failed, said, seen] of [
+      ["no", "yes", [0, 0, 0]],
+      ["yes", "no", [1, 0, 0]],
+      ["unknown", "yes", [0, 0, 1]],
+    ] as const)
+      assert.deepEqual(
+        counts(corrected(1, failed, 40n), overlapping(said, 25n)),
+        [...seen, by],
+      );
+    const account = {
+      id: id(200),
+      failed: "yes" as const,
+      failed_received: 26n,
+    };
+    assert.deepEqual(
+      counts(corrected(1, "no", 40n), {
+        ...overlapping("no", 25n),
+        accounts: [account],
+      }),
+      [0, 0, 0, { ...by, [id(200)]: id(101) }],
+    );
+    // An answer after it counts beside it: one that differs is a dispute.
+    assert.deepEqual(
+      counts(corrected(1, "no", 40n), {
+        ...overlapping("no", 25n),
+        accounts: [{ ...account, failed_received: 41n }],
+      }),
+      [0, 1, 0, by],
+    );
+    assert.deepEqual(counts(corrected(1, "no", 40n), overlapping("yes", 41n)), [
+      0,
+      1,
+      0,
+      {},
+    ]);
+  });
+
+  it("goes by the later of two corrections that disagree", () => {
+    const other = (received: bigint) => ({
+      ...overlapping("yes", received),
+      failed_corrected: received,
+    });
+    assert.deepEqual(counts(corrected(1, "no", 40n), other(50n)), [
+      1,
+      0,
+      0,
+      { [id(101)]: id(102) },
+    ]);
+    assert.deepEqual(counts(corrected(1, "no", 60n), other(50n)), [
+      0,
+      0,
+      0,
+      { [id(102)]: id(101) },
+    ]);
+  });
+
+  it("never lets a correction reach a stop apart from it", () => {
+    const apart = {
+      ...overlapping("yes", 25n),
+      stopped_at: at(21),
+      restarted_at: at(30),
+    };
+    assert.deepEqual(counts(corrected(1, "no", 40n), apart), [1, 0, 0, {}]);
   });
 
   it("clips to the dates, and counts a failure only where it started", () => {
