@@ -12,6 +12,7 @@ import {
   closeOutShown,
   closeOutStateOf,
   completeWithCloseOut,
+  confirmCloseOut,
   confirmCloseOutDraft,
   dismissCloseOutDraft,
   logTime,
@@ -444,6 +445,58 @@ describe("close-out from a note on the phone (#165)", () => {
       assert.equal(s.draftOpen, false, settled);
       assert.equal(s.ready, true, settled);
     }
+  });
+
+  it("hides an open draft once a pull says AI is off, closes by hand offline, and offers it again after", () => {
+    for (const open of ["drafting", "ready"]) {
+      const store = phone([], [timeOnly, draft(open)]);
+      recordNote(store);
+      assert.equal(closeOutDraftShown(store, ORDER), null, open);
+      assert.deepEqual(
+        [
+          confirmCloseOutDraft(store, WO, {}),
+          dismissCloseOutDraft(store, ORDER),
+        ],
+        [
+          { ok: false, problem: "no_draft" },
+          { ok: false, problem: "no_draft" },
+        ],
+      );
+      const s = state(store);
+      assert.deepEqual(
+        [s.draftOpen, s.draftPending, s.ready],
+        [false, false, true],
+        open,
+      );
+      const byHand = { key: "other", text: "Perished seal" };
+      assert.equal(saveCloseOut(store, WO, { cause: byHand }).ok, true);
+      assert.equal(
+        confirmCloseOut(store, ORDER, closeOutShown(store, ORDER)).ok,
+        true,
+      );
+      assert.deepEqual(closeOutShown(store, ORDER)?.cause, byHand);
+      assert.equal(closeOutShown(store, ORDER)?.problem, null);
+      const closing = moveWithCloseOut(store, WO, close, holds(store), now());
+      assert.equal(closing.ok, true, JSON.stringify(closing));
+
+      store.applyPull({
+        sites: [SITE],
+        pages: [{ site_id: SITE, cursor: "c2", more: false, rows: [] }],
+        close_out_drafting: [SITE],
+      });
+      assert.equal(closeOutDraftShown(store, ORDER)?.state, open);
+    }
+    for (const decided of ["confirmed", "dismissed"])
+      assert.equal(
+        closeOutDraftShown(phone([], [draft(decided)]), ORDER)?.state,
+        decided,
+        "what was decided stays readable",
+      );
+    // An older Hum says nothing of AI: the draft holds Close as before.
+    assert.equal(
+      state(phone(undefined, [timeOnly, draft("ready")])).draftOpen,
+      true,
+    );
   });
 });
 

@@ -20,7 +20,9 @@ describe("a close-out draft", () => {
     setAi(f.h.appPool, f.h.admin, f.site.id, change);
 
   before(async () => {
-    f = await setUpDrafts({ ai: false });
+    f = await setUpDrafts();
+    // Hum's own try on each recording fails, so the one asked for here counts.
+    f.reply.next = "unreachable";
     // So that only a draft could hold Close.
     await noCloseOutRequired(f.h.pool, f.site.id);
   });
@@ -107,11 +109,22 @@ describe("a close-out draft", () => {
     assert.equal((await drafted(wo))?.state, "ready");
   });
 
-  it("from before AI went off stays for its reader to decide, since Close waits on them", async () => {
+  it("from before AI went off is hidden from its reader too, holds nothing, and can still be set aside", async () => {
     const wo = await recorded();
     assert.equal((await drafted(wo))?.state, "ready");
     await set({ mode: "off" });
-    assert.equal((await f.draftOf(wo))?.state, "ready");
+    assert.equal(await f.draftOf(wo), null);
+    assert.equal(
+      await count(
+        f.h.pool,
+        "SELECT count(*) AS n FROM closeout_draft WHERE id = $1 AND state = 'ready'",
+        [wo],
+      ),
+      1,
+      "kept",
+    );
+    // A phone that held it may have "Dismiss and type instead" queued: that is
+    // the person's own decision, and it takes nothing from the draft.
     const dismissed = await f.call(
       "Dana",
       "POST",

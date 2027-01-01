@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type ActorTx,
+  createRecord,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import {
   type DraftPartCandidate,
   type DraftPartMatch,
@@ -38,7 +44,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
-import { type AiGateway, isAiOff, stillUsable } from "./ai.ts";
+import { type AiGateway, holdAiSettings, isAiOff, stillUsable } from "./ai.ts";
 import type { PagesOf, PagesProblem } from "./document-pages.ts";
 import { manualPages, pagesToRead, siteHistory } from "./pm-ai-context.ts";
 import type { createPmsService, PmError } from "./pms.ts";
@@ -429,6 +435,24 @@ export function createPmDraftsService({
     };
   }
 
+  /**
+   * Whether a draft waits unseen: nobody decided it, and AI or PM drafting is
+   * off at its site (#1800). It is kept as it is, for when AI is back on.
+   */
+  const hidden = async (db: Db, row: DraftRow) =>
+    row.state === "ready" && !(await gateway.ready(row.site_id, feature, db));
+
+  /** `decide` with the site's AI settings held from before any other lock. */
+  const deciding = <T>(
+    person: string,
+    site: string,
+    decide: (tx: ActorTx) => Promise<T>,
+  ) =>
+    withActor(pool, person, async (tx) => {
+      await holdAiSettings(tx.client, site);
+      return decide(tx);
+    });
+
   /** Locks a draft as its decider last saw it, or says why it moved on. */
   async function lockDraft(
     client: PoolClient,
@@ -442,24 +466,27 @@ export function createPmDraftsService({
     const row = await readDraft(client, site, id);
     if (!row) return { error: "not_found" };
     if (row.state !== "ready") return { error: "pm_draft_decided" };
+    if (await hidden(client, row)) return { error: "not_found" };
     return row.decisions.length === revision
       ? { row }
       : { error: "pm_draft_changed" };
   }
 
   return {
-    /** The drafts waiting for review, and whether this person can ask for one. */
+    /** The drafts waiting for review, none while AI is off, and whether this person can ask for one. */
     async list(person: string, site: string) {
       const held = await reader(pool, person, site);
       if (!held) return { error: "not_found" as const };
-      const result = await pool.query<DraftRow>(
-        `${DRAFT_SELECT} WHERE d.site_id = $1 AND d.state = 'ready' ORDER BY d.created_at DESC`,
-        [site],
-      );
+      const on = await gateway.ready(site, feature);
+      const result = on
+        ? await pool.query<DraftRow>(
+            `${DRAFT_SELECT} WHERE d.site_id = $1 AND d.state = 'ready' ORDER BY d.created_at DESC`,
+            [site],
+          )
+        : { rows: [] };
       return {
         from_documents: true,
-        available:
-          mayDo(held, "buildPms") && (await gateway.ready(site, feature)),
+        available: mayDo(held, "buildPms") && on,
         drafts: result.rows.map((row) => {
           const fields = fieldsOf(row);
           return {
@@ -482,7 +509,7 @@ export function createPmDraftsService({
     async detail(person: string, site: string, id: string) {
       const held = await reader(pool, person, site);
       const row = held && (await readDraft(pool, site, id));
-      return row
+      return row && !(await hidden(pool, row))
         ? { draft: await view(pool, row, held) }
         : { error: "not_found" as const };
     },
@@ -647,7 +674,11 @@ export function createPmDraftsService({
           }
           return { id: made.id };
         });
-        return "id" in kept ? this.detail(person, site, kept.id) : kept;
+        if (!("id" in kept)) return kept;
+        const shown = await this.detail(person, site, kept.id);
+        return "draft" in shown || (await gateway.ready(site, feature))
+          ? shown
+          : none("ai_off");
       } catch (err) {
         if (
           err instanceof pg.DatabaseError &&
@@ -660,7 +691,7 @@ export function createPmDraftsService({
 
     /** One person's `confirm`, `edit`, `clear` or `undo` on one field. */
     async decide(person: string, site: string, id: string, raw: unknown) {
-      return withActor(pool, person, async (tx) => {
+      return deciding(person, site, async (tx) => {
         const who = await builder(tx.client, person, site);
         if ("error" in who) return who;
         if (!object(raw)) return bad("decision");
@@ -728,7 +759,7 @@ export function createPmDraftsService({
     async approve(person: string, site: string, id: string, raw: unknown) {
       const pmId = randomUUID();
       try {
-        await withActor(pool, person, async (tx) => {
+        await deciding(person, site, async (tx) => {
           const who = await builder(tx.client, person, site);
           if ("error" in who) throw new Refused(who);
           if (!object(raw)) throw new Refused(bad("draft"));
@@ -827,7 +858,7 @@ export function createPmDraftsService({
 
     /** Ends the draft with no PM, and why. */
     async reject(person: string, site: string, id: string, raw: unknown) {
-      return withActor(pool, person, async (tx) => {
+      return deciding(person, site, async (tx) => {
         const who = await builder(tx.client, person, site);
         if ("error" in who) return who;
         if (

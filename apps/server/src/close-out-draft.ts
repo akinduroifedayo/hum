@@ -11,6 +11,7 @@ import {
   closeOutAiFieldOf,
   closeOutDraftOf,
   type DraftFailure,
+  draftHoldsClose,
   livePicks,
   MAX_DRAFT_PHOTO_BYTES,
   MAX_DRAFT_RECORDING_BYTES,
@@ -70,6 +71,64 @@ export interface CloseOutDraftsService {
   idle(): Promise<void>;
 }
 
+/**
+ * SQL on a `closeout_draft` row: undecided, though its work was Closed since.
+ * Only a hidden draft lets go of Close, so someone finished the work by hand
+ * without it. It is never offered again, not even when the work is reopened:
+ * it was drafted for a close-out that someone has written since (#1800).
+ */
+const outlivedSql = (draft: string) =>
+  `(${draft}.state IN ('drafting', 'ready') AND EXISTS (
+    SELECT 1 FROM work_order_event e WHERE e.work_order_id = ${draft}.id
+      AND e.kind = 'closed' AND e.sync_seq > ${draft}.sync_seq))`;
+
+/**
+ * Why a draft is hidden, or null: nobody has decided it, and AI or Structured
+ * close-out is off at its site, or its work was Closed without it. A hidden
+ * draft is kept as it is. It is shown to no one, holds nothing and can't be
+ * confirmed. To act on the answer, hold the site's AI settings first.
+ */
+export async function draftHidden(
+  db: Db,
+  draft: CloseOutDraft | null,
+  drafting: CloseOutDrafting,
+): Promise<"ai_off" | "outlived" | null> {
+  if (!draft || !draftHoldsClose(draft.state)) return null;
+  if (!(await drafting(draft.site_id, db))) return "ai_off";
+  const outlived = await db.query(
+    `SELECT 1 FROM closeout_draft d WHERE d.id = $1 AND ${outlivedSql("d")}`,
+    [draft.id],
+  );
+  return outlived.rowCount ? "outlived" : null;
+}
+
+/** The work order's draft as people may see it: null for a hidden one. */
+export async function shownDraft(
+  db: Db,
+  workOrderId: string,
+  drafting: CloseOutDrafting,
+): Promise<CloseOutDraft | null> {
+  const draft = await readDraft(db, workOrderId);
+  return (await draftHidden(db, draft, drafting)) ? null : draft;
+}
+
+/** The hidden drafts at a site, by id, in order. */
+export async function hiddenDraftsAt(
+  db: Db,
+  siteId: string,
+  drafts: boolean,
+): Promise<string[]> {
+  const res = await db.query<{ id: string }>(
+    `SELECT d.id FROM closeout_draft d
+     WHERE d.site_id = $1 AND d.state IN ('drafting', 'ready')
+       AND (NOT $2::boolean OR ${outlivedSql("d")})
+     ORDER BY d.id`,
+    [siteId, drafts],
+  );
+  return res.rows.map(({ id }) => id);
+}
+
+/** The draft as stored, hidden or not. What people get is `shownDraft`. */
 export async function readDraft(
   db: Db,
   workOrderId: string,
@@ -329,6 +388,9 @@ export function createCloseOutDrafts({
         );
         const row = current.rows[0];
         if (row?.state !== "drafting" || row.version !== job.version) return;
+        const draft = await readDraft(tx.client, job.workOrderId);
+        if ((await draftHidden(tx.client, draft, drafting)) === "outlived")
+          return;
         await updateRecord(
           tx,
           "closeout_draft",
@@ -338,7 +400,7 @@ export function createCloseOutDrafts({
             : result,
         );
         if (result.state === "failed")
-          await closeIfAutomatic(tx, job.workOrderId);
+          await closeIfAutomatic(tx, job.workOrderId, drafting);
       });
     } catch (err) {
       if (err instanceof pg.DatabaseError && err.code === "P0001") return;
@@ -467,6 +529,14 @@ export function createCloseOutDrafts({
         const draft = await readDraft(tx.client, workOrderId);
         if (draft?.state === "dismissed" || draft?.state === "confirmed")
           return { error: "work_order_closeout_draft_decided" } as const;
+        const hidden = await draftHidden(tx.client, draft, drafting);
+        if (hidden)
+          return {
+            error:
+              hidden === "ai_off"
+                ? "work_order_closeout_draft_ai_off"
+                : "work_order_closeout_draft_missing",
+          } as const;
         const note = await newestRecording(tx.client, workOrderId);
         if (!note)
           return { error: "work_order_closeout_draft_missing" } as const;
@@ -492,6 +562,7 @@ export function createCloseOutDrafts({
         `SELECT d.id, d.source_media_id FROM closeout_draft d
          JOIN work_order w ON w.id = d.id
          WHERE d.state = 'drafting' AND d.updated_at < $1
+           AND NOT ${outlivedSql("d")}
            AND w.status NOT IN ('closed', 'cancelled')
          ORDER BY d.updated_at LIMIT 50`,
         [new Date(now() - DRAFT_STALE_MS)],

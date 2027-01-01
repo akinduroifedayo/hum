@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createCipheriv,
   createDecipheriv,
@@ -5,6 +6,7 @@ import {
   createHmac,
   randomBytes,
 } from "node:crypto";
+import { subscribe } from "node:diagnostics_channel";
 import fs from "node:fs";
 import { isIP } from "node:net";
 import {
@@ -681,6 +683,25 @@ export interface AiReceipt {
   sha256: string;
 }
 
+/**
+ * Node's fetch says when a request's last byte has gone to the network, which
+ * comes before its headers do and is where the disclosure ends: from then on a
+ * switch-off can't take it back. `leaving` runs the callback of the request
+ * started inside it. Should Node ever stop saying so, a send holds the
+ * settings until the headers, as it does for any other `fetch`.
+ */
+const leaving = new AsyncLocalStorage<() => void>();
+const left = new WeakMap<object, () => void>();
+type Told = { request: { method?: string } };
+subscribe("undici:request:create", (told) => {
+  const { request } = told as Told;
+  const say = leaving.getStore();
+  if (say && request.method === "POST") left.set(request, say);
+});
+subscribe("undici:request:bodySent", (told) =>
+  left.get((told as Told).request)?.(),
+);
+
 /** The only way AI feature code reaches a provider. Nothing in the browser calls it. */
 export interface AiGateway {
   /**
@@ -830,7 +851,8 @@ export function createAiGateway({
       }
 
       const answered = await withActor<
-        { response: Response; receipt: AiReceipt; period: string } | Unsent
+        | { response: Promise<Response>; receipt: AiReceipt; period: string }
+        | Unsent
       >(pool, "system:ai", async ({ client }) => {
         const now = await allowed(client);
         if ("sent" in now) return now;
@@ -839,9 +861,12 @@ export function createAiGateway({
         if (still && !(await still(client)))
           return { sent: false, reason: "changed" };
         try {
-          const started = fetchImpl(
-            endpoint(policy.profile, policy.profile.request_path),
-            {
+          let went = () => {};
+          const gone = new Promise<void>((resolve) => {
+            went = resolve;
+          });
+          const response = leaving.run(went, () =>
+            fetchImpl(endpoint(policy.profile, policy.profile.request_path), {
               method: "POST",
               headers: {
                 "content-type": "application/json",
@@ -850,11 +875,14 @@ export function createAiGateway({
               body: sent,
               redirect: "error",
               signal: signal ? AbortSignal.any([signal, limit]) : limit,
-            },
+            }),
           );
-          // Their roles are held until the request has started, never for its answer.
-          const [response] = await Promise.all([
-            started,
+          // The settings are held until the whole request has gone, so nothing
+          // leaves after a switch-off, and never for the answer: a provider
+          // that says nothing must not keep an Admin waiting. Their roles are
+          // held only until it has started.
+          await Promise.all([
+            Promise.race([response, gone]),
             guarded.length > 0 && client.query("ROLLBACK TO SAVEPOINT sender"),
           ]);
           return {
@@ -870,14 +898,16 @@ export function createAiGateway({
         }
       });
       if ("sent" in answered) return answered;
-      const { response, receipt, period } = answered;
+      const { receipt, period } = answered;
+      const response = await answered.response.catch(() => null);
+      if (!response) return { sent: false, reason: "unreachable" };
       const answer = {
         sent: true as const,
         status: response.status,
         body: await response.json().catch(() => null),
         receipt,
       };
-      // The settings were held only until the headers came. What may not be
+      // The settings were held only until the request had gone. What may not be
       // shown from here on is dropped, and nothing of it is logged.
       const recheck = async (client: PoolClient): Promise<Unsent | null> => {
         const now = await allowed(client, true);

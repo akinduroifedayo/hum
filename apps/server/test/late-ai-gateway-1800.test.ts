@@ -1,14 +1,23 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { updateRecord, withActor } from "@hum/db";
 import {
   aiWithheld,
-  type createAiGateway,
+  createAiGateway,
   createAiService,
   parseAiConfig,
   stillUsable,
 } from "../src/ai.ts";
-import { gatedAi, MANAGED, type Moment, setAi } from "./late-ai-race.ts";
+import {
+  gatedAi,
+  MANAGED,
+  type Moment,
+  setAi,
+  whileSwitching,
+} from "./late-ai-race.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 // An answer that comes back after AI was switched off (#1800), at the gateway
@@ -271,6 +280,124 @@ describe("AI goes off after the headers", () => {
       ),
     );
     assert.equal(reasonOf(await askAsSam(session)), "not_allowed");
+  });
+});
+
+describe("a provider that takes the request and sends no headers", () => {
+  /** A real provider over HTTP, with Node's own fetch. It answers when told. */
+  async function slowProvider() {
+    const got: string[] = [];
+    const waiting: ServerResponse[] = [];
+    const server = createServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      got.push(body);
+      waiting.push(res);
+      server.emit("taken");
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const id = "slow-model";
+    const gateway = createAiGateway({
+      pool: h.appPool,
+      config: parseAiConfig(
+        {
+          local_servers: [
+            {
+              id,
+              label: id,
+              base_url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+              check_path: "/check",
+              request_path: "/run",
+              no_training: true,
+            },
+          ],
+        },
+        { HUM_AI_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") },
+      ),
+    });
+    await withActor(h.appPool, h.admin, async (tx) => {
+      const { rows } = await tx.client.query<{ id: string }>(
+        "SELECT id FROM site_ai_setting WHERE site_id = $1",
+        [site],
+      );
+      await updateRecord(tx, "site_ai_setting", rows[0]?.id ?? "", {
+        mode: "local",
+        slot_mode: "local",
+        profile_id: id,
+        profile_label: id,
+      });
+    });
+    return {
+      got,
+      // Larger than what a network takes at once, as a recording is.
+      ask: () =>
+        gateway.send(site, "ask_hum", { question: "Why? ".repeat(3000) }),
+      taken: () => once(server, "taken"),
+      answer: () => {
+        for (const res of waiting.splice(0)) res.end(JSON.stringify(ANSWER));
+      },
+      close: () => {
+        server.closeAllConnections();
+        server.close();
+      },
+    };
+  }
+
+  it("doesn't keep a switch-off waiting, and its answer is withheld", async () => {
+    const provider = await slowProvider();
+    try {
+      for (const [off, on, reason] of [
+        [{ mode: "off" }, { mode: "local" }, "site_off"],
+        [
+          { features: { ask_hum: false } },
+          { features: { ask_hum: true } },
+          "feature_off",
+        ],
+      ] as const) {
+        const taken = provider.taken();
+        const asked = provider.ask();
+        await taken;
+        // The provider answers only after the switch is saved.
+        await set(off);
+        provider.answer();
+        assert.deepEqual(await asked, { sent: false, reason });
+        await set(on);
+      }
+      const taken = provider.taken();
+      const asked = provider.ask();
+      await taken;
+      await set({ mode: "off" });
+      await set({ mode: "local" });
+      provider.answer();
+      assert.equal(reasonOf(await asked), "withheld", "on again meanwhile");
+
+      const again = provider.taken();
+      const fresh = provider.ask();
+      await again;
+      provider.answer();
+      assert.equal(reasonOf(await fresh), "sent");
+      assert.equal(provider.got.length, 4);
+    } finally {
+      provider.close();
+    }
+  });
+
+  it("gets nothing when the switch is saved first", async () => {
+    const provider = await slowProvider();
+    try {
+      for (const [off, reason] of [
+        [{ mode: "off" }, "site_off"],
+        [{ mode: "on", features: { ask_hum: false } }, "feature_off"],
+      ] as const)
+        assert.deepEqual(
+          await whileSwitching(h.pool, h.admin, site, off, provider.ask),
+          { sent: false, reason },
+        );
+      assert.deepEqual(provider.got, []);
+    } finally {
+      provider.close();
+    }
   });
 });
 

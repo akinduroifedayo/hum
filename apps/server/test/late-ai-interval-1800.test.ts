@@ -6,7 +6,13 @@ import type { Role } from "@hum/session";
 import { sweepIntervalProposals } from "../src/pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "../src/pm-interval-proposal.ts";
 import { createPmsService, runPmSweep } from "../src/pms.ts";
-import { gatedAi, neverLate, setAi } from "./late-ai-race.ts";
+import {
+  beforeSwitching,
+  gatedAi,
+  neverLate,
+  setAi,
+  whileSwitching,
+} from "./late-ai-race.ts";
 import {
   count,
   noCloseOutRequired,
@@ -215,5 +221,53 @@ describe("an interval proposal", () => {
     });
     assert.equal(edited.interval_days, 12);
     await set({ mode: "on" });
+  });
+
+  it("is refused when the switch is saved first, and approved when the approval is", async () => {
+    const proposals = createPmIntervalProposalsService({
+      pool: h.appPool,
+      gateway: ai.gateway,
+      pms: createPmsService(h.appPool, () => clock.getTime()),
+    });
+    const planner = people.get("Planner")?.id ?? "";
+    const stored = async (id: string) =>
+      (
+        await h.pool.query("SELECT * FROM pm_interval_proposal WHERE id = $1", [
+          id,
+        ])
+      ).rows[0];
+    for (const off of [
+      { mode: "off" },
+      { mode: "on", features: { pm_interval_proposals: false } },
+    ] as const) {
+      await set({ mode: "on", features: { pm_interval_proposals: true } });
+      const pm = await steadyPm();
+      assert.equal(await look(), 1);
+      const found = await proposals.waiting(planner, site, pm);
+      assert.ok("proposal" in found && found.proposal);
+      const { id } = found.proposal;
+      const before = await stored(id);
+      const approve = () => proposals.approve(planner, site, pm, id);
+      const dismiss = () =>
+        proposals.dismiss(planner, site, pm, id, { reason: "Not now" });
+      for (const act of [approve, dismiss]) {
+        assert.deepEqual(
+          await whileSwitching<object>(h.pool, h.admin, site, off, act),
+          { error: "not_found" },
+        );
+        assert.deepEqual(await stored(id), before);
+        await set({ mode: "on", features: { pm_interval_proposals: true } });
+      }
+      const { answer, waited } = await beforeSwitching<object>(
+        h.pool,
+        ["SELECT 1 FROM pm WHERE id = $1 FOR UPDATE", [pm]],
+        approve,
+        () => set(off),
+      );
+      assert.ok(!("error" in answer), JSON.stringify(answer));
+      assert.ok(waited, "the switch waits for the whole of it");
+      assert.equal((await stored(id)).state, "approved");
+    }
+    await set({ mode: "on", features: { pm_interval_proposals: true } });
   });
 });

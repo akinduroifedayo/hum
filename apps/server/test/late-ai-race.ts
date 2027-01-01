@@ -96,7 +96,7 @@ export const setAi = (
   admin: string,
   site: string,
   change: {
-    mode?: "on" | "off";
+    mode?: "on" | "off" | "local";
     features?: Partial<Record<AiFeature, boolean>>;
   },
 ) =>
@@ -195,4 +195,81 @@ export async function neverLate(caller: Caller) {
   }
   await check("asked afresh", true);
   assert.deepEqual(late, []);
+}
+
+/** Whether `n` queries came to wait for a lock here before `task` was over. Each look is a round trip, never a sleep. */
+async function waiting(
+  pool: Pool,
+  n: number,
+  task: Promise<unknown>,
+): Promise<boolean> {
+  let over = false;
+  const end = () => {
+    over = true;
+  };
+  task.then(end, end);
+  for (let looks = 0; looks < 20_000 && !over; looks += 1) {
+    const { rows } = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    if ((rows[0]?.n ?? 0) >= n) return true;
+  }
+  assert.ok(over, "nobody waited for a lock");
+  return false;
+}
+
+/** Runs `act` while an Admin's switch holds the AI settings, unsaved; then saves it. */
+export async function whileSwitching<T>(
+  pool: Pool,
+  admin: string,
+  site: string,
+  off: { mode: "on" | "off"; features?: Partial<Record<AiFeature, boolean>> },
+  act: () => Promise<T>,
+): Promise<T> {
+  let acting: Promise<T> | undefined;
+  await withActor(pool, admin, async ({ client }) => {
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [`ai_setting:${site}`],
+    );
+    await client.query(
+      `UPDATE site_ai_setting SET mode = $2, features = features || $3::jsonb
+       WHERE site_id = $1`,
+      [site, off.mode, JSON.stringify(off.features ?? {})],
+    );
+    acting = act();
+    await waiting(pool, 1, acting);
+  });
+  return acting as Promise<T>;
+}
+
+/**
+ * Starts `act`, stops it at a row `lock` holds, and starts the switch. Gives
+ * what `act` answered, and whether the switch had to wait for it.
+ */
+export async function beforeSwitching<T>(
+  pool: Pool,
+  lock: [sql: string, params: unknown[]],
+  act: () => Promise<T>,
+  off: () => Promise<unknown>,
+): Promise<{ answer: T; waited: boolean }> {
+  const holder = await pool.connect();
+  let acting: Promise<T>;
+  let switching: Promise<unknown>;
+  let waited = false;
+  try {
+    await holder.query("BEGIN");
+    await holder.query(...lock);
+    acting = act();
+    await waiting(pool, 1, acting);
+    switching = off();
+    waited = await waiting(pool, 2, switching);
+  } finally {
+    await holder.query("COMMIT");
+    holder.release();
+  }
+  const answer = await acting;
+  await switching;
+  return { answer, waited };
 }
