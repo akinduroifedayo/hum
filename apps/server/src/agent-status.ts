@@ -20,6 +20,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, heldList, mayDo, rolesAt } from "./access.ts";
 import type { StoredValues } from "./agent-fields.ts";
+import type { CloseOutDrafting } from "./close-out.ts";
 import { storedStatus } from "./key-status.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import { crewsOf } from "./schedule.ts";
@@ -201,6 +202,7 @@ export async function runMove(
   id: string,
   move: StatusMove,
   now: () => number,
+  drafting: CloseOutDrafting,
   expected?: number,
   program?: string,
 ) {
@@ -227,6 +229,7 @@ export async function runMove(
     undefined,
     null,
     now,
+    drafting,
   );
   if ("error" in result && result.error === "wrong_site")
     return { error: "not_found" } as const;

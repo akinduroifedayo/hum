@@ -3,13 +3,21 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
+  AGENT_WRITES_HEADER,
+  agentWrites,
   type CloseOutValues,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
+  parseAgentProposalAnswer,
+  parseAgentProposalDecision,
+  parseAgentProposalDetail,
+  parseAgentWithKey,
 } from "@hum/session";
 import { type Change, mediaDigest, sha256 } from "@hum/sync";
+import { runMove } from "../src/agent-status.ts";
 import { createAiGateway } from "../src/ai.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
   type DraftFixture,
   GOOD_ANSWER,
@@ -36,9 +44,10 @@ const EMPTY: CloseOutValues = {
 
 describe("an open AI draft holds Close (#165)", () => {
   let f: DraftFixture;
+  let clock = Date.now();
 
   before(async () => {
-    f = await setUpDrafts();
+    f = await setUpDrafts({ now: () => clock });
     await withActor(f.h.pool, "system:migration", (tx) =>
       createRecord(tx, "site_closeout_setting", {
         site_id: f.site.id,
@@ -138,6 +147,195 @@ describe("an open AI draft holds Close (#165)", () => {
     const closed = await move("Supervisor", wo, "close", "complete");
     assert.equal(closed.status, 200, JSON.stringify(closed.body));
     assert.equal(closed.body.work_order?.status, "closed");
+  });
+
+  async function closeProposal() {
+    await f.feature(true);
+    const wo = await f.inProgress();
+    await f.record(wo);
+    assert.equal((await f.draftOf(wo))?.state, "ready");
+    assert.equal(
+      (await move("Dana", wo, "complete", "in_progress")).status,
+      200,
+    );
+
+    const admin = await f.h.signIn(f.h.admin);
+    const added = await f.call(
+      "Supervisor",
+      "POST",
+      "/api/agents",
+      {
+        kind: "agent",
+        name: "Gripper Log",
+        acts_for_id: null,
+        sites: [{ site_id: f.site.id, roles: ["Supervisor"] }],
+        company_role: null,
+      },
+      f.h.bearer(admin.token),
+    );
+    assert.equal(added.status, 201);
+    const { key } = parseAgentWithKey(added.body);
+
+    await f.feature(false);
+    const offered = await f.call(
+      "Supervisor",
+      "POST",
+      `/api/work-orders/${wo}/close`,
+      { from: "complete", reason: "Gripper seal replaced" },
+      { authorization: `Bearer ${key.key}`, "x-hum-request-id": randomUUID() },
+    );
+    assert.equal(offered.status, 202, JSON.stringify(offered.body));
+    const id = parseAgentProposalAnswer(offered.body).proposal.id;
+    const path = `/api/agent-proposals/${id}`;
+    const reads = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
+    const view = async () => {
+      const res = await f.call("Supervisor", "GET", path, undefined, reads);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return parseAgentProposalDetail(res.body).proposal;
+    };
+    const confirm = async () =>
+      f.call(
+        "Supervisor",
+        "POST",
+        `${path}/confirm`,
+        { seen: (await view()).seen },
+        reads,
+      );
+    const undo = () => f.call("Supervisor", "POST", `${path}/undo`, {}, reads);
+    const saved = async () =>
+      (
+        await f.h.pool.query(
+          `SELECT w.status, w.field_versions->'status' AS status_version,
+                d.state AS draft, p.status AS proposal, p.pending, p.returned_as
+         FROM work_order w JOIN closeout_draft d ON d.id=w.id
+         JOIN agent_proposal p ON p.work_order_id=w.id
+         WHERE w.id=$1 AND p.id=$2`,
+          [wo, id],
+        )
+      ).rows[0];
+    return { wo, view, confirm, undo, saved };
+  }
+
+  it("refuses authenticated proposal Confirm like human Close when drafting is enabled", async (t) => {
+    const proposal = await closeProposal();
+    await f.feature(true);
+    const before = await proposal.saved();
+    const human = await move("Supervisor", proposal.wo, "close", "complete");
+    const shown = (await proposal.view()).move;
+    const confirmed = await proposal.confirm();
+    const after = await proposal.saved();
+    t.diagnostic(
+      JSON.stringify({
+        before,
+        human: {
+          status: human.status,
+          error: human.body.error,
+        },
+        shown,
+        confirm: {
+          status: confirmed.status,
+          error: confirmed.body.error,
+        },
+        after,
+      }),
+    );
+    assert.equal(human.status, 409);
+    assert.equal(human.body.error, "work_order_closeout_unconfirmed");
+    assert.equal(confirmed.status, human.status);
+    assert.equal(confirmed.body.error, human.body.error);
+    assert.equal(shown?.blocked_code, human.body.error);
+    assert.deepEqual(after, before);
+  });
+
+  it("rechecks drafting after Undo and allows Close with drafting off", async (t) => {
+    t.after(() => f.feature(true));
+    const proposal = await closeProposal();
+    const before = await proposal.saved();
+    const confirmed = await proposal.confirm();
+    assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+    const held = parseAgentProposalDecision(confirmed.body).proposal;
+    assert.equal(held.final, false);
+    assert.ok(held.undo_until);
+    const during = await proposal.saved();
+    assert.deepEqual(during, { ...before, pending: "confirm" });
+    assert.equal(await f.h.agentProposals.finalizeDue(), 0);
+
+    await f.feature(true);
+    const human = await move("Supervisor", proposal.wo, "close", "complete");
+    assert.equal(human.status, 409);
+    assert.equal(human.body.error, "work_order_closeout_unconfirmed");
+    clock += REVIEW_UNDO_GRACE_MS + 1;
+    const expired = await proposal.undo();
+    assert.equal(expired.status, 409);
+    assert.equal(expired.body.error, "undo_too_late");
+    assert.equal(await f.h.agentProposals.finalizeDue(), 1);
+    const after = await proposal.saved();
+    const shown = (await proposal.view()).move;
+    t.diagnostic(
+      JSON.stringify({
+        before,
+        during,
+        undoUntil: held.undo_until,
+        human: {
+          status: human.status,
+          error: human.body.error,
+        },
+        expired,
+        after,
+        shown,
+      }),
+    );
+    assert.deepEqual(after, { ...before, returned_as: human.body.error });
+    assert.equal(shown?.blocked_code, human.body.error);
+    assert.equal(shown?.returned, shown?.blocked);
+
+    await f.feature(false);
+    const retried = await proposal.confirm();
+    assert.equal(retried.status, 200, JSON.stringify(retried.body));
+    clock += REVIEW_UNDO_GRACE_MS + 1;
+    assert.equal(await f.h.agentProposals.finalizeDue(), 1);
+    const closed = await proposal.saved();
+    t.diagnostic(JSON.stringify({ draftingOff: closed }));
+    assert.equal(closed.status, "closed");
+    assert.equal(closed.proposal, "confirmed");
+    assert.equal(closed.pending, null);
+  });
+
+  it("runMove uses the site's current drafting setting", async (t) => {
+    t.after(() => f.feature(true));
+    await f.feature(true);
+    const wo = await f.inProgress();
+    await f.record(wo);
+    assert.equal((await f.draftOf(wo))?.state, "ready");
+    assert.equal(
+      (await move("Dana", wo, "complete", "in_progress")).status,
+      200,
+    );
+    const close = () =>
+      withActor(f.h.appPool, f.id("Supervisor"), (tx) =>
+        runMove(
+          tx,
+          wo,
+          { kind: "close", from: "complete" },
+          () => clock,
+          f.h.closeOutDrafts.drafting,
+        ),
+      );
+    const enabled = await close();
+    t.diagnostic(
+      JSON.stringify({
+        draftingEnabled:
+          "error" in enabled ? enabled.error : enabled.row.status,
+        persistedStatus: await status(wo),
+      }),
+    );
+    assert.deepEqual(enabled, { error: "work_order_closeout_unconfirmed" });
+    assert.equal(await status(wo), "complete");
+
+    await f.feature(false);
+    const disabled = await close();
+    assert.ok("row" in disabled);
+    assert.equal(await status(wo), "closed");
   });
 
   it("doesn't hold Close once the draft is dismissed or failed", async () => {

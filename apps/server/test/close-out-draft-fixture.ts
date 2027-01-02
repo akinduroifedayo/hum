@@ -60,7 +60,9 @@ export type Answer = Partial<WorkOrderDetail> & {
 
 const PART = 64 * 1024;
 
-export async function setUpDrafts(options: { ai?: boolean } = {}) {
+export async function setUpDrafts(
+  options: { ai?: boolean; now?: () => number } = {},
+) {
   const reply: { next: Reply } = { next: { status: 200, body: GOOD_ANSWER } };
   const sent: Array<{ feature: string; data: Record<string, unknown> }> = [];
   let release = () => {};
@@ -78,9 +80,12 @@ export async function setUpDrafts(options: { ai?: boolean } = {}) {
       status: current === "hold" ? 200 : current.status,
     });
   };
-  const h = await startSyncHarness(
-    options.ai === false ? {} : { ai: { config: MANAGED, fetch: fakeFetch } },
-  );
+  const h = await startSyncHarness({
+    now: options.now,
+    ...(options.ai === false
+      ? {}
+      : { ai: { config: MANAGED, fetch: fakeFetch } }),
+  });
   const people = new Map<string, string>();
   const roleOf: Record<string, Role> = {
     Planner: "Planner",
