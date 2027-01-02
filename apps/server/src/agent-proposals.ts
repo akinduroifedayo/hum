@@ -2096,6 +2096,7 @@ export function createAgentProposalsService({
     id: string,
     kind: AgentProposalKind,
     call: {
+      siteId: string;
       proposed: Record<string, unknown>;
       reason: string;
       sources: unknown;
@@ -2104,6 +2105,7 @@ export function createAgentProposalsService({
     const row = await readProposal(pool, id);
     if (!row) return null;
     if (
+      row.site_id !== call.siteId ||
       row.agent_id !== caller.agentId ||
       row.kind !== kind ||
       !sameProposal(row, call)
@@ -2157,7 +2159,12 @@ export function createAgentProposalsService({
       location_id: locationId,
       urgency: input.urgency,
     };
-    const sent = { proposed, reason: call.reason, sources: call.sources };
+    const sent = {
+      siteId,
+      proposed,
+      reason: call.reason,
+      sources: call.sources,
+    };
     const earlier = await earlierProposal(caller, id, "create", sent);
     if (earlier) return earlier;
     const taken = await pool.query("SELECT 1 FROM work_order WHERE id = $1", [
@@ -2418,11 +2425,15 @@ export function createAgentProposalsService({
     db: Db,
     target: "asset" | "location",
     id: string,
-  ): Promise<{ by: string; code: string | null } | null> {
-    const res = await db.query<{ by: string; code: string | null }>(
+  ): Promise<{ site_id: string; by: string; code: string | null } | null> {
+    const res = await db.query<{
+      site_id: string;
+      by: string;
+      code: string | null;
+    }>(
       target === "asset"
-        ? "SELECT created_by AS by, code FROM asset WHERE id = $1"
-        : "SELECT created_by AS by, code FROM location WHERE id = $1",
+        ? "SELECT site_id, created_by AS by, code FROM asset WHERE id = $1"
+        : "SELECT site_id, created_by AS by, code FROM location WHERE id = $1",
       [id],
     );
     return res.rows[0] ?? null;
@@ -2496,7 +2507,12 @@ export function createAgentProposalsService({
       });
     }
     const fields = fieldsOf({ kind: call.kind, proposed });
-    const sent = { proposed, reason: call.reason, sources: call.sources };
+    const sent = {
+      siteId,
+      proposed,
+      reason: call.reason,
+      sources: call.sources,
+    };
     const written = (code: string | null, grants: GrantAction[]) => ({
       written: {
         target,
@@ -2513,7 +2529,9 @@ export function createAgentProposalsService({
     // A granted create sent again: its own record answers again. Reviewed, it
     // doesn't: this content may differ, and nobody would have seen it.
     if (made)
-      return made.by === caller.agentId && !reviewed("new_asset_or_location")
+      return made.site_id === siteId &&
+        made.by === caller.agentId &&
+        !reviewed("new_asset_or_location")
         ? written(made.code, ["editAssetsAndLocations"])
         : { error: "id_taken" };
     try {
