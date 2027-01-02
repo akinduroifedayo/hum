@@ -713,7 +713,7 @@ export function WorkDatesSheet({
                 />
               )}
             </View>
-            <View style={[styles.ends, large && styles.stacked]}>
+            <View style={[styles.ends, large && styles.endsStacked]}>
               {(["from", "to"] as const).map((end) => (
                 <EndField
                   key={end}
@@ -991,6 +991,8 @@ const styles = StyleSheet.create({
   dates: { gap: spacing.lg, paddingHorizontal: spacing.lg },
   presets: { flexDirection: "row", gap: spacing.sm },
   ends: { flexDirection: "row", gap: spacing.md },
+  // Each end takes the whole width, or its day would have none.
+  endsStacked: { flexDirection: "column", alignItems: "stretch" },
   endLabel: { fontWeight: "500", marginBottom: 6 },
   end: {
     flexDirection: "row",

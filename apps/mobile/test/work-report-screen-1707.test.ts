@@ -983,3 +983,25 @@ describe("a press on figures that are no longer the chosen dates’", () => {
       assert.equal(phone.store.jobs()?.kind, kind);
     });
 });
+
+describe("what the device review found", () => {
+  const DATES = "Dates, 30 Nov to 29 Dec";
+  const styleOf = (style: unknown): Record<string, unknown> =>
+    Object.assign({}, ...[style].flat(9).filter(Boolean));
+
+  for (const fontScale of [1.5, 2])
+    it(`gives From and To the sheet’s whole width, ×${fontScale}`, async () => {
+      const { drawn } = await page(phoneWork(), [DATES], {}, { fontScale });
+      for (const end of ["From", "To"]) {
+        const field = drawn.parts.find(({ props }) =>
+          String(props.label).startsWith(`${end}, `),
+        );
+        assert.ok(field, end);
+        const column = drawn.parts
+          .filter(({ path }) => field.path.startsWith(path))
+          .map(({ props }) => styleOf(props.style))
+          .findLast((style) => style.flexDirection === "column");
+        assert.equal(column?.alignItems, "stretch", end);
+      }
+    });
+});
