@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import {
   type ActorTx,
   createRecord,
@@ -369,8 +369,10 @@ describe("comments on work orders from a key (#1473)", () => {
     await addProgram("Report Bot", ["Viewer"]);
   });
   beforeEach(() => {
-    reviewSite = undefined;
     clock = Date.now();
+  });
+  afterEach(() => {
+    reviewSite = undefined;
   });
   after(() => h?.close());
 
@@ -3600,8 +3602,14 @@ describe("comments on work orders from a key (#1473)", () => {
           );
           assert.equal(forbidden.status, 403);
           assert.equal(errorOf(forbidden), "role_refused");
+          const seenBeforeUndo = (await view(withdrawalId)).seen;
           assert.equal((await confirm(withdrawalId)).status, 200);
           await undone(withdrawalId);
+          const stale = await decideAs(withdrawalId, "confirm", {
+            seen: seenBeforeUndo,
+          });
+          assert.equal(stale.status, 409);
+          assert.equal(errorOf(stale), "proposal_changed");
           assert.deepEqual(await withdraw.again(), withdrawn);
           assert.equal((await versions(order.id)).length, 3);
           assert.equal(
@@ -3623,6 +3631,9 @@ describe("comments on work orders from a key (#1473)", () => {
             (await versions(order.id)).map((v) => v.kind),
             ["post", "post", "edit", "withdraw"],
           );
+          const savedWithdrawal = (await versions(order.id)).at(-1);
+          assert.equal(savedWithdrawal?.id, acceptedId);
+          assert.equal(savedWithdrawal?.created_by, programs.get(bot));
           assert.equal((await view(editId)).closed_as, "comment_withdrawn");
           assert.deepEqual(await change.again(), edited);
           refused(
