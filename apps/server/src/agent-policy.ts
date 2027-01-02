@@ -100,6 +100,17 @@ export const GRANT_CHECKS = {
 } as const satisfies Record<string, readonly GrantAction[]>;
 export type GrantCheck = keyof typeof GRANT_CHECKS;
 
+/**
+ * The checks where a grant stops counting once an install reviews outside
+ * writes (#1792), so the write waits for a person. Off on every install until
+ * #1807. Each review ticket adds its own: #1805 added these.
+ */
+export const REVIEWED_CHECKS: ReadonlySet<GrantCheck> = new Set<GrantCheck>([
+  "new_asset_or_location",
+  "asset_or_location_fields",
+  "meter_reading",
+]);
+
 /** Matched against the route pattern, whatever the method. */
 const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/auth\//,
