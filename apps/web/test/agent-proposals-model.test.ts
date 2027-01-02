@@ -609,6 +609,15 @@ describe("refused decisions", () => {
     });
   });
 
+  it("names the original Close proposal when its close-out refusal arrives late", () => {
+    assert.equal(
+      lateLine(view({ kind: "status_move" }), {
+        error: "work_order_closeout_unconfirmed",
+      }),
+      "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again. The close-out needs confirming before this can move on.",
+    );
+  });
+
   it("names the proposal in a toast once it has left the screen", () => {
     const late = (error: string) =>
       lateLine(view(), { error } as ProposalFailure);
