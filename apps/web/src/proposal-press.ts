@@ -10,15 +10,31 @@ export function createProposalGuard(now = () => performance.now()) {
     button(act: () => void) {
       return {
         onPointerDown(event: {
-          currentTarget: object;
+          currentTarget: HTMLButtonElement;
+          pointerId: number;
+          timeStamp: number;
           preventDefault(): void;
         }) {
-          const start = now();
-          starts.set(event.currentTarget, start);
-          if (start < until) event.preventDefault();
-        },
-        onPointerCancel(event: { currentTarget: object }) {
-          starts.delete(event.currentTarget);
+          // A busy page can deliver a press after the guard has expired.
+          const { currentTarget: button, pointerId, timeStamp } = event;
+          starts.set(button, timeStamp);
+          if (timeStamp < until) event.preventDefault();
+
+          // A release elsewhere sends no click to this button. Keep the
+          // start only for a release here, including on a child icon.
+          const doc = button.ownerDocument;
+          const finish = (end: PointerEvent) => {
+            if (end.pointerId !== pointerId) return;
+            doc.removeEventListener("pointerup", finish, true);
+            doc.removeEventListener("pointercancel", finish, true);
+            if (
+              end.type === "pointercancel" ||
+              !end.composedPath().includes(button)
+            )
+              starts.delete(button);
+          };
+          doc.addEventListener("pointerup", finish, true);
+          doc.addEventListener("pointercancel", finish, true);
         },
         onClick(event: { currentTarget: object; detail: number }) {
           const start = starts.get(event.currentTarget);

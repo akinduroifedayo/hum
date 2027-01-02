@@ -5038,8 +5038,10 @@ describe("a guest completes with a proposed part", () => {
 
   function guarded(button: Drawn) {
     let prevented = false;
-    const currentTarget = {};
+    const currentTarget = { ownerDocument: new EventTarget() };
     button.props.onPointerDown?.({
+      timeStamp: performance.now(),
+      pointerId: 1,
       currentTarget,
       preventDefault: () => {
         prevented = true;
@@ -5082,7 +5084,9 @@ describe("a guest completes with a proposed part", () => {
       assert.equal(server.status, missing ? "in_progress" : "complete");
       let prevented = false;
       dismiss.props.onPointerDown?.({
-        currentTarget: {},
+        timeStamp: performance.now(),
+        pointerId: 1,
+        currentTarget: { ownerDocument: new EventTarget() },
         preventDefault: () => {
           prevented = true;
         },
