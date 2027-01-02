@@ -34,6 +34,8 @@ export const today: Record<string, readonly string[]> = {
     "[Which jobs are in the backlog?]",
     "[Show P1 jobs]",
     "[Show jobs by priority]",
+    // #1828
+    "[What is selected?]",
     "Your question = (Ask about these jobs)",
     "[Send question] dimmed",
     "(hint of Ask Hum: Asks about the page you are on.)",
@@ -90,6 +92,8 @@ export const today: Record<string, readonly string[]> = {
     "[Which jobs are in the backlog?]",
     "[Show P1 jobs]",
     "[Show jobs by priority]",
+    // #1828
+    "[What is selected?]",
     "Your question = (Ask about these jobs)",
     "[Send question] dimmed",
     "(hint of Ask Hum: Asks about the page you are on.)",

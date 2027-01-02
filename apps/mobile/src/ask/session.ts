@@ -9,10 +9,14 @@ import {
   type AskSource,
   type AskState,
   type AskView,
+  askBacklogScope,
   askConversation,
   askCopy,
+  askHasFilters,
   askScopeText,
+  askSelectionQuestions,
   type BacklogFilters,
+  type BacklogView,
   cites,
   type FirstWeekQuestion,
   type FirstWeekStep,
@@ -40,7 +44,8 @@ export const askWholeSite = (
 export const askBacklogChange = (
   { from, to }: BacklogRange,
   filters: BacklogFilters,
-): AskScope => ({ source: "backlog", filters, from, to });
+  view: Pick<BacklogView, "listed" | "presentation"> = openingBacklogView,
+) => askBacklogScope({ ...view, filters }, { from, to });
 
 /**
  * What the page on top is about: a job covers a PM, which covers a report,
@@ -50,6 +55,7 @@ export function askScopeHere({
   order,
   pmAsset = null,
   report,
+  backlog,
   filters,
   asset,
 }: {
@@ -57,12 +63,14 @@ export function askScopeHere({
   /** The asset of the PM on screen; a route has none. */
   pmAsset?: string | null;
   report: "backlog" | "reports" | null;
+  backlog?: Extract<AskScope, { source: "backlog" }> | undefined;
   /** The report's own filters, once it has any. */
   filters: BacklogFilters | undefined;
   asset: string | null;
 }): AskScope {
   if (order !== null) return { source: "work_order", id: order };
   if (pmAsset !== null) return { source: "asset", id: pmAsset };
+  if (report === "backlog" && backlog) return backlog;
   if (report !== null) {
     return filters
       ? { source: report, filters, from: null }
@@ -83,6 +91,8 @@ export function sameAskScope(a: AskScope, b: AskScope): boolean {
     a.source === b.source &&
     a.from === b.from &&
     a.to === b.to &&
+    (a.source === "backlog" ? a.listed : undefined) ===
+      (b.source === "backlog" ? b.listed : undefined) &&
     a.filters.asset === b.filters.asset &&
     a.filters.location === b.filters.location &&
     a.filters.priority === b.filters.priority &&
@@ -327,6 +337,10 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       if (asked) {
         draftIndexGeneration += 1;
         unasked = false;
+        // Clearing the filters leaves the chart it started from behind.
+        const now = conversation.subject();
+        source = now?.source ?? null;
+        about = now?.scope ?? null;
       }
       return asked;
     },
@@ -479,7 +493,17 @@ export function askStarters(
       if (step === "pms") return Object.values(firstWeekQuestions).map(asks);
       return STEP_STARTERS[step].map((key) => asks(words[key]));
     }
-    return [words.jobs, words.p1, words.priority].map(asks);
+    return [
+      words.jobs,
+      words.p1,
+      words.priority,
+      ...(scope.source === "backlog"
+        ? [
+            askSelectionQuestions.inspect,
+            ...(askHasFilters(scope) ? [askSelectionQuestions.clear] : []),
+          ]
+        : []),
+    ].map(asks);
   }
   return [
     asks(t("mobile.ask.starter.assetJobs")),

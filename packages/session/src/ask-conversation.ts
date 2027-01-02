@@ -6,6 +6,7 @@ import {
   type AskScope,
   type AskSource,
   askAnswersScope,
+  askClearedScope,
   type FirstWeekQuestion,
   MAX_ASK_QUESTION_LENGTH,
   MAX_ASK_QUESTIONS,
@@ -179,6 +180,12 @@ export function askConversation({
       if (!verified) return { kind: busy ? "checking" : "unverified", view };
       return { kind: "ready", view, scope, ...verified };
     },
+    /**
+     * What it is about, known even while a check withholds its content, or null
+     * without one. Clearing its filters changes both parts.
+     */
+    subject: (): Pick<Thread, "scope" | "source"> | null =>
+      thread && { scope: thread.scope, source: thread.source },
     version: () => version,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
@@ -213,7 +220,12 @@ export function askConversation({
       void check(thread);
     },
 
-    /** False when it can't be asked now: nothing verified, or one still waiting. */
+    /**
+     * False when it can't be asked now: nothing verified, or one still waiting.
+     * Clearing the filters leaves the earlier questions behind: worked out again
+     * without the filters, they would be other answers. The dates and the access
+     * stamp stay, and the chart it started from no longer describes it.
+     */
     ask(question: string): boolean {
       const asked = question.trim();
       if (
@@ -224,7 +236,18 @@ export function askConversation({
         asked.length > MAX_ASK_QUESTION_LENGTH
       )
         return false;
-      thread.questions = [...thread.questions, asked].slice(-MAX_ASK_QUESTIONS);
+      const cleared = askClearedScope(thread.scope, asked);
+      if (cleared)
+        thread = {
+          ...thread,
+          scope: cleared,
+          source: null,
+          questions: [asked],
+        };
+      else
+        thread.questions = [...thread.questions, asked].slice(
+          -MAX_ASK_QUESTIONS,
+        );
       void check(thread);
       return true;
     },
