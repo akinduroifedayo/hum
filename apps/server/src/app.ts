@@ -2693,7 +2693,9 @@ export function createApp({
         id.toLowerCase(),
         key.toLowerCase(),
       );
-      return "error" in result ? proposeError(c, result) : c.json(result, 200);
+      if ("error" in result) return proposeError(c, result);
+      if ("written" in result) return c.json({ written: result.written }, 200);
+      return c.json({ proposal: result.proposal }, 202);
     });
   }
 

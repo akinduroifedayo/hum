@@ -160,6 +160,7 @@ for (const { late, adds, widens } of ORDERS)
             meter_reading: ["meter_id", "asset_id"],
             comment: ["work_order_id"],
             comment_edit: ["work_order_id", "comment_id"],
+            comment_withdraw: ["work_order_id", "comment_id"],
             status_move: ["work_order_id"],
           };
           const row: Record<string, unknown> = {

@@ -267,10 +267,11 @@ for (const [name, had] of [
       );
     const before = await held();
 
-    assert.deepEqual(
-      await migrate(pool),
-      had.length ? [FIXES] : [FIXES, WORK_TIME],
-    );
+    assert.deepEqual(await migrate(pool), [
+      FIXES,
+      ...(had.length ? [] : [WORK_TIME]),
+      "0269_review_outside_comment_withdrawals.sql",
+    ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);
     assert.equal(

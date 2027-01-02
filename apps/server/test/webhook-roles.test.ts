@@ -142,7 +142,10 @@ async function runReport(token: string) {
 }
 
 before(async () => {
-  h = await startSyncHarness({ purchasing: { policy: signedInPurchasing } });
+  h = await startSyncHarness({
+    purchasing: { policy: signedInPurchasing },
+    reviewOutsideComments: (siteId) => siteId === site,
+  });
   const plant = await h.createSite("Example Plant 21", [h.admin]);
   site = plant.id;
   organisation = plant.organisation_id;
@@ -491,6 +494,7 @@ test("the picker's word on proposals holds for every kind: each role it names is
     // A comment's words, where its own entries show: to who sees its history.
     comment: ["Supervisor", "Manager", "Admin"],
     comment_edit: ["Supervisor", "Manager", "Admin"],
+    comment_withdraw: ["Supervisor", "Manager", "Admin"],
     status_move: sees,
     request_create: ["Manager", "Admin"],
   };

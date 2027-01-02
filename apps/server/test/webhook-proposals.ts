@@ -163,6 +163,13 @@ export async function everyKindOfProposal(
       `/api/work-orders/${order}/comments/${note}`,
       { body: "Seal is dry and cracked", mentions: [] },
     ),
+    comment_withdraw: await ask(
+      "work_order",
+      order,
+      "POST",
+      `/api/work-orders/${order}/comments/${note}/withdraw`,
+      {},
+    ),
     status_move: await ask(
       "work_order",
       order,

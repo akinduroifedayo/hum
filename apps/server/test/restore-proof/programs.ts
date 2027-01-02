@@ -8,6 +8,7 @@ import {
   type Role,
 } from "@hum/session";
 import type { Pool } from "pg";
+import { createAgentProposalsService } from "../../src/agent-proposals.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../../src/undo-time.ts";
 import { type SyncHarness, services } from "../sync-harness.ts";
 
@@ -115,7 +116,7 @@ export async function seedPrograms(
     const { seen } = done(
       await agentProposals.detail(person, id, agentWrites),
     ).proposal;
-    done(await agentProposals.confirm(person, id, { seen }));
+    done(await agentProposals.confirm(person, id, { seen }, agentWrites));
   };
 
   // A Team lead's integration reads the kiln's meter.
@@ -195,6 +196,22 @@ export async function seedPrograms(
   const settled = await edited("PG Door gap is 4 mm");
   await confirm(settled.id);
 
+  const reviewWithdrawals = createAgentProposalsService({
+    pool: h.appPool,
+    now: () => clock,
+    reviewOutsideComments: (siteId) => siteId === site,
+  });
+  const obsolete = await post("PG Duplicate guard note");
+  const withdrawal = done(
+    await reviewWithdrawals.withdrawComment(
+      watch.caller,
+      workOrderId,
+      obsolete,
+    ),
+  );
+  assert.ok("proposal" in withdrawal);
+  await confirm(withdrawal.proposal.id);
+
   // Each edit below can't be saved for its own reason, and its comment's 15
   // minutes are over when Hum tries.
   await edited("PG Nobody decides this one");
@@ -235,8 +252,8 @@ export async function seedPrograms(
     ),
   );
   clock += COMMENT_EDIT_MS + REVIEW_UNDO_GRACE_MS + MINUTE;
-  // The reading, the comment, and seven edits; Hum settles nothing else here.
-  assert.equal(await agentProposals.finalizeDue(), 9);
+  // The reading, the comment, seven edits and the withdrawal.
+  assert.equal(await agentProposals.finalizeDue(), 10);
 
   // Still inside Undo when the plant is exported: Hum's clock runs 10 minutes
   // ahead, so nothing the later seeds do ends it.

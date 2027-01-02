@@ -2827,6 +2827,9 @@ export const session = {
   "session.agentProposals.newReadingOf": "New reading, {meter}",
   "session.agentProposals.newComment": "New comment",
   "session.agentProposals.editComment": "Edit a comment",
+  "session.agentProposals.withdrawComment": "Withdraw comment",
+  "session.agentProposals.commentWithdrawalConfirmed":
+    "Comment withdrawal confirmed",
   "session.agentProposals.inList.title": "title",
   "session.agentProposals.inList.workType": "work type",
   "session.agentProposals.inList.subType": "sub-type",

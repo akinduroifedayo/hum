@@ -72,6 +72,7 @@ export type AgentProposalKind =
   /** A new comment on the work order it links, and an edit of the program's own (#1473). */
   | "comment"
   | "comment_edit"
+  | "comment_withdraw"
   | "status_move"
   /** A new request for triage (#1475). */
   | "request_create";
@@ -88,6 +89,7 @@ export const agentProposalKinds: readonly AgentProposalKind[] = [
   "meter_reading",
   "comment",
   "comment_edit",
+  "comment_withdraw",
   "status_move",
   "request_create",
 ];
@@ -102,6 +104,7 @@ export const laterWrites = {
   meter_reading: "recordMeterReading",
   comment: "commentOnWorkOrders",
   comment_edit: "commentOnWorkOrders",
+  comment_withdraw: "commentOnWorkOrders",
   status_move: "moveWorkOrderStatus",
   request_create: "sendAppRequest",
 } as const satisfies Partial<Record<AgentProposalKind, GrantAction>>;
@@ -138,8 +141,10 @@ export function readsGrant(
 /** Whether a program proposes to write or edit its own comment (#1473). */
 export function isCommentProposal(
   kind: AgentProposalKind,
-): kind is "comment" | "comment_edit" {
-  return kind === "comment" || kind === "comment_edit";
+): kind is "comment" | "comment_edit" | "comment_withdraw" {
+  return (
+    kind === "comment" || kind === "comment_edit" || kind === "comment_withdraw"
+  );
 }
 
 /** The record a proposal is about (#575). */
@@ -295,6 +300,7 @@ export function proposalFieldsOf(
       return statusProposalFields;
     case "comment":
     case "comment_edit":
+    case "comment_withdraw":
       return commentProposalFields;
     case "request_create":
       return requestProposalFields;
@@ -1039,6 +1045,10 @@ export function andList(items: readonly string[]): string {
   });
 }
 
+export function commentWithdrawalConfirmed(): string {
+  return t("session.agentProposals.commentWithdrawalConfirmed");
+}
+
 /** What changes, for a tab row: `Scheduled, shift and lead`, `New reading, Run hours` or `Edit a comment`. */
 export function whatChanges(
   fields: readonly AgentProposalField[],
@@ -1051,6 +1061,8 @@ export function whatChanges(
       : t("session.agentProposals.newReadingOf", { meter: meterName });
   if (kind === "comment") return t("session.agentProposals.newComment");
   if (kind === "comment_edit") return t("session.agentProposals.editComment");
+  if (kind === "comment_withdraw")
+    return t("session.agentProposals.withdrawComment");
   const [first, ...rest] = sortProposalFields(fields, kind);
   if (!first) return "";
   return andList([

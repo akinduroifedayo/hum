@@ -904,6 +904,9 @@ export function createNotificationsService({
         commentEdits: readsProposalKind(writes, "comment_edit")
           ? confirms("commentOnRecords")
           : [],
+        commentWithdrawals: readsProposalKind(writes, "comment_withdraw")
+          ? confirms("commentOnRecords")
+          : [],
         requests: readsProposalKind(writes, "request_create")
           ? confirms("sendAppRequest")
           : [],
