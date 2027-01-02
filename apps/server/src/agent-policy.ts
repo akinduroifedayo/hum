@@ -124,6 +124,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/full-exports(?:\/|$)/,
   /^\/api\/sites\/:siteId\/off-since-restore$/,
   /^\/api\/sites\/:siteId\/outside-write-preview$/,
+  /^\/api\/sites\/:siteId\/fixed-reading-approvals(?:\/|$)/,
   /^\/api\/push\/wakes\//,
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,

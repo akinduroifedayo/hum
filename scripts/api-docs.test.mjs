@@ -554,5 +554,15 @@ describe("the API reference (#1468)", () => {
     ]);
     const reading = paths["/api/sites/{siteId}/meters/{id}/readings"].post;
     assert.deepEqual(reading["x-hum-access"].grants, ["recordMeterReading"]);
+    const { oneOf } = reading.requestBody.content["application/json"].schema;
+    assert.deepEqual(
+      oneOf.map((form) => [...form.required].sort()),
+      [
+        ["reason", "recorded_at", "value"],
+        ["approval_id", "event_id", "recorded_at", "signature", "value"],
+      ],
+    );
+    assert.ok(oneOf.every((form) => form.additionalProperties === false));
+    assert.equal(oneOf[1].properties.signature.minLength, 86);
   });
 });
