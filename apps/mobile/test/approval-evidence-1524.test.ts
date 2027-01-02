@@ -29,6 +29,24 @@ import {
 
 // Similar past work and the AI brief beside an approval on the phone (#1524).
 
+const evidenceCopy = (value: unknown) =>
+  JSON.stringify(value, (key, field) =>
+    key === "fetched_at" ? undefined : field,
+  );
+
+test("the labour check ignores fetch times and still sees amounts in costs and brief text", () => {
+  const fetched_at = "2027-01-02T02:41:43.412Z";
+  assert.doesNotMatch(
+    evidenceCopy({ fetched_at, brief: { fetched_at } }),
+    /412/,
+  );
+  assert.match(evidenceCopy({ fetched_at, past: { cost: "412.00" } }), /412/);
+  assert.match(
+    evidenceCopy({ fetched_at, brief: { lines: [{ text: "Total: $412" }] } }),
+    /412/,
+  );
+});
+
 test("the facts, then similar work, can be read and decided before anything slower answers", async () => {
   const { store, server, calls, asked } = phone();
   const similar = later();
@@ -200,7 +218,11 @@ test("AI switched off takes the brief on screen and every one this phone kept", 
   }
 });
 
-test("labour cost that closes to this person leaves the screen, the brief and what was kept", async () => {
+test("labour cost that closes to this person leaves the screen, the brief and what was kept", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2027-01-02T02:41:43.412Z"),
+  });
   const { store, server } = phone();
   await store.queue();
   for (const id of ["a", "b"]) {
@@ -215,11 +237,11 @@ test("labour cost that closes to this person leaves the screen, the brief and wh
   await settle();
   assert.equal(lines(store.state()), "awaited");
   words(screen(store)(), "3 h 20 min, $186 in parts");
-  assert.ok(!JSON.stringify(store.state().evidence).includes("412"));
+  assert.doesNotMatch(evidenceCopy(store.state().evidence), /412/);
   store.connect(false);
   store.open("a");
   assert.equal(listed(store.state()), "missing");
-  assert.ok(!JSON.stringify(store.state().evidence).includes("412"));
+  assert.doesNotMatch(evidenceCopy(store.state().evidence), /412/);
 });
 
 test("a lost role, lost access and a closed session each clear it, and nothing late returns", async () => {
@@ -477,20 +499,26 @@ test("offline says when the brief was written and when it was fetched, if they d
   );
 });
 
-test("a restricted brief cannot bring labour back, and attributed quotes keep their mark", async () => {
+test("a restricted brief cannot bring labour back, and attributed quotes keep their mark", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2027-01-02T02:41:43.412Z"),
+  });
   const { store, server } = phone();
   const past = evidence("a", { similar: [unlaboured(1)] });
   server.evidence = () => past;
   store.open("a");
   await settle();
   assert.equal(lines(store.state()), null);
-  assert.doesNotMatch(JSON.stringify(store.state().evidence), /412/);
+  assert.doesNotMatch(evidenceCopy(store.state().evidence), /412/);
   const answer = brief("a", "facts-a", past);
   assert.ok(answer.brief?.lines[0]);
   answer.brief.lines[0].by = { kind: "integration", agent_name: "Pump Watch" };
   server.peek = () => answer;
   store.open("a");
   await settle();
+  assert.ok(store.state().evidence?.brief);
+  assert.doesNotMatch(evidenceCopy(store.state().evidence), /412/);
   const page = screen(store)();
   words(page, "Pump Watch");
   words(page, "3 h 20 min, $186 in parts");
