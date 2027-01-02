@@ -596,7 +596,7 @@ describe("a program's words on web (#1475)", () => {
     "notifications/NotificationList.tsx": [/<WordsBy by=\{text\.by\}/],
     "planner/DraftWeek.tsx": [
       /<WordsBy by=\{row\.order\.title_by\}/,
-      /<WordsBy by=\{left\.order\.title_by\}/,
+      /<WordsBy by=\{order\?\.title_by\}/,
     ],
     "planner/PlannerWeekPage.tsx": [
       /creditedWords\(tile\.order\.title, tile\.order\.title_by\)/,

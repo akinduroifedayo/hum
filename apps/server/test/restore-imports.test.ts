@@ -1363,6 +1363,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     before0230(m, files);
     before0257(m, files);
     omitEmpty(m, files, "pm_coverage_exception");
+    omitEmpty(m, files, "temporary_fix_record");
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0230_");
   });
   const older = await checkRestore(path, server, limits);
@@ -1376,6 +1377,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     "site_stop_reasons",
     "stop_answer",
     "stop_observation",
+    "temporary_fix_record",
     "work_order_part_fill",
   ]);
 
@@ -2193,10 +2195,11 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
 const FILLS = "work_order_part_fill";
 const FINDINGS = "checklist_finding_response";
 const EXCEPTIONS = "pm_coverage_exception";
+const TEMPORARY_FIXES = "temporary_fix_record";
 const STOPS = "stop_observation";
 const STOP_REASONS = "site_stop_reasons";
 const STOP_ANSWERS = "stop_answer";
-for (const [made, before, missing] of [
+for (const [made, before, missing, also] of [
   [
     "before import proposals",
     "0230_",
@@ -2210,6 +2213,7 @@ for (const [made, before, missing] of [
       EXCEPTIONS,
       STOP_REASONS,
       STOP_ANSWERS,
+      TEMPORARY_FIXES,
     ],
   ],
   [
@@ -2223,6 +2227,7 @@ for (const [made, before, missing] of [
       EXCEPTIONS,
       STOP_REASONS,
       STOP_ANSWERS,
+      TEMPORARY_FIXES,
     ],
   ],
   [
@@ -2236,6 +2241,7 @@ for (const [made, before, missing] of [
       EXCEPTIONS,
       STOP_REASONS,
       STOP_ANSWERS,
+      TEMPORARY_FIXES,
     ],
   ],
   [
@@ -2248,32 +2254,58 @@ for (const [made, before, missing] of [
       EXCEPTIONS,
       STOP_REASONS,
       STOP_ANSWERS,
+      TEMPORARY_FIXES,
     ],
   ],
   [
     "before the stops with no work order",
     "0258_",
-    [STOPS, ...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS, STOP_ANSWERS],
+    [
+      STOPS,
+      ...MACHINE_TABLES,
+      EXCEPTIONS,
+      STOP_REASONS,
+      STOP_ANSWERS,
+      TEMPORARY_FIXES,
+    ],
   ],
   [
     "before the machine feeds",
     "0259_",
-    [...MACHINE_TABLES, EXCEPTIONS, STOP_REASONS, STOP_ANSWERS],
+    [
+      ...MACHINE_TABLES,
+      EXCEPTIONS,
+      STOP_REASONS,
+      STOP_ANSWERS,
+      TEMPORARY_FIXES,
+    ],
   ],
   [
     "before the coverage exceptions",
     "0261_",
-    [EXCEPTIONS, STOP_REASONS, STOP_ANSWERS],
+    [EXCEPTIONS, STOP_REASONS, STOP_ANSWERS, TEMPORARY_FIXES],
   ],
-  ["before the stop answers", "0262_", [STOP_REASONS, STOP_ANSWERS]],
+  [
+    "before the stop answers",
+    "0262_",
+    [STOP_REASONS, STOP_ANSWERS, TEMPORARY_FIXES],
+  ],
+  ["before the temporary fixes", "0265_", [STOP_ANSWERS, TEMPORARY_FIXES]],
+  // Main had 0267 before either 0262 or 0265.
+  [
+    "with the work time lock, before the temporary fixes",
+    "0262_",
+    [STOP_REASONS, STOP_ANSWERS, TEMPORARY_FIXES],
+    "0267_work_under_way_lock.sql",
+  ],
   ["before each answer named its report", "0268_", [STOP_ANSWERS]],
   ["before a correction said what it knew of", "0272_", []],
   ["today", "9999_", []],
-] as const)
+] as [string, string, string[], string?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "hum-component-zip-"));
     for (const name of migrationFiles())
-      if (name < before)
+      if (name < before || name === also)
         await copyFile(join(migrationsDir, name), join(dir, name));
     const source = await restoreDatabase(dir);
     t.after(() => source.close());

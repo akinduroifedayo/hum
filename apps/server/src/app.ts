@@ -290,6 +290,10 @@ import type {
   OpeningBalanceError,
   OpeningBalancesService,
 } from "./opening-balances.ts";
+import {
+  mountOutsideWritePreview,
+  type OutsideWritePreviewService,
+} from "./outside-write-preview.ts";
 import { registerPartMovementRoutes } from "./part-movement-routes.ts";
 import type { PartMovementsService } from "./part-movements.ts";
 import { mountPartTransferRoutes } from "./part-transfer-routes.ts";
@@ -1331,6 +1335,8 @@ export function createApp({
     agents?: AgentsService;
     /** Without it, the proposal routes don't exist and an agent's work order write is refused (#572). */
     agentProposals?: AgentProposalsService;
+    /** Without it, the preview of moving outside writes to review doesn't exist (#1801). */
+    outsideWritePreview?: OutsideWritePreviewService;
     /** Without it, first run's restore routes answer `unavailable` (#1487). */
     restoreSetup?: RestoreSetup;
   };
@@ -1437,6 +1443,7 @@ export function createApp({
     push,
     agents,
     agentProposals,
+    outsideWritePreview,
     restoreSetup,
   } = services;
 
@@ -5679,6 +5686,8 @@ export function createApp({
   }
 
   if (webhookSetup) mountWebhookRoutes(gate.routes, webhookSetup);
+  if (outsideWritePreview)
+    mountOutsideWritePreview(gate.routes.forbidAgents(), outsideWritePreview);
   if (machineFeeds && machineIngest)
     mountMachineRoutes(gate.routes, {
       feeds: machineFeeds,

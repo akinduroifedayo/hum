@@ -1,5 +1,6 @@
 import {
   type DraftPlacement,
+  draftPlacementOf,
   type HeldPm,
   heldPmsOf,
   type NumberedBaseline,
@@ -7,12 +8,13 @@ import {
   type PmRecoverySuggestion,
   parsePmRecoverySuggestion,
   plannerWeekLockOf,
+  type RejectedPlacements,
+  rejectedPlacementsOf,
   type WeekConflicts,
   type WeekPm,
   type WeekReport,
   weekBaselineOf,
   weekConflictsAnswerOf,
-  weekDraftOf,
   weekLockEventOf,
   weekPmsAnswerOf,
   weekScheduleChangeOf,
@@ -51,7 +53,10 @@ export type DraftAnswer =
       placements: DraftPlacement[];
       /** PMs Hum left in the backlog, and why (#533). */
       held: HeldPm[];
+      /** Rows of the provider's answer Hum couldn't use (#1799). */
+      rejected: RejectedPlacements;
     }
+  | { kind: "all_rejected"; rejected: RejectedPlacements }
   | { kind: "ai_off" }
   | { kind: "unavailable" };
 
@@ -178,6 +183,10 @@ export function parseWeekAnswer(body: unknown): WeekAnswer {
  */
 export function parseDraft(body: unknown): DraftAnswer {
   if (!isRecord(body)) throw new Error("not a draft");
+  const rejected = rejectedPlacementsOf(body.rejected_placements);
+  if (!rejected) throw new Error("not a draft");
+  if (body.proposal === null && body.reason === "all_rejected")
+    return { kind: "all_rejected", rejected };
   if (body.proposal === null)
     return body.reason === "ai_off"
       ? { kind: "ai_off" }
@@ -185,22 +194,17 @@ export function parseDraft(body: unknown): DraftAnswer {
   const proposal = body.proposal;
   if (!isRecord(proposal) || !Array.isArray(proposal.rows))
     throw new Error("not a draft");
-  const placements = weekDraftOf({
-    placements: proposal.rows.map((row) =>
+  const placements = proposal.rows.map((row) => {
+    const placement =
       isRecord(row) && isRecord(row.order)
-        ? {
-            work_order_id: row.order.id,
-            day: row.day,
-            shift_id: row.shift_id,
-            crew_id: row.crew_id,
-            reason: row.reason,
-          }
-        : null,
-    ),
+        ? draftPlacementOf({ ...row, work_order_id: row.order.id })
+        : null;
+    if (!placement) throw new Error("not a draft row");
+    return placement;
   });
   const held = heldPmsOf(body.held_pms);
-  if (!placements || !held) throw new Error("not a draft");
-  return { kind: "placements", placements, held };
+  if (!held) throw new Error("not a draft");
+  return { kind: "placements", placements, held, rejected };
 }
 
 function parseWeekPms(body: unknown): WeekPm[] {

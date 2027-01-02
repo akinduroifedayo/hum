@@ -74978,6 +74978,7 @@
        "site_shift",
        "site_stop_reasons",
        "sync_conflict",
+       "temporary_fix_record",
        "work_order",
        "work_order_checkpoint",
        "work_order_closeout",

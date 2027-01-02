@@ -4352,6 +4352,8 @@ export const mobile = {
   "mobile.work-orders.draft-week.draftCopy.failedPill": "Draft failed",
   "mobile.work-orders.draft-week.draftCopy.failedBody":
     "Nothing changed on the week, and planning by hand still works.",
+  "mobile.work-orders.draft-week.draftCopy.rejectedPill":
+    "Draft couldn’t be used",
   "mobile.work-orders.draft-week.draftCopy.tryAgain": "Try again",
   "mobile.work-orders.draft-week.draftCopy.confirmFailed":
     "Couldn’t confirm the draft. Nothing was scheduled.",

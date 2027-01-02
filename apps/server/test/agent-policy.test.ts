@@ -81,6 +81,7 @@ const SERVICES = [
   "webhookSetup",
   "push",
   "agentProposals",
+  "outsideWritePreview",
 ] as const;
 
 /** Fails the test if a refused call reaches any service but the key check. */
@@ -385,6 +386,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/notification-settings": "person_only",
       "/api/push/wakes/:wakeId": "person_only",
       "/api/sites/:siteId/agent-proposals": "person_only",
+      // Where an agent's own writes would go (#1801): the site's Admin decides that.
+      "/api/sites/:siteId/outside-write-preview": "person_only",
       "/api/sites/:siteId/backlog-views": "person_only",
       "/api/sites/:siteId/import-matches": "person_only",
       "/api/sites/:siteId/imports": "person_only",

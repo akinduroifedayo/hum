@@ -168,6 +168,7 @@ describe("the week calls", () => {
           },
         ],
         held: [],
+        rejected: { total: 0, rows: [] },
       },
     });
     assert.deepEqual(hum.sent[0]?.body, {});
@@ -204,7 +205,12 @@ describe("the week calls", () => {
     }).draft("2026-12-07");
     assert.deepEqual(answer, {
       kind: "ok",
-      value: { kind: "placements", placements: [], held },
+      value: {
+        kind: "placements",
+        placements: [],
+        held,
+        rejected: { total: 0, rows: [] },
+      },
     });
     // A draft with no held list isn't Hum's answer.
     const bare = server(200, {
