@@ -2,15 +2,20 @@ import {
   type CostPageAnswer,
   type CostPlace,
   costPageQuery,
-  openingCostPlace,
   parseCostPageAnswer,
 } from "@hum/session/cost-page";
-import { useCallback, useRef, useState } from "react";
+import { type RefObject, useCallback, useRef, useState } from "react";
 import { createCaller, type Fetch, humFetch } from "../../api-call.ts";
 import { parseReportError } from "../../pm-compliance-api.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import type { RecordPlace } from "../record-place.ts";
-import { costReportAddress } from "./cost-place.ts";
+import {
+  type CostChosen,
+  costChosen,
+  costReportAddress,
+  heldAt,
+  placeAt,
+} from "./cost-place.ts";
 
 export function createCostReportApi(fetchImpl: Fetch = humFetch) {
   const call = createCaller(fetchImpl, parseReportError);
@@ -51,6 +56,15 @@ export function costShown(
   return last?.scope === scope && failed === null ? last : null;
 }
 
+/** The row a record opened from, at one site. */
+const rowAt = (
+  held: Parameters<typeof heldAt<RefObject<RecordPlace | null>>>[0],
+  siteId: string,
+) =>
+  heldAt<RefObject<RecordPlace | null>>(held, siteId, () => ({
+    current: null,
+  }));
+
 const REFUSED = ["role_refused", "not_found"];
 
 /**
@@ -72,10 +86,12 @@ export function useCostReport({
   active: boolean;
   online: boolean;
   /** What the address named when the page loaded. */
-  opening: CostPlace | null;
+  opening: CostChosen | null;
   onSignedOut: () => void;
 }) {
-  const [place, setPlace] = useState(opening ?? openingCostPlace);
+  // The shell stays when the site changes, so the choices say whose they are.
+  const [chosen, setChosen] = useState<CostChosen | null>(opening);
+  const place = placeAt(chosen, siteId);
   const asked = costPageQuery(place);
   const scope = `${siteId}|${accessKey}`;
   const load = useCallback(() => api.read(siteId, asked), [siteId, asked]);
@@ -91,17 +107,20 @@ export function useCostReport({
     ? costShown(read.saved, last.current, { scope, asked }, read.failed)
     : null;
   last.current = shown;
-  const back = useRef<RecordPlace | null>(null);
+  const held = useRef<ReturnType<typeof rowAt> | null>(null);
+  held.current = rowAt(held.current, siteId);
+  const back = held.current.value;
   const width = useRef(0);
   const choose = useCallback(
-    (next: Partial<CostPlace>) => setPlace((was) => ({ ...was, ...next })),
-    [],
+    (next: Partial<CostPlace>) =>
+      setChosen((was) => costChosen(was, siteId, next)),
+    [siteId],
   );
   return {
     place,
     choose,
-    /** Puts back what an address names. */
-    arrive: setPlace,
+    /** Puts back what an address names, at the site it names. */
+    arrive: setChosen,
     address: costReportAddress(siteId, place),
     shown,
     /** The figures are for dates no longer chosen. */

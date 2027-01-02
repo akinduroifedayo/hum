@@ -11,6 +11,7 @@ import {
   type SessionView,
   SYNC_IDENTITY_HEADER,
 } from "@hum/session";
+import { openingCostPlace } from "@hum/session/cost-page";
 import type { PushRequest } from "@hum/sync";
 import {
   DeviceStore,
@@ -32,6 +33,7 @@ import { addLocation } from "../src/locations/store.ts";
 import { type PeopleApi, peopleApi } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import { peopleShelf } from "../src/people/saved.ts";
+import { type CostStore, costStore } from "../src/reports/cost-store.ts";
 import { header as shellCopy } from "../src/shell/copy.ts";
 import { refused } from "../src/sites/copy.ts";
 import { syncLane } from "../src/sync/lane.ts";
@@ -2060,6 +2062,65 @@ it("keeps AI lines only for the roles they were read under (#1520)", () => {
   assert.equal(lines([]).read("w-1", "[]"), null);
   lines([]).save(kept);
   assert.equal(lines([], true).read("w-1", "[]"), null, "now a guest");
+});
+
+it("starts Cost afresh at each site, with none of the last one's choices", async () => {
+  const asked: string[] = [];
+  const nothing = () => ({});
+  const storeAt = (siteId: string) =>
+    (
+      signedInHook("useMemo", "costStore", {
+        callbacks: { current: { onLost: nothing } },
+        server: scope.server,
+        token: "token",
+        personId: scope.personId,
+        siteId,
+        backlogFor: "all",
+        costReportApi: (_server: string, _token: string, site: string) => ({
+          read: async (dates: string) => {
+            asked.push(`${site}?${dates}`);
+            return { kind: "failed" };
+          },
+        }),
+        costStore,
+        ...Object.fromEntries(
+          [
+            "backlogViewsApi",
+            "complianceViewsApi",
+            "combinedReportSource",
+            "customReportApi",
+            "customReportStore",
+            "exportStore",
+            "homePinsApi",
+            "newDeviceId",
+            "overviewApi",
+            "overviewStore",
+            "phoneArrangement",
+            "reportLibraryApi",
+            "shareReportCsv",
+          ].map((name) => [name, nothing]),
+        ),
+      })() as { cost: CostStore }
+    ).cost;
+  const first = storeAt(dallas);
+  first.choose({
+    asset: "a-1",
+    location: "l-1",
+    view: "change",
+    open: { by: "asset", key: "a-1" },
+  });
+  first.scroll.page.current = 400;
+  const next = storeAt("another-site");
+  assert.deepEqual(next.place(), openingCostPlace);
+  assert.equal(next.scroll.page.current, 0);
+  assert.equal(next.state().shown, null);
+  await next.load();
+  assert.match(asked.at(-1) ?? "", /^another-site\?/);
+  // The site is one of the things the stores are made again for.
+  assert.match(
+    readFileSync(new URL("../src/SignedIn.tsx", import.meta.url), "utf8"),
+    /cost: costStore\(\{[\s\S]{0,400}?\n {2}\}, \[[^\]]*\bsiteId\b[^\]]*\]\);/,
+  );
 });
 
 for (const [hook, made] of [

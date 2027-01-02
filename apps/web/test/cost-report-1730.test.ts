@@ -30,8 +30,12 @@ import {
   stepColumns,
 } from "../src/reports/cost/cost-layout.ts";
 import {
+  costChosen,
+  costLanding,
   costReportAddress,
   costReportLink,
+  heldAt,
+  placeAt,
 } from "../src/reports/cost/cost-place.ts";
 
 const src = new URL("../src/", import.meta.url);
@@ -176,6 +180,61 @@ describe("the Cost page's address (#1730)", () => {
     assert.equal(costReportLink(`?site=${SITE}`), null);
     assert.equal(costReportLink("?page=cost-report"), null);
     assert.equal(costReportLink("?page=cost-report&site=nope"), null);
+  });
+});
+
+describe("the Cost page at more than one site (#1730)", () => {
+  const OTHER = "0c000000-0000-4000-8000-000000000002";
+  const CLOSED = "0c000000-0000-4000-8000-000000000003";
+  const sites = [{ id: SITE }, { id: OTHER }];
+  const narrowed = place({
+    asset: PUMP.id,
+    location: FAN.id,
+    open: { by: "asset", key: PUMP.id },
+    earlier: true,
+  });
+
+  it("opens another site on the usual choices, never on the last site's", () => {
+    const chosen = { siteId: SITE, place: narrowed };
+    assert.deepEqual(placeAt(chosen, OTHER), openingCostPlace);
+    assert.deepEqual(placeAt(chosen, SITE), narrowed);
+  });
+
+  it("adds a choice to the usual ones there, not to the last site's", () => {
+    const chosen = { siteId: SITE, place: narrowed };
+    assert.deepEqual(costChosen(chosen, OTHER, { view: "change" }), {
+      siteId: OTHER,
+      place: { ...openingCostPlace, view: "change" },
+    });
+    assert.deepEqual(costChosen(chosen, SITE, { asset: null }), {
+      siteId: SITE,
+      place: { ...narrowed, asset: null },
+    });
+  });
+
+  it("lands each address on its own site, with its own choices", () => {
+    const link = costReportLink(
+      costReportAddress(OTHER, narrowed).replace("/", ""),
+    );
+    assert.ok(link);
+    assert.equal(costLanding(link, SITE, sites), "switch");
+    assert.equal(costLanding(link, OTHER, sites), "show");
+    assert.deepEqual(placeAt(link, SITE), openingCostPlace, "until it opens");
+    assert.deepEqual(placeAt(link, OTHER), narrowed);
+  });
+
+  it("refuses a site the reader can't open", () => {
+    const link = { siteId: CLOSED, place: narrowed };
+    assert.equal(costLanding(link, SITE, sites), "refuse");
+    assert.deepEqual(placeAt(link, SITE), openingCostPlace);
+  });
+
+  it("returns to a row only at the site it was left at", () => {
+    const fresh = () => ({ current: null });
+    const left = heldAt<{ current: string | null }>(null, SITE, fresh);
+    left.value.current = "row";
+    assert.equal(heldAt(left, SITE, fresh).value.current, "row");
+    assert.equal(heldAt(left, OTHER, fresh).value.current, null);
   });
 });
 

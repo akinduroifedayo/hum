@@ -32,7 +32,7 @@ import {
   type Site,
   type WebhookInstall,
 } from "@hum/session";
-import type { CostPlace, CostTarget } from "@hum/session/cost-page";
+import type { CostTarget } from "@hum/session/cost-page";
 import type { SiteApproval } from "@hum/session/site-home";
 import type { WorkNowKind } from "@hum/session/work-report-words";
 import {
@@ -260,7 +260,11 @@ import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import type { ReportLeaveGuard } from "../reports/builder/useReportLeave.ts";
 import { CostReport } from "../reports/cost/CostReport.tsx";
-import { costReportLink } from "../reports/cost/cost-place.ts";
+import {
+  type CostChosen,
+  costLanding,
+  costReportLink,
+} from "../reports/cost/cost-place.ts";
 import { useCostReport } from "../reports/cost/useCostReport.ts";
 import type { HandoverRecordsPlace } from "../reports/delivery/handover-records.ts";
 import {
@@ -646,10 +650,19 @@ export function Shell({
   );
   /** The report Cost was opened from, for the browser's Back. */
   const costFrom = useRef<ReportView>("overview");
-  const costElsewhere =
-    costLink !== null &&
-    !session.sites.some(({ id }) => id === costLink.siteId);
-  const [costRefused, setCostRefused] = useState(costElsewhere);
+  const [costOpening] = useState(() =>
+    costLink ? costLanding(costLink, site.id, session.sites) : null,
+  );
+  /** The site that was open when a link named one the reader can't open. */
+  const [costRefusedAt, setCostRefusedAt] = useState(
+    costOpening === "refuse" ? site.id : null,
+  );
+  const costRefused = costRefusedAt === site.id;
+  /** An address names another site of theirs, which is still to be opened. */
+  const [costSite, setCostSite] = useState(
+    costOpening === "switch" && costLink ? costLink.siteId : null,
+  );
+  const landingElsewhere = costSite !== null && costSite !== site.id;
   /** What Home opened, by the name the tab's history gives it. */
   const [homeSource, setHomeSource] = useState<{
     siteId: string;
@@ -1649,9 +1662,9 @@ export function Shell({
     may: pms.may.read && !costRefused,
     siteId: site.id,
     accessKey: visitKey,
-    active: showsCost,
+    active: showsCost && !landingElsewhere,
     online: sites.online,
-    opening: costLink?.place ?? null,
+    opening: costLink,
     onSignedOut: sites.onSitesChanged,
   });
   const reportDelivery = useReportDelivery({
@@ -2203,10 +2216,7 @@ export function Shell({
       if (link && link.siteId !== site.id) return openLinkedOrder(link);
       const screen = screenOf(shows);
       if (shows === "cost-report") {
-        const cost = costReportLink(window.location.search);
-        if (cost) costReport.arrive(cost.place);
-        setPage("reports");
-        setReportView("cost");
+        landCost(costReportLink(window.location.search));
       } else if (shows === "work-report") {
         const work = workReportLink(window.location.search);
         if (work?.siteId === site.id) workReport.arrive(work.place);
@@ -2290,7 +2300,7 @@ export function Shell({
                   : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
-    landing: workLink !== null,
+    landing: workLink !== null || landingElsewhere,
     order:
       settings === "work-orders" &&
       purchaseOrder?.siteId !== site.id &&
@@ -2304,13 +2314,6 @@ export function Shell({
   // What the Cost page shows is the tab's address while it shows (#1730). A
   // new choice replaces it, so Back leaves the page.
   const costAddress = showsCost && !costRefused ? costReport.address : null;
-  /** The link names another site of theirs, which is still to be opened. */
-  const [costSite, setCostSite] = useState(
-    costElsewhere || costLink?.siteId === site.id
-      ? null
-      : (costLink?.siteId ?? null),
-  );
-  const landingElsewhere = costSite !== null && costSite !== site.id;
   useEffect(() => {
     if (landingElsewhere || workLink) return;
     if (costAddress) {
@@ -2322,9 +2325,21 @@ export function Shell({
   const openCost = () => {
     costFrom.current = reportView;
     activityHistory.openedScreens("reports", "cost-report");
-    setCostRefused(false);
+    setCostRefusedAt(null);
     setReportView("cost");
   };
+  /** Shows the Cost page an address names, at the site it names. */
+  function landCost(link: CostChosen | null) {
+    if (link) {
+      const landing = costLanding(link, site.id, session.sites);
+      costReport.arrive(link);
+      setCostRefusedAt(landing === "refuse" ? site.id : null);
+      setCostSite(landing === "switch" ? link.siteId : null);
+    }
+    setPage("reports");
+    setReportPlace(null);
+    setReportView("cost");
+  }
   const openCostRecord = (to: CostTarget) => {
     const source = costReport.address;
     if (to.record === "asset") {
@@ -2349,8 +2364,8 @@ export function Shell({
     });
   };
   useEffect(() => {
-    if (!showsCost) setCostRefused(false);
-  }, [showsCost]);
+    if (!showsCost || !costRefused) setCostRefusedAt(null);
+  }, [showsCost, costRefused]);
   const switchSite = useRef(sites.onSwitchSite);
   switchSite.current = sites.onSwitchSite;
   useEffect(() => {
@@ -2358,18 +2373,11 @@ export function Shell({
     else if (costSite) switchSite.current(costSite);
   }, [costSite, site.id]);
   // An entry from before a reload has no stamp of this visit's to read.
-  const popCost = useRef<(link: CostPlace | null) => void>(() => {});
-  popCost.current = (place) => {
-    if (place) {
-      if (showsCost) costReport.arrive(place);
-      else
-        guard(() =>
-          leavePage(() => {
-            costReport.arrive(place);
-            setPage("reports");
-            setReportView("cost");
-          }),
-        );
+  const popCost = useRef<(link: CostChosen | null) => void>(() => {});
+  popCost.current = (link) => {
+    if (link) {
+      if (showsCost) landCost(link);
+      else guard(() => leavePage(() => landCost(link)));
     } else if (showsCost && !workReportLink(window.location.search))
       // The Work report's own listener lands its link. Another view first
       // would clear the address it reads.
@@ -2379,8 +2387,7 @@ export function Shell({
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
       if (isStamped(event.state)) return;
-      const link = costReportLink(window.location.search);
-      popCost.current(link?.place ?? null);
+      popCost.current(costReportLink(window.location.search));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
