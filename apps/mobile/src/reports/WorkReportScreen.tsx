@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import { type BacklogFilters, backlogCopy, spokenText } from "@hum/session";
-import type { ReportDays } from "@hum/session/report-period";
 import type { WorkMovementKind } from "@hum/session/work-movement";
 import {
   type DatedWorkReport,
@@ -64,7 +63,11 @@ import {
   sumRows,
 } from "./work-report-model.ts";
 import { type PlotWord, workPlot } from "./work-report-plot.ts";
-import { chosenRow, type WorkReportStore } from "./work-report-store.ts";
+import {
+  chosenRow,
+  type RowChoice,
+  type WorkReportStore,
+} from "./work-report-store.ts";
 
 export type NowOpening = WorkNowKind | "plan";
 
@@ -191,11 +194,11 @@ export function WorkReportBody({
     if (!shown || !read || !report) return null;
     const row = chosenRow(report, from);
     const open = (
-      days: ReportDays | null,
+      opened: RowChoice | null,
       kind: WorkMovementKind | null,
       node: HostInstance | null,
     ) => {
-      store.openJobs({ row: days, kind }, shown);
+      store.openJobs({ row: opened, kind }, shown);
       // A press on figures that have gone opens nothing to come back from.
       if (store.jobs()) opener.current = node;
     };
@@ -205,11 +208,12 @@ export function WorkReportBody({
           <WorkHeadline report={report} at={at} />
           <MovementChart read={read} report={report} at={at} row={row} />
           <Periods
-            key={`${report.from}:${report.to}`}
+            // Not by the last day, which moves on at midnight.
+            key={`${report.from}:${workRowSize(dayCount(report))}`}
             report={report}
             at={at}
             chosen={row?.from ?? null}
-            onOpen={(days, node) => open(days, null, node)}
+            onOpen={(row, node) => open(row, null, node)}
           />
         </Card>
         <Sum
@@ -694,7 +698,7 @@ function Periods({
   report: DatedWorkReport;
   at: WorkDaysAt;
   chosen: string | null;
-  onOpen: (days: ReportDays, node: HostInstance | null) => void;
+  onOpen: (row: RowChoice, node: HostInstance | null) => void;
 }) {
   const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
@@ -735,7 +739,7 @@ function Periods({
           label={row.spoken}
           chosen={row.key === chosen}
           rule={n === 0 ? colors.headerRule : colors.hairline}
-          onOpen={(node) => onOpen(row.days, node)}
+          onOpen={(node) => onOpen(row.opens, node)}
           style={large ? styles.largeRow : styles.periodRow}
         >
           <View style={styles.fill}>

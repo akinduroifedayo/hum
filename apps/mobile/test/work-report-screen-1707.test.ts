@@ -28,6 +28,7 @@ import {
   refused,
   reportOf,
   sent,
+  TODAY,
   unknownMoves,
   ZONE,
 } from "./work-report-1707-samples.ts";
@@ -755,6 +756,125 @@ describe("the dates sheet", () => {
       from: "2026-12-07",
       to: "2026-12-11",
     });
+  });
+});
+
+describe("a running row, once midnight has moved its end", () => {
+  for (const when of ["during a job", "with its list open"] as const)
+    it(`keeps its list and the job’s row: ${when}`, async () => {
+      const [HIGH, HEAD] = [90, 104];
+      const held = later<void>();
+      let night = false;
+      const phone = phoneWork({
+        report: () =>
+          ok(
+            sent(
+              reportOf(
+                { from: "2026-12-01", to: night ? "2026-12-30" : TODAY },
+                night ? { asOf: "2026-12-30T13:20:00.000Z" } : undefined,
+              ),
+            ),
+          ),
+        moves: async (query) => {
+          if (night) await held.answer;
+          return ok(movesOf(query, night ? 153 : 150, night ? 3 : 0));
+        },
+      });
+      phone.store.choose({ dates: "month" });
+      const lists: Record<string, unknown>[] = [];
+      let y: number | null = null;
+      const { drawn, props, show } = await page(
+        phone,
+        [],
+        { openable: new Set([jobId(120)]) },
+        {},
+        {
+          SheetScrollView: ({
+            children,
+            ...props
+          }: Record<string, unknown> & { children?: unknown }) => {
+            lists.push(props);
+            (props.ref as { current: unknown }).current = {
+              scrollTo: (to: { y: number }) => {
+                y = to.y;
+              },
+            };
+            return children ?? null;
+          },
+        },
+      );
+      const scroll = (to: number) => {
+        const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
+        onScroll({ nativeEvent: { contentOffset: { x: 0, y: to } } });
+      };
+      const layOut = async () => {
+        const drawn = await show();
+        const rows = phone.store.jobs()?.list?.rows ?? [];
+        for (const { props } of drawn.parts) {
+          const at = rows.findIndex((each) => `${each.id}:0` === props.key);
+          const onLayout = props.onLayout as
+            | ((event: unknown) => void)
+            | undefined;
+          const box = (props.style as { borderTopWidth?: number })
+            ?.borderTopWidth;
+          if (at >= 0)
+            onLayout?.({ nativeEvent: { layout: { y: at * HIGH } } });
+          else if (box) onLayout?.({ nativeEvent: { layout: { y: HEAD } } });
+        }
+        return drawn;
+      };
+      const jobRow = (drawn: Awaited<ReturnType<typeof show>>) =>
+        drawn.parts.find(({ props }) => props.key === `${jobId(120)}:0`);
+      press(drawn, "28 to 29 Dec");
+      press(await show(), "Show 50 more");
+      const open = await layOut();
+      scroll(120 * HIGH - 200);
+      const [job] = [jobRow(open)?.props.children].flat() as {
+        props: { onPress: () => void };
+      }[];
+      job?.props.onPress();
+      props.covered = true;
+      await show();
+      if (when === "during a job") night = true;
+      props.covered = false;
+      await layOut();
+      await after(450);
+      if (when === "with its list open") {
+        night = true;
+        phone.store.reload();
+      }
+      await layOut();
+      assert.ok(phone.store.jobs(), "the list stays open");
+      // With its rows gone the list is short, so the phone scrolls it up.
+      scroll(0);
+      await layOut();
+      assert.match(
+        phone.lists.at(-1)?.query ?? "",
+        /from=2026-12-28&to=2026-12-30/,
+      );
+      focused.length = 0;
+      y = null;
+      held.come();
+      await layOut();
+      const last = await layOut();
+      assert.equal(phone.store.jobs()?.back, `${jobId(120)}:0`);
+      assert.equal(y, 123 * HIGH - 200);
+      assert.equal(focused.length, 1);
+      const { host } = focused[0] as { host: string };
+      const row = jobRow(last);
+      assert.ok(row && host.startsWith(row.path), "focus is on the job’s row");
+    });
+
+  it("keeps every row shown, so its list can close onto one", async () => {
+    let to = "2026-12-13";
+    const phone = phoneWork({
+      report: () => ok(sent(reportOf({ from: "2026-12-01", to }))),
+    });
+    const { show } = await page(phone, ["Show all"]);
+    to = "2026-12-14";
+    phone.store.reload();
+    const drawn = await show();
+    assert.ok(heard(drawn).some((line) => line.startsWith("[Tue 1 Dec")));
   });
 });
 

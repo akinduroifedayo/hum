@@ -520,7 +520,7 @@ describe("the jobs behind a figure", () => {
   it("mark the row they came from until the dates change", async () => {
     const { store } = await opened();
     store.openJobs(
-      { row: { from: "2026-12-28", to: TODAY }, kind: null },
+      { row: { from: "2026-12-28", size: "week" }, kind: null },
       drawnBy(store),
     );
     store.closeJobs();
@@ -532,7 +532,7 @@ describe("the jobs behind a figure", () => {
 
 describe("back from a job", () => {
   const ROW = {
-    row: { from: "2026-12-21", to: "2026-12-27" },
+    row: { from: "2026-12-21", size: "week" },
     kind: null,
   } as const;
   const LATER = "2026-12-29T13:20:00.000Z";

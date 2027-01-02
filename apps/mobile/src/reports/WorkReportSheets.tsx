@@ -160,8 +160,11 @@ export function WorkJobsSheet({
    * theirs. Nothing tells the app of a screen reader's move with no scroll.
    */
   const moved = useRef(false);
-  /** The row focus was put on as the list opened; null for the title. */
-  const focused = useRef<string | null>(null);
+  /**
+   * The row focus was put on as the list opened; null for the title, and
+   * undefined once that row has left the screen with focus on it.
+   */
+  const focused = useRef<string | null | undefined>(null);
   const latest = useRef(back);
   useEffect(() => {
     latest.current = back;
@@ -201,6 +204,7 @@ export function WorkJobsSheet({
   const rows = list?.rows;
   useEffect(() => {
     // An answer after that first move can put another row in its place.
+    if (!rows && focused.current) focused.current = undefined;
     if (!up.current || moved.current || !rows || back === focused.current)
       return;
     focused.current = back;
@@ -347,7 +351,9 @@ export function WorkJobsSheet({
         onScroll={(event) => {
           y.current = event.nativeEvent.contentOffset.y;
           // A screen reader scrolls with no drag, so any move but its own.
-          if (up.current && Math.abs(y.current - own.current) > 1) look();
+          // With no rows the phone itself scrolls the short list up.
+          if (rows && up.current && Math.abs(y.current - own.current) > 1)
+            look();
         }}
         contentContainerStyle={{ paddingBottom: bottom + spacing.lg }}
       >

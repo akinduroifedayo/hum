@@ -2,11 +2,13 @@ import { type BacklogFilters, siteToday } from "@hum/session";
 import type { ReportDays } from "@hum/session/report-period";
 import {
   newestMoveFirst,
+  type WorkBucketSize,
   type WorkMovementKind,
 } from "@hum/session/work-movement";
 import {
   type DatedWorkReport,
   DEFAULT_WORK_PRESET,
+  dayCount,
   NO_WORK_FILTERS,
   parseWorkReport,
   rowsOf,
@@ -23,6 +25,7 @@ import {
   workMovesQuery,
   workPresets,
   workReportQuery,
+  workRowSize,
 } from "@hum/session/work-report";
 import type { Answer } from "../auth/api.ts";
 import type { ComplianceError } from "../pm-compliance/api.ts";
@@ -49,9 +52,18 @@ export type WorkStatus = "idle" | "loading" | "failed" | "gone";
 export const moveKey = ({ id, index }: Pick<WorkMoveRead, "id" | "index">) =>
   `${id}:${index}`;
 
-/** The jobs a sheet is opened on: a row's own days, or all the dates. */
+/**
+ * What makes a row the same one: its first day, and whether it is a day, a
+ * week or a month. The running row's last day moves on at midnight.
+ */
+export interface RowChoice {
+  from: string;
+  size: WorkBucketSize;
+}
+
+/** The jobs a sheet is opened on: a row, or all the dates. */
 export interface JobsChoice {
-  row: ReportDays | null;
+  row: RowChoice | null;
   kind: WorkMovementKind | null;
 }
 
@@ -113,7 +125,7 @@ export interface WorkReportStore {
   follow(on: boolean): void;
   reload(): void;
   /** The row whose jobs were opened last, marked in the table and the chart. */
-  row(): ReportDays | null;
+  row(): RowChoice | null;
   /** Null with no list open. */
   jobs(): JobsState | null;
   /** The list closes under a job of its own. It opens on that row again. */
@@ -181,20 +193,19 @@ function readChoice(value: unknown): WorkChoice {
 const sameDays = (a: ReportDays, b: ReportDays) =>
   a.from === b.from && a.to === b.to;
 
-/**
- * The row a list is open on, when the report still has it. By both its ends:
- * a day, a week and a month can start together.
- */
+/** The row a list is open on, when the report still has it. */
 export const chosenRow = (
   report: DatedWorkReport,
-  row: ReportDays | null,
+  row: RowChoice | null,
 ): WorkBucketRead | null =>
-  (row && rowsOf(report).find((each) => sameDays(each, row))) ?? null;
+  (row?.size === workRowSize(dayCount(report)) &&
+    rowsOf(report).find(({ from }) => from === row.from)) ||
+  null;
 
 /** What a list is for. Null once its row has gone: never all the dates. */
 const stretchOf = (
   report: DatedWorkReport,
-  row: ReportDays | null,
+  row: RowChoice | null,
 ): WorkStretch | null => (row ? chosenRow(report, row) : wholeStretch(report));
 
 /** Work that moved since the report was read, or a page that no longer fits. */
@@ -244,7 +255,7 @@ export function workReportStore({
   let asking: AbortController | null = null;
   let listing: AbortController | null = null;
 
-  let row: ReportDays | null = null;
+  let row: RowChoice | null = null;
   let opened: JobsChoice | null = null;
   let totals: WorkMoveTotalsRead | null = null;
   let list: JobsList | null = null;
@@ -505,6 +516,12 @@ export function workReportStore({
       const { report } = answer.read;
       // A list goes with its row.
       if (opened?.row && !(report && chosenRow(report, opened.row))) shut();
+      // The same row can have new days. Its list is read for them, as far as
+      // the job that was come back to.
+      if (back && !returning && !listed()) {
+        left = rowOf(back);
+        returning = left !== null;
+      }
       // Hum's day can cut the dates up another way than this phone's clock.
       if (!recut && workReportQuery(chosen, today()) !== query)
         return load(true);

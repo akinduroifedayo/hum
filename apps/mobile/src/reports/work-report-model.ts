@@ -66,7 +66,7 @@ const KIND_WORDS: Record<WorkMovementKind, (count: number) => string> = {
     sessionText("session.work-report.sum.cancelled", { count }),
 };
 
-import { moveKey } from "./work-report-store.ts";
+import { moveKey, type RowChoice } from "./work-report-store.ts";
 
 /** A label that starts its row. */
 const sentence = (words: string): string =>
@@ -95,7 +95,7 @@ export function splitText(bucket: WorkBucketRead): string {
 
 export interface PeriodRow {
   key: string;
-  days: ReportDays;
+  opens: RowChoice;
   period: string;
   split: string;
   /** Unfinished at the end, as the row shows it. */
@@ -124,7 +124,7 @@ export function periodRows(
           : t("mobile.workReport.atEnd", { n: figure });
       return {
         key: bucket.from,
-        days: { from: bucket.from, to: bucket.to },
+        opens: { from: bucket.from, size },
         period,
         split,
         figure,
