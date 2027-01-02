@@ -3506,6 +3506,110 @@ describe("comments on work orders from a key (#1473)", () => {
           assert.equal(rows.length, 0, "nor proposed");
         });
 
+        it("independent withdrawal review refuses confirmation that reaches the decision after the database deadline", async () => {
+          const order = await makeOrder("Withdrawal approval at its cutoff");
+          await grant(bot, GRANT);
+          try {
+            const comment = commentIn(
+              await sent(bot, order.id, "First wording").again(),
+            );
+            reviewSite = north;
+            const withdrawal = parseAgentProposalAnswer(
+              (await sent(bot, order.id, null, comment).again()).body,
+            ).proposal.id;
+            const seen = (await view(withdrawal)).seen;
+            await age([comment], COMMENT_EDIT_MS - 800);
+            await h.pool.query(`
+              CREATE FUNCTION test_1877_wait() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN PERFORM pg_sleep(1); RETURN NEW; END; $$;
+              CREATE TRIGGER a_test_1877_wait BEFORE INSERT ON comment_version
+              FOR EACH ROW WHEN (NEW.kind = 'withdraw') EXECUTE FUNCTION test_1877_wait();
+            `);
+            try {
+              const response = await decideAs(withdrawal, "confirm", { seen });
+              const row = await proposalRow(withdrawal);
+              const elapsed = await h.pool.query(
+                "SELECT clock_timestamp() > created_at + interval '15 minutes' AS over FROM comment WHERE id=$1",
+                [comment],
+              );
+              assert.equal(elapsed.rows[0]?.over, true);
+              assert.equal(
+                response.status,
+                409,
+                JSON.stringify([response.status, row.status, row.pending]),
+              );
+              assert.equal(errorOf(response), "comment_edit_window");
+              assert.equal(row.status, "closed");
+              assert.equal(row.pending, null);
+              assert.equal(row.confirm_reached_at, null);
+              assert.deepEqual(
+                (await versions(order.id)).map((version) => version.kind),
+                ["post"],
+              );
+            } finally {
+              await h.pool.query(
+                "DROP TRIGGER a_test_1877_wait ON comment_version; DROP FUNCTION test_1877_wait()",
+              );
+            }
+          } finally {
+            await grant(bot, GRANT, false);
+          }
+        });
+
+        it("independent withdrawal review keeps the version the reviewer saw after a competing edit", async () => {
+          const order = await makeOrder(
+            "Withdrawal reviewed after another edit",
+          );
+          await grant(bot, GRANT);
+          try {
+            const comment = commentIn(
+              await sent(bot, order.id, "Original wording").again(),
+            );
+            reviewSite = north;
+            const withdrawal = parseAgentProposalAnswer(
+              (await sent(bot, order.id, null, comment).again()).body,
+            ).proposal.id;
+            const intervening = parseAgentProposalAnswer(
+              (await sent(bot, order.id, "Updated wording", comment).again())
+                .body,
+            ).proposal.id;
+            const firstSeen = (await view(withdrawal)).seen;
+            assert.equal((await confirm(intervening)).status, 200);
+            await pastUndo();
+            assert.equal(
+              errorOf(
+                await decideAs(withdrawal, "confirm", { seen: firstSeen }),
+              ),
+              "proposal_changed",
+            );
+            assert.equal(
+              (await view(withdrawal, "Sam")).rows[0]?.now?.value,
+              "Updated wording",
+            );
+            assert.equal((await confirm(withdrawal)).status, 200);
+            assert.ok((await proposalRow(withdrawal)).confirm_reached_at);
+            await undone(withdrawal);
+            assert.equal(
+              (await proposalRow(withdrawal)).confirm_reached_at,
+              null,
+            );
+            assert.equal((await confirm(withdrawal)).status, 200);
+            assert.ok((await proposalRow(withdrawal)).confirm_reached_at);
+            await age([comment], COMMENT_EDIT_MS + MINUTE);
+            await pastUndo();
+            assert.equal((await versions(order.id)).at(-1)?.kind, "withdraw");
+            assert.equal(
+              (await view(withdrawal, "Sam")).rows[0]?.now?.value,
+              "Updated wording",
+            );
+            const viewer = await view(withdrawal, "Vic");
+            assert.deepEqual(viewer.rows, []);
+            assert.equal(viewer.comment?.now_mentions, null);
+          } finally {
+            await grant(bot, GRANT, false);
+          }
+        });
+
         it("reviews posts, edits and withdrawals under a grant (#1803)", async () => {
           const order = await makeOrder(`Review over ${way}`);
           const other = await makeOrder("Another work order");
