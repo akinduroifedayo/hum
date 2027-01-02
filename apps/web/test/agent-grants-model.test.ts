@@ -51,7 +51,15 @@ const copilot: AgentDetail = {
       may_edit: true,
     },
   ],
-  keys: [],
+  keys: [
+    {
+      id: "active-key",
+      last_four: "7Q2m",
+      issued_at: "2026-12-02T15:00:00.000Z",
+      issued_by_name: "Priya Natarajan",
+      last_used_at: null,
+    },
+  ],
   revoked: null,
   may_act: true,
   may_edit_company_role: false,
@@ -279,6 +287,51 @@ describe("direct-write grants on the agent page (#573)", () => {
     );
   });
 
+  it("keeps grants configured when revoked keys or ended access prevent writes", () => {
+    const revoked = { at: NOW.toISOString(), by_name: "Priya Natarajan" };
+    const site = d02();
+    for (const agent of [
+      { ...copilot, keys: [], revoked },
+      {
+        ...copilot,
+        acts_for: {
+          id: "someone",
+          name: "Sample Person",
+          access_ended_at: NOW.toISOString(),
+        },
+      },
+    ]) {
+      for (const reviewedActions of [[], ["sendAppRequest"] as const]) {
+        const rows = grantRows(
+          { ...site, reviewedActions },
+          agent,
+          {
+            kind: "grant",
+            site_id: D02,
+            action: "sendAppRequest",
+            on: true,
+          },
+          NOW,
+          TZ,
+        );
+        assert.equal(
+          rows.find((row) => row.action === "sendAppRequest")?.line,
+          "Grant saved. The agent cannot write while its keys are off.",
+        );
+        assert.equal(
+          rows.find((row) => row.action === "sendAppRequest")?.on,
+          true,
+        );
+      }
+    }
+    const withSpare = { ...copilot, revoked_keys: true };
+    const active = grantRows(site, withSpare, null, NOW, TZ);
+    assert.equal(
+      active[0]?.line,
+      "Assigns and schedules directly. New work orders are still proposals.",
+    );
+  });
+
   it("shows a running save in its new position on that row only", () => {
     const rows = grantRows(
       d02(),
@@ -317,7 +370,7 @@ describe("direct-write grants on the agent page (#573)", () => {
 
   it("keeps each saved position while read-only, every row Paused", () => {
     const paused = {
-      name: "Plant Copilot",
+      ...copilot,
       read_only: { at: NOW.toISOString(), by_name: "Sam Kim" },
     };
     const rows = grantRows(d02(), paused, null, NOW, TZ);

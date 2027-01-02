@@ -27,6 +27,7 @@ import {
 import { Badge } from "@/badge.tsx";
 import {
   type AgentSwitch,
+  grantKeysOff,
   grantRefusal,
   siteGrantCount,
 } from "../agent-grants-model.ts";
@@ -457,10 +458,11 @@ export function AgentPage({
     request.then((result) => {
       if (result.ok) {
         if (change.kind === "grant") {
-          const site = result.value.agent?.grants?.find(
+          const updated = result.value.agent;
+          const site = updated?.grants?.find(
             (g) => g.site_id === change.site_id,
           );
-          if (site)
+          if (updated && site)
             notify(
               agentGrantToast(
                 shown.name,
@@ -468,6 +470,7 @@ export function AgentPage({
                 site.code,
                 change.on,
                 site.reviewed_actions?.includes(change.action),
+                grantKeysOff(updated) || Boolean(updated.read_only),
               ),
             );
         }
@@ -590,7 +593,7 @@ export function AgentPage({
 
       <AgentRoles
         agent={agent}
-        hideGrantCount={byRestore || agent.keys.length === 0 || keyOff !== null}
+        hideGrantCount={byRestore || grantKeysOff(agent)}
         online={online}
         editing={page.editing}
         busy={page.busy === "roles"}

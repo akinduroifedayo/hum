@@ -91,6 +91,12 @@ export function readOnlyOn(
   return saving?.kind === "read_only" ? saving.on : Boolean(agent.read_only);
 }
 
+export function grantKeysOff(
+  agent: Pick<AgentDetail, "keys" | "acts_for">,
+): boolean {
+  return agent.keys.length === 0 || keysOffFor(agent) !== null;
+}
+
 export interface GrantRow {
   action: GrantAction;
   label: string;
@@ -106,12 +112,13 @@ export interface GrantRow {
  */
 export function grantRows(
   site: GrantSite,
-  agent: Pick<AgentDetail, "read_only" | "name">,
+  agent: Pick<AgentDetail, "read_only" | "name" | "keys" | "acts_for">,
   saving: AgentSwitch | null,
   now: Date,
   timeZone: string,
 ): GrantRow[] {
   const paused = readOnlyOn(agent, saving);
+  const keysOff = grantKeysOff(agent);
   return site.list.grants.map(({ action, label }) => {
     const given = site.grants.find((g) => g.action === action);
     const mine =
@@ -121,22 +128,26 @@ export function grantRows(
     const on = mine ? saving.on : given !== undefined;
     const line = paused
       ? agentGrantCopy.paused
-      : !on
-        ? agentGrantCopy.proposalsOnly
-        : site.reviewedActions.includes(action)
-          ? agentGrantCopy.grantNeedsReview
-          : agentGrantOnLine(
-              action,
-              given ?? { given_by_name: null, given_by_you: true },
-              shortDay(
-                given?.given_at ?? now.toISOString(),
-                now,
-                "en-GB",
-                timeZone,
-              ),
-              agent.name,
-              site.list.moveRole,
-            );
+      : keysOff
+        ? on
+          ? agentGrantCopy.savedWithKeysOff
+          : agentGrantCopy.noGrantConfigured
+        : !on
+          ? agentGrantCopy.proposalsOnly
+          : site.reviewedActions.includes(action)
+            ? agentGrantCopy.grantNeedsReview
+            : agentGrantOnLine(
+                action,
+                given ?? { given_by_name: null, given_by_you: true },
+                shortDay(
+                  given?.given_at ?? now.toISOString(),
+                  now,
+                  "en-GB",
+                  timeZone,
+                ),
+                agent.name,
+                site.list.moveRole,
+              );
     return { action, label, on, line, saving: mine };
   });
 }

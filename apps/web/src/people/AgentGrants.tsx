@@ -7,6 +7,7 @@ import {
 } from "@/segmented-control.tsx";
 import {
   type AgentSwitch,
+  grantKeysOff,
   grantRows,
   grantSites,
   holdsAnyRole,
@@ -120,10 +121,12 @@ export function AgentGrants({
   const [picked, setPicked] = useState<string | null>(null);
   const site = pickedGrantSite(sites, picked);
   const reviewsGrants = Boolean(site?.reviewedActions.length);
-  const title = reviewsGrants
-    ? agentGrantCopy.configuredTitle(agent.name)
-    : agentGrantCopy.title(agent.name);
+  const keysOff = grantKeysOff(agent);
   const paused = readOnlyOn(agent, saving);
+  const title =
+    keysOff || paused || reviewsGrants
+      ? agentGrantCopy.configuredTitle(agent.name)
+      : agentGrantCopy.title(agent.name);
   const rows = site ? grantRows(site, agent, saving, new Date(), timeZone) : [];
   const more = site ? notYetSummary(site, agent.kind) : null;
   return (
@@ -146,10 +149,13 @@ export function AgentGrants({
       </div>
       {site ? (
         <p className="access-row-help">
-          {reviewsGrants
-            ? agentGrantCopy.configuredHelp(site.name)
-            : agentGrantCopy.help(site.name)}
-          {paused ? ` ${agentGrantCopy.pausedHelp(agent.name)}` : null}
+          {paused
+            ? agentGrantCopy.pausedHelp(agent.name)
+            : keysOff
+              ? agentGrantCopy.keysOffHelp(site.name)
+              : reviewsGrants
+                ? agentGrantCopy.configuredHelp(site.name)
+                : agentGrantCopy.help(site.name)}
         </p>
       ) : null}
       {!site && holdsAnyRole(agent) ? (

@@ -615,6 +615,10 @@ export const agentGrantCopy = perLanguage(
       configuredHelp: (site: string) =>
         t("session.agentGrants.configuredHelp", { site }),
       grantNeedsReview: t("session.agentGrants.grantNeedsReview"),
+      keysOffHelp: (site: string) =>
+        t("session.agentGrants.keysOffHelp", { site }),
+      savedWithKeysOff: t("session.agentGrants.savedWithKeysOff"),
+      noGrantConfigured: t("session.agentGrants.noGrantConfigured"),
       groups: {
         work_orders: t("session.agentGrants.group.workOrders"),
         requests: t("session.agentGrants.group.requests"),
@@ -711,8 +715,13 @@ export function agentGrantToast(
   site: string,
   on: boolean,
   reviewed = false,
+  unavailable = false,
 ): string {
   const row = agentRowLabel(action);
+  if (unavailable)
+    return on
+      ? t("session.agentGrants.toast.savedWhileOff", { agent, row, site })
+      : t("session.agentGrants.toast.removedWhileOff", { agent, row, site });
   if (reviewed)
     return on
       ? t("session.agentGrants.toast.savedForReview", { agent, row, site })

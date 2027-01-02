@@ -3152,6 +3152,15 @@ export const session = {
   "session.agentGrants.configuredTitle": "Grants for {agent}",
   "session.agentGrants.configuredHelp":
     "At {site}. These switches save grants. Changes covered by site review still need a person to confirm them.",
+  "session.agentGrants.keysOffHelp":
+    "At {site}. You can change grants while the keys are off. The agent cannot write while its keys are off.",
+  "session.agentGrants.savedWithKeysOff":
+    "Grant saved. The agent cannot write while its keys are off.",
+  "session.agentGrants.noGrantConfigured": "No grant configured.",
+  "session.agentGrants.toast.savedWhileOff":
+    "Grant saved for {agent} at {site}: {row}. The agent cannot write right now.",
+  "session.agentGrants.toast.removedWhileOff":
+    "Grant removed for {agent} at {site}: {row}. The agent cannot write right now.",
   "session.agentGrants.grantNeedsReview":
     "Grant saved. This change still needs a person to confirm it.",
   "session.agentGrants.toast.savedForReview":
