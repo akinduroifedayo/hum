@@ -854,7 +854,7 @@ export async function buildReference({
         };
       }
       const fields = tool.body.filter(
-        (name) => !["reason", "sources"].includes(name),
+        (name) => !["reason", "sources", "accept_proposal"].includes(name),
       );
       const schema = {
         type: "object",

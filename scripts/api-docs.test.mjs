@@ -59,6 +59,12 @@ describe("the API reference (#1468)", () => {
             : ["from", "reason"],
       );
       assert.equal("note" in body.properties, move === "hold");
+      assert.equal(body.properties.accept_proposal.type, "boolean");
+      assert.ok(
+        op.responses[406]["x-hum-errors"].some(
+          (error) => error.code === "proposal_client_required",
+        ),
+      );
       assert.ok(op.responses[202] && op.responses[200]);
       const errors = op.responses[409]["x-hum-errors"].map((e) => e.code);
       assert.equal(

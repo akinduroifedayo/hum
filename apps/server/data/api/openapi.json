@@ -6491,7 +6491,7 @@
      "roles": [
       "Planner"
      ],
-     "words": "“Edit a work order’s title, work type, sub-type, description and estimate” (Planner) to change `title`, `work_type`, `sub_type_id`, `description`, `estimated_hours` or `accept_proposal`. “Create, assign and schedule work orders” (Planner) to change `lead_id`, `assignee_ids`, `crew_id`, `scheduled_day`, `scheduled_shift_id` or `scheduled_start_time`.",
+     "words": "“Edit a work order’s title, work type, sub-type, description and estimate” (Planner) to change `title`, `work_type`, `sub_type_id`, `description` or `estimated_hours`. “Create, assign and schedule work orders” (Planner) to change `lead_id`, `assignee_ids`, `crew_id`, `scheduled_day`, `scheduled_shift_id` or `scheduled_start_time`.",
      "grants": [
       "editWorkOrders",
       "planWorkOrders"
@@ -35109,10 +35109,10 @@
             "request": {
              "type": "object",
              "properties": {
-              "code": {
+              "id": {
                "type": "string"
               },
-              "id": {
+              "code": {
                "type": "string"
               },
               "status": {
@@ -35407,8 +35407,8 @@
               }
              },
              "required": [
-              "code",
               "id",
+              "code",
               "status",
               "site_id",
               "history",
@@ -36089,10 +36089,10 @@
             "request": {
              "type": "object",
              "properties": {
-              "code": {
+              "id": {
                "type": "string"
               },
-              "id": {
+              "code": {
                "type": "string"
               },
               "status": {
@@ -36387,8 +36387,8 @@
               }
              },
              "required": [
-              "code",
               "id",
+              "code",
               "status",
               "site_id",
               "history",
@@ -49958,10 +49958,10 @@
      "meter": {
       "type": "object",
       "properties": {
-       "name": {
+       "id": {
         "type": "string"
        },
-       "id": {
+       "name": {
         "type": "string"
        },
        "unit": {
@@ -49986,8 +49986,8 @@
        }
       },
       "required": [
-       "name",
        "id",
+       "name",
        "unit",
        "kind",
        "flag_multiple",
@@ -54063,12 +54063,6 @@
     "description": "What someone who may build rules picks from.",
     "type": "object",
     "properties": {
-     "shift": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/RuleChoice"
-      }
-     },
      "asset": {
       "type": "array",
       "items": {
@@ -54088,6 +54082,12 @@
       }
      },
      "part": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "shift": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
@@ -54143,11 +54143,11 @@
      }
     },
     "required": [
-     "shift",
      "asset",
      "location",
      "crew",
      "part",
+     "shift",
      "lead",
      "meter",
      "person",
@@ -54506,16 +54506,7 @@
        "string"
       ]
      },
-     "priority": {
-      "type": "number",
-      "enum": [
-       1,
-       2,
-       3,
-       4
-      ]
-     },
-     "title": {
+     "id": {
       "type": "string"
      },
      "code": {
@@ -54524,8 +54515,17 @@
        "string"
       ]
      },
-     "id": {
+     "title": {
       "type": "string"
+     },
+     "priority": {
+      "type": "number",
+      "enum": [
+       1,
+       2,
+       3,
+       4
+      ]
      },
      "estimated_hours": {
       "type": [
@@ -54569,10 +54569,10 @@
      "asset",
      "locations",
      "assigned",
-     "priority",
-     "title",
-     "code",
      "id",
+     "code",
+     "title",
+     "priority",
      "estimated_hours",
      "status",
      "scheduled_day",
@@ -65266,6 +65266,9 @@
        "type": "string"
       }
      },
+     "id": {
+      "type": "string"
+     },
      "link": {
       "anyOf": [
        {
@@ -65277,9 +65280,6 @@
       ]
      },
      "name": {
-      "type": "string"
-     },
-     "id": {
       "type": "string"
      },
      "login": {
@@ -65345,9 +65345,9 @@
      "may_edit_company_role",
      "addable_sites",
      "sign_in_sites",
+     "id",
      "link",
      "name",
-     "id",
      "email",
      "access",
      "initials",
@@ -76839,7 +76839,7 @@
       "items": {
        "type": "object",
        "properties": {
-        "title": {
+        "id": {
          "type": "string"
         },
         "code": {
@@ -76848,7 +76848,7 @@
           "string"
          ]
         },
-        "id": {
+        "title": {
          "type": "string"
         },
         "status": {
@@ -76876,9 +76876,9 @@
         }
        },
        "required": [
-        "title",
-        "code",
         "id",
+        "code",
+        "title",
         "status",
         "scheduled_day"
        ]
@@ -78423,6 +78423,18 @@
       "description": "Which of the work order's `moves` in the dates this is, from 0.",
       "type": "number"
      },
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
      "asset": {
       "type": [
        "object",
@@ -78447,18 +78459,6 @@
        "code",
        "name"
       ]
-     },
-     "title": {
-      "type": "string"
-     },
-     "code": {
-      "type": [
-       "null",
-       "string"
-      ]
-     },
-     "id": {
-      "type": "string"
      },
      "status": {
       "type": "string",
@@ -78498,10 +78498,10 @@
      "kind",
      "at",
      "index",
-     "asset",
-     "title",
-     "code",
      "id",
+     "code",
+     "title",
+     "asset",
      "status",
      "moves",
      "unfinished_at_start"
