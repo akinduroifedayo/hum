@@ -30,7 +30,7 @@ import {
 } from "@hum/session";
 import type { Pool } from "pg";
 import { mayEditAssets, rolesAt, siteVisibleTo } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, stillUsable } from "./ai.ts";
 
 /**
  * Reading a nameplate photo for a new asset (#178). Hum sends the photo and
@@ -438,14 +438,18 @@ export function createNameplateService({
       if (problem) return problem;
       if (!gateway || !(await ready(siteId))) return { error: "ai_off" };
       const types = await liveTypes(allowed.organisationId);
-      const sent = await gateway.send(siteId, "nameplate_reading", {
+      const answered = await gateway.send(siteId, "nameplate_reading", {
         photo,
         asset_types: [...types.values()].map(typeLine),
       });
+      // The person may have lost the site or the role while the AI read it.
+      const lost = await access(personId, siteId);
+      if ("error" in lost) return lost;
+      const sent = await stillUsable(answered);
       if (!sent.sent) {
         if (sent.reason === "refused_field")
           throw new Error(`nameplate reading refused ${sent.field}`);
-        return sent.reason === "unreachable"
+        return sent.reason === "unreachable" || sent.reason === "withheld"
           ? { error: "read_failed" }
           : { error: "ai_off" };
       }

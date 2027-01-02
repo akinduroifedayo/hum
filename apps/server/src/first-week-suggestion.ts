@@ -13,7 +13,7 @@ import {
   firstWeekProgress,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, aiPeriod } from "./ai.ts";
 import { readSnapshot } from "./backlog.ts";
 
 const NOT_FOUND: FirstWeekRefusal = { error: "not_found" };
@@ -159,15 +159,10 @@ async function accessNow(
   return rows[0]?.access ?? null;
 }
 
-/** The site's AI settings as they stand, or null when this feature isn't sent anywhere. */
+/** What the site's AI settings say of this feature, or null when it isn't sent anywhere. */
 async function settingsNow(db: PoolClient, gateway: AiGateway, site: string) {
   if (!(await gateway.ready(site, FEATURE, db))) return null;
-  const { rows } = await db.query<{ settings: string }>(
-    `SELECT coalesce(string_agg(id::text || ':' || version::text, ','), '') AS settings
-     FROM site_ai_setting WHERE site_id = $1 AND deleted_at IS NULL`,
-    [site],
-  );
-  return rows[0]?.settings ?? null;
+  return aiPeriod(db, site, [FEATURE]);
 }
 
 const payloadOf = ({ step, counts, facts }: FirstWeekAsk) => ({

@@ -42,6 +42,24 @@ export type PmDraftPanel =
   | { kind: "failed"; pick: PmDraftPick; text: string | null }
   | { kind: "review"; view: PmDraftView };
 
+/**
+ * The panel once Hum has said whether drafting is open: nothing can be sent
+ * from it while AI is off, and what was picked is there when AI is back.
+ */
+export function panelWhen(
+  available: boolean,
+  panel: PmDraftPanel,
+): PmDraftPanel {
+  const off = panel.kind === "none" && panel.reason === "ai_off";
+  if (available) return off ? { kind: "choosing", pick: panel.pick } : panel;
+  return !off &&
+    (panel.kind === "choosing" ||
+      panel.kind === "failed" ||
+      panel.kind === "none")
+    ? { kind: "none", pick: panel.pick, reason: "ai_off" }
+    : panel;
+}
+
 export const pickDocument = (id: string): PmDraftPick => ({
   document: id,
   words: "",

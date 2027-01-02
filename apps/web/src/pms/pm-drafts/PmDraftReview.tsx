@@ -67,6 +67,7 @@ export function PmDraftReview({
   onView,
   onApproved,
   onRejected,
+  onGone,
   onLeave,
 }: {
   pms: Pms;
@@ -79,6 +80,8 @@ export function PmDraftReview({
   onView: (view: PmDraftView) => void;
   onApproved: (saved: PmDetail) => void;
   onRejected: () => void;
+  /** Hum no longer has the draft for this person. */
+  onGone: () => void;
   onLeave: () => void;
 }) {
   const copy = pmDraftReviewCopy;
@@ -157,7 +160,7 @@ export function PmDraftReview({
       case "gone":
         if (error.error === "role_refused") pms.deny("build");
         if (text) notify(text);
-        return onLeave();
+        return onGone();
       case "reload":
       case "decided": {
         setNote(text);

@@ -10,7 +10,7 @@ import {
   readsAsSafety,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, type AiSendResult, stillUsable } from "./ai.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { importedText } from "./similar-fixes.ts";
 
@@ -590,13 +590,16 @@ export function intervalEvidenceOf(
   };
 }
 
+/** Whether it keeps the proposal; null when AI was switched off since it answered. */
 async function keep(
   pool: Pool,
   look: IntervalLook,
   verdict: IntervalVerdict,
-): Promise<boolean> {
+  answer: AiSendResult,
+): Promise<boolean | null> {
   const evidence = intervalEvidenceOf(look, verdict);
   return withActor(pool, SYSTEM_AI, async (tx) => {
+    if (!(await stillUsable(answer, tx.client)).sent) return null;
     await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
     const locked = await tx.client.query(
       `SELECT 1 FROM pm WHERE id = $1 AND deleted_at IS NULL AND NOT switched_off
@@ -650,7 +653,7 @@ async function lookAt(
   const answer = await gateway.send(c.site_id, FEATURE, look.input);
   const unreachable = answer.sent
     ? answer.status === 429 || answer.status >= 500
-    : answer.reason === "unreachable";
+    : answer.reason === "unreachable" || answer.reason === "withheld";
   if (unreachable) {
     if (tries >= MAX_TRIES) await finish(pool, c);
     return "retry";
@@ -659,7 +662,11 @@ async function lookAt(
     answer.sent && answer.status >= 200 && answer.status < 300
       ? judgeIntervalAnswer(answer.body, look.facts)
       : null;
-  const kept = verdict ? await keep(pool, look, verdict) : false;
+  const kept = verdict ? await keep(pool, look, verdict, answer) : false;
+  if (kept === null) {
+    if (tries >= MAX_TRIES) await finish(pool, c);
+    return "retry";
+  }
   await finish(pool, c);
   return kept ? "proposed" : "none";
 }

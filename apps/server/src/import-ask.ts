@@ -8,7 +8,7 @@ import {
   MAX_IMPORT_BYTES,
 } from "@hum/session";
 import type { Pool } from "pg";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, stillUsable } from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
 import type { ImportAiUpload } from "./import-ai-sources.ts";
 import {
@@ -83,7 +83,7 @@ async function send(
 ): Promise<ImportAskAnswer> {
   const { signal } = asker;
   const limit = AbortSignal.timeout(on.limitMs ?? REPLY_LIMIT_MS);
-  const answer = await on.gateway.send(
+  const asked = await on.gateway.send(
     asker.site,
     "ask_hum",
     importAskPacket(job, kind),
@@ -102,6 +102,7 @@ async function send(
   const lost = await closed(on, asker);
   if (lost) return lost;
   if (!same) return { outcome: "changed" };
+  const answer = await stillUsable(asked);
 
   if (!answer.sent)
     switch (answer.reason) {
@@ -119,6 +120,8 @@ async function send(
         throw new Error("the AI gateway refused an import's categories");
       case "unreachable":
         return { outcome: "try_again", why: stopped ?? "unreachable" };
+      case "withheld":
+        return { outcome: "try_again", why: "unreadable_reply" };
     }
   if (answer.status < 200 || answer.status > 299)
     return { outcome: "try_again", why: "bad_status" };

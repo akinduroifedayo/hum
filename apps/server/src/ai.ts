@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createCipheriv,
   createDecipheriv,
@@ -5,8 +6,10 @@ import {
   createHmac,
   randomBytes,
 } from "node:crypto";
+import { subscribe } from "node:diagnostics_channel";
 import fs from "node:fs";
 import { isIP } from "node:net";
+import { setTimeout as pause } from "node:timers/promises";
 import {
   createRecord,
   type RecordFields,
@@ -565,7 +568,12 @@ export type AiSendResult =
         /** Who asked may not use the feature at the site now. */
         | "not_allowed"
         /** Not the destination or the data the person was shown. */
-        | "changed";
+        | "changed"
+        /**
+         * It was sent, and AI was switched off or pointed elsewhere before the
+         * answer could be used, even if it is back on. Asking again may work.
+         */
+        | "withheld";
       field?: string;
     }
   | { sent: false; reason: "unreachable" };
@@ -579,12 +587,121 @@ const SENDER_NEEDS: Partial<Record<AiFeature, Action>> = {
 };
 
 type Sent = Extract<AiSendResult, { sent: true }>;
+type Unsent = Exclude<AiSendResult, { sent: true }>;
+
+/**
+ * SQL for the site's settings as far as `features` go: it changes when AI or
+ * one of them is switched or the destination moves, so off and on again still
+ * reads as a change, and when a restore makes this another install. Another
+ * feature or a new key for the same destination leaves it. `site` is SQL.
+ * With `anywhere`, moving the destination leaves it too.
+ */
+export function aiPeriodSql(
+  site: string,
+  features: readonly AiFeature[],
+  anywhere = false,
+): string {
+  // What an entry's row meant; before the first, what having none means.
+  const moved = (read: (row: string) => string) =>
+    `${read("e.before_value")} IS DISTINCT FROM ${read("e.after_value")}`;
+  const changes = [
+    ...(anywhere
+      ? [moved((row) => `coalesce(${row} ->> 'mode', 'on') = 'off'`)]
+      : [
+          moved((row) => `coalesce(${row} ->> 'mode', 'on')`),
+          moved((row) => `${row} ->> 'profile_id'`),
+        ]),
+    ...features.map((feature) =>
+      moved(
+        (row) =>
+          `coalesce(${row} -> 'features' ->> '${feature}', '${aiFeatureOn(feature, undefined)}')`,
+      ),
+    ),
+  ];
+  // i18n-ignore: SQL
+  const changed = changes.join(" OR ");
+  return `(SELECT concat_ws(':', (SELECT id FROM sync_epoch), max(e.id))
+    FROM site_ai_setting a JOIN audit_entry e
+      ON e.table_name = 'site_ai_setting' AND e.record_id = a.id
+    WHERE a.site_id = ${site} AND (${changed}))`;
+}
+
+export async function aiPeriod(
+  db: Db,
+  siteId: string,
+  features: readonly AiFeature[],
+  anywhere = false,
+): Promise<string> {
+  const { rows } = await db.query<{ period: string }>(
+    `SELECT ${aiPeriodSql("$1", features, anywhere)} AS period`,
+    [siteId],
+  );
+  return rows[0]?.period ?? "";
+}
+
+/** SQL for whether an Admin has switched AI or `feature` off at `site`, itself SQL. */
+export const aiSwitchedOffSql = (site: string, feature: AiFeature) =>
+  `EXISTS (SELECT 1 FROM site_ai_setting a
+    WHERE a.site_id = ${site} AND a.deleted_at IS NULL AND (a.mode = 'off'
+      OR coalesce(a.features ->> '${feature}', '${aiFeatureOn(feature, undefined)}') = 'false'))`;
+
+/** Of each answer and receipt the gateway gave: why it may no longer be used. */
+const rechecks = new WeakMap<
+  object,
+  (client?: PoolClient) => Promise<Unsent | null>
+>();
+
+/**
+ * Why an answer the gateway gave may no longer be kept or shown, or null. Ask
+ * again after waiting for anything else. To keep one, ask with the client of
+ * the transaction that does, before it locks anything: the site's AI settings
+ * then can't change until it ends.
+ */
+export async function aiWithheld(
+  given: Sent | AiReceipt,
+  client?: PoolClient,
+): Promise<Unsent | null> {
+  return (await rechecks.get(given)?.(client)) ?? null;
+}
+
+/** `answer`, or why it may no longer be used (`aiWithheld`). */
+export async function stillUsable(
+  answer: AiSendResult,
+  client?: PoolClient,
+): Promise<AiSendResult> {
+  return (answer.sent && (await aiWithheld(answer, client))) || answer;
+}
+
+/** Whether nothing came back because AI is off for this at the site. */
+export const isAiOff = ({ reason }: Unsent) =>
+  reason === "site_off" ||
+  reason === "feature_off" ||
+  reason === "site_missing";
 
 /** Which destination got a request, and a checksum of the exact bytes it was sent. */
 export interface AiReceipt {
   profile: AiProfileView;
   sha256: string;
 }
+
+/**
+ * Node's fetch says when a request's last byte has gone to the network, which
+ * comes before its headers do and is where the disclosure ends: from then on a
+ * switch-off can't take it back. `leaving` runs the callback of the request
+ * started inside it. Without that signal, headers confirm the send is done.
+ * A settings writer can also make an unfinished transport give up its lock.
+ */
+const leaving = new AsyncLocalStorage<() => void>();
+const left = new WeakMap<object, () => void>();
+type Told = { request: { method?: string } };
+subscribe("undici:request:create", (told) => {
+  const { request } = told as Told;
+  const say = leaving.getStore();
+  if (say && request.method === "POST") left.set(request, say);
+});
+subscribe("undici:request:bodySent", (told) =>
+  left.get((told as Told).request)?.(),
+);
 
 /** The only way AI feature code reaches a provider. Nothing in the browser calls it. */
 export interface AiGateway {
@@ -614,7 +731,8 @@ export interface AiGateway {
     sessionId?: string,
     /**
      * Asked last, while the site's AI settings can't change: false sends
-     * nothing, because what `input` was made from has changed.
+     * nothing, because what `input` was made from has changed. What it locks
+     * is held until the request has started to leave, never for the answer.
      */
     still?: (db: PoolClient) => Promise<boolean>,
   ): Promise<AiSendResult>;
@@ -624,9 +742,7 @@ export interface AiGateway {
 export interface AiReceiptGateway extends AiGateway {
   send(
     ...request: Parameters<AiGateway["send"]>
-  ): Promise<
-    Exclude<AiSendResult, { sent: true }> | (Sent & { receipt: AiReceipt })
-  >;
+  ): Promise<Unsent | (Sent & { receipt: AiReceipt })>;
 }
 
 export function createAiGateway({
@@ -665,61 +781,110 @@ export function createAiGateway({
     ) {
       const features = [feature, ...also];
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
-      const answered = await withActor<
-        | { response: Response; receipt: AiReceipt }
-        | Exclude<AiSendResult, { sent: true }>
-      >(pool, "system:ai", async ({ client }) => {
-        await lockSite(client, siteId, "shared");
+      /** Ends a request nobody will read the answer of. */
+      const given = new AbortController();
+      const payload = projectPayload(feature, input);
+      const guarded = features.flatMap((each) => {
+        const action = SENDER_NEEDS[each];
+        return action ? [{ each, action }] : [];
+      });
+      const scopes = [
+        transportKey(siteId),
+        ...new Set(features.map((each) => transportKey(siteId, each))),
+      ];
+      const holdTransport = async (client: PoolClient) => {
+        for (const scope of scopes) await lockAi(client, scope, "shared");
+      };
+
+      /**
+       * Holds the settings, and says where this may go now or why nowhere.
+       * `after` it was sent, a move to another destination takes nothing from a
+       * person who was shown the one that answered (#1486).
+       */
+      async function allowed(
+        client: PoolClient,
+        after = false,
+      ): Promise<
+        | {
+            policy: Extract<Policy, { kind: "ready" }>;
+            data: AiPayload;
+            period: string;
+          }
+        | Unsent
+      > {
+        const no = (reason: Unsent["reason"]) =>
+          ({ sent: false, reason }) as Unsent;
+        await holdAiSettings(client, siteId);
         const site = await client.query(
           "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
           [siteId],
         );
-        if (site.rowCount === 0) return { sent: false, reason: "site_missing" };
+        if (site.rowCount === 0) return no("site_missing");
         const row = await readRow(client, siteId);
         const policy = policyFor(config, siteId, row);
-        if (policy.kind === "off") return { sent: false, reason: "site_off" };
+        if (policy.kind === "off") return no("site_off");
         const on = featuresOf(row);
-        if (!features.every((each) => on[each]))
-          return { sent: false, reason: "feature_off" };
-        if (policy.kind === "unavailable")
-          return { sent: false, reason: "unavailable" };
-        const payload = projectPayload(feature, input);
+        if (!features.every((each) => on[each])) return no("feature_off");
+        if (policy.kind === "unavailable") return no("unavailable");
         if (!payload.ok)
           return {
             sent: false,
             reason: "refused_field",
             field: payload.field,
-          };
-        const sent = JSON.stringify({ feature, data: payload.data });
-        const guarded = features.flatMap((each) => {
-          const action = SENDER_NEEDS[each];
-          return action ? [{ each, action }] : [];
-        });
+          } as const;
         if (guarded.length > 0) {
-          if (!person) return { sent: false, reason: "not_allowed" };
-          await client.query("SAVEPOINT sender");
+          if (!person) return no("not_allowed");
           await holdRoles(client, person);
           for (const { action } of guarded)
             if (!(await mayStill(client, person, siteId, action)))
-              return { sent: false, reason: "not_allowed" };
+              return no("not_allowed");
           // Of the same row and policy the request below uses.
           for (const { each } of guarded)
-            if (disclosure !== disclosureId(config, siteId, row, each))
-              return { sent: false, reason: "changed" };
+            if (
+              !after &&
+              disclosure !== disclosureId(config, siteId, row, each)
+            )
+              return no("changed");
         }
         if (sessionId) {
           const active = await client.query(
             "SELECT 1 FROM auth_session WHERE id = $1 AND person_id = $2 AND deleted_at IS NULL",
             [sessionId, person],
           );
-          if (!active.rowCount) return { sent: false, reason: "not_allowed" };
+          if (!active.rowCount) return no("not_allowed");
         }
-        if (still && !(await still(client)))
-          return { sent: false, reason: "changed" };
+        return {
+          policy,
+          data: payload.data,
+          period: await aiPeriod(client, siteId, features, guarded.length > 0),
+        };
+      }
+
+      const answered = await withActor<
+        | {
+            response: Promise<Response>;
+            receipt: AiReceipt;
+            period: string;
+            switching: boolean;
+          }
+        | Unsent
+      >(pool, "system:ai", async ({ client }) => {
+        await holdTransport(client);
+        await client.query("SAVEPOINT sender");
+        const now = await allowed(client);
+        if ("sent" in now) return now;
+        const { policy, period } = now;
+        const sent = JSON.stringify({ feature, data: now.data });
+        if (still) {
+          if (!(await still(client))) return { sent: false, reason: "changed" };
+        }
         try {
-          const started = fetchImpl(
-            endpoint(policy.profile, policy.profile.request_path),
-            {
+          let went = () => {};
+          const gone = new Promise<void>((resolve) => {
+            went = resolve;
+          });
+          const response = leaving.run(went, () =>
+            fetchImpl(endpoint(policy.profile, policy.profile.request_path), {
               method: "POST",
               headers: {
                 "content-type": "application/json",
@@ -727,33 +892,88 @@ export function createAiGateway({
               },
               body: sent,
               redirect: "error",
-              signal: signal ? AbortSignal.any([signal, limit]) : limit,
-            },
+              signal: AbortSignal.any([
+                limit,
+                given.signal,
+                ...(signal ? [signal] : []),
+              ]),
+            }),
           );
-          // Their roles are held until the request has started, never for its answer.
-          const [response] = await Promise.all([
-            started,
-            guarded.length > 0 && client.query("ROLLBACK TO SAVEPOINT sender"),
-          ]);
+          // Keep transport scopes until the bytes leave or the send is
+          // canceled. The settings snapshot and sender locks can go now.
+          const watch = new AbortController();
+          const released = client.query("ROLLBACK TO SAVEPOINT sender");
+          const writer = released.then(() =>
+            settingsWriterWaiting(client, scopes, watch.signal),
+          );
+          let switching: boolean;
+          try {
+            const [first] = await Promise.all([
+              Promise.race([response, gone, writer]),
+              released,
+            ]);
+            switching = first === true;
+            if (switching) given.abort();
+          } finally {
+            watch.abort();
+            // Drain any in-flight query before returning the connection.
+            await writer;
+          }
           return {
             response,
+            switching,
+            period,
             receipt: {
               profile: view(policy.profile),
               sha256: createHash("sha256").update(sent).digest("hex"),
             },
           };
         } catch {
+          given.abort();
           return { sent: false, reason: "unreachable" };
         }
+      }).catch((err) => {
+        given.abort();
+        throw err;
       });
       if ("sent" in answered) return answered;
-      const { response, receipt } = answered;
-      return {
-        sent: true,
+      const { receipt, period } = answered;
+      // What may no longer be shown is dropped, and none of it is logged.
+      const recheck = async (client: PoolClient): Promise<Unsent | null> => {
+        const now = await allowed(client, true);
+        if (!("sent" in now))
+          return now.period === period
+            ? null
+            : { sent: false, reason: "withheld" };
+        // The other reasons say that nothing was sent.
+        return isAiOff(now) || now.reason === "not_allowed"
+          ? now
+          : { sent: false, reason: "withheld" };
+      };
+      const ask = (client?: PoolClient) =>
+        client
+          ? recheck(client)
+          : withActor(pool, "system:ai", (tx) => recheck(tx.client));
+      if (answered.switching)
+        return withActor(pool, "system:ai", async ({ client }) => {
+          // The writer can hold a transport lock before it takes the settings
+          // lock. Queue behind it in transport-first order in a fresh transaction.
+          await holdTransport(client);
+          return (await recheck(client)) ?? { sent: false, reason: "withheld" };
+        });
+      const response = await answered.response.catch(() => null);
+      if (!response) return { sent: false, reason: "unreachable" };
+      const answer = {
+        sent: true as const,
         status: response.status,
         body: await response.json().catch(() => null),
         receipt,
       };
+      const withheld = await ask();
+      if (withheld) return withheld;
+      rechecks.set(answer, ask);
+      rechecks.set(receipt, ask);
+      return answer;
     },
   };
 }
@@ -812,21 +1032,51 @@ async function mayStill(
 
 /** Holds the site's AI settings as they are until this transaction ends. */
 export const holdAiSettings = (client: PoolClient, siteId: string) =>
-  lockSite(client, siteId, "shared");
+  lockAi(client, settingsKey(siteId), "shared");
 
-async function lockSite(
+const settingsKey = (siteId: string) => `ai_setting:${siteId}`;
+const transportKey = (siteId: string, feature?: AiFeature) =>
+  `ai_transport:${siteId}:${feature ?? ""}`;
+
+async function lockAi(
   client: PoolClient,
-  siteId: string,
+  key: string,
   mode: "shared" | "exclusive",
 ) {
   const lock =
     mode === "shared"
       ? "pg_advisory_xact_lock_shared"
       : "pg_advisory_xact_lock";
-  await client.query(
-    `SELECT ${lock}(hashtextextended('ai_setting:' || $1, 0))`,
-    [siteId],
-  );
+  await client.query(`SELECT ${lock}(hashtextextended($1, 0))`, [key]);
+}
+
+/** A queued exclusive lock is visible to senders in every worker, before
+ * the settings transaction can change any rows. Only watch until the send
+ * leaves. PostgreSQL queues later senders behind the writer. */
+async function settingsWriterWaiting(
+  client: PoolClient,
+  scopes: readonly string[],
+  stop: AbortSignal,
+): Promise<boolean> {
+  while (!stop.aborted) {
+    await pause(100, undefined, { signal: stop }).catch(() => {});
+    if (stop.aborted) break;
+    // pg_locks splits a bigint advisory lock key into two unsigned halves.
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM pg_locks,
+         unnest($1::text[]) AS scope,
+         hashtextextended(scope, 0) AS key
+       WHERE locktype = 'advisory' AND objsubid = 1
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+         AND classid::bigint = ((key >> 32) & 4294967295)
+         AND objid::bigint = (key & 4294967295)
+         AND mode = 'ExclusiveLock' AND NOT granted
+       LIMIT 1`,
+      [scopes],
+    );
+    if (rowCount) return true;
+  }
+  return false;
 }
 
 export function createAiService({
@@ -845,12 +1095,17 @@ export function createAiService({
     change: (
       row: AiRow | null,
     ) => Record<string, unknown> | AiSettingsError | null,
-    settles = false,
+    {
+      settles = false,
+      feature,
+    }: { settles?: boolean; feature?: AiFeature } = {},
   ): Promise<AiSettingsView | AiSettingsError> {
     return withActor(pool, personId, async (tx) => {
-      await lockSite(tx.client, siteId, "exclusive");
+      await holdRoles(tx.client, personId);
       const allowed = await access(tx.client, personId, siteId);
       if ("error" in allowed) return allowed.error;
+      // Serialize writers before deciding whether this is a real change.
+      await lockAi(tx.client, `ai_setting_writer:${siteId}`, "exclusive");
       const row = await readRow(tx.client, siteId);
       const asked = change(row);
       if (asked && "error" in asked) return asked as AiSettingsError;
@@ -862,7 +1117,12 @@ export function createAiService({
         ),
       );
       let saved = row;
-      if (Object.keys(changes).length > 0) {
+      const changed = Object.keys(changes).length > 0;
+      if (changed)
+        await lockAi(tx.client, transportKey(siteId, feature), "exclusive");
+      if (changed || settles)
+        await lockAi(tx.client, settingsKey(siteId), "exclusive");
+      if (changed) {
         await actAs(tx, allowed.held, "editSites");
         saved = row
           ? await updateRecord<AiRow>(tx, "site_ai_setting", row.id, changes)
@@ -898,10 +1158,14 @@ export function createAiService({
     },
 
     setFeature(personId, siteId, feature, on) {
-      return save(personId, siteId, (row) =>
-        featuresOf(row)[feature] === on
-          ? null
-          : { features: { ...(row?.features ?? {}), [feature]: on } },
+      return save(
+        personId,
+        siteId,
+        (row) =>
+          featuresOf(row)[feature] === on
+            ? null
+            : { features: { ...(row?.features ?? {}), [feature]: on } },
+        { feature },
       );
     },
 
@@ -922,7 +1186,7 @@ export function createAiService({
           if (current === mode) return null;
           return mode === "off" ? { mode, resume_mode: current } : { mode };
         };
-        return save(personId, siteId, change, mode !== "off");
+        return save(personId, siteId, change, { settles: mode !== "off" });
       }
 
       if (!web) return { error: "web_only" };
@@ -979,7 +1243,7 @@ export function createAiService({
           secret_replaced_at: typed && new Date(),
         };
       };
-      return save(personId, siteId, change, true);
+      return save(personId, siteId, change, { settles: true });
     },
   };
 }
