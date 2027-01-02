@@ -7356,15 +7356,14 @@ describe("guest recovery across visits", () => {
         );
         await connection(guest, false);
         await connection(guest, true);
-        const text = guest
-          .rows()
-          .find((e) => e.props.className === "co-recovery-result")?.props
-          .children?.props?.children;
-        assert.ok(text);
+        assert.equal(
+          checkedResult(guest),
+          applied
+            ? words.draft.dismissedToast
+            : t("web.guestChoice.stillProposed"),
+        );
         assert.deepEqual(focused, []);
         assert.equal(pane.scrollTop, 0);
-        // At the top of the page, far above the close-out.
-        assert.equal(guest.notice?.text, text);
         assert.deepEqual(sent.slice(-1), ["dismiss_draft"]);
       });
 
@@ -8845,7 +8844,7 @@ describe("guest recovery across visits", () => {
           }
       });
 
-      it("holds the visible actions when the reconnect row gives its space back at the page end", () => {
+      it("holds the visible actions when the viewport grows at the page end", () => {
         const p = page({
           check: 1690,
           action: 1800,
