@@ -8770,6 +8770,19 @@ describe("guest recovery across visits", () => {
         assert.equal(p.action(), before);
       });
 
+      it("keeps visible actions through connection changes after the pause ends", () => {
+        const p = page({ check: 1700, action: 1800, scroll: 1500 });
+        p.step(() => {}, { holding: false, shown: true });
+        const before = p.action();
+        for (const by of [72, -25, -47]) {
+          p.step(grow(p, by));
+          assert.equal(p.action(), before);
+        }
+        p.scrollTo(0);
+        p.step(grow(p, 72));
+        assert.equal(p.at.scroll, 0);
+      });
+
       it("holds nothing once the check is over", () => {
         const p = page({ check: null, action: 2000, scroll: 1500 });
         p.step(() => {}, { holding: false });
@@ -8830,6 +8843,33 @@ describe("guest recovery across visits", () => {
         assert.equal(dismissed, 1);
         stop();
         pane.dispatchEvent(new Event("scroll"));
+        assert.equal(dismissed, 1);
+      });
+
+      it("retires the reconnect notice on Tab into an action before the scroll", () => {
+        page({ check: null, action: 500, scroll: 0 });
+        const pane = Object.assign(new EventTarget(), {
+          clientHeight: 463,
+          scrollHeight: 9000,
+          getBoundingClientRect: () => ({ top: 58 }),
+        });
+        let inRow = false;
+        let dismissed = 0;
+        const stop = watchRecoveryActions(
+          {
+            parentElement: pane,
+            contains: () => inRow,
+            getBoundingClientRect: () => ({ top: 900, bottom: 1060 }),
+          } as unknown as Element,
+          () => dismissed++,
+        );
+        pane.dispatchEvent(new Event("focusin"));
+        assert.equal(dismissed, 0);
+        inRow = true;
+        pane.dispatchEvent(new Event("focusin"));
+        assert.equal(dismissed, 1);
+        stop();
+        pane.dispatchEvent(new Event("focusin"));
         assert.equal(dismissed, 1);
       });
 
@@ -8909,7 +8949,13 @@ describe("guest recovery across visits", () => {
           seen.length = 0;
           watchCheckResult(result, action(4000));
           for (const run of seen) run();
-          assert.notEqual(scroller.scrollTop, 1500);
+          assert.equal(scroller.scrollTop, 900);
+          // The guest scrolls away without moving keyboard focus. A later
+          // resize must respect that scroll even before its event arrives.
+          scroller.scrollTop = 0;
+          for (const run of seen) run();
+          assert.equal(document.activeElement, result);
+          assert.equal(scroller.scrollTop, 0);
         } finally {
           Reflect.deleteProperty(globalThis, "ResizeObserver");
         }

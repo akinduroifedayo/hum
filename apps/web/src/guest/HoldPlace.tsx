@@ -2,7 +2,7 @@ import { Component, type RefObject } from "react";
 import { scrollParent } from "../activity-return-dom.ts";
 
 interface Props {
-  /** From a lost reply until its check's result has settled. */
+  /** From a lost reply through the pause after its result. */
   holding: boolean;
   /** Counts the guest's own edits, the one change that may move the page. */
   edits: number;
@@ -48,7 +48,14 @@ export class HoldPlace extends Component<Props> {
     const { owed } = this;
     this.owed = undefined;
     const button = last.action.current;
-    if (!last.holding || last.edits !== this.props.edits || !button)
+    // The press guard ends after 500 ms. Connection changes can still
+    // move the actions while the result remains beside them.
+    const keepingResult = last.shown && this.props.shown;
+    if (
+      (!last.holding && !keepingResult) ||
+      last.edits !== this.props.edits ||
+      !button
+    )
       return null;
     // A guest who scrolled since has chosen a new place.
     if (owed && owed.scroll === owed.pane.scrollTop) return owed;
