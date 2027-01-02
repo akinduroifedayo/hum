@@ -16,6 +16,7 @@ import { WordsBy } from "../agents/WordsBy";
 import { Segments } from "../asset-types/ui";
 import { SearchField } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import {
   chip,
@@ -349,6 +350,7 @@ export function WorkOrderList({
   failure,
   add,
   visit = null,
+  searchTakesBack = false,
   onOpen,
   onOpenWeek,
 }: {
@@ -367,7 +369,9 @@ export function WorkOrderList({
    * names. The visit has its own choice, starting there, and their own is as
    * they left it once it ends.
    */
-  visit?: { choice?: ListChoice } | null;
+  visit?: { siteId?: string; choice?: ListChoice } | null;
+  /** On a page of its own, Android Back closes an open search first. */
+  searchTakesBack?: boolean;
   onOpen: (id: string) => void;
   onOpenWeek?: () => void;
 }) {
@@ -390,6 +394,7 @@ export function WorkOrderList({
   const [filtering, setFiltering] = useState(false);
   const field = useRef<TextInputInstance>(null);
   const now = useClock(60_000);
+  useBack(() => setSearching(false), searchTakesBack && searching);
 
   const list = workListOf(data, choice, now);
   const on = activeFilters(choice);

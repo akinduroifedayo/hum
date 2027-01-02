@@ -229,6 +229,13 @@ export function WorkReportBody({
       if (heading?.current && at === (scrollY?.current ?? 0))
         AccessibilityInfo.sendAccessibilityEvent(heading.current, "focus");
   }, [trying, answer, status, elsewhere, heading, scrollY]);
+  /** The `Right now` row that opened what is over the page. */
+  const counted = useRef<HostInstance | null>(null);
+  useEffect(() => {
+    if (covered || !counted.current) return;
+    focus(counted.current);
+    counted.current = null;
+  }, [covered]);
   const closed = jobs === null && !covered;
   useEffect(() => {
     // The list went with its row, and so did what had opened it.
@@ -381,8 +388,10 @@ export function WorkReportBody({
             );
             return (
               open &&
-              (() => {
-                if (store.countsStand(shown)) open();
+              ((node: HostInstance | null) => {
+                if (!store.countsStand(shown)) return;
+                counted.current = node;
+                open();
               })
             );
           }}
@@ -1086,7 +1095,7 @@ function RightNow({
   /** The filters these were counted under, when others are chosen. */
   old: FiguresFor | null;
   timeZone: string;
-  opener: (what: NowOpening) => (() => void) | null;
+  opener: (what: NowOpening) => ((node: HostInstance | null) => void) | null;
 }) {
   const { colors, type } = useShell();
   const { time, rows } = nowRows(read.now, filters, timeZone);
@@ -1115,7 +1124,7 @@ function RightNow({
             key={what}
             label={spokenFor(spoken, old?.spoken ?? null)}
             rule={n === 0 ? colors.headerRule : colors.hairline}
-            onOpen={opens && (() => opens())}
+            onOpen={opens}
           >
             {icon ? (
               <Icon

@@ -259,8 +259,10 @@ import {
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { leaveOpenForms, useLeaveForm } from "../sites/leave-form.ts";
 import { BackControl, useBackStep } from "../sites/ui";
+import { CountedWorkPage } from "../work-orders/CountedWorkPage";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { onJobLayer, sameLayer, useJobLeft } from "../work-orders/job-layer.ts";
+import type { ListChoice } from "../work-orders/list.ts";
 import {
   cancelReasonOf,
   noWorkOrdersOf,
@@ -1499,10 +1501,15 @@ function Frame({
   const [customIn, setCustomIn] = useState<CustomReportStore | null>(null);
   const customOpen = reader !== null && customIn === reader;
   /** The Work report as it was opened. Another site or reader has its own. */
-  const [workReportIn, setWorkReportIn] = useState<WorkReportStore | null>(
-    null,
-  );
-  const workReportOpen = workReport !== null && workReportIn === workReport;
+  const [workReportIn, setWorkReportIn] = useState<{
+    store: WorkReportStore;
+    /** The work orders behind one of its counts, over it. */
+    counted: { choice: ListChoice } | null;
+  } | null>(null);
+  const workReportOpen =
+    workReport !== null && workReportIn?.store === workReport;
+  const countedWork =
+    workReportOpen && workOrders ? (workReportIn?.counted ?? null) : null;
   const [askedChart, setAskedChart] = useState<AskedChart | null>(null);
   const backlogBefore = useBacklogBefore(phoneHome);
   const homeMonitor = useHomeMonitor(phoneHome);
@@ -2899,11 +2906,11 @@ function Frame({
           returnLabel: sessionText("session.work-report.title"),
         });
     if (!reaches(layout, "work")) return null;
-    return () => {
-      setWorkReportIn(null);
-      selectTab("work");
-      setReadyWork({ siteId: site.id, choice: target.choice });
-    };
+    return () =>
+      setWorkReportIn({
+        store: workReport,
+        counted: { choice: target.choice },
+      });
   };
   const backlogView = backlog
     ? (() => {
@@ -3013,33 +3020,32 @@ function Frame({
       !todaySource &&
       (!roleFrame ||
         roleFrame.sections.some(({ kind }) => kind === "existing")));
-  const workFailed = listShown && workOrders && !workLoaded ? error : null;
+  const workFailed =
+    (listShown || countedWork) && workOrders && !workLoaded ? error : null;
+  const workState = {
+    loaded: workLoaded,
+    offline: status.connection === "offline",
+    failure: workFailed && {
+      body: syncError.body(workFailed.queued),
+      label: syncError.action,
+      retry: () => {
+        setDismissedError(workFailed.failureId);
+        onRetrySync();
+      },
+    },
+    add:
+      ready["work-order"] && addActions(who).includes("work-order")
+        ? {
+            label: plans ? workOrderCopy.newWorkOrder : addSheet["work-order"],
+            onPress: () => runAdd("work-order"),
+          }
+        : null,
+  };
   const workList = !listShown ? null : workOrders ? (
     <WorkOrderList
+      {...workState}
       titled={tab === "work"}
       data={workOrders}
-      loaded={workLoaded}
-      offline={status.connection === "offline"}
-      failure={
-        workFailed && {
-          body: syncError.body(workFailed.queued),
-          label: syncError.action,
-          retry: () => {
-            setDismissedError(workFailed.failureId);
-            onRetrySync();
-          },
-        }
-      }
-      add={
-        ready["work-order"] && addActions(who).includes("work-order")
-          ? {
-              label: plans
-                ? workOrderCopy.newWorkOrder
-                : addSheet["work-order"],
-              onPress: () => runAdd("work-order"),
-            }
-          : null
-      }
       visit={tab === "work" ? readyWork : null}
       onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
       onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
@@ -4347,7 +4353,15 @@ function Frame({
                       change={backlogView.change}
                       onOpenOrder={backlogView.onOpenOrder}
                       onOpenBacklog={() => setBacklogSite(site.id)}
-                      onOpenWork={() => setWorkReportIn(workReport)}
+                      onOpenWork={
+                        workReport
+                          ? () =>
+                              setWorkReportIn({
+                                store: workReport,
+                                counted: null,
+                              })
+                          : undefined
+                      }
                       onOpenCompliance={() => setComplianceSite(site.id)}
                       onOpenComplianceView={(settings) => {
                         setComplianceView(settings);
@@ -4651,7 +4665,9 @@ function Frame({
           siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}
-          covered={backlogOpen || overReports || jobClosing}
+          covered={
+            backlogOpen || countedWork !== null || overReports || jobClosing
+          }
           openable={reportOrders}
           backLabel={tabLabels[tab]}
           onOpenOrder={(id) =>
@@ -4666,6 +4682,33 @@ function Frame({
           choices={workFilters}
           nowOpener={openCounted}
           onClose={() => setWorkReportIn(null)}
+        />
+      ) : null}
+      {countedWork && workOrders && workReport ? (
+        <CountedWorkPage
+          {...workState}
+          data={workOrders}
+          visit={countedWork}
+          covered={overReports}
+          siteName={site.name}
+          back={{
+            label: sessionText("session.work-report.title"),
+            onPress: () =>
+              setWorkReportIn({ store: workReport, counted: null }),
+          }}
+          onOpen={(id) =>
+            setWorkOrderOpen({
+              kind: "page",
+              id,
+              returnLabel: workOrderCopy.workOrders,
+            })
+          }
+          onOpenWeek={() =>
+            setWorkOrderOpen({
+              kind: "week",
+              returnLabel: workOrderCopy.workOrders,
+            })
+          }
         />
       ) : null}
       {backlogView && backlogOpen ? (
