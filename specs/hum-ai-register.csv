@@ -206,7 +206,7 @@ OP-204,Read,compare versions,route,619,web conflicts/FieldReview.tsx,untested
 OP-205,Propose,draft late entry,derived or manual · offline entry,,,untested
 OP-206,Guide,retry sync,client or sync,,mobile sync/lane.ts,untested
 OP-207,Guide,resolve conflict,client or sync,,sync sync_conflict | web conflicts/FieldReview.tsx,untested
-OP-208,Guide,discard pending edit,client or sync,,mobile SignedIn.tsx | mobile comments/Thread.tsx,untested
+OP-208,Guide,discard pending edit,client or sync,,mobile SignedIn.tsx | mobile comments/Thread.tsx | mobile inbox/StopReviewScreen.tsx,untested
 OP-209,Read,inspect audit,route,610,mobile audit/local.ts,untested
 OP-210,Read,review brief,route,286 288,,untested
 OP-211,Read,compare proposal revisions,route,741,,untested

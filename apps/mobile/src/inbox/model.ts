@@ -990,6 +990,8 @@ export function notAppliedChoices(
       change.fields.component
       ? { correct: true, fields: ["component"] }
       : { correct: false };
+  // A refused stop is recorded or corrected on the asset, never resent.
+  if (change.table === "asset_downtime") return { correct: false };
   // A checkpoint is done or skipped again on its work order (#522).
   if (change.table === "checkpoint_result") return { correct: false };
   // A step has its job already, or its finding its answer (#1701).

@@ -111,7 +111,7 @@ test("the inventory matches the code, entry for entry", () => {
       agents: { read: 168, person_only: 244, not_yet: 202, write_allowed: 30 },
       sync: 76,
       syncTables: 26,
-      clientRows: 85,
+      clientRows: 87,
       tools: 166,
       moves: 10,
       unreconciled: { web: 865, mobile: 617 },

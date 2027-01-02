@@ -32,6 +32,12 @@ import {
   findingRefusal,
   workOrderCopy,
 } from "../work-orders/copy.ts";
+import {
+  stopAction,
+  stopEntryAction,
+  stopPanels,
+  stopTitle,
+} from "./stop-review.ts";
 
 /** Every word the phone's Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
 export const inboxCopy = {
@@ -330,6 +336,8 @@ export const clashTitle = (c: ConflictDetail) =>
 
 export function notAppliedTitle(refusal: RefusedChange): string {
   const { change } = refusal;
+  const action = stopAction(refusal);
+  if (action) return stopTitle(action);
   if (change.table === "sync_conflict")
     return t("mobile.inbox.copy.notAppliedTitle");
   if (change.table === "request")
@@ -360,6 +368,7 @@ export function notAppliedRowTitle(item: {
   record: { name: string } | null;
   move?: unknown;
 }): string {
+  if (stopAction(item.refusal)) return notAppliedTitle(item.refusal);
   const entry = item.move && item.refusal.change.table !== "work_order";
   return (!entry && item.record?.name) || notAppliedTitle(item.refusal);
 }
@@ -560,6 +569,16 @@ export function stopEntered(
   show: (value: unknown) => string,
 ): { label: string; value: string }[] {
   const { stopped_at, restarted_at, planned, work_order_id, reason } = fields;
+  const action = stopEntryAction(fields);
+  if (action) {
+    const work = typeof work_order_id === "string" ? show(work_order_id) : null;
+    return stopPanels(
+      action,
+      fields,
+      timeZone,
+      work === work_order_id ? null : work,
+    ).entered;
+  }
   const rows: { label: string; value: string }[] = [];
   if (typeof stopped_at === "string")
     rows.push({

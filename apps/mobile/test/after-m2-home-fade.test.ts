@@ -58,7 +58,7 @@ describe("the fade under Android's add button (P9)", () => {
     // A request has its own bar and no tabs, so it has no fade either (#1358).
     assert.match(
       shell,
-      /const bottomFade = inboxRequest\s*\? null\s*: ios\s*\? large\s*\? null/,
+      /const bottomFade = ownInboxBar\s*\? null\s*: ios\s*\? large\s*\? null/,
     );
     assert.match(shell, /: addFade;/);
     assert.match(

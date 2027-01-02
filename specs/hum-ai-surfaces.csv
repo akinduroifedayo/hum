@@ -92,6 +92,8 @@ mobile,documents/offline-notes.ts,discard offline note,OP-662,,discardOfflineDoc
 mobile,documents/phone-copies.ts,store local document,OP-663,,phoneCopies,,unknown,ios unverified | android unverified
 mobile,audit/local.ts,inspect audit,OP-209,,localEditsFor,,unknown,ios unverified | android unverified
 mobile,requests/offline.ts,submit request,OP-013,,resumeRequestSends,,unknown,ios unverified | android unverified
+mobile,inbox/StopReviewScreen.tsx,open the asset when the author can record or correct a stop,OP-117,,StopReviewScreen,StopReviewScreen:onPress,readSiteRecords,ios unverified | android unverified
+mobile,inbox/StopReviewScreen.tsx,discard the author’s refused stop change,OP-208,,StopReviewScreen,StopReviewScreen:onPress,readSiteRecords,ios unverified | android unverified
 mobile,inbox/use-read-undo.ts,undo read,OP-664,,useReadUndo,,unknown,ios unverified | android unverified
 mobile,work-orders/WeekConflicts.tsx,check readiness,OP-045,,RowConflicts ConflictItems,RowConflicts:onPress ConflictItems:onPress,unknown,ios unverified | android unverified
 mobile,work-orders/WeekConflicts.tsx,simulate move,OP-046,,RowConflicts ConflictItems,RowConflicts:onPress ConflictItems:onPress,unknown,ios unverified | android unverified

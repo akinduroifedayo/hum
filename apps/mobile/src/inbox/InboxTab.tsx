@@ -136,6 +136,8 @@ import {
   PushIn,
 } from "./NotificationFeed";
 import type { RowTarget } from "./notifications.ts";
+import { StopReviewScreen, StopRow } from "./StopReviewScreen";
+import type { StopReview } from "./stop-review.ts";
 import type { SwipeRead } from "./swipe-read.ts";
 
 type RefusedNote = NonNullable<Inbox["documentNotes"]>[number];
@@ -275,6 +277,10 @@ export interface InboxActions {
     component: FailedComponent | null,
     agreed: Pick<ComponentCorrection, "known" | "completes">,
   ) => string | { moved: true } | null;
+  stopReview?: (
+    refusal: Extract<InboxItem, { kind: "not_applied" }>["refusal"],
+    zone: string,
+  ) => StopReview | null;
   openRecord: (record: RecordRef) => void;
   partRechargeAssets?: readonly { id: string; name: string }[];
   /** Accepts or rejects a late entry (#77); saved on this phone, sent when it syncs. */
@@ -284,6 +290,8 @@ export interface InboxActions {
 }
 
 interface Props {
+  stopPage?: StopReview | null | undefined;
+  closeStopMenu?: (() => void) | undefined;
   inbox: Inbox;
   openId: string | null;
   onOpen: (id: string | null) => void;
@@ -324,6 +332,8 @@ function useTicking(on: boolean): number {
 }
 
 export function InboxTab({
+  stopPage,
+  closeStopMenu,
   inbox,
   openId,
   onOpen,
@@ -430,6 +440,22 @@ export function InboxTab({
       </View>
     );
 
+  if (item?.kind === "not_applied" && stopPage)
+    return (
+      <StopReviewScreen
+        review={stopPage}
+        closeMenu={closeStopMenu}
+        open={() => {
+          if (stopPage.canOpen && stopPage.record)
+            actions.openRecord(stopPage.record);
+        }}
+        discard={() => {
+          actions.discard(item.refusal.change.change_id);
+          discarded();
+          onOpen(null);
+        }}
+      />
+    );
   if (item)
     return (
       <View style={styles.page}>
@@ -557,6 +583,13 @@ export function InboxTab({
       </PushIn>
     );
 
+  const rows = items.map((item) => ({
+    item,
+    stop:
+      item.kind === "not_applied" && !item.move
+        ? actions.stopReview?.(item.refusal, timeZone)
+        : null,
+  }));
   return (
     <PushIn>
       {notice}
@@ -573,15 +606,20 @@ export function InboxTab({
         {items.length > 0 ? (
           <Section
             flush
-            title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
+            title={
+              inbox.discardOnly && !rows.some((row) => row.stop)
+                ? copy.notAppliedYours
+                : copy.section
+            }
             count={
               inbox.needsReview -
               notes.length -
               inbox.review.filter((i) => !i.decision).length
             }
           >
-            {items.map((i) => (
+            {rows.map(({ item: i, stop }) => (
               <InboxRow
+                stop={stop}
                 key={i.id}
                 item={i}
                 now={now}
@@ -1408,17 +1446,29 @@ function rowLine(item: InboxItem, timeZone: string, now: number): string {
 }
 
 function InboxRow({
+  stop,
   item,
   now,
   timeZone,
   onOpen,
 }: {
+  stop?: StopReview | null | undefined;
   item: InboxItem;
   now: number;
   timeZone: string;
   onOpen: () => void;
 }) {
   const { colors, type } = useShell();
+  if (stop)
+    return (
+      <StopRow
+        title={stop.title}
+        subtitle={[stop.record?.code, stop.record?.name]
+          .filter(Boolean)
+          .join(" · ")}
+        onPress={onOpen}
+      />
+    );
   const record = item.record;
   const chosen =
     item.kind === "clash" && item.choice

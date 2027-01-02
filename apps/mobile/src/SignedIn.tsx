@@ -179,6 +179,7 @@ import {
   NotificationSettingsMenu,
   NotificationSettingsScreen,
 } from "./inbox/NotificationSettingsScreen";
+import { stopReview } from "./inbox/stop-review.ts";
 import { useNotifications } from "./inbox/useNotifications.ts";
 import { lookUpLabel } from "./labels/api.ts";
 import { labelCopy as labelWords } from "./labels/copy.ts";
@@ -3334,6 +3335,10 @@ export function SignedIn({
                 },
                 correctedOnWeb,
                 held: (change) => opened?.holdsComment(change) ?? false,
+                stopReview: (refusal, zone) =>
+                  opened && workOrders
+                    ? stopReview(opened, workOrders, refusal, zone)
+                    : null,
                 componentCorrection: (change) =>
                   opened
                     ? componentCorrectionOf(opened, change, {

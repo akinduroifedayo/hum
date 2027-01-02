@@ -266,6 +266,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   change TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('saved_on_device', 'queued', 'uploading', 'sent')),
   receipt TEXT,
+  stop_start TEXT,
   attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS outbox_record ON outbox (table_name, record_id, seq);
@@ -715,6 +716,12 @@ export class DeviceStore {
     db.exec(SCHEMA);
     if (
       !db.get(
+        "SELECT 1 FROM pragma_table_info('outbox') WHERE name = 'stop_start'",
+      )
+    )
+      db.exec("ALTER TABLE outbox ADD COLUMN stop_start TEXT");
+    if (
+      !db.get(
         "SELECT 1 FROM pragma_table_info('request_copy') WHERE name = 'refusal'",
       )
     )
@@ -865,7 +872,24 @@ export class DeviceStore {
       if (!site) throw new Error(`${table} ${id} is not on this device`);
       const versions = this.serverRecord(table, id)?.row.field_versions ?? {};
       const base = Object.fromEntries(seen.map((f) => [f, versions[f] ?? 0]));
-      return this.enqueue("command", table, id, site, fields, base);
+      // Keep the stop the author saw separate from any time they corrected.
+      // This phone-only value never travels with the command or its retries.
+      const subject =
+        table === "asset_downtime" &&
+        (fields.kind === "downtime_classify" ||
+          fields.kind === "downtime_correct")
+          ? this.stopSubject(id)
+          : null;
+      const start =
+        subject &&
+        (this.record(table, subject.id)?.data.stopped_at ?? subject.start);
+      const change = this.enqueue("command", table, id, site, fields, base);
+      if (typeof start === "string")
+        this.db.run("UPDATE outbox SET stop_start = ? WHERE change_id = ?", [
+          start,
+          change,
+        ]);
+      return change;
     });
   }
 
@@ -1658,6 +1682,31 @@ export class DeviceStore {
     return new Map(
       rows.map((row) => [row.id, { ...row, switched_off: !!row.switched_off }]),
     );
+  }
+
+  /** A phone can address an answer by its own report or on-the-spot order. */
+  stopSubject(id: string) {
+    const shared = this.stopReported(id, Number.MAX_SAFE_INTEGER);
+    if (shared) return { id: shared, start: null };
+    const order = this.onTheSpotStarts().find(
+      (c) => c.record_id === id && c.on_the_spot.machine_stopped,
+    );
+    return { id, start: order?.made_at };
+  }
+
+  stopStartAtEntry(changeId: string): string | null {
+    return (
+      this.db.get<{ stop_start: string | null }>(
+        "SELECT stop_start FROM outbox WHERE change_id = ?",
+        [changeId],
+      )?.stop_start ?? null
+    );
+  }
+
+  /** The last pulled value, without pending or refused changes on top. */
+  confirmedRecord(table: string, id: string): LocalRecord | undefined {
+    const record = localRecord(table, id, this.serverRecord(table, id), []);
+    return record && !record.data.deleted_at ? record : undefined;
   }
 
   record(table: string, id: string): LocalRecord | undefined {

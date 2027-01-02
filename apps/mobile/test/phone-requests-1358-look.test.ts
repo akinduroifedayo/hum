@@ -794,14 +794,15 @@ describe("a request in the shell", () => {
       shell,
       /const inboxRequest =\s*inboxDetail &&\s*!inboxFetching &&/,
     );
+    assert.match(shell, /const ownInboxBar = inboxRequest \|\| !!stopPage;/);
     assert.match(
       shell,
-      /\{purchaseTyping \|\| inboxRequest \? null : ios \? \(/,
+      /\{purchaseTyping \|\| ownInboxBar \? null : ios \? \(/,
     );
   });
 
   it("scrolls itself between the back bar and its own, above the keyboard", () => {
-    const from = shell.indexOf(") : inboxRequest ? (");
+    const from = shell.indexOf(") : ownInboxBar ? (");
     const page = shell.slice(from, shell.indexOf("        ) : (\n", from));
     assert.match(
       page,
@@ -840,7 +841,7 @@ describe("a request in the shell", () => {
     );
     assert.match(
       shell,
-      /const noticesBottom = inboxRequest\s*\? \(requestBar \|\| bottomInset\) \+/,
+      /const noticesBottom = ownInboxBar\s*\? \(requestBar \|\| bottomInset\) \+/,
     );
     assert.match(
       shell,

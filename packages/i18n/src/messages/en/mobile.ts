@@ -1145,6 +1145,50 @@ export const mobile = {
   "mobile.people.recordStops": "Record downtime without a work order",
   "mobile.people.recordStopsHelp":
     "On any machine at this site. Gives no rights to work orders or to correct downtime.",
+  "mobile.stopReview.newTitle": "This downtime record wasn’t added",
+  "mobile.stopReview.answerTitle": "Your answers weren’t added",
+  "mobile.stopReview.correctTitle": "Your correction wasn’t applied",
+  "mobile.stopReview.open": "Open asset",
+  "mobile.stopReview.stopped": "Stopped {time}",
+  "mobile.stopReview.cleared": "Cleared",
+  "mobile.stopReview.blank": "Not answered",
+  "mobile.stopReview.notYet": "Not yet",
+  "mobile.stopReview.none": "None",
+  "mobile.stopReview.other": "Other answers in view",
+  "mobile.stopReview.reason": "Reason for the correction",
+  "mobile.stopReview.left": "Left as they were: {fields}",
+  "mobile.stopReview.discard":
+    "Discard drops your change. Hum keeps what it has.",
+  "mobile.stopReview.site": "You no longer belong to this site.",
+  "mobile.stopReview.gone": "This stop isn’t available to you any more.",
+  "mobile.stopReview.recordPermission":
+    "You may no longer record downtime here. Ask someone who can to record this stop.",
+  "mobile.stopReview.answerPermission":
+    "You may no longer add answers to this stop. Ask a Supervisor to correct it.",
+  "mobile.stopReview.correctPermission":
+    "You may no longer correct downtime here. Ask a Supervisor to correct this stop.",
+  "mobile.stopReview.conflict":
+    "This stop already has a different answer, and that one stays. If it’s wrong, open the stop and correct it.",
+  "mobile.stopReview.evidence":
+    "This stop, or another answer you had in view, changed first. Check the stops on this machine, then correct it again.",
+  "mobile.stopReview.concurrent":
+    "Hum already holds another stop of this machine that isn’t over. Check both stops, then correct the one that’s wrong.",
+  "mobile.stopReview.newReason":
+    "“{name}” isn’t on this site’s list, so this stop isn’t in Hum. Record it again with a reason from the list.",
+  "mobile.stopReview.answerReason":
+    "“{name}” isn’t on this site’s list. Tell a Supervisor why the machine stopped.",
+  "mobile.stopReview.fixReason":
+    "“{name}” isn’t on this site’s list. Open the stop and correct it.",
+  "mobile.stopReview.correctReason":
+    "“{name}” isn’t on this site’s list. Correct the stop again with a reason from the list.",
+  "mobile.stopReview.newComponent":
+    "“{name}” isn’t on this machine or the site’s list, so this stop isn’t in Hum. Record it again with another component, or none.",
+  "mobile.stopReview.answerComponent":
+    "“{name}” isn’t on this machine or the site’s list. Tell a Supervisor which part failed.",
+  "mobile.stopReview.fixComponent":
+    "“{name}” isn’t on this machine or the site’s list. Open the stop and correct it.",
+  "mobile.stopReview.correctComponent":
+    "“{name}” isn’t on this machine or the site’s list. Correct the stop again with another component, or none.",
   "mobile.stops.from": "Stop of {start}",
   "mobile.stops.refused.asset_retired":
     "This asset is retired, so its downtime can’t change.",

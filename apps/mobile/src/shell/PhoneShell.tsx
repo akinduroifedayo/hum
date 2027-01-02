@@ -250,7 +250,7 @@ import {
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { leaveOpenForms, useLeaveForm } from "../sites/leave-form.ts";
-import { BackControl, useBackStep } from "../sites/ui";
+import { BackControl, MoreControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { onJobLayer, sameLayer, useJobLeft } from "../work-orders/job-layer.ts";
 import {
@@ -393,6 +393,7 @@ const railWidth = 80;
 
 /** An Inbox item's bar: back to the list, its title and the sync pill when it has one. */
 function InboxBar({
+  more,
   back,
   title,
   background,
@@ -400,6 +401,7 @@ function InboxBar({
   pill,
   ask,
 }: {
+  more?: ReactNode;
   back: string;
   /** Android's bar title when the pushed screen names itself, not its parent. */
   title?: string | undefined;
@@ -412,8 +414,8 @@ function InboxBar({
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
-  const sync = pill ?? shellSyncPill(status.sync);
-  const askTrigger = ask?.trigger(true) ?? null;
+  const sync = more ? null : (pill ?? shellSyncPill(status.sync));
+  const askTrigger = more ?? ask?.trigger(true) ?? null;
   const layout = iconBarLayout({
     platform,
     fontScale,
@@ -2121,13 +2123,23 @@ function Frame({
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
-  // A request scrolls itself, under a bar that stands in place of the tabs.
+  const [stopMenu, setStopMenu] = useState<string | null>(null);
+  const stopItem =
+    inboxDetail && !inboxFetching
+      ? inbox.data.items.find((i) => i.id === inboxId)
+      : null;
+  const stopPage =
+    stopItem?.kind === "not_applied" && !stopItem.move
+      ? inbox.actions.stopReview?.(stopItem.refusal, site.time_zone)
+      : null;
+  // Requests and refused stops scroll under their own action bars.
   const inboxRequest =
     inboxDetail &&
     !inboxFetching &&
     (inbox.requests?.data.rows ?? []).some(
       (r) => requestItemId(r.request.id) === inboxId,
     );
+  const ownInboxBar = inboxRequest || !!stopPage;
   const [inboxChanged, setInboxChanged] = useState(false);
   const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
@@ -2535,7 +2547,7 @@ function Frame({
     ? (saveBar || barHeight + bottomInset) + spacing.md
     : fabBottom + saveBar + (floatingAdd ? fabSize + spacing.lg : 0);
   // An open request's own bar stands where the tabs were.
-  const noticesBottom = inboxRequest
+  const noticesBottom = ownInboxBar
     ? (requestBar || bottomInset) + (ios ? spacing.md : spacing.lg)
     : messagesBottom;
   const pageEnd = pageEndOf({
@@ -2558,7 +2570,7 @@ function Frame({
     barHeight,
     safeBottom,
   });
-  const bottomFade = inboxRequest
+  const bottomFade = ownInboxBar
     ? null
     : ios
       ? large
@@ -3672,6 +3684,10 @@ function Frame({
   const laterCard = openOrderId === null ? message : null;
   const inboxTab = (
     <InboxTab
+      stopPage={stopPage}
+      closeStopMenu={
+        stopPage && stopMenu === inboxId ? () => setStopMenu(null) : undefined
+      }
       inbox={inbox.data}
       openId={inboxDetail ? inboxId : null}
       onOpen={(id) => {
@@ -4049,16 +4065,24 @@ function Frame({
               />
             </View>
           </>
-        ) : inboxRequest ? (
+        ) : ownInboxBar ? (
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
               <InboxBar
-                back={inboxBack}
+                back={stopPage ? inboxCopy.needsReview : inboxBack}
                 background={colors.canvas}
                 onBack={inboxPop}
-                ask={askParts}
+                ask={stopPage ? null : askParts}
+                more={
+                  stopPage ? (
+                    <MoreControl
+                      label={t("mobile.asset-types.copy.typePage.more")}
+                      onPress={() => setStopMenu(inboxId)}
+                    />
+                  ) : null
+                }
               />
-              {askParts?.strip}
+              {stopPage ? null : askParts?.strip}
             </View>
             <BarInPlaceOfTabs.Provider value={setRequestBar}>
               <KeyboardRoom key={inboxId}>{inboxTab}</KeyboardRoom>
@@ -4389,7 +4413,7 @@ function Frame({
             />
           </View>
         ) : null}
-        {purchaseTyping || inboxRequest ? null : ios ? (
+        {purchaseTyping || ownInboxBar ? null : ios ? (
           <IosBottom
             items={layout.bar}
             active={barSelection(tab, layout)}
