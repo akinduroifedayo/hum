@@ -3010,6 +3010,8 @@ export const session = {
     "Priority changed from {from} to {to}. Confirm saves Priority {to}.",
   "session.agentProposals.refused.roleRefused":
     "This agent’s role can’t make this change at this site.",
+  "session.agentProposals.refused.proposalClientRequired":
+    "This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
   "session.agentProposals.refused.reasonRequired":
     "Every proposal must say why. Send a reason.",
   "session.agentProposals.refused.overrideNotAllowed":

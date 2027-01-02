@@ -18,6 +18,7 @@ import {
   parseRecordProposals,
   type Role,
 } from "@hum/session";
+import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
@@ -58,6 +59,7 @@ describe("work order status from a key (#1474)", () => {
   let ada: Headers;
   let north: string;
   let south: string;
+  let review = false;
   let bay: string;
   let southBay: string;
   const people = new Map<string, string>();
@@ -120,7 +122,12 @@ describe("work order status from a key (#1474)", () => {
       on,
     });
 
-  async function tool(name: string, args: object, headers: Headers) {
+  async function tool(
+    name: string,
+    args: object,
+    headers: Headers,
+    expectError = false,
+  ) {
     const res = await app.request(
       "http://hum.test/api/mcp",
       {
@@ -145,7 +152,11 @@ describe("work order status from a key (#1474)", () => {
       .find((line) => line.startsWith("data: {"));
     assert.ok(data, `no MCP answer, status ${res.status}`);
     const result = record(record(JSON.parse(data.slice(6))).result);
-    assert.ok(!result.isError, JSON.stringify(result.content));
+    assert.equal(
+      Boolean(result.isError),
+      expectError,
+      JSON.stringify(result.content),
+    );
     const [content] = rows(result.content);
     assert.ok(content);
     assert.equal(content.type, "text");
@@ -179,12 +190,17 @@ describe("work order status from a key (#1474)", () => {
     const now = () => clock;
     h = await startSyncHarness({ now });
     const svc = services(h.appPool, undefined, undefined, now);
-    proposals = svc.agentProposals;
+    proposals = createAgentProposalsService({
+      pool: h.appPool,
+      now,
+      reviewOutsideWrites: (siteId) => review && siteId === north,
+    });
     const { relay: _, ...rest } = svc;
     app = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: {
         ...rest,
+        agentProposals: proposals,
         agents: createAgentsService({
           pool: h.appPool,
           callsPerMinute: 10_000,
@@ -831,4 +847,401 @@ describe("work order status from a key (#1474)", () => {
     assert.equal(signed.status, 201, JSON.stringify(signed.body));
     assert.equal((await complete()).status, 200);
   });
+  for (const via of ["REST", "MCP"] as const) {
+    const outside = (
+      name: string,
+      toolName: string,
+      method: string,
+      path: string,
+      target: object,
+      body: object,
+      requestId: string = randomUUID(),
+      errorStatus?: number,
+    ) => {
+      if (via === "MCP")
+        return tool(
+          toolName,
+          { ...target, ...body, call_id: requestId },
+          as(name),
+          errorStatus !== undefined,
+        );
+      return call(
+        { ...as(name), "x-hum-request-id": requestId },
+        method,
+        path,
+        body,
+      ).then((answer) => {
+        assert.equal(
+          answer.status,
+          errorStatus ?? 202,
+          JSON.stringify(answer.body),
+        );
+        return { body: answer.body };
+      });
+    };
+    const compatible = { ...why, accept_proposal: true };
+    const sendMove = (
+      id: string,
+      kind: string,
+      body: object,
+      requestId?: string,
+      errorStatus?: number,
+    ) =>
+      outside(
+        "Shift Log",
+        "propose_work_order_status",
+        "POST",
+        `/api/work-orders/${id}/${kind}`,
+        { work_order_id: id, move: kind },
+        body,
+        requestId,
+        errorStatus,
+      );
+    const proposalCount = async (id: string) =>
+      (
+        await h.pool.query(
+          "SELECT id FROM agent_proposal WHERE work_order_id=$1",
+          [id],
+        )
+      ).rowCount;
+
+    it(`#1804 ${via}: reviews all ten moves once despite the existing status grant`, async (t) => {
+      review = true;
+      t.after(() => {
+        review = false;
+      });
+      const id = await order();
+      assert.equal((await grant("Shift Log", grantMove)).status, 200);
+      const moves = [
+        ["OP-460", "plan", "to_plan", "planned"],
+        ["OP-048", "schedule", "planned", "scheduled"],
+        ["OP-147", "start", "scheduled", "in_progress"],
+        ["OP-148", "hold", "in_progress", "on_hold"],
+        ["OP-149", "resume", "on_hold", "in_progress"],
+        ["OP-040", "complete", "in_progress", "complete"],
+        ["OP-044", "close", "complete", "closed"],
+        ["OP-151", "reopen", "closed", "in_progress"],
+        ["OP-461", "back", "in_progress", "scheduled"],
+        ["OP-150", "cancel", "scheduled", "cancelled"],
+      ] as const;
+      const incompatible = await sendMove(
+        id,
+        "plan",
+        { ...why, from: "to_plan" },
+        undefined,
+        406,
+      );
+      assert.equal(record(incompatible.body).error, "proposal_client_required");
+      assert.equal(await proposalCount(id), 0);
+      assert.equal((await audit(id)).length, 0);
+      for (const [i, [operation, kind, from, to]] of moves.entries()) {
+        const before = await status(id);
+        const auditBefore = (await audit(id)).length;
+        if (kind === "schedule") {
+          const refused = await sendMove(
+            id,
+            kind,
+            { ...compatible, from },
+            undefined,
+            409,
+          );
+          assert.equal(record(refused.body).error, "work_order_needs_schedule");
+          await readyToSchedule(h.pool, h.admin, id);
+        }
+        const input =
+          kind === "resume"
+            ? {
+                hold_id: (
+                  await h.pool.query(
+                    "SELECT id FROM work_order_hold WHERE work_order_id=$1",
+                    [id],
+                  )
+                ).rows[0].id,
+              }
+            : {
+                from,
+                ...(kind === "hold"
+                  ? { reason_key: "parts", note: "Awaiting seal" }
+                  : {}),
+              };
+        const body = { ...compatible, ...input };
+        const requestId = randomUUID();
+        const send = () => sendMove(id, kind, body, requestId);
+        const [first, replay] = await Promise.all([send(), send()]);
+        assert.deepEqual(replay, first, operation);
+        const proposal = parseAgentProposalAnswer(first.body).proposal;
+        assert.equal(proposal.state, "waiting", operation);
+        assert.equal(await status(id), before, operation);
+        assert.equal(await proposalCount(id), i + 1, operation);
+        assert.equal((await audit(id)).length, auditBefore, operation);
+        const preview = await view(proposal.id, "Priya");
+        assert.equal(
+          preview.rows.find((field) => field.field === "status")?.proposed
+            .value,
+          to,
+          operation,
+        );
+        assert.equal(
+          (
+            await confirm(
+              proposal.id,
+              { seen: { status: (preview.seen.status ?? 0) + 1 } },
+              "Priya",
+            )
+          ).status,
+          409,
+          operation,
+        );
+        assert.equal(
+          (await confirm(proposal.id, {}, "Priya")).status,
+          200,
+          operation,
+        );
+        assert.equal(await status(id), before, operation);
+        clock += REVIEW_UNDO_GRACE_MS + 1;
+        await Promise.all([proposals.finalizeDue(), proposals.finalizeDue()]);
+        assert.equal(await status(id), to, operation);
+        assert.equal((await audit(id)).length, auditBefore + 1, operation);
+        assert.equal((await audit(id)).at(-1)?.source, "person", operation);
+        assert.deepEqual(await send(), first, operation);
+      }
+    });
+
+    it(`#1804 ${via}: returns a pending decision after reviewer role loss and replays without a second proposal`, async (t) => {
+      review = true;
+      t.after(() => {
+        review = false;
+      });
+      const id = await order();
+      const by = await h.person(`Relief Planner ${via}`);
+      const reviewer = {
+        ...h.bearer((await h.signIn(by)).token),
+        ...NEW_CLIENT,
+      };
+      const member = await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "site_member", {
+          site_id: north,
+          person_id: by,
+          roles: ["Planner"],
+        }),
+      );
+      const body = { ...compatible, from: "to_plan" };
+      const requestId = randomUUID();
+      const send = () => sendMove(id, "plan", body, requestId);
+      const answer = await send();
+      const proposal = parseAgentProposalAnswer(answer.body).proposal.id;
+      const seen = (await view(proposal, "Priya")).seen;
+      const confirmPath = `/api/agent-proposals/${proposal}/confirm`;
+      assert.equal(
+        (await call(reviewer, "POST", confirmPath, { seen })).status,
+        200,
+      );
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", member.id, { roles: ["Viewer"] }),
+      );
+      await pastUndo();
+      assert.equal((await view(proposal, "Priya")).state, "waiting");
+      assert.equal(
+        (await call(reviewer, "POST", confirmPath, { seen })).status,
+        403,
+      );
+      assert.equal(await status(id), "approved");
+      assert.deepEqual(await send(), answer);
+      const replay =
+        via === "REST"
+          ? await tool(
+              "propose_work_order_status",
+              { ...body, work_order_id: id, move: "plan", call_id: requestId },
+              as("Shift Log"),
+            )
+          : await call(
+              { ...as("Shift Log"), "x-hum-request-id": requestId },
+              "POST",
+              `/api/work-orders/${id}/plan`,
+              body,
+            );
+      assert.deepEqual(replay.body, answer.body);
+      assert.equal(await proposalCount(id), 1);
+      assert.equal((await confirm(proposal, {}, "Priya")).status, 200);
+      await pastUndo();
+      assert.equal(await status(id), "planned");
+      assert.equal((await audit(id)).length, 1);
+    });
+
+    it(`#1804 ${via}: previews assignment, priority and create urgency with human controls`, async (t) => {
+      review = true;
+      t.after(() => {
+        review = false;
+      });
+      const id = await order();
+      const path = `/api/work-orders/${id}`;
+      const read = async () =>
+        (
+          await h.pool.query(
+            "SELECT lead_id, priority, version FROM work_order WHERE id=$1",
+            [id],
+          )
+        ).rows[0];
+      const original = await read();
+      const assign = (body: object, requestId?: string, errorStatus?: number) =>
+        outside(
+          "Shift Log",
+          "propose_work_order_changes",
+          "PATCH",
+          path,
+          { work_order_id: id },
+          body,
+          requestId,
+          errorStatus,
+        );
+      assert.equal((await grant("Shift Log", "planWorkOrders")).status, 200);
+      assert.equal((await grant("Shift Log", "overridePriority")).status, 200);
+      const lead = people.get("Tess");
+      const payload = { ...compatible, lead_id: lead };
+      const mixed = await assign({ ...payload, priority: 1 }, undefined, 400);
+      assert.equal(record(mixed.body).error, "bad_request");
+      assert.deepEqual(await read(), original);
+      const assignmentRequest = randomUUID();
+      const assigned = await assign(payload, assignmentRequest);
+      assert.deepEqual(await assign(payload, assignmentRequest), assigned);
+      const assignment = parseAgentProposalAnswer(assigned.body).proposal.id;
+      assert.equal(
+        (await view(assignment, "Priya")).rows.find(
+          (f) => f.field === "lead_id",
+        )?.proposed.value,
+        lead,
+      );
+      assert.equal((await confirm(assignment)).status, 403);
+      assert.equal((await confirm(assignment, {}, "Priya")).status, 200);
+      assert.deepEqual(await read(), original);
+      await pastUndo();
+      assert.equal((await read()).lead_id, lead);
+      assert.equal((await read()).version, original.version + 1);
+      assert.deepEqual(await assign(payload, assignmentRequest), assigned);
+      const reassignment = parseAgentProposalAnswer(
+        (await assign({ ...compatible, lead_id: null })).body,
+      ).proposal.id;
+      const human = { ...as("Priya"), ...NEW_CLIENT };
+      assert.equal(
+        (
+          await call(
+            human,
+            "POST",
+            `/api/agent-proposals/${reassignment}/reject`,
+            { reason: "Keep the assigned lead" },
+          )
+        ).status,
+        200,
+      );
+      await pastUndo();
+      assert.equal((await read()).lead_id, lead);
+      assert.equal((await view(reassignment, "Priya")).state, "rejected");
+
+      const priorityRequest = randomUUID();
+      const priorityBody = { ...compatible, from: original.priority, to: 1 };
+      const setPriority = () =>
+        outside(
+          "Shift Log",
+          "propose_priority",
+          "POST",
+          `${path}/priority`,
+          { work_order_id: id },
+          priorityBody,
+          priorityRequest,
+        );
+      const first = await setPriority();
+      const priority = parseAgentProposalAnswer(first.body).proposal.id;
+      const shown = await view(priority, "Priya");
+      assert.equal(
+        shown.rows.find((f) => f.field === "priority")?.proposed.value,
+        1,
+      );
+      assert.equal((await read()).priority, original.priority);
+      assert.equal(
+        (
+          await confirm(
+            priority,
+            { seen: { priority: (shown.seen.priority ?? 0) + 1 } },
+            "Priya",
+          )
+        ).body?.error,
+        "proposal_changed",
+      );
+      assert.equal((await confirm(priority, {}, "Priya")).status, 200);
+      assert.equal(
+        (await call(human, "POST", `/api/agent-proposals/${priority}/undo`))
+          .status,
+        200,
+      );
+      await pastUndo();
+      assert.equal((await read()).priority, original.priority);
+      assert.equal((await confirm(priority, {}, "Priya")).status, 200);
+      await pastUndo();
+      assert.equal((await read()).priority, 1);
+      assert.equal((await read()).version, original.version + 2);
+      assert.deepEqual(await setPriority(), first);
+      assert.equal(await proposalCount(id), 3);
+
+      const createId = randomUUID();
+      const createRequest = randomUUID();
+      const raise = () =>
+        outside(
+          "Shift Log",
+          "propose_work_order",
+          "POST",
+          `/api/sites/${north}/work-orders`,
+          { site_id: north },
+          {
+            ...compatible,
+            id: createId,
+            location_id: bay,
+            title: "Inspect drive guard",
+            work_type: "corrective",
+            urgency: "emergency",
+          },
+          createRequest,
+        );
+      const submitted = await raise();
+      assert.equal(
+        parseAgentProposalAnswer(submitted.body).proposal.id,
+        createId,
+      );
+      assert.equal(
+        (
+          await h.pool.query("SELECT id FROM work_order WHERE id=$1", [
+            createId,
+          ])
+        ).rowCount,
+        0,
+      );
+      const urgency = (await view(createId, "Priya")).urgency;
+      assert.equal(urgency?.suggested, "emergency");
+      assert.equal(
+        (await confirm(createId, {}, "Priya")).body?.field,
+        "urgency",
+      );
+      const normal = urgency?.options.find(
+        (option) => option.urgency === "normal",
+      );
+      assert.ok(normal);
+      assert.equal(
+        (
+          await confirm(
+            createId,
+            { urgency: normal.urgency, priority: normal.priority },
+            "Priya",
+          )
+        ).status,
+        200,
+      );
+      const result = await h.pool.query(
+        "SELECT urgency, priority, status FROM work_order WHERE id=$1",
+        [createId],
+      );
+      assert.deepEqual(result.rows, [
+        { urgency: "normal", priority: normal.priority, status: "approved" },
+      ]);
+      assert.deepEqual(await raise(), submitted);
+    });
+  }
 });

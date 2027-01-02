@@ -1651,6 +1651,7 @@ function linksOf(row: ProposalRow): Links {
 export type ProposeCall = {
   reason: string;
   sources: AgentProposalSourceRef[];
+  acceptsProposal?: boolean;
 } & (
   | { kind: "create"; siteId: string; input: WorkOrderInput }
   | {
@@ -2007,6 +2008,12 @@ export function createAgentProposalsService({
       ? reviewOutsideWrites(siteId)
       : reviewOutsideWrites);
 
+  const needsProposalClient = () =>
+    ({
+      error: "proposal_client_required",
+      reason: agentProposeReason("proposal_client_required"),
+    }) as const;
+
   /**
    * The live grants that count at `check`, or those of them among `actions`,
    * locked so a grant removed meanwhile is either seen removed or waits for
@@ -2161,6 +2168,8 @@ export function createAgentProposalsService({
     if (!site.rowCount || !mayDo(held, "readSiteRecords"))
       return { error: "not_found" };
     if (!mayDo(held, "planWorkOrders")) return { error: "role_refused" };
+    const review = reviewed("work_order_fields", siteId);
+    if (review && !call.acceptsProposal) return needsProposalClient();
     const problem = workOrderFieldsProblem({
       title: input.title,
       work_type: input.work_type,
@@ -2236,6 +2245,7 @@ export function createAgentProposalsService({
           tx.client,
           caller.agentId,
           call.sources,
+          review ? siteId : null,
         );
         if (source) return source;
         return insertProposal(tx, caller, held, {
@@ -2318,6 +2328,13 @@ export function createAgentProposalsService({
   ): Promise<ProposeResult> {
     const result = await writeOnce(caller, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
+      const before = await readOrder(tx.client, call.workOrderId);
+      if (!before) return { error: "not_found" } as const;
+      const review = reviewed("work_order_fields", before.site_id);
+      // Keep the exact base while the savepoint tries and rolls back the edit.
+      const locked = review
+        ? await readOrder(tx.client, call.workOrderId, WRITE_ORDER)
+        : null;
       const tried = await dryRun(tx, async () =>
         call.kind === "change"
           ? applyWorkOrderUpdate(
@@ -2337,17 +2354,19 @@ export function createAgentProposalsService({
         return tried.error === "wrong_site"
           ? ({ error: "not_found" } as const)
           : tried;
-      const order = (await readOrder(
-        tx.client,
-        call.workOrderId,
-        SHARE_ORDER,
-      )) as OrderRow;
+      const order =
+        locked ?? (await readOrder(tx.client, call.workOrderId, SHARE_ORDER));
+      if (!order) return { error: "not_found" } as const;
+      if (review && !call.acceptsProposal) return needsProposalClient();
       let proposed: Record<string, ProposalFieldValue>;
       if (call.kind === "priority") proposed = { priority: call.change.to };
       else {
         proposed = {};
         for (const [field, v] of Object.entries(call.changes)) {
-          if (!isProposalFieldOf(call.kind, field)) continue;
+          if (!isProposalFieldOf(call.kind, field)) {
+            if (review) return { error: "bad_request" } as const;
+            continue;
+          }
           const next = stored(field, (v ?? null) as ProposalFieldValue);
           if (!isDeepStrictEqual(order.values[field] ?? null, next))
             proposed[field] = next;
@@ -2371,6 +2390,7 @@ export function createAgentProposalsService({
         tx.client,
         caller.agentId,
         call.sources,
+        review ? order.site_id : null,
       );
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, order.site_id);
@@ -3591,19 +3611,30 @@ export function createAgentProposalsService({
     const { workOrderId: id, move } = call;
     const result = await writeOnce(caller, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
+      const before = await readOrder(tx.client, id);
+      if (!before) return { error: "not_found" } as const;
+      const review = reviewed("work_order_status", before.site_id);
       const run = () => runMove(tx, id, move, now);
       const tried = await dryRun(tx, run);
       if ("error" in tried) return tried;
       if (readOnly) return readOnlyRefusal();
+      const order = await readOrder(tx.client, id, review ? SHARE_ORDER : "");
+      if (!order) return { error: "not_found" } as const;
+      if (review && !call.acceptsProposal) return needsProposalClient();
+      if (
+        review &&
+        !isDeepStrictEqual(before.field_versions, order.field_versions)
+      )
+        return { error: "work_order_status_changed" } as const;
       const source = await checkSources(
         tx.client,
         caller.agentId,
         call.sources,
+        review ? order.site_id : null,
       );
       if (source) return source;
-      const order = await readOrder(tx.client, id);
-      if (!order) return { error: "not_found" } as const;
       const proposed = moveValues(move, tried.row.status);
+      if (review) proposed.status = tried.row.status;
       const action = proposed.action;
       if (order.status !== proposed.from)
         return { error: "work_order_status_changed" } as const;
@@ -3675,11 +3706,17 @@ export function createAgentProposalsService({
         error: "proposal_changed",
         proposal: await viewOf(tx.client, tx.actor, row, access),
       });
+    const review = reviewed("work_order_status", row.site_id);
     const tried = await dryRun(tx, () =>
       runMove(tx, id, move, now, versions.status, row.agent_id),
     );
     if ("error" in tried) throw new Refused(tried);
     const values = moveValues(move, tried.row.status);
+    if (review) {
+      if (!body.edits && tried.row.status !== row.proposed.status)
+        throw new Refused({ error: "work_order_status_changed" });
+      values.status = tried.row.status;
+    }
     await actAs(tx, access.held, values.action);
     const decision: Decision = {
       values,
@@ -4636,6 +4673,7 @@ export function createAgentProposalsService({
       if (row.kind === "status_move") {
         const decision = row.decision as Decision;
         let reason = "role_refused";
+        const review = reviewed("work_order_status", row.site_id);
         const done = holds
           ? await attempt<{ row: WorkOrderRow }>(tx, async () => {
               const saved = await runMove(
@@ -4647,6 +4685,10 @@ export function createAgentProposalsService({
                 row.agent_id,
               );
               if ("error" in saved) reason = saved.error;
+              else if (review && saved.row.status !== decision.values.status) {
+                reason = "work_order_status_changed";
+                return { error: reason };
+              }
               return saved;
             })
           : null;

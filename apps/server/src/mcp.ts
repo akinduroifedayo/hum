@@ -222,6 +222,13 @@ const fieldValues: JsonSchemaType = {
   additionalProperties: { type: ["string", "number", "boolean"] },
 };
 
+const acceptProposal = {
+  type: "boolean",
+  // i18n-ignore: MCP tool schema description for program clients
+  description:
+    "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes.",
+};
+
 function bodyOf(args: Args, ...pathArgs: string[]) {
   return Object.fromEntries(
     Object.entries(args).filter(
@@ -336,6 +343,7 @@ const TOOLS: readonly Tool[] = [
           enum: [...urgencies],
           description: "Your suggestion; a person picks the urgency.",
         },
+        accept_proposal: acceptProposal,
         ...why,
       },
       ["site_id", "title", "work_type", "urgency", "reason"],
@@ -357,6 +365,7 @@ const TOOLS: readonly Tool[] = [
         work_order_id: workOrderId,
         ...workOrderFields,
         ...planFieldSchemas,
+        accept_proposal: acceptProposal,
         ...why,
       },
       ["work_order_id", "reason"],
@@ -382,6 +391,7 @@ const TOOLS: readonly Tool[] = [
           description: "The priority the work order has now.",
         },
         to: { type: "integer", enum: [...priorities] },
+        accept_proposal: acceptProposal,
         ...why,
       },
       ["work_order_id", "from", "to", "reason"],
@@ -575,6 +585,7 @@ const TOOLS: readonly Tool[] = [
         reason_key: { type: "string" },
         note: { type: "string" },
         hold_id: uuid,
+        accept_proposal: acceptProposal,
         ...why,
       },
       ["work_order_id", "move", "reason"],

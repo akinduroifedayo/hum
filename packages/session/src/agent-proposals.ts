@@ -752,7 +752,8 @@ export type AgentProposeCode =
   /** 400: a create can't carry a priority override (WO rule 6). */
   | "override_not_allowed"
   /** 400: a source isn't a record the agent can read. */
-  | "source_refused";
+  | "source_refused"
+  | "proposal_client_required";
 
 export interface AgentProposeError {
   error: AgentProposeCode;
@@ -1364,6 +1365,8 @@ export function confirmedState(
 /** The plain reason for each refused proposing call. */
 export function agentProposeReason(code: AgentProposeCode): string {
   switch (code) {
+    case "proposal_client_required":
+      return t("session.agentProposals.refused.proposalClientRequired");
     case "person_only":
       return t("session.agents.call.personOnly");
     case "not_yet_for_agents":
@@ -2358,6 +2361,7 @@ export function parseAgentProposeError(
     case "reason_required":
     case "override_not_allowed":
     case "source_refused":
+    case "proposal_client_required":
       return { error: body.error, reason: body.reason };
     default:
       return null;

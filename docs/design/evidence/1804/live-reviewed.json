@@ -1,0 +1,65 @@
+{
+  "mode": "reviewed",
+  "site": "c31bd787-3baa-4881-ae66-7fa9e7c7ccb2",
+  "workOrder": "942bbc4f-2f90-41b4-92f4-30408470a502",
+  "operation": "OP-460",
+  "aiMode": "off",
+  "humanRole": "Planner",
+  "outsideRole": "Planner",
+  "createStatus": 201,
+  "legacyResponse": 406,
+  "proposal": "f990fa32-816c-4a30-9fe3-a1e6e2b69109",
+  "initialState": "approved",
+  "path": "/?work-order=942bbc4f-2f90-41b4-92f4-30408470a502&site=c31bd787-3baa-4881-ae66-7fa9e7c7ccb2",
+  "status": "approved",
+  "humanDecision": {
+    "techRefusal": 403,
+    "staleRefusal": 409,
+    "undo": 200,
+    "final": "confirmed",
+    "recordStatus": "planned",
+    "history": [
+      {
+        "actor": "Priya Nair",
+        "fields": [
+          {
+            "name": "Status",
+            "before": null,
+            "after": "Planned"
+          }
+        ]
+      },
+      {
+        "actor": "Priya Nair",
+        "proposedBy": "Guard Schedule Agent",
+        "fields": [
+          {
+            "name": "Status",
+            "before": "To plan",
+            "after": "Planned"
+          }
+        ]
+      },
+      {
+        "actor": "Guard Schedule Agent",
+        "fields": [
+          {
+            "name": "Status",
+            "before": "To plan",
+            "after": "Planned"
+          }
+        ]
+      },
+      {
+        "actor": "Priya Nair",
+        "fields": [
+          {
+            "name": "Status",
+            "before": null,
+            "after": "To plan"
+          }
+        ]
+      }
+    ]
+  }
+}
