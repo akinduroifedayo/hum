@@ -9,7 +9,7 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { createRecord, setAuditContext, withActor } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
-// 0264 on a Hum that already has findings, and 0266 and 0270 on one that
+// 0264 on a Hum that already has findings, and 0266 and 0274 on one that
 // already has rechecks (#1703). Sample: Dallas Plant 02, an inspection with an abnormal pressure and a failed guard, both answered.
 
 const SETUP = "system:test-setup";
@@ -18,7 +18,7 @@ const DANA = "00000000-0000-4000-8000-0000000000da";
 const RECHECKS = [
   "0264_checklist_recheck.sql",
   "0266_checklist_recheck_chronology.sql",
-  "0270_checklist_recheck_later_repair.sql",
+  "0274_checklist_recheck_later_repair.sql",
 ];
 const TEMPORARY_FIXES = "0265_temporary_fixes.sql";
 
@@ -188,7 +188,13 @@ for (const main of [false, true])
       await migrate(pool),
       main
         ? RECHECKS
-        : [...RECHECKS, TEMPORARY_FIXES, "0267_work_under_way_lock.sql"].sort(),
+        : [
+            ...RECHECKS,
+            TEMPORARY_FIXES,
+            "0267_work_under_way_lock.sql",
+            "0269_fixed_reading_approval.sql",
+            "0270_machine_heartbeat_memory.sql",
+          ].sort(),
     );
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await stored(), before);
@@ -248,11 +254,11 @@ const schemaOf = async (pool: pg.Pool) =>
 
 for (const [from, before] of [
   ["0266_", "as first made"],
-  ["0270_", "judged by when they were made"],
+  ["0274_", "judged by when they were made"],
   ["0265_", "with every later change but the temporary fixes"],
 ] as const)
   it(`gives rechecks already there, ${before}, the new answers, and changes none of them`, async (t) => {
-    // The last had 0266, 0267 and 0270 before 0265, as this work's own branch did.
+    // The last had 0266, 0267 and 0274 before 0265, as this work's own branch did.
     const pool = await humWith(t, (file) =>
       from === "0265_" ? file !== TEMPORARY_FIXES : file < from,
     );
@@ -395,7 +401,7 @@ for (const [from, before] of [
     const rows = await stored();
     assert.equal(rows[3]?.length, 8);
     const [repaired, waived] = [ids["1 at 11"], ids["3 at 10"]];
-    const chronology = from === "0270_";
+    const chronology = from === "0274_";
     const today = from === "0265_";
     assert.deepEqual(await settled(), [
       chronology || today ? ids["0 at 10"] : null,
@@ -411,11 +417,13 @@ for (const [from, before] of [
       today
         ? [TEMPORARY_FIXES]
         : chronology
-          ? ["0270_checklist_recheck_later_repair.sql"]
+          ? ["0274_checklist_recheck_later_repair.sql"]
           : [
               "0266_checklist_recheck_chronology.sql",
               "0267_work_under_way_lock.sql",
-              "0270_checklist_recheck_later_repair.sql",
+              "0269_fixed_reading_approval.sql",
+              "0270_machine_heartbeat_memory.sql",
+              "0274_checklist_recheck_later_repair.sql",
             ],
     );
     assert.deepEqual(await migrate(pool), []);

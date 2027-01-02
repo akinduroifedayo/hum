@@ -297,7 +297,7 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 594,POST,/api/sites/:siteId/assets/:id/meters/readings,readMeter,OP-159,,not_yet,,Propose,untested,,,recordMeterReading,web unknown | ios unknown | android unknown
 595,GET,/api/sites/:siteId/meters/:id,read,OP-157,,read,get_meter,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 596,PATCH,/api/sites/:siteId/meters/:id,masterData,OP-161,,not_yet,,Propose,untested,,,editAssetsAndLocations,web unknown | ios unknown | android unknown
-598,POST,/api/sites/:siteId/meters/:id/readings,"{ ...readMeter, guest: ""assignedWorkOrder"", }",OP-159,,write_allowed,propose_meter_reading,Propose,untested,,,recordMeterReading; guest assignedWorkOrder,web unknown | ios unknown | android unknown
+598,POST,/api/sites/:siteId/meters/:id/readings,"{ ...readMeter, guest: ""assignedWorkOrder"", }",OP-159 OP-676,,write_allowed,propose_meter_reading submit_fixed_meter_reading,Propose Propose,untested,,,recordMeterReading; guest assignedWorkOrder,web unknown | ios unknown | android unknown
 602,POST,/api/sites/:siteId/meters/:id/decisions,"{ kind: ""action"", action: ""manageMeterReadings"", }",OP-433,,not_yet,,Guide,untested,,,manageMeterReadings,web unknown | ios unknown | android unknown
 606,GET,/api/assets/:id/activity,read,OP-434,,read,get_asset_activity,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 607,GET,/api/locations/:id/activity,read,OP-435,,read,get_location_activity,Read,untested,assets-api.ts:102,,readSiteRecords,web unverified | ios unknown | android unknown
@@ -473,12 +473,15 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 976,DELETE,/api/sites/:siteId/machine-feeds/:id/signals/:signalId,machineFeeds,OP-545,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 977,POST,/api/sites/:siteId/machine-feeds/:id/turn-on,machineFeeds,OP-181,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 978,POST,/api/sites/:siteId/machine-feeds/:id/turn-off,machineFeeds,OP-546,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+,PUT,/api/sites/:siteId/machine-feeds/:id/heartbeat,machineFeeds,OP-179,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+,GET,/api/sites/:siteId/machine-feeds/:id/coverage,machineFeeds,OP-178,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 979,GET,/api/sites/:siteId/machine-feeds/:id/events,machineFeeds,OP-547,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 980,GET,/api/sites/:siteId/machine-feeds/:id/events/:eventId,machineFeeds,OP-547,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 981,GET,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-548,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 982,POST,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-180,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 984,POST,/api/sites/:siteId/machine-events/:feedId,read,,machine ingestion,write_allowed,,,internal,,,readSiteRecords,
 985,POST,/api/sites/:siteId/machine-events/:feedId/test,read,,machine test transport,write_allowed,,,internal,,,readSiteRecords,
+,POST,/api/sites/:siteId/machine-events/:feedId/heartbeat,read,,machine heartbeat transport,write_allowed,,,internal,,,readSiteRecords,
 986,GET,/api/sites/:siteId/assets/:id/machine-signals,read,OP-178,,person_only,,Read,untested,machine-feeds-api.ts:362,,readSiteRecords,web unverified | ios unknown | android unknown
 987,GET,/api/notifications,ownInbox,OP-549,,person_only,,Read,untested,notifications-api.ts:101,inbox/notifications-api.ts:45,any signed-in person,web unverified | ios unverified | android unverified
 988,GET,/api/notifications/waiting,ownWaiting,OP-550,,person_only,,Read,untested,notifications-api.ts:105,inbox/notifications-api.ts:48,any signed-in person,web unverified | ios unverified | android unverified
@@ -636,3 +639,5 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 1318,POST,/api/sites/:siteId/part-transfers/:id/receive,"{ kind: ""action"", action: ""receivePartTransfers"", }",OP-652,,not_yet,,Guide,untested,,,receivePartTransfers,web unknown | ios unknown | android unknown
 1322,GET,/api/sites/:siteId/parts/opening-balances,read,OP-653,,read,list_opening_balances,Read,untested,,,readSiteRecords,web unknown | ios unknown | android unknown
 1323,POST,/api/sites/:siteId/parts/opening-balances,"{ kind: ""action"", action: ""bookOpeningBalances"", }",OP-075,,not_yet,,Guide,untested,,,bookOpeningBalances,web unknown | ios unknown | android unknown
+,POST,/api/sites/:siteId/fixed-reading-approvals,agents,OP-674,,person_only,,Propose,untested,,,connectAgents,web unknown | ios unknown | android unknown
+,DELETE,/api/sites/:siteId/fixed-reading-approvals/:id,agents,OP-675,,person_only,,Propose,untested,,,connectAgents,web unknown | ios unknown | android unknown

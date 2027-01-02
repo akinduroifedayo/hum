@@ -46,6 +46,8 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "backlog_insight_dismissal",
     "backlog_view",
     "chart_insight_dismissal",
+    "fixed_reading_approval",
+    "fixed_reading_event",
     "first_week_list",
     "home_default",
     "home_filter",
@@ -68,7 +70,10 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "machine_event",
     "machine_event_repeat",
     "machine_feed",
+    "machine_heartbeat",
+    "machine_heartbeat_sent",
     "machine_mapping",
+    "machine_period",
     "machine_signal",
     "mail_delivery",
     "notification",
@@ -369,8 +374,13 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
 /** Columns a name makes look like a credential that hold none, each with what they hold. */
 // i18n-ignore: written into about.json, which is in one language like its field names
 export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
+  "agent_key.fixed_reading_only":
+    "whether the key is scoped to a fixed reading",
   "agent_key.last_four": "the four characters the audit trail shows",
   "agent_proposal.agent_key_id": "an id",
+  "fixed_reading_approval.key_id": "the id of the dedicated credential",
+  "fixed_reading_approval.public_key": "the device public verification key",
+  "fixed_reading_event.signature": "the public proof over a recorded reading",
   "push_device.auth_session_id": "an id",
   "push_wake.sealed": "whether the push was sealed",
   "push_wake.sealed_key_missing": "whether the phone had no key",

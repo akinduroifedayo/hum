@@ -887,6 +887,31 @@ export const session = {
   "session.ask.before": "It was {count} on {at}.",
   "session.ask.noHistory":
     "Hum has no complete record for {at}, so it can’t compare.",
+  "session.ask.question.selection": "What is selected?",
+  "session.ask.question.clear": "Clear the filters",
+  "session.ask.selection.filter": "{field} “{name}”",
+  "session.ask.selection.filters":
+    "This conversation is filtered by {filters}.",
+  "session.ask.selection.whole":
+    "No filters are on in this conversation, so it covers the whole Backlog.",
+  "session.ask.selection.cleared":
+    "Clearing filters here doesn’t change the filters on the page.",
+  "session.ask.selection.live": "Hum reads Backlog as it is each time you ask.",
+  "session.ask.selection.dated":
+    "This conversation stays on that date and time. Later changes don’t show.",
+  "session.ask.selection.leftOut": {
+    one: "{count} more work order in Backlog doesn’t match the filters.",
+    other: "{count} more work orders in Backlog don’t match the filters.",
+  },
+  "session.ask.selection.estimated":
+    "Every matching work order has a complete estimate.",
+  "session.ask.selection.missing": {
+    one: "{count} of the matching work orders has no complete estimate. It is in the count but adds no labour hours.",
+    other:
+      "{count} of the matching work orders have no complete estimate. They are in the count but add no labour hours.",
+  },
+  "session.ask.selection.outside":
+    "Backlog itself leaves out work that is Requested, Scheduled with a day and shift, In progress, On hold, Complete, Closed or Cancelled.",
   "session.ask.draft":
     "You asked for a follow-up to {source}. Nothing is created until you review and save it.",
   "session.ask.draftHelp":
@@ -2183,6 +2208,20 @@ export const session = {
   "session.machine-feeds.reason.unitMissing": "It didn’t say the unit.",
   "session.machine-feeds.reason.unitUncertain":
     "Hum doesn’t know the unit {unit}.",
+  "session.machine-feeds.reason.mappingNotInForce":
+    "Hum has no record of an approved setup for this signal at that time.",
+  "session.machine-feeds.reason.timeTooOld":
+    "It happened more than {days} days before it reached Hum.",
+  "session.machine-feeds.period.invalid":
+    "Not saved. A period needs a period_id, from, a later until, and says: sent or lost.",
+  "session.machine-feeds.period.idReused":
+    "Not saved. This period_id was already sent with other values.",
+  "session.machine-feeds.period.ahead":
+    "Not saved. The period ends more than 5 minutes ahead.",
+  "session.machine-feeds.period.signalNotApproved":
+    "Not saved. A signal changed, and an Admin hasn’t turned the change on yet. Once it’s on, send the events Hum refused, then this period.",
+  "session.machine-feeds.period.tooOld":
+    "Not saved. The period ended more than {days} days ago, so late data can’t fill it.",
   "session.machine-feeds.reason.unknownSignal": "No signal with this name.",
   "session.machine-feeds.reason.assetUnavailable":
     "The machine is retired or removed.",

@@ -8,6 +8,11 @@ import {
 } from "@hum/db";
 import {
   type AssetMachineSignals,
+  MACHINE_COVERAGE_MAX_MS,
+  MACHINE_HEARTBEAT_MAX,
+  MACHINE_HEARTBEAT_MIN,
+  type MachineArrival,
+  type MachineCoverage,
   type MachineEventPage,
   type MachineEventView,
   type MachineFeedCreate,
@@ -45,8 +50,16 @@ import {
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
-import { saveTest, signalsNamed } from "./machine-ingest.ts";
-import { readingOf, readSent, timeOf } from "./machine-mapping.ts";
+import { type Beats, coverageOf, type Period } from "./machine-coverage.ts";
+import {
+  EVIDENCE_MAPPING,
+  evidenceOf,
+  saveTest,
+  signalsNamed,
+  VALID,
+} from "./machine-ingest.ts";
+import { AHEAD_MS, readingOf, readSent, timeOf } from "./machine-mapping.ts";
+import { setupOf } from "./machine-setup.ts";
 import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
 
 /**
@@ -63,6 +76,7 @@ interface FeedRow extends RecordFields {
   sender_id: string;
   state: MachineFeedState;
   state_since: Date;
+  heartbeat_seconds: number | null;
 }
 interface SignalRow extends RecordFields, MachineMapping {
   feed_id: string;
@@ -77,6 +91,10 @@ interface EventRow {
   observed_at: Date | null;
   received_at: Date;
   result: MachineResult;
+  evidence: Exclude<MachineEventView["evidence"], "unrecorded"> | null;
+  evidence_reason: MachineEventView["evidence_reason"];
+  original_with: MachineReadWith | null;
+  original_asset: MachineEventView["asset"];
   reason: MachineReason | null;
   read_with: MachineReadWith | null;
   asset: MachineEventView["asset"];
@@ -86,7 +104,8 @@ interface EventRow {
 type LastGood = {
   sent: MachineSent;
   observed_at: string;
-  read_with: MachineMapping;
+  evidence: MachineArrival | null;
+  read_with: MachineMapping & { number: number };
 };
 
 class Refusal extends Error {
@@ -114,16 +133,27 @@ async function answered<T>(
 }
 
 /** A mapping `m` as an event keeps it. */
-const MAPPING = `jsonb_build_object('asset_id', m.asset_id, 'meaning', m.meaning,
-  'measures', m.measures, 'unit', m.unit, 'words', m.words, 'number', m.number,
-  'created_at', m.created_at)`;
+const mappingFrom = (m: "m" | "o") => `jsonb_build_object(
+  'asset_id', ${m}.asset_id, 'meaning', ${m}.meaning, 'measures', ${m}.measures,
+  'unit', ${m}.unit, 'words', ${m}.words, 'number', ${m}.number,
+  'created_at', ${m}.created_at)`;
+const MAPPING = mappingFrom("m");
 
-/** The latest accepted event `e` of what `where` names, by when it happened. */
-const lastGood = (where: string) => `LEFT JOIN LATERAL (
-    SELECT jsonb_build_object('sent', e.sent, 'observed_at', e.observed_at, 'read_with', ${MAPPING}) AS good
-    FROM machine_event e JOIN machine_mapping m ON m.id = e.mapping_id
-    WHERE e.signal_id = s.id AND e.asset_id = s.asset_id AND e.result = 'accepted' AND ${where}
-    ORDER BY e.observed_at DESC, e.id DESC LIMIT 1) last ON true`;
+/**
+ * The latest valid event `e` of a signal `s`, by when it happened, read with
+ * the mapping `m` of its evidence, among the mappings `where` names. Each
+ * mapping's latest is one look at an index. Of two at one moment it is the same
+ * one whichever came first.
+ */
+const lastGood = (where: string, events = "true") => `LEFT JOIN LATERAL (
+    SELECT jsonb_build_object('sent', e.sent, 'observed_at', e.observed_at,
+      'evidence', e.evidence, 'read_with', ${MAPPING}) AS good
+    FROM machine_mapping m CROSS JOIN LATERAL (
+      SELECT e.sent, e.observed_at, e.evidence, e.event_id FROM machine_event e
+      WHERE ${EVIDENCE_MAPPING} = m.id AND ${VALID} AND ${events}
+      ORDER BY e.observed_at DESC, e.event_id COLLATE "C" DESC LIMIT 1) e
+    WHERE m.signal_id = s.id AND m.asset_id = s.asset_id AND ${where}
+    ORDER BY e.observed_at DESC, e.event_id COLLATE "C" DESC LIMIT 1) last ON true`;
 
 function goodOf(good: LastGood | null): MachineSignalView["last_good"] {
   const reading =
@@ -263,15 +293,52 @@ async function viewOf(db: Db, siteId: string, feedId: string) {
   return view ?? refuse({ error: "not_found" });
 }
 
-const EVENT = `SELECT e.id, e.event_id, e.sent, e.observed_at, e.received_at, e.result, e.reason,
+const EVENT = `SELECT e.id, e.event_id, e.sent, e.observed_at, e.received_at, e.result,
+    e.reason, e.evidence, e.evidence_reason,
     CASE WHEN m.id IS NULL THEN NULL ELSE ${MAPPING} END AS read_with,
     CASE WHEN a.id IS NULL THEN NULL ELSE jsonb_build_object(
       'id', a.id, 'code', coalesce(a.code, ''), 'name', a.name) END AS asset,
+    CASE WHEN o.id IS NULL THEN NULL ELSE ${mappingFrom("o")} END AS original_with,
+    CASE WHEN b.id IS NULL THEN NULL ELSE jsonb_build_object(
+      'id', b.id, 'code', coalesce(b.code, ''), 'name', b.name) END AS original_asset,
     1 + coalesce(r.repeats, 0) AS times_sent, coalesce(r.conflicts, 0) AS conflicts
   FROM machine_event e
   LEFT JOIN machine_mapping m ON m.id = e.mapping_id
   LEFT JOIN asset a ON a.id = e.asset_id
+  LEFT JOIN machine_mapping o ON o.id = e.evidence_mapping_id
+  LEFT JOIN asset b ON b.id = o.asset_id
   LEFT JOIN machine_event_repeat r ON r.machine_event_id = e.id`;
+
+const readWithOf = (read: MachineReadWith): MachineReadWith => ({
+  ...tidyMapping(read),
+  number: read.number,
+  created_at: new Date(read.created_at).toISOString(),
+});
+
+/** An event as its evidence was read. */
+function originalOf({
+  sent,
+  evidence,
+  evidence_reason,
+  original_with: read_with,
+  original_asset: asset,
+}: EventRow): MachineEventView["original"] {
+  if (!read_with || !asset || !evidence) return null;
+  const valid = evidence === "live" || evidence === "late";
+  return {
+    read_with: readWithOf(read_with),
+    asset,
+    reading:
+      valid || evidence === "held"
+        ? readingOf(
+            valid ? "accepted" : "held",
+            evidence_reason as MachineReason | null,
+            sent,
+            read_with,
+          )
+        : null,
+  };
+}
 
 const eventOf = (row: EventRow): MachineEventView => ({
   id: row.id,
@@ -281,19 +348,19 @@ const eventOf = (row: EventRow): MachineEventView => ({
   received_at: row.received_at.toISOString(),
   result: row.result,
   reason: row.reason,
-  read_with: row.read_with && {
-    ...tidyMapping(row.read_with),
-    number: row.read_with.number,
-    created_at: new Date(row.read_with.created_at).toISOString(),
-  },
+  read_with: row.read_with && readWithOf(row.read_with),
   asset: row.asset,
   reading: readingOf(row.result, row.reason, row.sent, row.read_with),
+  ...evidenceOf(row),
+  original: originalOf(row),
   times_sent: row.times_sent,
   conflicts: row.conflicts,
 });
 
 const PAGE = 50;
 const TESTS_SHOWN = 50;
+/** The window a coverage read answers when none is asked for. */
+const COVERAGE_MS = 86_400_000;
 
 async function testsOf(db: Db, siteId: string, feedId: string) {
   const { rows } = await db.query<{
@@ -312,12 +379,189 @@ async function testsOf(db: Db, siteId: string, feedId: string) {
   return rows.map(
     ({ mapping, received_at, ...row }): MachineTestView => ({
       ...row,
+      evidence: "test",
       received_at: received_at.toISOString(),
       observed_at: timeOf(row.sent.observed_at)?.toISOString() ?? null,
       read_with: mapping,
       reading: readingOf(row.result, row.reason, row.sent, mapping),
     }),
   );
+}
+
+const iso = (at: number) => new Date(at).toISOString();
+
+/** What is known of a feed between two times, read at one moment. */
+async function coverageAt(
+  db: PoolClient,
+  siteId: string,
+  feedId: string,
+  window: { from: Date; until: Date },
+  now: Date,
+): Promise<MachineCoverage> {
+  const feed = await viewOf(db, siteId, feedId);
+  const setup = await setupOf(
+    db,
+    feedId,
+    feed.signals.map(({ id }) => id),
+  );
+  const span = [feedId, window.from, window.until];
+  const beats = await db.query<{
+    from_at: Date;
+    until_at: Date;
+    seconds: number;
+  }>(
+    `SELECT from_at, until_at, seconds FROM machine_heartbeat
+     WHERE feed_id = $1 AND until_at >= least($2::timestamptz, (
+       SELECT max(until_at) FROM machine_heartbeat WHERE feed_id = $1 AND until_at < $2))`,
+    span.slice(0, 2),
+  );
+  const periods = await db.query<{
+    from_at: Date;
+    until_at: Date;
+    says: Period["says"];
+    received_at: Date;
+  }>(
+    `SELECT from_at, until_at, says, received_at FROM machine_period
+     WHERE feed_id = $1 AND until_at > $2 AND from_at < $3`,
+    span,
+  );
+  // A rejection such as unknown_signal can mask a bad clock. Keep the
+  // two indexed ranges disjoint even when both times fall in the window.
+  const latest = "received_at + $4 * interval '1 millisecond'";
+  const counted = await db.query<{
+    evidence: keyof MachineCoverage["events"];
+    n: string;
+  }>(
+    `SELECT coalesce(evidence, CASE result WHEN 'accepted' THEN 'unrecorded' ELSE result END) AS evidence,
+            count(*) AS n
+     FROM (SELECT result, evidence FROM machine_event
+           WHERE feed_id = $1 AND observed_at >= $2 AND observed_at < $3
+             AND observed_at <= ${latest}
+           UNION ALL
+           SELECT result, evidence FROM machine_event
+           WHERE feed_id = $1 AND received_at >= $2 AND received_at < $3
+             AND (observed_at IS NULL OR observed_at > ${latest})) e
+     GROUP BY 1`,
+    [...span, AHEAD_MS],
+  );
+  // Scope lastGood to the machine assigned just before the exclusive end.
+  // Settings and the asset page use the signal's current machine.
+  const goods = await db.query<{ id: string; good: LastGood | null }>(
+    `SELECT s.id, last.good FROM (
+       SELECT signal.id, (SELECT m.asset_id FROM machine_mapping m
+                          WHERE m.signal_id = signal.id AND m.created_at < $2
+                          ORDER BY m.number DESC LIMIT 1) AS asset_id
+       FROM machine_signal signal
+       WHERE signal.feed_id = $1 AND signal.deleted_at IS NULL
+     ) s
+     ${lastGood("true", "e.evidence IS NOT NULL AND e.observed_at < $2")}`,
+    [feedId, window.until],
+  );
+  const facts = await db.query<{
+    heartbeat_seconds: number | null;
+    last_heartbeat_at: Date | null;
+    last_received_at: Date | null;
+  }>(
+    `SELECT f.heartbeat_seconds,
+            (SELECT max(until_at) FROM machine_heartbeat WHERE feed_id = f.id) AS last_heartbeat_at,
+            (SELECT max(received_at) FROM machine_event WHERE feed_id = f.id) AS last_received_at
+     FROM machine_feed f WHERE f.id = $1`,
+    [feedId],
+  );
+  const known = coverageOf({
+    window: { from: window.from.getTime(), until: window.until.getTime() },
+    now: now.getTime(),
+    on: setup.on,
+    expected: setup.expected,
+    beats: beats.rows.map(
+      (b): Beats => ({
+        from: b.from_at.getTime(),
+        until: b.until_at.getTime(),
+        seconds: b.seconds,
+      }),
+    ),
+    periods: periods.rows.map(
+      (p): Period => ({
+        from: p.from_at.getTime(),
+        until: p.until_at.getTime(),
+        says: p.says,
+        received: p.received_at.getTime(),
+      }),
+    ),
+  });
+  const events = {
+    live: 0,
+    late: 0,
+    unrecorded: 0,
+    held: 0,
+    rejected: 0,
+    not_eligible: 0,
+  };
+  for (const { evidence, n } of counted.rows) events[evidence] = Number(n);
+  const signals = feed.signals.map(({ id, name }) => {
+    const good = goods.rows.find((row) => row.id === id)?.good ?? null;
+    const last = goodOf(good);
+    return {
+      signal_id: id,
+      name,
+      in_force: (setup.inForce.get(id) ?? [])
+        .filter(
+          (s) =>
+            s.until > window.from.getTime() && s.from < window.until.getTime(),
+        )
+        .map((s) => ({
+          mapping: s.mapping,
+          from: iso(s.from),
+          until: s.until === Infinity ? null : iso(s.until),
+        })),
+      last_valid:
+        good?.evidence && last
+          ? {
+              ...last,
+              evidence: good.evidence,
+              mapping: good.read_with.number,
+            }
+          : null,
+    };
+  });
+  const [fact] = facts.rows;
+  return {
+    from: window.from.toISOString(),
+    until: window.until.toISOString(),
+    as_of: now.toISOString(),
+    health: {
+      // Nothing its sender sends can arrive, however lately it did.
+      state:
+        known.health === "connected" && feed.sender.problem
+          ? "missing"
+          : known.health,
+      heartbeat_seconds: fact?.heartbeat_seconds ?? null,
+      last_heartbeat_at: fact?.last_heartbeat_at?.toISOString() ?? null,
+      last_received_at: fact?.last_received_at?.toISOString() ?? null,
+    },
+    covered: known.covered.map(({ from, until }) => ({
+      from: iso(from),
+      until: iso(until),
+    })),
+    gaps: known.gaps.map(({ from, until, cause, canFill }) => ({
+      from: iso(from),
+      until: until === null ? null : iso(until),
+      cause,
+      can_fill: canFill,
+    })),
+    waiting_from: known.waitingFrom === null ? null : iso(known.waitingFrom),
+    reconnects: known.reconnects.map(({ lostAt, at }) => ({
+      lost_at: iso(lostAt),
+      at: iso(at),
+    })),
+    events,
+    signals,
+    last_valid_at:
+      signals
+        .flatMap((s) => s.last_valid?.observed_at ?? [])
+        .sort()
+        .at(-1) ?? null,
+  };
 }
 
 export function createMachineFeeds({
@@ -522,6 +766,58 @@ export function createMachineFeeds({
           );
         }
         return viewOf(tx.client, siteId, feedId);
+      }),
+
+    /** How often its sender shows it is there, or null for never (#1737). */
+    expectHeartbeat: (
+      actorId: string,
+      siteId: string,
+      feedId: string,
+      body: { version: number; heartbeat_seconds: number | null },
+    ) =>
+      change(actorId, siteId, async (tx) => {
+        const feed = await held(tx.client, siteId, feedId);
+        const { heartbeat_seconds } = body;
+        if (
+          heartbeat_seconds !== null &&
+          (heartbeat_seconds < MACHINE_HEARTBEAT_MIN ||
+            heartbeat_seconds > MACHINE_HEARTBEAT_MAX)
+        )
+          return refuse({ error: "bad_request" });
+        if (feed.heartbeat_seconds !== heartbeat_seconds) {
+          if (feed.version !== body.version)
+            return refuse({ error: "changed" });
+          await updateRecord(tx, "machine_feed", feed.id, {
+            heartbeat_seconds,
+          });
+        }
+        return viewOf(tx.client, siteId, feedId);
+      }),
+
+    /** What is covered, missing and last known in one window, up to now. */
+    coverage: (
+      actorId: string,
+      siteId: string,
+      feedId: string,
+      asked: { from?: Date; until?: Date },
+    ) =>
+      answered(async (): Promise<MachineCoverage> => {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+          await access(client, actorId, siteId);
+          // Taken once the snapshot is, so nothing in it is from later.
+          const at = now();
+          const until = asked.until && asked.until < at ? asked.until : at;
+          const from = asked.from ?? new Date(until.getTime() - COVERAGE_MS);
+          const length = until.getTime() - from.getTime();
+          if (length <= 0 || length > MACHINE_COVERAGE_MAX_MS)
+            return refuse({ error: "bad_request" });
+          return await coverageAt(client, siteId, feedId, { from, until }, at);
+        } finally {
+          await client.query("ROLLBACK");
+          client.release();
+        }
       }),
 
     remove: (

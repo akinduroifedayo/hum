@@ -225,6 +225,10 @@ import {
   mountFirstWeekSuggestionRoute,
 } from "./first-week-routes.ts";
 import type { FirstWeekSuggestions } from "./first-week-suggestion.ts";
+import {
+  type createFixedReadings,
+  mountFixedReadingApprovals,
+} from "./fixed-readings.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import { mountFullExportRoutes } from "./full-export-routes.ts";
 import type { FullExportsService } from "./full-exports.ts";
@@ -1324,6 +1328,7 @@ export function createApp({
     agentProposals?: AgentProposalsService;
     /** Without it, the preview of moving outside writes to review doesn't exist (#1801). */
     outsideWritePreview?: OutsideWritePreviewService;
+    fixedReadings?: ReturnType<typeof createFixedReadings>;
     /** Without it, first run's restore routes answer `unavailable` (#1487). */
     restoreSetup?: RestoreSetup;
   };
@@ -1431,6 +1436,7 @@ export function createApp({
     agents,
     agentProposals,
     outsideWritePreview,
+    fixedReadings,
     restoreSetup,
   } = services;
 
@@ -1474,6 +1480,13 @@ export function createApp({
     const route = matchedRoutes(c).find((r) => r.method !== "ALL");
     const call = agentCall(c.req.method, route?.path ?? null);
     if (call === "person_only") return refuse("person_only", 403);
+    if (
+      caller.fixedReadingOnly &&
+      (c.req.method !== "POST" ||
+        (route?.path !== "/api/mcp" &&
+          route?.path !== "/api/sites/:siteId/meters/:id/readings"))
+    )
+      return refuse("key_refused", 403);
     // A read-only agent hears why first, for a write it could otherwise make one day.
     if (call === "not_yet")
       return refuse(
@@ -1627,7 +1640,8 @@ export function createApp({
     const route = matchedRoutes(c).find((r) => r.method !== "ALL")?.path;
     if (!caller || route === undefined) return next();
     if (c.req.method === "GET") return keyPages(c, caller, route, next);
-    if (!needsRequestId(c.req.method, route)) return next();
+    if (caller.fixedReadingOnly || !needsRequestId(c.req.method, route))
+      return next();
     return keyRequests(c, caller, `${c.req.method} ${route}`, (request) => {
       agentCallers.set(c.req.raw, { ...caller, request });
       return next();
@@ -2629,10 +2643,32 @@ export function createApp({
         meters.save(person, site, id, false, body),
       ),
     );
-    app.post(`${detail}/readings`, (c) => {
+    app.post(`${detail}/readings`, async (c) => {
       const caller = agentCallers.get(c.req.raw);
       if (caller) {
         const { siteId = "", id = "" } = c.req.param();
+        if (caller.fixedReadingOnly) {
+          if (!fixedReadings) return c.json({ error: "role_refused" }, 403);
+          const result = await fixedReadings.record(
+            caller,
+            siteId,
+            id,
+            await readBody(c),
+            c.req.header(REQUEST_ID_HEADER),
+          );
+          if ("error" in result) {
+            const status =
+              result.error === "role_refused"
+                ? 403
+                : result.error === "not_found"
+                  ? 404
+                  : result.error === "id_taken"
+                    ? 409
+                    : 400;
+            return c.json(result, status);
+          }
+          return c.json(result);
+        }
         return propose(c, caller, (rest, why) => {
           if (!UUID.test(siteId) || !UUID.test(id))
             return { error: "not_found" };
@@ -5662,6 +5698,8 @@ export function createApp({
   }
 
   if (webhookSetup) mountWebhookRoutes(gate.routes, webhookSetup);
+  if (fixedReadings)
+    mountFixedReadingApprovals(gate.routes.forbidAgents(), fixedReadings);
   if (outsideWritePreview)
     mountOutsideWritePreview(gate.routes.forbidAgents(), outsideWritePreview);
   if (machineFeeds && machineIngest)

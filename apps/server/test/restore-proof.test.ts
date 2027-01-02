@@ -115,7 +115,7 @@ const PROGRAM_STATES: Record<string, number> = {
   "agent_proposal.kind=meter_reading": 3,
   "agent_proposal.kind=request_create": 2,
   "agent_proposal.kind=status_move": 1,
-  "meter_reading.source=api": 2,
+  "meter_reading.source=api": 3,
 };
 
 /**
@@ -455,7 +455,8 @@ describe("an invented plant, exported and restored", () => {
     );
     hooks = await seedWebhooks(h);
     automation = await seedAutomation(h);
-    machineKeys = await seedMachines(h);
+    const machines = await seedMachines(h);
+    machineKeys = machines.keys;
     await hooks.raise();
     server.migrations = migrationFiles();
     const check = await exported(h.pool, h.admin, join(dir, "plant.zip"));
@@ -473,6 +474,7 @@ describe("an invented plant, exported and restored", () => {
     await disconnect(target.admin);
     assert.ok(result.ok, JSON.stringify(result));
     await verifyPrograms(target.app);
+    await machines.verifyFixedReading(target.app);
     await verifyProposals(target.app);
     await verifyOldWork(target.app, walk);
     await verifySix(target.app);

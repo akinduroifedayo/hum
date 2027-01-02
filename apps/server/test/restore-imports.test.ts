@@ -43,6 +43,9 @@ import {
   before0257,
   editArchive,
   exported,
+  FEED_GAP_TABLES,
+  FIXED_READING_APPROVAL,
+  FIXED_READING_TABLES,
   limits,
   MACHINE_TABLES,
   omitEmpty,
@@ -1371,6 +1374,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.deepEqual([...older.missingTables].sort(), [
     "checklist_finding_recheck",
     "checklist_finding_response",
+    ...FIXED_READING_TABLES,
     "import_proposal_decision",
     "import_proposal_set",
     ...[...MACHINE_TABLES].sort(),
@@ -2257,7 +2261,12 @@ for (const [made, before, missing, also] of [
   [
     "before the coverage exceptions",
     "0261_",
-    [EXCEPTIONS, RECHECKS, TEMPORARY_FIXES],
+    [EXCEPTIONS, ...FEED_GAP_TABLES, RECHECKS, TEMPORARY_FIXES],
+  ],
+  [
+    "before the feed gaps",
+    "0263_",
+    [...FEED_GAP_TABLES, RECHECKS, TEMPORARY_FIXES],
   ],
   ["before the rechecks of a reading", "0264_", [RECHECKS, TEMPORARY_FIXES]],
   ["before the temporary fixes", "0265_", [TEMPORARY_FIXES]],
@@ -2270,17 +2279,46 @@ for (const [made, before, missing, also] of [
   ],
   // As the rechecks' own branch made them (#1703).
   [
-    "with every later change, before the temporary fixes",
+    "with the recheck chronology and later repair, before the temporary fixes",
     "0265_",
     [TEMPORARY_FIXES],
     [
       "0266_checklist_recheck_chronology.sql",
       "0267_work_under_way_lock.sql",
-      "0270_checklist_recheck_later_repair.sql",
+      "0274_checklist_recheck_later_repair.sql",
+    ],
+  ],
+  [
+    "with the work time lock alone after the rechecks",
+    "0265_",
+    [TEMPORARY_FIXES],
+    ["0267_work_under_way_lock.sql"],
+  ],
+  [
+    "with the work time lock, before the feed gaps and the temporary fixes",
+    "0263_",
+    [...FEED_GAP_TABLES, RECHECKS, TEMPORARY_FIXES],
+    ["0267_work_under_way_lock.sql"],
+  ],
+  // Then main had 0265 (#1726) as well, before 0263 (#1737).
+  [
+    "with the temporary fixes and the work time lock, before the feed gaps",
+    "0263_",
+    [...FEED_GAP_TABLES, RECHECKS],
+    ["0265_temporary_fixes.sql", "0267_work_under_way_lock.sql"],
+  ],
+  [
+    "with fixed reading approvals before the feed gaps",
+    "0263_",
+    [...FEED_GAP_TABLES, RECHECKS],
+    [
+      "0265_temporary_fixes.sql",
+      "0267_work_under_way_lock.sql",
+      FIXED_READING_APPROVAL,
     ],
   ],
   ["before the rechecks were judged by when they were made", "0266_", []],
-  ["before a later repair opened a finding again", "0270_", []],
+  ["before a later repair opened a finding again", "0274_", []],
   ["today", "9999_", []],
 ] as [string, string, string[], string[]?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
@@ -2363,6 +2401,10 @@ for (const [made, before, missing, also] of [
 
     const absent = [
       ...missing.map((name) => [EXPORT_RECORDS, name] as const),
+      ...(before <= FIXED_READING_APPROVAL &&
+      !also?.includes(FIXED_READING_APPROVAL)
+        ? FIXED_READING_TABLES.map((table) => [EXPORT_RECORDS, table] as const)
+        : []),
       ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
     ].map(([list, name]) => {
       const entry = Object.getOwnPropertyDescriptor(list, name);

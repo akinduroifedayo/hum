@@ -22,7 +22,7 @@ const FINDINGS = [
   // Extends both (#1703).
   "0264_checklist_recheck.sql",
   "0266_checklist_recheck_chronology.sql",
-  "0270_checklist_recheck_later_repair.sql",
+  "0274_checklist_recheck_later_repair.sql",
 ];
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 const TABLES = [
