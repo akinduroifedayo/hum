@@ -120,27 +120,31 @@ describe("suggestions an Admin may withdraw", () => {
     assert.equal(on.shown(), "a");
   });
 
-  it("reuses empty reads while suggestions stay on and retries them after a withdrawal", async () => {
+  it("retries one empty read per refresh even when a saved suggestion still works", async () => {
     const on = screen();
-    on.reader.want(["a", "b"]);
+    on.reader.want(["a", "b", "c"]);
     on.reader.connect(true);
     await on.answer("on");
     await on.answer("off");
-
-    on.reader.check();
-    await on.answer("on");
-    assert.deepEqual(on.asked(), []);
-
-    on.reader.check();
     await on.answer("off");
-    assert.equal(on.shown(), "");
-    assert.deepEqual(on.asked(), []);
 
     on.reader.check();
     await on.answer("on");
     assert.deepEqual(on.asked(), ["b"]);
+    await on.answer("off");
+    assert.deepEqual(on.asked(), []);
+
+    on.reader.check();
     await on.answer("on");
-    assert.deepEqual(on.shown().split(",").sort(), ["a", "b"]);
+    assert.deepEqual(on.asked(), ["c"]);
+    await on.answer("on");
+    assert.equal(on.shown(), "a,c");
+
+    on.reader.check();
+    await on.answer("on");
+    assert.deepEqual(on.asked(), ["b"]);
+    await on.answer("off");
+    assert.deepEqual(on.asked(), []);
   });
 
   it("takes them all away with one answer, and back with one", async () => {

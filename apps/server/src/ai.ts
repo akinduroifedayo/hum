@@ -807,7 +807,7 @@ export function createAiGateway({
       > {
         const no = (reason: Unsent["reason"]) =>
           ({ sent: false, reason }) as Unsent;
-        await lockSite(client, siteId, "shared");
+        await holdAiSettings(client, siteId);
         const site = await client.query(
           "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
           [siteId],
@@ -827,7 +827,6 @@ export function createAiGateway({
           } as const;
         if (guarded.length > 0) {
           if (!person) return no("not_allowed");
-          await client.query("SAVEPOINT sender");
           await holdRoles(client, person);
           for (const { action } of guarded)
             if (!(await mayStill(client, person, siteId, action)))
@@ -863,13 +862,18 @@ export function createAiGateway({
           }
         | Unsent
       >(pool, "system:ai", async ({ client }) => {
+        // Only the site and features this dispatch uses can interrupt it.
+        const scopes = [
+          transportKey(siteId),
+          ...new Set(features.map((each) => transportKey(siteId, each))),
+        ];
+        for (const scope of scopes) await lockAi(client, scope, "shared");
+        await client.query("SAVEPOINT sender");
         const now = await allowed(client);
         if ("sent" in now) return now;
         const { policy, period } = now;
         const sent = JSON.stringify({ feature, data: now.data });
-        const holds = guarded.length > 0 || still !== undefined;
         if (still) {
-          if (guarded.length === 0) await client.query("SAVEPOINT sender");
           if (!(await still(client))) return { sent: false, reason: "changed" };
         }
         try {
@@ -893,14 +897,12 @@ export function createAiGateway({
               ]),
             }),
           );
-          // Keep the shared settings lock until the bytes have left or the
-          // transport is canceled. Release the sender locks after starting.
+          // Keep transport scopes until the bytes leave or the send is
+          // canceled. The settings snapshot and sender locks can go now.
           const watch = new AbortController();
-          const released = holds
-            ? client.query("ROLLBACK TO SAVEPOINT sender")
-            : Promise.resolve();
+          const released = client.query("ROLLBACK TO SAVEPOINT sender");
           const writer = released.then(() =>
-            settingsWriterWaiting(client, siteId, watch.signal),
+            settingsWriterWaiting(client, scopes, watch.signal),
           );
           let switching: boolean;
           try {
@@ -1024,21 +1026,22 @@ async function mayStill(
 
 /** Holds the site's AI settings as they are until this transaction ends. */
 export const holdAiSettings = (client: PoolClient, siteId: string) =>
-  lockSite(client, siteId, "shared");
+  lockAi(client, settingsKey(siteId), "shared");
 
-async function lockSite(
+const settingsKey = (siteId: string) => `ai_setting:${siteId}`;
+const transportKey = (siteId: string, feature?: AiFeature) =>
+  `ai_transport:${siteId}:${feature ?? ""}`;
+
+async function lockAi(
   client: PoolClient,
-  siteId: string,
+  key: string,
   mode: "shared" | "exclusive",
 ) {
   const lock =
     mode === "shared"
       ? "pg_advisory_xact_lock_shared"
       : "pg_advisory_xact_lock";
-  await client.query(
-    `SELECT ${lock}(hashtextextended('ai_setting:' || $1, 0))`,
-    [siteId],
-  );
+  await client.query(`SELECT ${lock}(hashtextextended($1, 0))`, [key]);
 }
 
 /** A queued exclusive lock is visible to senders in every worker, before
@@ -1046,7 +1049,7 @@ async function lockSite(
  * leaves. PostgreSQL queues later senders behind the writer. */
 async function settingsWriterWaiting(
   client: PoolClient,
-  siteId: string,
+  scopes: readonly string[],
   stop: AbortSignal,
 ): Promise<boolean> {
   while (!stop.aborted) {
@@ -1055,14 +1058,15 @@ async function settingsWriterWaiting(
     // pg_locks splits a bigint advisory lock key into two unsigned halves.
     const { rowCount } = await client.query(
       `SELECT 1 FROM pg_locks,
-         hashtextextended('ai_setting:' || $1, 0) AS key
+         unnest($1::text[]) AS scope,
+         hashtextextended(scope, 0) AS key
        WHERE locktype = 'advisory' AND objsubid = 1
          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
          AND classid::bigint = ((key >> 32) & 4294967295)
          AND objid::bigint = (key & 4294967295)
          AND mode = 'ExclusiveLock' AND NOT granted
        LIMIT 1`,
-      [siteId],
+      [scopes],
     );
     if (rowCount) return true;
   }
@@ -1085,12 +1089,17 @@ export function createAiService({
     change: (
       row: AiRow | null,
     ) => Record<string, unknown> | AiSettingsError | null,
-    settles = false,
+    {
+      settles = false,
+      feature,
+    }: { settles?: boolean; feature?: AiFeature } = {},
   ): Promise<AiSettingsView | AiSettingsError> {
     return withActor(pool, personId, async (tx) => {
-      await lockSite(tx.client, siteId, "exclusive");
+      await holdRoles(tx.client, personId);
       const allowed = await access(tx.client, personId, siteId);
       if ("error" in allowed) return allowed.error;
+      // Serialize writers before deciding whether this is a real change.
+      await lockAi(tx.client, `ai_setting_writer:${siteId}`, "exclusive");
       const row = await readRow(tx.client, siteId);
       const asked = change(row);
       if (asked && "error" in asked) return asked as AiSettingsError;
@@ -1102,7 +1111,12 @@ export function createAiService({
         ),
       );
       let saved = row;
-      if (Object.keys(changes).length > 0) {
+      const changed = Object.keys(changes).length > 0;
+      if (changed)
+        await lockAi(tx.client, transportKey(siteId, feature), "exclusive");
+      if (changed || settles)
+        await lockAi(tx.client, settingsKey(siteId), "exclusive");
+      if (changed) {
         await actAs(tx, allowed.held, "editSites");
         saved = row
           ? await updateRecord<AiRow>(tx, "site_ai_setting", row.id, changes)
@@ -1138,10 +1152,14 @@ export function createAiService({
     },
 
     setFeature(personId, siteId, feature, on) {
-      return save(personId, siteId, (row) =>
-        featuresOf(row)[feature] === on
-          ? null
-          : { features: { ...(row?.features ?? {}), [feature]: on } },
+      return save(
+        personId,
+        siteId,
+        (row) =>
+          featuresOf(row)[feature] === on
+            ? null
+            : { features: { ...(row?.features ?? {}), [feature]: on } },
+        { feature },
       );
     },
 
@@ -1162,7 +1180,7 @@ export function createAiService({
           if (current === mode) return null;
           return mode === "off" ? { mode, resume_mode: current } : { mode };
         };
-        return save(personId, siteId, change, mode !== "off");
+        return save(personId, siteId, change, { settles: mode !== "off" });
       }
 
       if (!web) return { error: "web_only" };
@@ -1219,7 +1237,7 @@ export function createAiService({
           secret_replaced_at: typed && new Date(),
         };
       };
-      return save(personId, siteId, change, true);
+      return save(personId, siteId, change, { settles: true });
     },
   };
 }

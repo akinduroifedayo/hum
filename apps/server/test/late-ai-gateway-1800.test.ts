@@ -3,7 +3,7 @@ import { EventEmitter, once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { updateRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   aiWithheld,
   createAiGateway,
@@ -145,8 +145,95 @@ describe("AI goes off before the request leaves", () => {
 });
 
 describe("AI goes off while the transport is stalled", () => {
-  for (const reason of ["site_off", "feature_off"] as const) {
-    it(`cancels the transport on ${reason} from another pool`, async () => {
+  it("keeps the transport alive through unrelated, unchanged and denied settings writes", async () => {
+    const technician = await h.person("Lee Sample");
+    const restricted = await h.createSite("Example Depot", [sam], ["Admin"]);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: restricted.id,
+        person_id: technician,
+        roles: ["Technician"],
+      }),
+    );
+    await setAi(h.appPool, h.admin, restricted.id, {
+      mode: "on",
+      features: { pm_drafts: true },
+    });
+    let enter: (signal: AbortSignal) => void = () => {};
+    const entered = new Promise<AbortSignal>((resolve) => {
+      enter = resolve;
+    });
+    let answer: (response: Response) => void = () => {};
+    const headers = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    const admin = createAiService({ pool: h.pool, config: MANAGED });
+    const worker = createAiGateway({
+      pool: h.appPool,
+      config: MANAGED,
+      fetch: async (_url, init) => {
+        assert.ok(init?.signal);
+        enter(init.signal);
+        return headers;
+      },
+    });
+    const sending = worker.send(restricted.id, "ask_hum", { question: "Why?" });
+    const transport = await entered;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const writes = async () => {
+        const unrelated = await admin.setFeature(
+          sam,
+          restricted.id,
+          "pm_drafts",
+          false,
+        );
+        assert.ok("version" in unrelated);
+        assert.ok(
+          "version" in
+            (await admin.setFeature(sam, restricted.id, "ask_hum", true)),
+        );
+        assert.ok(
+          "version" in
+            (await admin.setProvider(sam, restricted.id, true, {
+              mode: "on",
+              version: unrelated.version,
+            })),
+        );
+        assert.ok(
+          "error" in
+            (await admin.setFeature(
+              technician,
+              restricted.id,
+              "ask_hum",
+              false,
+            )),
+        );
+      };
+      await Promise.race([
+        writes(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new Error("settings waited for unrelated headers")),
+            2000,
+          );
+        }),
+      ]);
+      assert.equal(transport.aborted, false);
+    } finally {
+      clearTimeout(timer);
+      answer(Response.json(ANSWER));
+      await sending;
+    }
+    assert.equal(reasonOf(await sending), "sent");
+  });
+
+  for (const feature of [null, "ask_hum", "import_matching"] as const) {
+    it(`cancels the transport on shutdown of ${feature ?? "the site"} from another pool`, async () => {
+      const reason = feature ? "feature_off" : "site_off";
+      const matching = feature === "import_matching";
+      if (matching) await set({ features: { import_matching: true } });
+      const disclosure = matching ? await disclosed() : undefined;
       const transport = new EventEmitter();
       const entered = once(transport, "entered");
       const canceled = once(transport, "canceled");
@@ -180,20 +267,25 @@ describe("AI goes off while the transport is stalled", () => {
       });
       const view = await admin.view(h.admin, site);
       assert.ok("version" in view);
-      const sending = worker.send(
-        site,
-        "ask_hum",
-        { question: "Why?" },
-        cleanup.signal,
-      );
+      const send = (gateway: typeof worker) =>
+        gateway.send(
+          site,
+          "ask_hum",
+          { question: "Why?" },
+          cleanup.signal,
+          matching ? sam : undefined,
+          disclosure,
+          matching ? ["import_matching"] : [],
+        );
+      const sending = send(worker);
       await entered;
       const saving =
-        reason === "site_off"
+        feature === null
           ? admin.setProvider(h.admin, site, true, {
               mode: "off",
               version: view.version,
             })
-          : admin.setFeature(h.admin, site, "ask_hum", false);
+          : admin.setFeature(h.admin, site, feature, false);
       let timer: ReturnType<typeof setTimeout> | undefined;
       let concurrent: ReturnType<typeof worker.send> | undefined;
       let completed = false;
@@ -205,12 +297,7 @@ describe("AI goes off while the transport is stalled", () => {
             config: MANAGED,
             fetch: fake,
           });
-          concurrent = other.send(
-            site,
-            "ask_hum",
-            { question: "Why?" },
-            cleanup.signal,
-          );
+          concurrent = send(other);
           const [saved] = await Promise.all([saving, canceled]);
           assert.ok("version" in saved);
           assert.equal(reasonOf(await sending), reason);

@@ -198,7 +198,18 @@ export function suggestionReader(
     if (!now) retry += 1;
     allow(now);
     if (due) check();
-    else fill();
+    else {
+      // A saved answer can come back even if another request was read while
+      // suggestions were off. Rotate through those empty reads one per check.
+      if (now) {
+        for (const [id, attempt] of empty) {
+          if (attempt !== retry || !wanted.includes(id)) continue;
+          empty.delete(id);
+          break;
+        }
+      }
+      fill();
+    }
   };
   const doubt = () => {
     checks += 1;

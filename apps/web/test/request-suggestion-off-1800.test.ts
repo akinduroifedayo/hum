@@ -388,14 +388,14 @@ describe("request triage while suggestions are withdrawn", () => {
     assert.equal(on.chosen(), "high", "a failed read isn't for good");
   });
 
-  it("asks once with each read of the list, and when the page is back in view", async () => {
+  it("checks a saved suggestion and retries one empty read on refresh and return", async () => {
     const on = await open();
     assert.deepEqual(on.hum.reads.splice(0).sort(), [OLD, NEW]);
     await on.poll();
-    assert.deepEqual(on.hum.reads.splice(0), [NEW]);
+    assert.deepEqual(on.hum.reads.splice(0), [NEW, OLD]);
     page.dispatchEvent(new Event("visibilitychange"));
     await on.draw();
-    assert.deepEqual(on.hum.reads.splice(0), [NEW]);
+    assert.deepEqual(on.hum.reads.splice(0), [NEW, OLD]);
   });
 
   it("drops it with no connection, until Hum has answered", async () => {

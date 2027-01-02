@@ -286,12 +286,12 @@ describe("request triage on a phone while suggestions are withdrawn", () => {
     assert.ok(on.chosen().includes(`[${pick("low")}] chosen`));
   });
 
-  it("asks once with each sync, and about another when that request is gone", async (t) => {
+  it("checks a saved suggestion and retries one empty read with each sync", async (t) => {
     const on = phone(t);
     await on.draw();
     on.hum.reads.length = 0;
     await on.sync();
-    assert.deepEqual(on.hum.reads.splice(0), [ONE]);
+    assert.deepEqual(on.hum.reads.splice(0), [ONE, TWO]);
     const read = requestSuggestionsApi("https://hum.test", {
       fetch: async () => Response.json({ error: "not_found" }, { status: 404 }),
     });
