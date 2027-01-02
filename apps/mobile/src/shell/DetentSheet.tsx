@@ -346,6 +346,7 @@ export function DetentSheet({
   kept = false,
   firstField = false,
   startInPlace = false,
+  words = copy,
   mayClose,
   onClose,
   children,
@@ -360,6 +361,8 @@ export function DetentSheet({
   firstField?: boolean;
   /** Starts at the opening detent when it is known at mount. */
   startInPlace?: boolean;
+  /** What the grabber says, when the sheet has no fields to show. */
+  words?: { showAll: string; showFewer: string };
   mayClose?: () => boolean;
   onClose: () => void;
   children: ReactNode;
@@ -712,12 +715,12 @@ export function DetentSheet({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={spokenText(
-                  detent === "half" ? copy.showAll : copy.showFewer,
+                  detent === "half" ? words.showAll : words.showFewer,
                 )}
                 accessibilityState={{ expanded: detent === "full" }}
                 accessibilityActions={[
-                  { name: "expand", label: copy.showAll },
-                  { name: "collapse", label: copy.showFewer },
+                  { name: "expand", label: words.showAll },
+                  { name: "collapse", label: words.showFewer },
                 ]}
                 onAccessibilityAction={(e) =>
                   go(e.nativeEvent.actionName === "expand" ? "full" : "half")

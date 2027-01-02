@@ -336,7 +336,15 @@ export function WorkJobsSheet({
     />
   );
   return (
-    <DetentSheet kept background={colors.surface} onClose={onClose}>
+    <DetentSheet
+      kept
+      background={colors.surface}
+      words={{
+        showAll: t("mobile.workReport.fullHeight"),
+        showFewer: t("mobile.workReport.halfHeight"),
+      }}
+      onClose={onClose}
+    >
       <SheetHeader
         title={workJobsTitle(report, row, workRowSize(dayCount(report)), at)}
         titleRef={title}

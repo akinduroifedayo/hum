@@ -7350,6 +7350,8 @@ export const mobile = {
     one: "Show {n} day",
     other: "Show {n} days",
   },
+  "mobile.workReport.fullHeight": "Full height",
+  "mobile.workReport.halfHeight": "Half height",
   "mobile.workReport.previousMonth": "Previous month, {month}",
   "mobile.workReport.nextMonth": "Next month, {month}",
   "mobile.workReport.noPreviousMonth": "Previous month",

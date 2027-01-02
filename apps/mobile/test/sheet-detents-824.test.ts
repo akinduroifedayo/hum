@@ -174,14 +174,16 @@ describe("detent sheet buttons and keyboard (#824 G1)", () => {
     assert.equal(detentSheet.showFewer, "Show fewer fields");
     assert.match(
       sheet,
-      /accessibilityRole="button"\s+accessibilityLabel=\{spokenText\(\s*detent === "half" \? copy\.showAll : copy\.showFewer,\s*\)\}/,
+      /accessibilityRole="button"\s+accessibilityLabel=\{spokenText\(\s*detent === "half" \? words\.showAll : words\.showFewer,\s*\)\}/,
     );
+    // A sheet says those unless it names its own, as one with no fields does.
+    assert.match(sheet, /\n {2}words = copy,\n/);
     assert.match(sheet, /onPress=\{toggle\}/);
   });
 
   it("gives screen readers expand and collapse actions", () => {
-    assert.match(sheet, /\{ name: "expand", label: copy\.showAll \}/);
-    assert.match(sheet, /\{ name: "collapse", label: copy\.showFewer \}/);
+    assert.match(sheet, /\{ name: "expand", label: words\.showAll \}/);
+    assert.match(sheet, /\{ name: "collapse", label: words\.showFewer \}/);
     assert.match(
       sheet,
       /accessibilityState=\{\{ expanded: detent === "full" \}\}/,

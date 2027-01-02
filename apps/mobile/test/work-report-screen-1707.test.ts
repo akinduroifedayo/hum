@@ -1019,4 +1019,24 @@ describe("what the device review found", () => {
       );
       assert.equal(arrow?.props.label, words);
     });
+
+  it("names the jobs sheet’s heights on its grabber", async () => {
+    const sheets: Record<string, unknown>[] = [];
+    await page(
+      phoneWork(),
+      ["21 to 27 Dec"],
+      {},
+      {},
+      {
+        DetentSheet: (props: Record<string, unknown>) => {
+          sheets.push(props);
+          return props.children ?? null;
+        },
+      },
+    );
+    assert.deepEqual(sheets.at(-1)?.words, {
+      showAll: "Full height",
+      showFewer: "Half height",
+    });
+  });
 });
