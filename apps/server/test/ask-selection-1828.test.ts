@@ -10,6 +10,9 @@ import {
   type AskRequest,
   type AskScope,
   askAnswerText,
+  askBacklogScope,
+  askBacklogView,
+  askClearedScope,
   askSelectionQuestions,
   type BacklogFilters,
   type BacklogOrder,
@@ -504,15 +507,18 @@ it("ends with access lost between inspecting and clearing", async () => {
 });
 
 it("answers from the actual Backlog drilldown and keeps it across turns", async () => {
-  const { site, otherPriority, everyWay, leadOnly } = await difficult(
-    "Example Drilldown",
-  );
+  const { site, otherPriority, everyWay, leadOnly } =
+    await difficult("Example Drilldown");
   const { all } = await manual("Viewer", site, {});
   for (const [listed, expected] of [
     [1, [otherPriority]],
     ["missing", [everyWay, leadOnly]],
   ] as const) {
-    const view = { ...openingBacklogView, presentation: "bars" as const, listed };
+    const view = {
+      ...openingBacklogView,
+      presentation: "bars" as const,
+      listed,
+    };
     const scope = { ...scopeOf(), listed };
     const first = await ask("Viewer", site, scope, inspect);
     const shown = backlogReport(all, view).evidence.orders;
@@ -531,4 +537,106 @@ it("answers from the actual Backlog drilldown and keeps it across turns", async 
       assert.deepEqual(ids(answer.orders), ids(shown));
     }
   }
+});
+
+it("clears a drilldown at the same dates and can restore the report scope", async () => {
+  const { site, everyWay, leadOnly } = await difficult(
+    "Example Dated Drilldown",
+  );
+  const { ready } = await ask("Viewer", site, scopeOf(), inspect);
+  const dates = { from: ready.as_of, to: ready.as_of };
+  const view = { ...openingBacklogView, listed: "missing" as const };
+  const selected = askBacklogScope(view, dates);
+  const first = await ask("Viewer", site, selected, inspect);
+  assert.deepEqual(ids(first.jobs.orders), [everyWay, leadOnly].sort());
+  assert.match(first.said, /\n2 matching/);
+  assert.match(first.said, /4 more work orders in Backlog/);
+  const cleared = askClearedScope(selected, clear);
+  assert.deepEqual(cleared, { ...scopeOf({}, ready.as_of), ...dates });
+  assert.ok(cleared);
+  const whole = await ask("Viewer", site, cleared, clear);
+  assert.equal(whole.jobs.orders.length, 6);
+  assert.equal(whole.jobs.before?.count, 6);
+  assert.equal(whole.ready.as_of, dates.to);
+  assert.deepEqual(askBacklogScope(view, dates), selected);
+  assert.deepEqual(
+    ids((await ask("Viewer", site, selected, inspect)).jobs.orders),
+    ids(first.jobs.orders),
+  );
+});
+
+it("rejects malformed drilldowns and checks the reader's site permissions", async () => {
+  const { site } = await difficult("Example Drilldown Access");
+  for (const listed of [0, 5, "1", "all", null, { ids: [] }, [1]]) {
+    assert.equal(
+      (
+        await post("Viewer", site, {
+          scope: { ...scopeOf(), listed },
+          access: null,
+          questions: [inspect],
+        })
+      ).status,
+      400,
+    );
+  }
+  assert.equal(
+    (
+      await post("Viewer", site, {
+        scope: { ...scopeOf(), source: "reports", listed: 1 },
+        access: null,
+        questions: [inspect],
+      })
+    ).status,
+    400,
+  );
+  for (const who of ["Requester", "Outsider"])
+    assert.deepEqual(
+      await post(who, site, {
+        scope: { ...scopeOf(), listed: "missing" },
+        access: null,
+        questions: [inspect],
+      }),
+      { status: 404, data: { error: "not_found" } },
+    );
+});
+
+it("rebuilds live drilldowns after edits and leaves the manual reference usable with AI off", async () => {
+  const { site, otherPriority, everyWay, leadOnly } = await difficult(
+    "Example Live Drilldown",
+  );
+  const bars = {
+    ...openingBacklogView,
+    presentation: "bars" as const,
+    listed: 1 as const,
+  };
+  const missing = { ...openingBacklogView, listed: "missing" as const };
+  const dates = { from: null };
+  const urgent = askBacklogScope(bars, dates);
+  const { ready } = await ask("Viewer", site, urgent, inspect);
+  await change("work_order", otherPriority, { priority: 2 });
+  assert.deepEqual(
+    (await ask("Viewer", site, urgent, inspect)).jobs.orders,
+    [],
+  );
+  const setting = await setAi(site, "off");
+  const scope = askBacklogScope(missing, dates);
+  assert.deepEqual(
+    await reply("Viewer", site, { scope, questions: [inspect] }),
+    { state: "ai_off" },
+  );
+  const { all } = await manual("Viewer", site, {});
+  assert.equal(askBacklogView(bars, all).listed, null);
+  assert.deepEqual(
+    ids(backlogReport(all, missing).evidence.orders),
+    [everyWay, leadOnly].sort(),
+  );
+  await setAi(site, "on", setting.id as string);
+  assert.deepEqual(
+    await reply("Viewer", site, { scope: urgent, access: ready.access }),
+    { state: "changed" },
+  );
+  assert.deepEqual(
+    ids((await ask("Viewer", site, scope, inspect)).jobs.orders),
+    [everyWay, leadOnly].sort(),
+  );
 });

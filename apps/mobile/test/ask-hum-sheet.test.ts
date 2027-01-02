@@ -18,6 +18,7 @@ import {
   askBacklogChange,
   askReaderOf,
   askRestoreText,
+  askScopeHere,
   askSession,
   askStarters,
   askSwitchText,
@@ -216,6 +217,40 @@ describe("Ask Hum's sheet and restore strip", () => {
     const restored = read();
     assert.ok(restored.kind === "ready");
     assert.equal(restored.turns.length, 1);
+  });
+
+  it("carries a phone Backlog drilldown through follow-ups, clearing and asking here again", async () => {
+    const { asked, sent, session, read } = world();
+    const dates = {
+      from: "2026-12-15T15:00:00.000Z",
+      to: "2026-12-22T15:00:00.000Z",
+    };
+    const view = { ...openingBacklogView, listed: "missing" as const };
+    const here = askScopeHere({
+      report: "backlog",
+      order: null,
+      asset: null,
+      filters: undefined,
+      backlog: askBacklogChange(dates, view.filters, view),
+    });
+    assert.deepEqual(here, {
+      source: "backlog",
+      filters: view.filters,
+      listed: "missing",
+      ...dates,
+    });
+    await asked(here, askSelectionQuestions.inspect);
+    assert.ok(session.ask("show jobs"));
+    await settled();
+    assert.deepEqual(sent.at(-1)?.scope, here);
+    assert.ok(session.ask(askSelectionQuestions.clear));
+    await settled();
+    assert.deepEqual(sent.at(-1)?.scope, askWholeSite("backlog", dates));
+    assert.equal(askSwitchText(read(), here), "Ask about this page");
+    session.start(here);
+    await settled();
+    assert.deepEqual(sent.at(-1)?.scope, here);
+    assert.equal(askSwitchText(read(), here), null);
   });
 
   it("leaves no strip behind when nothing was asked", async () => {

@@ -1533,9 +1533,12 @@ describe("the ways into Ask Hum", () => {
     );
     assert.match(
       shell,
-      /ask\.open\(\s*backlogChangeScope\(dates, backlog\.view\.filters\),?\s*\)/,
+      /ask\.open\(\s*backlogChangeScope\(\s*dates,\s*backlogForAsk\.filters,\s*backlogForAsk,?\s*\),?\s*\)/,
     );
-    assert.match(shell, /\.\.\.backlogAskDates\(backlogChange\)/);
+    assert.match(
+      shell,
+      /askBacklogScope\(backlogForAsk, backlogAskDates\(backlogChange\)\)/,
+    );
     assert.match(shell, /ask\.open\(ask\.context\)/);
     assert.equal(shell.match(/<AskHumPanel\b/g)?.length, 1);
   });

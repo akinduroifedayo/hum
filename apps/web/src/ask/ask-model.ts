@@ -7,18 +7,20 @@ import {
   type AskReader,
   type AskScope,
   type AskState,
+  askBacklogScope,
   askCopy,
   askDatesOf,
   askGroupFilter,
+  askHasFilters,
   askSelectionQuestions,
   type BacklogChangeAnswer,
   type BacklogFilters,
+  type BacklogView,
   cites,
   currentSite,
   type FirstWeekQuestion,
   type FirstWeekStep,
   firstWeekQuestions,
-  isBacklogFiltered,
   type MonitorContext,
   type MonitorPin,
   openingBacklogView,
@@ -55,7 +57,8 @@ export const wholeSiteScope = (source: AskFilterSource): AskScope => ({
 export const backlogChangeScope = (
   { from, to }: BacklogRange,
   filters: BacklogFilters,
-): AskScope => ({ source: "backlog", filters, from, to });
+  view: Pick<BacklogView, "listed" | "presentation"> = openingBacklogView,
+): AskScope => askBacklogScope({ ...view, filters }, { from, to });
 
 /**
  * What the Backlog report's own list is asked on: the dates it was opened with
@@ -221,7 +224,7 @@ export function askContext({
   orderId: string | null;
   assetId: string | null;
   /** The Backlog report's filters and dates, while it is showing. */
-  backlog: ({ filters: BacklogFilters } & AskDates) | null;
+  backlog: Omit<Extract<AskScope, { source: "backlog" }>, "source"> | null;
 }): AskScope {
   if (page === "work-orders" && board === "work_orders" && orderId)
     return { source: "work_order", id: orderId };
@@ -239,6 +242,8 @@ export function sameScope(a: AskScope, b: AskScope): boolean {
       a.source === b.source &&
       a.from === b.from &&
       a.to === b.to &&
+      (a.source === "backlog" ? a.listed : undefined) ===
+        (b.source === "backlog" ? b.listed : undefined) &&
       a.filters.asset === b.filters.asset &&
       a.filters.location === b.filters.location &&
       a.filters.priority === b.filters.priority &&
@@ -301,7 +306,7 @@ export function askStarters(
           ...(scope.source === "backlog"
             ? [
                 { text: askSelectionQuestions.inspect },
-                ...(isBacklogFiltered(scope.filters)
+                ...(askHasFilters(scope)
                   ? [{ text: askSelectionQuestions.clear }]
                   : []),
               ]

@@ -8,6 +8,8 @@ import {
   type AskRequest,
   type AskScope,
   type AskSelection,
+  askDrilldownText,
+  askHasFilters,
   askRecordText,
   type BacklogFilterField,
   type BacklogFilters,
@@ -352,7 +354,18 @@ function inScope(
   if (scope.source === "asset") return onAsset(orders, scope.id);
   if (scope.source === "work_order")
     return orders.filter((order) => order.id === scope.id);
-  return filtered(orders, scope.filters);
+  if (scope.source !== "backlog" || scope.listed === undefined)
+    return filtered(orders, scope.filters);
+  const { listed } = scope;
+  const report = backlogReport(orders, {
+    ...openingBacklogView,
+    filters: scope.filters,
+    listed,
+  });
+  // A conversation holds the chosen bar even if it becomes empty.
+  return listed === "missing"
+    ? report.evidence.orders
+    : (report.groups.find(({ priority }) => priority === listed)?.orders ?? []);
 }
 
 export function createAskService({
@@ -428,6 +441,8 @@ export function createAskService({
           ? (selected?.map(({ name }) => name) ?? null)
           : await namesOf(client, site, scope, job);
       if (!names) return NOT_FOUND;
+      const drilldown = scope.source === "backlog" ? scope.listed : undefined;
+      if (drilldown !== undefined) names.push(askDrilldownText(drilldown));
 
       const wanted = questions.map((question) =>
         readAskQuestion(question, scope),
@@ -454,7 +469,7 @@ export function createAskService({
         if (!each) return { kind: "unsupported" };
         if (each.kind === "selection") {
           // The app takes the filters off; one that can't still sends them.
-          if (!selected || (each.clear && selected.length > 0))
+          if (!selected || (each.clear && askHasFilters(scope)))
             return { kind: "unsupported" };
           if (!orders) return { kind: "unavailable" };
           const matching = (all: readonly BacklogOrder[]) =>
@@ -466,6 +481,7 @@ export function createAskService({
             before: beforeOf(matching),
             selection: {
               filters: selected,
+              ...(drilldown === undefined ? {} : { listed: drilldown }),
               total: orders.length,
               dated: to !== null,
               cleared: each.clear,

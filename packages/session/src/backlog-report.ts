@@ -53,9 +53,11 @@ export interface BacklogViewSettings {
   readonly columns: readonly BacklogColumn[];
 }
 
+export type BacklogDrilldown = Priority | "missing";
+
 export interface BacklogView extends BacklogViewSettings {
   /** What the list is narrowed to: an open priority bar, or missing estimates. */
-  readonly listed: Priority | "missing" | null;
+  readonly listed: BacklogDrilldown | null;
 }
 
 export interface BacklogChoice {
