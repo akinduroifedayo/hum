@@ -263,7 +263,10 @@ export const MACHINE_TABLES = [
 ];
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
 const FIXED_READING_APPROVAL = "0269_fixed_reading_approval.sql";
-const FIXED_READING_TABLES = ["fixed_reading_approval", "fixed_reading_event"];
+export const FIXED_READING_TABLES = [
+  "fixed_reading_approval",
+  "fixed_reading_event",
+];
 
 function beforeFixedReadings(m: About, files: Map<string, Uint8Array>) {
   for (const table of FIXED_READING_TABLES)

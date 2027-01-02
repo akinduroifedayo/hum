@@ -43,6 +43,7 @@ import {
   before0257,
   editArchive,
   exported,
+  FIXED_READING_TABLES,
   limits,
   MACHINE_TABLES,
   omitEmpty,
@@ -1370,6 +1371,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.ok(older.ok);
   assert.deepEqual([...older.missingTables].sort(), [
     "checklist_finding_response",
+    ...FIXED_READING_TABLES,
     "import_proposal_decision",
     "import_proposal_set",
     ...[...MACHINE_TABLES].sort(),
@@ -2327,10 +2329,7 @@ for (const [made, before, missing, also] of [
     const absent = [
       ...missing.map((name) => [EXPORT_RECORDS, name] as const),
       ...(before < "0269_"
-        ? [
-            [EXPORT_RECORDS, "fixed_reading_approval"] as const,
-            [EXPORT_RECORDS, "fixed_reading_event"] as const,
-          ]
+        ? FIXED_READING_TABLES.map((table) => [EXPORT_RECORDS, table] as const)
         : []),
       ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
     ].map(([list, name]) => {
