@@ -5597,13 +5597,16 @@ describe("guest recovery across visits", () => {
 
     // A reopened Save is now read-only. Exercise overlapping typing on
     // Complete's separate preliminary PATCH, with only parts required.
-    async function openForComplete(server: ReturnType<typeof hum>) {
+    async function openForComplete(
+      server: ReturnType<typeof hum>,
+      required: ("parts" | "remedy")[] = ["parts"],
+    ) {
       const setting = server.guests.closeOutSetting;
       server.guests.closeOutSetting = async () => {
         const result = await setting();
         result.value.rules = {
           ...result.value.rules,
-          breakdown: { required: ["parts"], close_automatically: false },
+          breakdown: { required, close_automatically: false },
         };
         return result;
       };
@@ -6093,6 +6096,35 @@ describe("guest recovery across visits", () => {
         assert.deepEqual(await marked(words.complete), wrong);
       }
     });
+
+    for (const named of [false, true])
+      it(`marks a quantity with no part name for Complete as for a save${named ? ", beside a named part" : ""}`, async () => {
+        const marked = async (press: string) => {
+          // With the part named, an answer still due shows the summary.
+          const guest = await openForComplete(hum(), [
+            "parts",
+            ...(named ? (["remedy"] as const) : []),
+          ]);
+          await guest.press(words.addPart);
+          guest.part(qty, "2");
+          if (named) {
+            await guest.press(words.addPart);
+            guest.part(words.partNameLabel(2), "Gasket");
+          }
+          await guest.press(press);
+          const said = guest
+            .rows()
+            .filter((e) => e.props.children === words.partBlank);
+          assert.equal(said.length, 1);
+          return guest.rows().flatMap((e) => {
+            if (e.type !== "input" || !e.props["aria-invalid"]) return [];
+            assert.equal(e.props["aria-describedby"], said[0]?.props.id);
+            return [e.props["aria-label"]];
+          });
+        };
+        assert.deepEqual(await marked(words.saveForLater), [name]);
+        assert.deepEqual(await marked(words.complete), [name]);
+      });
 
     it("saves both named parts and the recovered note while another quantity waits", async () => {
       const server = hum();

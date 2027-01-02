@@ -860,7 +860,17 @@ export function CloseOutEditor({
         )
       : undefined;
   const provenance = provenanceLines(values, detail.closeout_ai_fields);
-  const errors = showErrors && check ? check.errors : {};
+  const errors = showErrors && check ? { ...check.errors } : {};
+  // A guest's row with a quantity and no name is the same mistake for
+  // Complete as for Save for later, not a missing answer.
+  if (
+    guest &&
+    showErrors &&
+    check?.summary &&
+    quantityWaits(selected) &&
+    (!errors.parts || errors.parts === words.missingParts)
+  )
+    errors.parts = words.partBlank;
   const fieldId = (field: CloseOutErrorField) => `${base}-${field}`;
   const errorId = (field: CloseOutErrorField) => `${base}-${field}-error`;
   const listId = `${base}-parts-list`;
