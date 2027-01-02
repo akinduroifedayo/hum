@@ -348,7 +348,8 @@ async function open(server: ReturnType<typeof hum>) {
       button(text).props.onClick();
       await settled();
     },
-    tap: (text: string) => button(text).props.onClick(),
+    tap: (text: string) =>
+      button(text).props.onClick({ currentTarget: {}, detail: 0 }),
     /** Confirm all, Dismiss or Try again, on Hum's draft of the close-out. */
     draft: (press: "ConfirmAll" | "Dismiss" | "Retry") =>
       one(usable(), "CloseOutProposal").props[`on${press}`](),
