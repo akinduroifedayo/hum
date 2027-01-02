@@ -8290,7 +8290,10 @@ describe("guest recovery across visits", () => {
           const above = () => rest + (page.compared ? 287 : 0);
           const furthest = () =>
             Math.max(0, above() + page.region + below - view);
+          const scroll = new EventTarget();
           const pane = {
+            addEventListener: scroll.addEventListener.bind(scroll),
+            removeEventListener: scroll.removeEventListener.bind(scroll),
             clientHeight: view,
             getBoundingClientRect: () => ({ top: 0 }),
             get scrollHeight() {
@@ -8311,6 +8314,7 @@ describe("guest recovery across visits", () => {
             parentElement: {
               parentElement: pane,
               querySelectorAll: () => [button],
+              getBoundingClientRect: () => button.getBoundingClientRect(),
             },
             focus: () => {},
             getBoundingClientRect: (): object => ({
@@ -8343,11 +8347,14 @@ describe("guest recovery across visits", () => {
           Object.assign(document, {
             body: {},
             activeElement: null,
-            getElementById: () => ({
-              focus: () => {},
-              parentElement: pane,
-              getBoundingClientRect: () => ({ top: -900, bottom: -856 }),
-            }),
+            getElementById: (id: string) =>
+              id.endsWith("-complete")
+                ? button
+                : {
+                    focus: () => {},
+                    parentElement: pane,
+                    getBoundingClientRect: () => ({ top: -900, bottom: -856 }),
+                  },
           });
           try {
             guest.note(NOTE);
@@ -8364,6 +8371,9 @@ describe("guest recovery across visits", () => {
             const sent = supplied.length;
             await guest.press("Check again");
             guest.rows();
+            // Rerendering cannot turn a manual check into a reconnect notice.
+            guest.renderShell();
+            await guest.settled();
             assert.ok(checkedResult(guest));
             assert.equal(page.compared, false);
             // Off screen where it was, so it goes against the actions, if

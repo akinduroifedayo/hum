@@ -850,6 +850,10 @@ function Work({
     },
     [notify, sentAt, id],
   );
+  const tellRecovery = useCallback(
+    (text: string, actionId: string) => tell(text, false, actionId),
+    [tell],
+  );
   /** Puts the job out of sight, with its notice, while Hum is asked again. */
   const conceal = useCallback(() => {
     show({ access: "checking" });
@@ -1421,7 +1425,7 @@ function Work({
       {...shared}
       memory={order.status === "in_progress" ? saves : undefined}
       readAfterPatch={page.readAfterPatch}
-      onRecoveryNotice={(text, actionId) => tell(text, false, actionId)}
+      onRecoveryNotice={tellRecovery}
       onCheck={async () => {
         const got = await load();
         const current = now.current.page;

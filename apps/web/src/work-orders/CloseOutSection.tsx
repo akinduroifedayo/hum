@@ -618,7 +618,7 @@ export function CloseOutEditor({
     if (latest) missedReconnect.current = false;
     return latest;
   };
-  const told = useRef<object | null>(null);
+  const handled = useRef<object | null>(null);
   const resultText = result?.lostDraft
     ? draftSays(result.lostDraft, detail, viewer.id)
     : (result?.text ?? "");
@@ -627,10 +627,13 @@ export function CloseOutEditor({
     const shown = document.getElementById?.(`${base}-result`);
     const room = !place && shown && roomFor(shown, saveButton.current);
     if (room) return setPlaced({ result, at: room });
+    if (handled.current === result) return;
+    // Consuming the focus request must not turn this same result into
+    // an automatic reconnect notice when the page renders again.
+    handled.current = result;
     if (!asked.current) {
       // Nobody pressed, so the guest can be far from it. The page stays put.
-      if (!place && shown && cutOff(shown) && told.current !== result) {
-        told.current = result;
+      if (!place && shown && cutOff(shown)) {
         onRecoveryNotice?.(resultText, `${base}-complete`);
       }
       return;
