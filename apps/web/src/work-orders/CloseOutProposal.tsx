@@ -309,8 +309,8 @@ function RowLine({
 
 /** A guest's open row. A save asks it first, so a bad quantity isn't lost. */
 export type GuestRow = {
-  /** Shows and returns what is wrong with a changed quantity. */
-  check: React.RefObject<(() => string | null) | null>;
+  /** Returns a problem, true for an edit kept via Done, or null if untouched. */
+  check: React.RefObject<(() => string | true | null) | null>;
   onSettled: () => void;
 };
 
@@ -361,18 +361,25 @@ export function RowEditor({
   const changed = quantityWaits(working) || JSON.stringify(value()) !== opened;
   useUnsavedDraft("close-out", changed);
 
+  const validate = (v: DraftProposal[ProposalField]) =>
+    guestRow && field === "parts_used" && quantityWaits(working)
+      ? closeOutCopy.partBlank
+      : rowEditProblem(field, v, lists);
   const check = guestRow?.check;
   useEffect(() => {
     if (!check || field !== "parts_used") return;
     check.current = () => {
+      if (!changed) return null;
       const v = value();
-      const wrong = !changed
-        ? null
-        : quantityWaits(working)
-          ? closeOutCopy.partBlank
-          : v && rowEditProblem(field, v, lists);
-      if (wrong) setProblem(wrong);
-      return wrong;
+      const wrong = validate(v);
+      if (wrong) {
+        setProblem(wrong);
+        return wrong;
+      }
+      // A refusal can replace this editor with the comparison. Give it
+      // the same proposal edit as Done, without accepting Hum's offer.
+      onDone(v);
+      return true;
     };
     return () => {
       check.current = null;
@@ -391,7 +398,7 @@ export function RowEditor({
 
   const done = () => {
     const v = value();
-    const wrong = rowEditProblem(field, v, lists);
+    const wrong = validate(v);
     if (wrong) {
       setProblem(wrong);
       return;

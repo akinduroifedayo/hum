@@ -232,6 +232,7 @@ export function CloseOutEditor({
   onPress,
   readAfterPatch,
   onCheck,
+  onRecoveryNotice,
   ...shared
 }: Shared & {
   /**
@@ -257,6 +258,7 @@ export function CloseOutEditor({
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
   readAfterPatch?: CloseOutValues | undefined;
+  onRecoveryNotice?: (text: string, actionId: string) => void;
   onCheck?: () => Promise<WorkOrderDetail | null>;
   /** A press is about to send its first step: all three can save first. */
   onPress?: (
@@ -393,7 +395,7 @@ export function CloseOutEditor({
     about?: CloseOutValueField | "draft" | "row" | undefined;
   } | null>(null);
   const problem = issue?.text ?? null;
-  const openRow = useRef<(() => string | null) | null>(null);
+  const openRow = useRef<(() => string | true | null) | null>(null);
   const guestRow = {
     check: openRow,
     onSettled: () => setIssue((last) => (last?.about === "row" ? null : last)),
@@ -629,7 +631,7 @@ export function CloseOutEditor({
       // Nobody pressed, so the guest can be far from it. The page stays put.
       if (!place && shown && cutOff(shown) && told.current !== result) {
         told.current = result;
-        notify(resultText);
+        onRecoveryNotice?.(resultText, `${base}-complete`);
       }
       return;
     }
@@ -641,7 +643,7 @@ export function CloseOutEditor({
     if (!status) return;
     status.focus({ preventScroll: true });
     return watchCheckResult(status, saveButton.current);
-  }, [finalMove, result, resultText, base, place, notify]);
+  }, [finalMove, result, resultText, base, place, onRecoveryNotice]);
   const checkChoices = async (automatic = false) => {
     if (!review?.check) return;
     const latest = await checkAgain(automatic);
@@ -942,7 +944,15 @@ export function CloseOutEditor({
   // omissions with the proposal at the press, so neither response can
   // restore discarded edits or replace newer choices.
   const retainOmissions = () => {
-    if (review && proposal?.kind === "ready") setEdits(offered);
+    if (review && proposal?.kind === "ready")
+      setEdits((current) => {
+        // The open parts row may have settled during this same press.
+        const next = { ...current };
+        for (const key of Object.keys(offered) as (keyof DraftEdits)[])
+          if (offered[key] === null && offered[key] !== edits[key])
+            next[key] = null;
+        return next;
+      });
   };
 
   /** `values`, as sent, are saved now; typing since then stays. */
@@ -1197,8 +1207,8 @@ export function CloseOutEditor({
     }
     if (saveForLater && quantityWaits(selected))
       return setProblem(words.partBlank, "parts_used");
-    const wrong = openRow.current?.();
-    if (wrong) return setProblem(wrong, "row");
+    const row = openRow.current?.();
+    if (typeof row === "string") return setProblem(row, "row");
     if (!beginPress("complete")) return;
     setBusy(true);
     setProblem(null);
@@ -1250,8 +1260,8 @@ export function CloseOutEditor({
 
   const saveLater = async () => {
     if (lock.current || !online || blocked()) return;
-    const wrong = openRow.current?.();
-    if (wrong) return setProblem(wrong, "row");
+    const row = openRow.current?.();
+    if (typeof row === "string") return setProblem(row, "row");
     const incomplete = quantityWaits(selected);
     if (Object.keys(changes).length === 0) {
       if (incomplete) return setProblem(words.partBlank, "parts_used");
@@ -1271,6 +1281,9 @@ export function CloseOutEditor({
         return;
       }
       setLocalResult(null);
+      // A proposal edit alone is local until Confirm all. Cancel would
+      // discard it even though the guest just asked us to keep it.
+      if (!review && (row || edits.parts_used)) return;
       if (!Object.values(offered).includes(null)) return onCancel();
       // A choice of the saved value needs no PATCH. Cancel would remount
       // the editor and forget which proposal fields were left out.

@@ -29,12 +29,15 @@ type Thing = Wanted | "save" | "count" | "openCount" | `photo:${string}`;
 
 /** What is on screen. */
 export interface GuestNotice extends ToastMessage {
+  /** Retire the extra copy of an inline result when these actions return. */
+  recoveryAction?: string;
   /** The work order it may name, so it goes when that one can't show. */
   job?: string;
 }
 
 /** What a page says of something the guest did. */
 export interface Told {
+  recoveryAction?: string;
   /** When the guest did it. */
   at: number;
   about?: Thing;
@@ -241,6 +244,7 @@ export function createNotices({
           text,
           ...(done ? { done } : {}),
           ...(names ? { job: names } : {}),
+          ...(told.recoveryAction && { recoveryAction: told.recoveryAction }),
         },
         deeds: [deed],
         ...(late ? { late } : {}),

@@ -79,6 +79,7 @@ import {
   windowLeft,
   windowMayAct,
 } from "./assigned-count.ts";
+import { watchRecoveryActions } from "./check-result.ts";
 import {
   type GuestSaves,
   guestSaves,
@@ -381,6 +382,11 @@ export function GuestShell({
     notices.signIn();
     return () => notices.signOut();
   }, [notices]);
+  useLayoutEffect(() => {
+    if (!notice?.recoveryAction) return;
+    const row = document.getElementById?.(notice.recoveryAction)?.parentElement;
+    if (row) return watchRecoveryActions(row, () => notices.dismiss(notice.id));
+  }, [notice, notices]);
   const layout = useLayout();
   const nav = useNav();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
@@ -830,11 +836,17 @@ function Work({
   const heard = useRef<Act | null>(null);
   /** Says what may name the job, so only once it is known to be theirs. */
   const tell = useCallback(
-    (text: string, done?: boolean) => {
+    (text: string, done?: boolean, recoveryAction?: string) => {
       const act = heard.current ?? { at: sentAt() };
       if (closing.current === act) closing.current = null;
       const { access, held } = now.current.page;
-      if (access === "open" || held) notify(text, done, id, act);
+      if (access === "open" || held)
+        notify(
+          text,
+          done,
+          id,
+          recoveryAction ? { ...act, recoveryAction } : act,
+        );
     },
     [notify, sentAt, id],
   );
@@ -1409,6 +1421,7 @@ function Work({
       {...shared}
       memory={order.status === "in_progress" ? saves : undefined}
       readAfterPatch={page.readAfterPatch}
+      onRecoveryNotice={(text, actionId) => tell(text, false, actionId)}
       onCheck={async () => {
         const got = await load();
         const current = now.current.page;

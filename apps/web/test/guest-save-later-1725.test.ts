@@ -30,9 +30,8 @@ const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
 const { RowEditor } = await import("../src/work-orders/CloseOutProposal.tsx");
-const { reveal, roomFor, watchCheckResult } = await import(
-  "../src/guest/check-result.ts"
-);
+const { reveal, roomFor, watchCheckResult, watchRecoveryActions } =
+  await import("../src/guest/check-result.ts");
 const { authCopy } = await import("../src/auth-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
@@ -3319,49 +3318,98 @@ describe("a failure after the guest left", () => {
     });
   }
 
+  async function openParts() {
+    const server = hum();
+    const ready = drafted("ready");
+    server.extra = {
+      ...ready,
+      closeout_draft: {
+        ...ready.closeout_draft,
+        proposal: {
+          ...ready.closeout_draft.proposal,
+          parts_used: [
+            { name: "Seal", quantity: 2 },
+            { name: "Pin", quantity: 1 },
+          ],
+        },
+      },
+    };
+    const setting = server.guests.closeOutSetting;
+    server.guests.closeOutSetting = async () => {
+      const result = await setting();
+      const none = { required: [], close_automatically: false };
+      result.value.rules = { ...result.value.rules, breakdown: none };
+      return result;
+    };
+    const guest = await open(server);
+    const given = guest.proposal();
+    const rowOf = (guestRow: boolean) =>
+      mount(
+        RowEditor as never,
+        {
+          row: given.view.rows.find((r: Props) => r.field === "parts_used"),
+          current: given.view.offer.parts_used,
+          lists: given.lists,
+          onDone: (parts_used: unknown) => given.onEdits({ parts_used }),
+          onLeaveOut: () => {},
+          onCancel: () => {},
+          ...(guestRow && { guestRow: given.guestRow }),
+        } as never,
+      );
+    const input = (row: ReturnType<typeof rowOf>, label: string) =>
+      elements(row.tree()).find((e) => e.props["aria-label"] === label)
+        ?.props ?? assert.fail(label);
+    const row = rowOf(true);
+    return { server, guest, row, rowOf, input };
+  }
+
+  for (const press of [words.saveForLater, words.complete]) {
+    it(`keeps an open proposal quantity once after refused ${press}`, async () => {
+      const { server, guest, row, input } = await openParts();
+      guest.note(NOTE);
+      input(row, words.quantityLabel(2)).onChange({ target: { value: "7" } });
+      row.tree();
+      server.write({ note: "Staff inspection" });
+      server.fail.edit = CHANGED;
+      await guest.press(press);
+      await guest.settled();
+      assert.equal(server.reviews.length, 1);
+      assert.deepEqual(guest.partNames(), ["Seal", "Pin"]);
+      assert.equal(guest.partValue(words.quantityLabel(2)), "7");
+      guest.ask();
+      await guest.settled();
+      assert.deepEqual(guest.partNames(), ["Seal", "Pin"]);
+    });
+  }
+
+  it("keeps a proposal-only quantity local on Save for later", async () => {
+    const { server, guest, row, input } = await openParts();
+    input(row, words.quantityLabel(2)).onChange({ target: { value: "7" } });
+    row.tree();
+    await guest.press(words.saveForLater);
+    assert.deepEqual(guest.proposal().edits.parts_used, [
+      { name: "Seal", quantity: 2 },
+      { name: "Pin", quantity: 7 },
+    ]);
+    assert.equal(server.patches.length, 0);
+  });
+
+  it("keeps an unnamed proposal quantity on Done", async () => {
+    const { row, input, guest } = await openParts();
+    const name = words.partNameLabel(2);
+    input(row, words.quantityLabel(2)).onChange({ target: { value: "7" } });
+    input(row, name).onChange({ target: { value: "" } });
+    elements(row.tree())
+      .find((e) => e.props.children === words.draft.done)
+      ?.props.onClick();
+    assert.equal(input(row, name)["aria-invalid"], true);
+    assert.equal(input(row, words.quantityLabel(2)).value, "7");
+    assert.deepEqual(guest.proposal().edits, {});
+  });
+
   for (const press of [words.saveForLater, words.complete])
     it(`keeps a bad quantity in an open row of Hum's draft on ${press}`, async () => {
-      const server = hum();
-      const ready = drafted("ready");
-      server.extra = {
-        ...ready,
-        closeout_draft: {
-          ...ready.closeout_draft,
-          proposal: {
-            ...ready.closeout_draft.proposal,
-            parts_used: [
-              { name: "Seal", quantity: 2 },
-              { name: "Pin", quantity: 1 },
-            ],
-          },
-        },
-      };
-      const setting = server.guests.closeOutSetting;
-      server.guests.closeOutSetting = async () => {
-        const result = await setting();
-        const none = { required: [], close_automatically: false };
-        result.value.rules = { ...result.value.rules, breakdown: none };
-        return result;
-      };
-      const guest = await open(server);
-      const given = guest.proposal();
-      const rowOf = (guestRow: boolean) =>
-        mount(
-          RowEditor as never,
-          {
-            row: given.view.rows.find((r: Props) => r.field === "parts_used"),
-            current: given.view.offer.parts_used,
-            lists: given.lists,
-            onDone: () => {},
-            onLeaveOut: () => {},
-            onCancel: () => {},
-            ...(guestRow && { guestRow: given.guestRow }),
-          } as never,
-        );
-      const input = (row: ReturnType<typeof rowOf>, label: string) =>
-        elements(row.tree()).find((e) => e.props["aria-label"] === label)
-          ?.props ?? assert.fail(label);
-      const row = rowOf(true);
+      const { server, guest, row, rowOf, input } = await openParts();
       const second = words.quantityLabel(2);
       input(row, second).onChange({ target: { value: "0" } });
       row.tree();
@@ -8694,6 +8742,33 @@ describe("guest recovery across visits", () => {
             );
             assert.ok(at() + height <= view.top + view.height || height > 400);
           }
+      });
+
+      it("retires the reconnect notice as soon as the actions scroll back", () => {
+        page({ check: null, action: 500, scroll: 0 });
+        const pane = Object.assign(new EventTarget(), {
+          clientHeight: 463,
+          scrollHeight: 9000,
+          getBoundingClientRect: () => ({ top: 58 }),
+        });
+        let top = 900;
+        let dismissed = 0;
+        const stop = watchRecoveryActions(
+          {
+            parentElement: pane,
+            getBoundingClientRect: () => ({ top, bottom: top + 160 }),
+          } as unknown as Element,
+          () => dismissed++,
+        );
+        top = 521;
+        pane.dispatchEvent(new Event("scroll"));
+        assert.equal(dismissed, 0);
+        top--;
+        pane.dispatchEvent(new Event("scroll"));
+        assert.equal(dismissed, 1);
+        stop();
+        pane.dispatchEvent(new Event("scroll"));
+        assert.equal(dismissed, 1);
       });
 
       it("puts a result with no room to show on the side of the actions that has it", () => {

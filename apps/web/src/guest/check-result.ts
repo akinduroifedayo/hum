@@ -82,3 +82,26 @@ export function watchCheckResult(
   reveal();
   return () => observer.disconnect();
 }
+
+/** A reconnect can finish far away. Once any action returns, leave only
+ * the inline result. Check during scroll as well as after layout changes. */
+export function watchRecoveryActions(row: Element, dismiss: () => void) {
+  const pane = scrollParent(row);
+  const check = () => {
+    const [, top, bottom] = viewOf(row);
+    const box = row.getBoundingClientRect();
+    if (box.bottom > top && box.top < bottom) dismiss();
+  };
+  const observer =
+    typeof IntersectionObserver === "undefined"
+      ? null
+      : new IntersectionObserver(check);
+  observer?.observe(row);
+  const target = pane === document.scrollingElement ? document : pane;
+  target.addEventListener("scroll", check);
+  check();
+  return () => {
+    target.removeEventListener("scroll", check);
+    observer?.disconnect();
+  };
+}
