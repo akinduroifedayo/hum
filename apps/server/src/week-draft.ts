@@ -13,9 +13,10 @@ import {
   placementProblem,
   previewPlacement,
   proposeWeekDraft,
+  type RejectedPlacements,
+  readWeekDraft,
   type WorkOrder,
   weekDaysOf,
-  weekDraftOf,
   weekDraftPayload,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -339,16 +340,27 @@ export function createWeekDrafts({
     },
 
     /**
-     * A proposal from the provider, every PM in it inside its window, and the
-     * PMs it leaves in the backlog with why; nothing is stored.
+     * A proposal from the provider, every PM in it inside its window, the PMs
+     * it leaves in the backlog with why, and the rows Hum couldn't use;
+     * nothing is stored. An answer with rows but none usable is
+     * `all_rejected`, never an empty proposal.
      */
     async draft(
       person: string,
       site: string,
       weekStart: string,
     ): Promise<
-      | { proposal: Proposal; held_pms: HeldPm[] }
+      | {
+          proposal: Proposal;
+          held_pms: HeldPm[];
+          rejected_placements: RejectedPlacements;
+        }
       | { proposal: null; reason: "ai_off" | "unavailable" }
+      | {
+          proposal: null;
+          reason: "all_rejected";
+          rejected_placements: RejectedPlacements;
+        }
       | Refused
     > {
       const who = await planner(person, site);
@@ -382,11 +394,18 @@ export function createWeekDrafts({
               ? "ai_off"
               : "unavailable",
         };
-      const placements =
+      const read =
         answer.status >= 200 && answer.status < 300
-          ? weekDraftOf(answer.body)
+          ? readWeekDraft({ ...ctx, pms, body: answer.body })
           : null;
-      if (!placements) return { proposal: null, reason: "unavailable" };
+      if (!read) return { proposal: null, reason: "unavailable" };
+      const { placements, rejected } = read;
+      if (placements.length === 0 && rejected.total > 0)
+        return {
+          proposal: null,
+          reason: "all_rejected",
+          rejected_placements: rejected,
+        };
       const drafted = draftPmPlacements({
         weekStart,
         orders: ctx.orders,
@@ -396,6 +415,7 @@ export function createWeekDrafts({
       return {
         proposal: proposeWeekDraft({ ...ctx, placements: drafted.placements }),
         held_pms: drafted.held,
+        rejected_placements: rejected,
       };
     },
 

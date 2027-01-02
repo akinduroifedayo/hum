@@ -4,6 +4,8 @@ import {
   type DraftPlacement,
   draftImpact,
   type HeldPm,
+  NONE_REJECTED,
+  type RejectedPlacements,
   type WeekPm,
 } from "@hum/session";
 import {
@@ -105,6 +107,71 @@ describe("drafting", () => {
       sheet.left.map((row) => row.order.id),
       [BELT.id, PUMP.id, VALVE.id],
     );
+  });
+
+  it("says a draft couldn't be used, never that there is nothing to draft (#1799)", () => {
+    const rejected: RejectedPlacements = {
+      total: 1,
+      rows: [{ row: 1, work_order_id: null, reason: "unreadable" }],
+    };
+    const refused = { type: "allRejected", rejected } as const;
+    const state = draftReducer({ kind: "preparing" }, refused);
+    assert.deepEqual(state, { kind: "rejected", rejected });
+    assert.deepEqual(draftReducer(state, { type: "start" }), {
+      kind: "preparing",
+    });
+    assert.deepEqual(draftReducer(idleDraft, refused), idleDraft);
+    const nothingPlanned = draftReducer(
+      { kind: "preparing" },
+      {
+        type: "drafted",
+        placements: [],
+        held: [],
+        rejected,
+        ctx: { ...ctx, orders: [DRAFTY] },
+      },
+    );
+    assert.equal(nothingPlanned.kind, "open");
+  });
+
+  it("says why rejected work is still in the backlog, after your own choice and a held PM's reason (#1799)", () => {
+    const rejected: RejectedPlacements = {
+      total: 3,
+      rows: [
+        { row: 2, work_order_id: PUMP.id, reason: "outside_week" },
+        { row: 3, work_order_id: VALVE.id, reason: "unreadable" },
+      ],
+    };
+    const state = draftReducer(
+      { kind: "preparing" },
+      {
+        type: "drafted",
+        placements: [at(BELT, "2026-12-08")],
+        held: [{ work_order_id: VALVE.id, reason: { kind: "outside_window" } }],
+        rejected,
+        ctx,
+      },
+    );
+    assert.equal(state.kind, "open");
+    if (state.kind !== "open") return;
+    const left = draftSheetOf(state, ctx, []).left;
+    assert.deepEqual(
+      left.map((l) => [l.order.id, l.icon, l.reason]),
+      [
+        [PUMP.id, "warning", "Placement not used · Day outside this week"],
+        [
+          VALVE.id,
+          "pm-schedule",
+          "The draft has no on-time shift for this PM. Choose a shift yourself.",
+        ],
+      ],
+    );
+    const request = confirmRequest(state.proposal);
+    assert.deepEqual(
+      "placements" in request && request.placements.map((p) => p.work_order_id),
+      [BELT.id],
+    );
+    assert.deepEqual(opened([]).rejected, NONE_REJECTED);
   });
 
   it("ignores an answer that arrives after Stop drafting", () => {

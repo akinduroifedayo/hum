@@ -1,4 +1,5 @@
-import { workOrderMoveKinds } from "@hum/session";
+import { type GrantAction, workOrderMoveKinds } from "@hum/session";
+
 /**
  * What a call made with an outside agent's key may do (#571, AI rule 7).
  * Keyed on the route Hono matched (its registered pattern, `routePath`), so
@@ -23,6 +24,7 @@ import { workOrderMoveKinds } from "@hum/session";
  *   which hold values from its files and decide what a later import writes,
  *   setting up webhooks and machine feeds,
  *   making, seeing and downloading a full export, what a restore left off,
+ *   what moving outside writes to review would change (#1801),
  *   their first-week list,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
@@ -33,7 +35,8 @@ import { workOrderMoveKinds } from "@hum/session";
  */
 export type AgentCall = "read" | "write_allowed" | "person_only" | "not_yet";
 
-const WRITES_ALLOWED: ReadonlySet<string> = new Set([
+/** Each write a key may make. The migration preview (#1801) accounts for every one, or doesn't compile. */
+export const WRITES_ALLOWED = [
   // i18n-ignore: a route; a background export the agent then polls and downloads
   "POST /api/sites/:siteId/audit/exports",
   // i18n-ignore: a route
@@ -41,8 +44,8 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   // i18n-ignore: a route; it reads the site's records, and its only writes are Hum's own (finalizing due conflicts)
   "POST /api/sync/pull",
   // i18n-ignore: route patterns
-  ...[...workOrderMoveKinds, "hold", "resume"].map(
-    (kind) => `POST /api/work-orders/:id/${kind}`,
+  ...([...workOrderMoveKinds, "hold", "resume"] as const).map(
+    (kind) => `POST /api/work-orders/:id/${kind}` as const,
   ),
   // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
   "POST /api/sites/:siteId/work-orders",
@@ -78,7 +81,26 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "POST /api/sites/:siteId/machine-events/:feedId/heartbeat",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
-]);
+] as const;
+export type AllowedWrite = (typeof WRITES_ALLOWED)[number];
+const ALLOWED: ReadonlySet<string> = new Set(WRITES_ALLOWED);
+
+/**
+ * Each place the server asks whether a key's write is covered by an Admin's
+ * grant (`liveGrants`), and the grants that count there. The migration
+ * preview (#1801) reads the same list.
+ */
+export const GRANT_CHECKS = {
+  work_order_fields: ["planWorkOrders", "editWorkOrders", "overridePriority"],
+  new_asset_or_location: ["editAssetsAndLocations"],
+  asset_or_location_fields: ["editAssetsAndLocations"],
+  triage: ["triageRequests"],
+  work_order_status: ["moveWorkOrderStatus"],
+  meter_reading: ["recordMeterReading"],
+  new_request: ["sendAppRequest"],
+  work_order_comment: ["commentOnWorkOrders"],
+} as const satisfies Record<string, readonly GrantAction[]>;
+export type GrantCheck = keyof typeof GRANT_CHECKS;
 
 /** Matched against the route pattern, whatever the method. */
 const PERSON_ONLY_ROUTES: readonly RegExp[] = [
@@ -92,6 +114,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/push\/device$/,
   /^\/api\/full-exports(?:\/|$)/,
   /^\/api\/sites\/:siteId\/off-since-restore$/,
+  /^\/api\/sites\/:siteId\/outside-write-preview$/,
   /^\/api\/push\/wakes\//,
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,
@@ -175,7 +198,7 @@ export function agentCall(method: string, route: string | null): AgentCall {
     if (PERSON_ONLY_CALLS.some((r) => r.test(`${verb} ${route}`)))
       return "person_only";
     if (read) return "read";
-    return WRITES_ALLOWED.has(`${verb} ${route}`) ? "write_allowed" : "not_yet";
+    return ALLOWED.has(`${verb} ${route}`) ? "write_allowed" : "not_yet";
   }
   return read ? "read" : "not_yet";
 }

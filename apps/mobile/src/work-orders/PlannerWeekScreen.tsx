@@ -815,9 +815,10 @@ export function PlannerWeekScreen({
 
             {draft.kind === "preparing" ||
             draft.kind === "nothing" ||
-            draft.kind === "failed" ? (
+            draft.kind === "failed" ||
+            draft.kind === "rejected" ? (
               <ProposalRow
-                state={draft.kind}
+                state={draft}
                 weekStart={weekStart}
                 onStop={stopDraft}
                 onRetry={() => void retryDraft()}

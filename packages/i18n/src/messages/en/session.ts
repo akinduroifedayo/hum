@@ -1867,6 +1867,26 @@ export const session = {
     one: "{count} placement needs changes",
     other: "{count} placements need changes",
   },
+  "session.week-draft.rejected.title": "Placements not used · {count}",
+  "session.week-draft.rejected.row": "Row {row} of Hum’s draft",
+  "session.week-draft.rejected.unreadable": "Missing or unreadable details",
+  "session.week-draft.rejected.unknownWork":
+    "No matching work order at this site",
+  "session.week-draft.rejected.notWaiting": "Not waiting in the backlog",
+  "session.week-draft.rejected.outsideWeek": "Day outside this week",
+  "session.week-draft.rejected.unknownShift":
+    "No matching shift or crew at this site",
+  "session.week-draft.rejected.repeated": "Repeats another placement",
+  "session.week-draft.rejected.more": {
+    one: "{count} more couldn’t be used.",
+    other: "{count} more couldn’t be used.",
+  },
+  "session.week-draft.rejected.left": "Placement not used · {reason}",
+  "session.week-draft.rejected.all": {
+    one: "The {count} placement Hum drafted couldn’t be used. Nothing changed on the week, and planning by hand still works.",
+    other:
+      "None of the {count} placements Hum drafted could be used. Nothing changed on the week, and planning by hand still works.",
+  },
   "session.planner-week.unestimatedWork": {
     one: "{count} job without an estimate",
     other: "{count} jobs without estimates",
