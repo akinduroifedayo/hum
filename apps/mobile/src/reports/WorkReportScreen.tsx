@@ -634,22 +634,42 @@ function WorkHeadline({
   at: WorkDaysAt;
   old: string | null;
 }) {
-  const { colors, type } = useShell();
+  const { colors, type, platform } = useShell();
   const headline = workHeadline(report, at);
+  const label = spokenFor(headline, old);
   const why = workWhy(report, at);
   return (
     <View style={styles.answer}>
-      <HumText
-        type="title-page"
-        text={type.recordTitle}
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        // Only a new answer is said by itself, not whose the old one is.
-        accessibilityLiveRegion={old ? "none" : "polite"}
-        accessibilityLabel={spokenText(spokenFor(headline, old))}
-      >
-        {headline}
-      </HumText>
+      {platform === "ios" ? (
+        // An iPhone reads a Text's label once for the words it draws, and this
+        // one changes while they stay. It reads a View's each time.
+        <View
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={spokenText(label)}
+        >
+          <HumText
+            type="title-page"
+            text={type.recordTitle}
+            color={colors.textPrimary}
+            accessible={false}
+          >
+            {headline}
+          </HumText>
+        </View>
+      ) : (
+        <HumText
+          type="title-page"
+          text={type.recordTitle}
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          // Only a new answer is said by itself, not whose the old one is.
+          accessibilityLiveRegion={old ? "none" : "polite"}
+          accessibilityLabel={spokenText(label)}
+        >
+          {headline}
+        </HumText>
+      )}
       {why ? (
         <HumText type="body" text={type.fact} color={colors.textSecondary}>
           {why.map(({ text, strong }) =>

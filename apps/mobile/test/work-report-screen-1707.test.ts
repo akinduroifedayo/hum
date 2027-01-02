@@ -1331,6 +1331,76 @@ describe("old figures while others are chosen", () => {
       assert.equal(said.length, 1);
     });
 
+  // An iPhone copies a Text's label once for the words it draws, so a label
+  // that changes alone has to be a View's.
+  for (const platform of platforms)
+    it(`keep one heading whose label follows them, ${platform}`, async () => {
+      const held = later<void>();
+      const phone = phoneWork({
+        report: async (query, ask) => {
+          if (ask > 1) await held.answer;
+          return ok(sent(reportOf(asked(query))));
+        },
+      });
+      const { drawn, show } = await page(phone, [], {}, { platform });
+      const WORDS = "28 unfinished, up 10";
+      const around = { dates: "days30", filters: NO_WORK_FILTERS } as const;
+      const seen = new Set<string>();
+      const check = (now: typeof drawn, old: string | null) => {
+        const label = old ? `${WORDS}, ${old}` : WORDS;
+        const headings = now.parts.filter(
+          ({ props }) =>
+            props.accessibilityRole === "header" &&
+            [props.accessibilityLabel, props.children].some((words) =>
+              String(words).startsWith(WORDS),
+            ),
+        );
+        assert.equal(headings.length, 1, "one heading");
+        const [heading] = headings;
+        assert.ok(heading);
+        seen.add(heading.path);
+        assert.equal(heading.props.accessibilityLabel, label);
+        const words = now.parts.filter(
+          ({ type, props }) => type === "HumText" && props.children === WORDS,
+        );
+        assert.equal(words.length, 1, "the words once");
+        const [text] = words;
+        assert.ok(text);
+        assert.equal(text.props.type, "title-page");
+        if (platform === "android") {
+          assert.equal(heading, text, "the Text itself");
+          assert.equal(
+            text.props.accessibilityLiveRegion,
+            old ? "none" : "polite",
+          );
+          assert.equal(text.props.accessible, undefined);
+          return;
+        }
+        assert.equal(heading.type, "View", "a View has the label");
+        assert.equal(heading.props.accessible, true);
+        assert.equal(heading.props.style, undefined, "nothing drawn by it");
+        assert.ok(text.path.startsWith(`${heading.path}/`), "round its words");
+        assert.equal(text.props.accessible, false, "the Text is no element");
+        assert.equal(text.props.accessibilityRole, undefined);
+        assert.equal(text.props.accessibilityLabel, undefined);
+      };
+      check(drawn, null);
+      focused.length = 0;
+      for (const [change, old] of [
+        [{ filters: ASSET }, `${WAS}, All assets`],
+        [{ dates: "week", filters: NO_WORK_FILTERS }, WAS],
+        [{ dates: "week", filters: ASSET }, `${WAS}, All assets`],
+        [around, null],
+      ] as const) {
+        phone.store.choose(change);
+        check(await show(), old);
+      }
+      held.come();
+      check(await show(), null);
+      assert.equal(seen.size, 1, "the same one throughout");
+      assert.deepEqual(focused, []);
+    });
+
   it("say so after a failure too, with Try again, until it works", async () => {
     for (const change of [{ dates: "week" }, { filters: ASSET }] as const) {
       const { phone, held } = second("fails");
