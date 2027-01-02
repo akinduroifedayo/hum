@@ -36,6 +36,8 @@ import "../ui/theme.css";
 import "./proof.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { SheetDrag } from "@/sheet-drag.tsx";
+import { SheetDragSource } from "@/sheet-drag-slot.tsx";
 import { ProofPage } from "./ProofPage.tsx";
 
 const root = document.getElementById("root");
@@ -43,6 +45,8 @@ if (!root) throw new Error("#root element missing from ui-proof.html");
 
 createRoot(root).render(
   <StrictMode>
-    <ProofPage />
+    <SheetDragSource.Provider value={SheetDrag}>
+      <ProofPage />
+    </SheetDragSource.Provider>
   </StrictMode>,
 );

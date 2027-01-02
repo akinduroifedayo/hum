@@ -59,6 +59,8 @@ const AUDITED: Record<string, number> = {
   "pms.css": 1,
   // .register-tabs button: the ring moves to ::after, inside the strip's edge.
   "register.css": 1,
+  // .wkr-head h1: a heading that takes focus on arrival, never a control.
+  "reports/work/work-report.css": 1,
   // .req-photo-remove: the ring moves to ::before.
   "requests.css": 1,
   // .crp-row-button: the ring moves to ::after, round the whole row.
@@ -68,6 +70,8 @@ const AUDITED: Record<string, number> = {
   "sites.css": 2,
   // Each has ui-focus:ui-focus-ring beside it.
   "ui/button.tsx": 1,
+  // Its grip draws the ring: group-focus-visible/end:ui-focus-ring.
+  "ui/chart-ends.tsx": 1,
   "ui/chip.tsx": 1,
   "ui/icon-button.tsx": 1,
   "ui/segmented-control.tsx": 1,

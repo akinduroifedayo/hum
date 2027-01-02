@@ -14,6 +14,7 @@ const closed: ReportsScreen = {
     backlog: false,
     cost: false,
     "pm-compliance": false,
+    work: false,
   },
   report: null,
   run: null,
@@ -79,6 +80,7 @@ describe("A report the first Admin opened (#1493)", () => {
         backlog: true,
         cost: true,
         "pm-compliance": true,
+        work: true,
       },
       report: { id: "r1", ready: true },
     };

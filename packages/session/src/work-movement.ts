@@ -270,6 +270,19 @@ export interface WorkTallyMove<J extends WorkJob> extends WorkMove {
   index: number;
 }
 
+/** Where a move stands in the list of moves. None of it changes once made. */
+export type WorkMovePlace = {
+  /** The work order's. */
+  id: string;
+} & Pick<WorkTallyMove<WorkJob>, "at" | "index">;
+
+/** Newest first, then by work order, then a work order's last move first. One with no day comes last. */
+export const newestMoveFirst = (a: WorkMovePlace, b: WorkMovePlace): number => {
+  if (a.at !== b.at) return (b.at ?? "") < (a.at ?? "") ? -1 : 1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return b.index - a.index;
+};
+
 /** One stretch of time: the moves in it, and the work left unfinished at its end. */
 export interface WorkTally<J extends WorkJob>
   extends Record<WorkMovementKind, number | null> {

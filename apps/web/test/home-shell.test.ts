@@ -176,8 +176,8 @@ describe("coming back to Home", () => {
   });
 
   it("still offers Home after a work order opened from that report", () => {
-    // From the overview, Backlog, PM compliance, Cost, a custom report and a handover's records.
-    assert.equal(shell.match(/fromHome: fromHome !== null,/g)?.length, 6);
+    // From the overview, Backlog, PM compliance, Work, Cost, a custom report and a handover's records.
+    assert.equal(shell.match(/fromHome: fromHome !== null,/g)?.length, 7);
     assert.doesNotMatch(
       shell,
       /showReportPlace\(reportSource\.place\);\s+return;/,

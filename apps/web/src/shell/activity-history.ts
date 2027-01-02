@@ -116,6 +116,8 @@ export function useActivityHistory(shell: {
   shows: string;
   /** A move of Hum's is still opening its record (a work order, an asset). */
   settling: boolean;
+  /** The page loaded at a link whose screen isn't up yet, so `shows` isn't it. */
+  landing: boolean;
   /** The address of the work order on screen, or null. */
   order: string | null;
 }): ActivityHistory {
@@ -241,12 +243,14 @@ export function useActivityHistory(shell: {
     const { siteId } = latest.current;
     const idx = at.index - shift.current;
     const stamp = screenStamp(idx, token.current, siteId, shows);
-    setAddress(addressedOrder() ?? undefined, stampState(stamp));
+    // What the page keeps of its own in the entry stays there.
+    const kept = { ...history.state, ...stampState(stamp) };
+    setAddress(addressedOrder() ?? undefined, kept);
     return stamp;
   }, []);
 
   // After the effect above, whose new entry starts with the address it left.
-  const { order } = shell;
+  const { order, landing } = shell;
   useEffect(() => {
     const address = addressedOrder();
     if (address !== null && address !== order && address === opening.current)
@@ -254,14 +258,14 @@ export function useActivityHistory(shell: {
     opening.current = null;
     clearAddress(order);
     // Reloaded, or at another site: Back needs an entry to leave from.
-    if (nav.here || settling) return;
+    if (nav.here || settling || landing) return;
     if (addressedOrder() === null && !everStamped(history.state)) return;
     shift.current = 0;
     const stamp = adopt(shows);
     if (!stamp) return;
     nav.moved(stamp);
     armed.current = true;
-  }, [nav, adopt, order, shows, settling]);
+  }, [nav, adopt, landing, order, shows, settling]);
   useEffect(() => {
     const on = readStamp(history.state, token.current, latest.current.siteId);
     const at = tabNavigation()?.currentEntry;
@@ -375,7 +379,9 @@ export function useActivityHistory(shell: {
         ? sourceStamp(idx, token.current, siteId, origin.source, origin.place)
         : screenStamp(idx, token.current, siteId, source);
       const to = screenStamp(idx + 1, token.current, siteId, destination);
-      history.replaceState(stampState(from), "", orders?.source);
+      // What a page keeps of its own in the entry it leaves stays there.
+      const kept = { ...history.state, ...stampState(from) };
+      history.replaceState(kept, "", orders?.source);
       history.pushState(stampState(to), "", orders?.destination);
       nav.moved(to);
       armed.current = false;
