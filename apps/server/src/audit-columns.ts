@@ -782,6 +782,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "organisation_id",
           "agent_id",
           "key_hash",
+          "fixed_reading_only",
           "last_four",
           "revoked_at",
           "revoked_by",
@@ -1251,6 +1252,7 @@ export const AUDIT_COLUMNS = perLanguage(
           off: webText("web.machineFeeds.state.off"),
           restored: webText("web.machineFeeds.state.restored"),
         }),
+        heartbeat_seconds: count(webText("web.machineFeeds.audit.heartbeat")),
       },
       machine_signal: {
         ...RECORD,

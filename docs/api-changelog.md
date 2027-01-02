@@ -4,6 +4,10 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
+A gateway can show that it is there with `POST /api/sites/{siteId}/machine-events/{feedId}/heartbeat`, and say there that it has sent, or lost, every event of a period. An Admin sets how often Hum expects one. Without that, and for a gateway that sends none, nothing changes.
+
+Each of the `receipts` for machine events also has `evidence`, `evidence_reason`, `evidence_message` and `evidence_mapping`. They say what Hum can take the event as evidence of, read with the setup that was approved when it happened. An event from a time with no approved setup, such as before the feed was first turned on, or from more than 7 days before it arrived, is `not_eligible`. Every other field answers as before, so an event can be `accepted` and `not_eligible`.
+
 New read: `GET /api/sites/:siteId/cost-report` answers every maintenance charge over chosen dates, and over the days before, each with its job, its assets and its currency. Labour and the earlier days are left out for a key that may not see labour cost. Agents get it as the MCP tool `get_cost_report`.
 
 Cost figures in site performance and a report's numbers can now carry `other_currencies`: the charges left out because they were made while the site used another currency, each currency with its own total and number of records. It is there only when something is left out. Those charges are never added to `value`, which is null when every charge is in another currency. When the earlier period is the one that leaves money out, the change is `no_data` with `before_other_currencies`.

@@ -11,6 +11,8 @@ import "../import-proposals.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
+  askBacklogScope,
+  askBacklogView,
   backlogCopy,
   backlogLocationText,
   backlogPriorityText,
@@ -3574,6 +3576,10 @@ export function Shell({
   const mayDraft =
     workOrders !== undefined && mayHere(session, "planWorkOrders");
   const [importAsk, setImportAsk] = useState<ImportAskSlot | null>(null);
+  const backlogForAsk = askBacklogView(
+    backlog.view,
+    backlog.backlog?.orders ?? [],
+  );
   const ask = useAskHum({
     session,
     personId: assetTypes.identity.personId,
@@ -3604,10 +3610,7 @@ export function Shell({
       assetId: askAssetId,
       backlog:
         reportView === "backlog" && !reportPage
-          ? {
-              filters: backlog.view.filters,
-              ...backlogAskDates(backlogChange),
-            }
+          ? askBacklogScope(backlogForAsk, backlogAskDates(backlogChange))
           : null,
     }),
     onSignedOut: sites.onSitesChanged,
@@ -4784,7 +4787,11 @@ export function Shell({
                     ask.enabled
                       ? (dates) =>
                           ask.open(
-                            backlogChangeScope(dates, backlog.view.filters),
+                            backlogChangeScope(
+                              dates,
+                              backlogForAsk.filters,
+                              backlogForAsk,
+                            ),
                           )
                       : undefined
                   }

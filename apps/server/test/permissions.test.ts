@@ -113,6 +113,7 @@ const everyService: Record<keyof Services, never> = {
   imports: unused,
   agentProposals: unused,
   outsideWritePreview: unused,
+  fixedReadings: unused,
   restoreSetup: unused,
 };
 
