@@ -1747,7 +1747,12 @@ export function createSyncService({
         parsePartKitCommand(change.fields))
     )
       await lockPartReservations(tx, change.site_id);
-    if (entry.table === "work_order_closeout" && acceptsDraft(parsed.kind))
+    // Before any record: both may rest on what AI proposed (#1800).
+    if (
+      entry.table === "work_order_closeout"
+        ? acceptsDraft(parsed.kind)
+        : entry.table === "request" && change.fields.suggestion_id !== undefined
+    )
       await holdAiSettings(tx.client, change.site_id);
     const late = await lateness(tx, who, entry, change, author);
     if (late) {

@@ -80,3 +80,158 @@ export function bySuggestedUrgency<T extends { id: string }>(
   };
   return [...rows].sort((a, b) => rank(a) - rank(b));
 }
+
+/** What one read of a saved suggestion came to. `failed`: nobody can say. */
+export type SuggestionAnswer =
+  | "failed"
+  | { suggestion: RequestSuggestion | null };
+
+export interface SuggestionReader {
+  /** The waiting requests on screen. Each one's suggestion is read once. */
+  want(ids: readonly string[]): void;
+  /** Hum may be asked, or not. Nothing is shown until it has said so again. */
+  connect(online: boolean): void;
+  /** The records were read again, so the suggestions are due a look too. */
+  check(): void;
+  /** Whoever held the phone was away: show nothing until Hum has answered. */
+  resume(): void;
+  /** What may be shown, and may fill in a form, now. */
+  shown(): Readonly<Record<string, RequestSuggestion>>;
+}
+
+/**
+ * Hum's suggestions for waiting requests, kept only while Hum still gives
+ * them (#1800). A saved one never changes, but an Admin can switch them off
+ * for the whole site, and then every read answers none. So one read speaks
+ * for all: each check asks again for one that is kept, and the rest come and
+ * go with its answer. An answer to a question from before the latest check
+ * can't bring them back.
+ */
+export function suggestionReader(
+  ask: (id: string) => Promise<SuggestionAnswer>,
+  changed: () => void,
+): SuggestionReader {
+  const kept = new Map<string, RequestSuggestion | null>();
+  const reading = new Set<string>();
+  let wanted: readonly string[] = [];
+  let online = false;
+  let given = false;
+  let checks = 0;
+  let checking = false;
+  let due = false;
+
+  const held = () => wanted.filter((id) => kept.get(id));
+  const allow = (next: boolean) => {
+    if (given === next) return;
+    given = next;
+    changed();
+  };
+  const fill = () => {
+    // While they are withdrawn, one that is kept says when they are back.
+    if (!online || checking || (!given && held().length > 0)) return;
+    const missing = wanted.filter((id) => !kept.has(id) && !reading.has(id));
+    const read = async () => {
+      for (let id = missing.shift(); id; id = missing.shift()) {
+        if (!online || (!given && held().length > 0)) return;
+        if (reading.has(id)) continue;
+        const asked = checks;
+        reading.add(id);
+        const answer = await ask(id);
+        reading.delete(id);
+        // Read again with the next check.
+        if (answer === "failed") return;
+        kept.set(id, answer.suggestion);
+        if (!answer.suggestion) continue;
+        if (given) changed();
+        else if (online && asked === checks) allow(true);
+        else check();
+      }
+    };
+    // A few at a time: Hum may have to ask its AI for each.
+    for (let i = reading.size; i < 3; i += 1) void read();
+  };
+  const check = () => {
+    if (!online) return;
+    if (checking) {
+      due = true;
+      return;
+    }
+    if (held().length > 0) void look();
+    else fill();
+  };
+  const look = async () => {
+    checking = true;
+    due = false;
+    checks += 1;
+    const mine = checks;
+    let now = false;
+    // A second one, as the first request may have been decided meanwhile.
+    for (const id of held().slice(0, 2)) {
+      const answer = await ask(id);
+      if (mine !== checks) return;
+      now = answer !== "failed" && answer.suggestion !== null;
+      if (now || answer === "failed") break;
+      allow(false);
+      // Asked last from now on.
+      wanted = [...wanted.filter((other) => other !== id), id];
+    }
+    checking = false;
+    allow(now);
+    if (due) check();
+    else fill();
+  };
+  const doubt = () => {
+    checks += 1;
+    checking = false;
+    allow(false);
+  };
+  return {
+    want(ids) {
+      const order = wanted.filter((id) => ids.includes(id));
+      wanted = [...order, ...ids.filter((id) => !order.includes(id))];
+      fill();
+    },
+    connect(next) {
+      if (online === next) return;
+      online = next;
+      doubt();
+      check();
+    },
+    check,
+    resume() {
+      if (!online) return;
+      doubt();
+      check();
+    },
+    shown() {
+      return given
+        ? Object.fromEntries(
+            held().map((id) => [id, kept.get(id) as RequestSuggestion]),
+          )
+        : {};
+    },
+  };
+}
+
+/**
+ * The person's decision as it goes to Hum, beside the suggestion on screen.
+ * `own` is the urgency or the work order they picked themselves, if they did.
+ */
+export function decidedOn<D extends { kind: string }>(
+  decision: D,
+  suggestion: RequestSuggestion | null | undefined,
+  own: string | null,
+): D & { suggestion_id?: string; own_choice?: true } {
+  if (!suggestion) return decision;
+  const filled =
+    decision.kind === "approve"
+      ? suggestion.urgency?.value
+      : decision.kind === "merge"
+        ? suggestion.duplicate?.work_order_id
+        : undefined;
+  return {
+    ...decision,
+    suggestion_id: suggestion.id,
+    ...(own !== null && own === filled ? { own_choice: true as const } : {}),
+  };
+}

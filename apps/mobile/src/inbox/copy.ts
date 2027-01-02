@@ -389,6 +389,11 @@ export function requestRefusal(
     }
     case "related_request_unavailable":
       return t("mobile.inbox.copy.requestRefusal.2");
+    // Only Hum's suggestion had filled it in, and it is withdrawn.
+    case "urgency_invalid":
+      return t("mobile.requests.copy.requestsCopy.urgencyRequired");
+    case "work_order_id_invalid":
+      return t("mobile.requests.copy.requestsCopy.pickTarget");
     case "request_work_order_locked":
       return t("mobile.inbox.copy.requestRefusal.3");
     case "request_work_order_missing":

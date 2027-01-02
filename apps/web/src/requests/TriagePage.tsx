@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   bySuggestedUrgency,
+  decidedOn,
   nextRequest,
   type PrioritySetting,
   type RequestSuggestion,
@@ -25,6 +26,7 @@ import {
   createElement,
   type FormEvent,
   Fragment,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -258,7 +260,7 @@ export function TriagePage({
   const nothingLoaded = list.kind === "failed" && list.requests === null;
   const now = new Date();
   const queue = triageQueue(requests ?? [], now, timeZone);
-  const suggestions = useSuggestions(api, siteId, queue.waiting, online);
+  const suggestions = useSuggestions(api, siteId, queue.waiting, online, list);
   const waiting = bySuggestedUrgency(queue.waiting, suggestions);
   const hasUrgency = waiting.some((r) => suggestions[r.id]?.urgency);
   const assetById = useMemo(
@@ -388,17 +390,17 @@ export function TriagePage({
     if (compact) drawer.onClose();
   };
 
-  const send = async (decision: TriageDecision) => {
+  const send = async (decision: TriageDecision, own: string | null) => {
     if (!current || sending.current || !online) return;
     sending.current = true;
     setBusy(true);
     setProblem(null);
     const following = nextRequest(waiting, current.id);
     const place = placeName(current, assetById, placeById);
-    const result = await decide(current.id, {
-      ...decision,
-      ...(suggestion ? { suggestion_id: suggestion.id } : {}),
-    });
+    const result = await decide(
+      current.id,
+      decidedOn(decision, suggestion, own),
+    );
     sending.current = false;
     setBusy(false);
     // The answer can come after the person opened another request or left the
@@ -851,7 +853,7 @@ export function TriagePage({
               now={now}
               timeZone={timeZone}
               onPanel={showPanel}
-              onDecide={(d) => void send(d)}
+              onDecide={(d, own) => void send(d, own)}
             />
           ) : first || nothingLoaded ? null : (
             <QuietLine text={words.emptyTitle} />
@@ -1002,6 +1004,16 @@ function toFirstProblem(form: HTMLFormElement) {
   });
 }
 
+/**
+ * Chooses the radio a person picks, already chosen or not: one that Hum's
+ * suggestion filled in tells nobody of a change, and picking it is a choice.
+ * Space on it arrives as a click too.
+ */
+const chosen = (choose: (value: string) => void) => (e: MouseEvent) => {
+  if (e.target instanceof HTMLInputElement && e.target.type === "radio")
+    choose(e.target.value);
+};
+
 function RequestSheet({
   asker,
   request,
@@ -1051,7 +1063,8 @@ function RequestSheet({
   now: Date;
   timeZone: string;
   onPanel: (panel: Panel) => void;
-  onDecide: (decision: TriageDecision) => void;
+  /** `own` is the urgency or the work order the person picked themselves. */
+  onDecide: (decision: TriageDecision, own: string | null) => void;
   onOpenOrder: (id: string) => void;
 }) {
   const sourceId = useId();
@@ -1128,6 +1141,9 @@ function RequestSheet({
   const alsoMerge = mergeRelated ? related?.id : undefined;
   const reasonProblem = triedReject ? rejectError(reason) : null;
 
+  const chooseUrgency = (u: string) =>
+    setDraft((was) => ({ ...was, urgency: u as (typeof urgencies)[number] }));
+
   const onApprove = (e: FormEvent) => {
     e.preventDefault();
     setTriedApprove(true);
@@ -1138,13 +1154,16 @@ function RequestSheet({
       toFirstProblem(e.currentTarget as HTMLFormElement);
       return;
     }
-    onDecide({
-      kind: "approve",
-      work_order_id: workOrderId,
-      title: draft.title,
-      work_type: draft.work_type,
-      urgency,
-    });
+    onDecide(
+      {
+        kind: "approve",
+        work_order_id: workOrderId,
+        title: draft.title,
+        work_type: draft.work_type,
+        urgency,
+      },
+      draft.urgency,
+    );
   };
   const onMerge = (e: FormEvent) => {
     e.preventDefault();
@@ -1153,11 +1172,14 @@ function RequestSheet({
       toFirstProblem(e.currentTarget as HTMLFormElement);
       return;
     }
-    onDecide({
-      kind: "merge",
-      work_order_id: picked.id,
-      ...(alsoMerge ? { related_request_id: alsoMerge } : {}),
-    });
+    onDecide(
+      {
+        kind: "merge",
+        work_order_id: picked.id,
+        ...(alsoMerge ? { related_request_id: alsoMerge } : {}),
+      },
+      target,
+    );
   };
   const onReject = (e: FormEvent) => {
     e.preventDefault();
@@ -1166,7 +1188,7 @@ function RequestSheet({
       toFirstProblem(e.currentTarget as HTMLFormElement);
       return;
     }
-    onDecide({ kind: "reject", reason });
+    onDecide({ kind: "reject", reason }, null);
   };
   const cancel = (
     <button
@@ -1315,9 +1337,7 @@ function RequestSheet({
               aria-labelledby={`triage-urgency-${request.id}-legend`}
               name={`triage-urgency-${request.id}`}
               value={urgency}
-              onChange={(u) =>
-                setDraft({ ...draft, urgency: u as (typeof urgencies)[number] })
-              }
+              onChange={chooseUrgency}
               isDisabled={busy}
               isInvalid={Boolean(approveProblems.urgency)}
               aria-describedby={
@@ -1328,7 +1348,12 @@ function RequestSheet({
               optionsClassName="wo-urgency"
             >
               {urgencies.map((u) => (
-                <Radio key={u} className="wo-urgency-row" value={u}>
+                <Radio
+                  key={u}
+                  className="wo-urgency-row"
+                  value={u}
+                  onClick={chosen(chooseUrgency)}
+                >
                   <span className="wo-urgency-text">
                     <span className="wo-urgency-name">
                       {urgencyLabels[u]}{" "}
@@ -1474,7 +1499,12 @@ function RequestSheet({
                   <div key={label} className="wo-urgency">
                     <p className="hum-label">{label}</p>
                     {rows.map((w) => (
-                      <Radio key={w.id} className="wo-urgency-row" value={w.id}>
+                      <Radio
+                        key={w.id}
+                        className="wo-urgency-row"
+                        value={w.id}
+                        onClick={chosen(setTarget)}
+                      >
                         <span className="wo-urgency-text">
                           <span className="wo-urgency-name">
                             {`${codeOf(w)} · ${w.title}`}{" "}
