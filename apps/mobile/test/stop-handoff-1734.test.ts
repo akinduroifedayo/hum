@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { after, describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import type { ReportEvidenceAsk, ReportEvidencePage } from "@hum/session";
@@ -21,6 +20,7 @@ import { at, scrolls, settle } from "./phone-reports-1350-draw.ts";
 import { NOW, press, uuid } from "./phone-reports-1350-samples.ts";
 import { heard } from "./phone-requests-1358-draw.ts";
 import { asShipped, createContext, type Drawn, h } from "./render-bar.ts";
+import { found, type Names, shellTree, wiring } from "./shell-wiring.ts";
 
 // A job opened from a stop, or from a report's Records (#1734). On an iPhone
 // it came up behind windows still on their way out: UIKit refused it, and the
@@ -78,54 +78,6 @@ const oneChart = {
   },
 } as typeof definition;
 
-/** What `PhoneShell` hands a report and a job, read out of its own source. */
-const shellTree = ts.createSourceFile(
-  "PhoneShell.tsx",
-  readFileSync(new URL("../src/shell/PhoneShell.tsx", import.meta.url), "utf8"),
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TSX,
-);
-type Names = Record<string, unknown>;
-const found = (
-  what: string,
-  is: (node: ts.Node) => ts.Expression | undefined,
-) => {
-  const find = (node: ts.Node): ts.Expression | undefined =>
-    is(node) ?? ts.forEachChild(node, find);
-  const expression = find(shellTree);
-  assert.ok(expression, `PhoneShell has no ${what}`);
-  const { outputText } = ts.transpileModule(`(${expression.getText()})`, {
-    fileName: "attribute.tsx",
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      jsx: ts.JsxEmit.React,
-    },
-  });
-  const js = outputText.replace(/^"use strict";/, "").trim();
-  return new Function("names", `with (names) { return ${js} }`) as (
-    names: Names,
-  ) => unknown;
-};
-const wiring = (tag: string, attributes: string[]) => {
-  const read = attributes.map(
-    (name) =>
-      [
-        name,
-        found(`${tag} ${name}`, (node) =>
-          ts.isJsxAttribute(node) &&
-          node.name.getText() === name &&
-          node.parent.parent.tagName.getText() === tag &&
-          node.initializer &&
-          ts.isJsxExpression(node.initializer)
-            ? node.initializer.expression
-            : undefined,
-        ),
-      ] as const,
-  );
-  return (names: Names) =>
-    Object.fromEntries(read.map(([name, value]) => [name, value(names)]));
-};
 const reportWiring = wiring("CustomReportScreen", [
   "covered",
   "openable",
@@ -801,9 +753,9 @@ describe("which jobs are drawn in the app", () => {
   });
   it("the other ways to a job keep its window", () => {
     // The shell asks for the layer in two places, and only when told a sheet
-    // is leaving.
+    // is leaving. The Work report's jobs are always a sheet (#1707).
     const source = shellTree.getText();
-    assert.equal(source.match(/layer: true/g)?.length, 2);
+    assert.equal(source.match(/layer: true/g)?.length, 3);
     let open: WorkOrderOpen | null = null;
     const names = {
       setWorkOrderOpen: (next: WorkOrderOpen) => {

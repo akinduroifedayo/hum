@@ -343,7 +343,11 @@ import {
   useShellStatus,
 } from "./ui";
 import { useJobWait } from "./use-job-wait.ts";
-import { useTapInTheClear, type WindowHandle } from "./window-leave.ts";
+import {
+  useTapInTheClear,
+  type WindowHandle,
+  windowsOver,
+} from "./window-leave.ts";
 
 type WorkOrderPageOpen = Extract<WorkOrderOpen, { kind: "page" }>;
 
@@ -1702,6 +1706,11 @@ function Frame({
     workOrderOpenIn?.open ?? null,
     platform === "ios",
   );
+  /** One of the job's own sheets is going with it, and would refuse another. */
+  const jobSheetUp = layeredJob && orderRemoved && windowsOver.size > 0;
+  useEffect(() => {
+    if (jobSheetUp) workReport?.closeJobs();
+  }, [jobSheetUp, workReport]);
   useEffect(() => {
     if (!orderRemoved) return;
     if (layeredJob) reader?.closeRecords();
@@ -4616,7 +4625,7 @@ function Frame({
           siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}
-          covered={backlogOpen || overReports}
+          covered={backlogOpen || overReports || jobClosing}
           openable={reportOrders}
           backLabel={tabLabels[tab]}
           onOpenOrder={(id) =>
@@ -4624,6 +4633,7 @@ function Frame({
               kind: "page",
               id,
               returnLabel: sessionText("session.work-report.title"),
+              layer: true,
             })
           }
           nowOpener={openCounted}
