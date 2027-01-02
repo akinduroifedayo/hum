@@ -23,6 +23,7 @@ import {
   changePartRow,
   choosePick,
   draftOfCloseOut,
+  faultyParts,
   pickChoices,
   quantityWaits,
   removePartRow,
@@ -301,7 +302,8 @@ function RowEditor({
       newId,
     ),
   );
-  const [problem, setProblem] = useState<string | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const [attempt, setAttempt] = useState(0);
   const id = `${base}-value`;
   const errorId = `${base}-error`;
 
@@ -318,14 +320,37 @@ function RowEditor({
     quantityWaits(working) || JSON.stringify(value()) !== opened,
   );
 
+  const check = () => {
+    const fault =
+      field === "parts_used" && lists ? faultyParts(working, lists) : null;
+    return {
+      fault,
+      problem: fault?.message ?? rowEditProblem(field, value(), lists),
+    };
+  };
+  const { fault, problem } = attempt ? check() : { fault: null, problem: null };
+  if (attempt && !problem) setAttempt(0);
+
+  // Every blocked press, even with unchanged typing, gets focus after the
+  // status menu closes. Centre the row so its label and sentence travel too.
+  useLayoutEffect(() => {
+    if (!attempt) return;
+    requestAnimationFrame(() => {
+      const root = editor.current;
+      const input = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      root?.scrollIntoView({ block: "center" });
+      input.scrollIntoView({ block: "nearest" });
+    });
+  }, [attempt]);
+
   const done = () => {
-    const v = value();
-    const wrong = rowEditProblem(field, v, lists);
-    if (wrong) {
-      setProblem(wrong);
+    if (check().problem) {
+      setAttempt((n) => n + 1);
       return false;
     }
-    onDone(v);
+    onDone(value());
     return true;
   };
 
@@ -339,8 +364,13 @@ function RowEditor({
 
   const isPick = (pickLists as readonly string[]).includes(field);
   const which = field as PickList;
+  const other = isPick && working[which]?.key === OTHER_KEY;
+  const faulty = (is: boolean) =>
+    problem && is
+      ? { "aria-invalid": true, "aria-describedby": errorId }
+      : undefined;
   return (
-    <div className="co-row-editor">
+    <div ref={editor} className="co-row-editor">
       <label htmlFor={id} className="hum-label">
         {field === "follow_up" ? words.followUpTitle : row.label}
       </label>
@@ -356,7 +386,6 @@ function RowEditor({
           aria-describedby={problem ? errorId : undefined}
           onChange={(e) => {
             setTitle(e.target.value);
-            setProblem(null);
           }}
         />
       ) : isPick && lists ? (
@@ -366,13 +395,11 @@ function RowEditor({
             className="hum-input co-select"
             value={working[which]?.key ?? ""}
             autoFocus
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? errorId : undefined}
+            {...faulty(!other)}
             onChange={(e) => {
               setWorking(
                 choosePick(working, which, e.target.value, lists[which]),
               );
-              setProblem(null);
             }}
           >
             <option value="">{closeOutCopy.choose}</option>
@@ -386,18 +413,23 @@ function RowEditor({
             <input
               type="text"
               className="hum-input co-other"
+              {...faulty(other)}
               aria-label={closeOutCopy.otherLabel(row.label)}
               placeholder={closeOutCopy.otherPlaceholder}
               value={working[which]?.text ?? ""}
               onChange={(e) => {
                 setWorking(typeOther(working, which, e.target.value));
-                setProblem(null);
               }}
             />
           ) : null}
         </>
       ) : (
-        <div className="co-parts" id={id} tabIndex={-1}>
+        <div
+          className="co-parts"
+          {...faulty(!working.parts.length)}
+          id={id}
+          tabIndex={-1}
+        >
           {working.parts.map((part, i) => (
             <div key={part.id} className="co-part-row">
               <div className="co-part-name">
@@ -405,6 +437,11 @@ function RowEditor({
                 <input
                   type="text"
                   className="hum-input"
+                  {...faulty(
+                    fault
+                      ? fault.id === part.id && fault.field === "name"
+                      : i === 0,
+                  )}
                   aria-label={closeOutCopy.partNameLabel(i + 1)}
                   placeholder={closeOutCopy.partName}
                   value={part.name}
@@ -412,7 +449,6 @@ function RowEditor({
                     setWorking(
                       changePartRow(working, part.id, { name: e.target.value }),
                     );
-                    setProblem(null);
                   }}
                 />
               </div>
@@ -420,6 +456,7 @@ function RowEditor({
                 type="text"
                 inputMode="decimal"
                 className="hum-input co-quantity wo-mono"
+                {...faulty(fault?.id === part.id && fault.field === "quantity")}
                 aria-label={closeOutCopy.quantityLabel(i + 1)}
                 value={part.quantity}
                 onChange={(e) => {
@@ -428,7 +465,6 @@ function RowEditor({
                       quantity: e.target.value,
                     }),
                   );
-                  setProblem(null);
                 }}
               />
               <button

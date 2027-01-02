@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { defaultCloseOutSetting } from "@hum/session";
+import { defaultCloseOutSetting, OTHER_KEY } from "@hum/session";
 import {
   type Drawn,
   elements,
@@ -4936,8 +4936,13 @@ describe("two notices at once", () => {
 });
 
 describe("a guest completes with a proposed part", () => {
+  afterEach(unmountAll);
   const parts = (quantity: number) => [{ name: "Seal", quantity }];
-  async function edit(quantity: string, completed = false) {
+  async function edit(
+    quantity: string,
+    completed = false,
+    field = "parts_used",
+  ) {
     const server = hum();
     if (completed) server.become("complete");
     server.extra = {
@@ -4960,7 +4965,7 @@ describe("a guest completes with a proposed part", () => {
           cause: wear,
           remedy: replaced,
           parts_used: parts(2),
-          follow_up: null,
+          follow_up: { title: "Check seal" },
         },
       },
     };
@@ -4978,12 +4983,19 @@ describe("a guest completes with a proposed part", () => {
     const first = await component();
     const list = mount(first.type, first.props);
     const line = elements(list.tree()).find(
-      (e) => nameOf(e) === "RowLine" && e.props.row.field === "parts_used",
+      (e) => nameOf(e) === "RowLine" && e.props.row.field === field,
     );
     assert.ok(line?.props.editable);
     line.props.onEdit();
     const editor = one(list.tree(), "RowEditor");
-    const row = mount(editor.type, editor.props);
+    let focused = 0;
+    const row = mount(editor.type, editor.props, () => ({
+      querySelector: () => ({
+        focus: () => focused++,
+        scrollIntoView: () => {},
+      }),
+      scrollIntoView: () => {},
+    }));
     const input = () =>
       elements(row.tree()).find(
         (e) => e.props["aria-label"] === words.quantityLabel(1),
@@ -4994,7 +5006,83 @@ describe("a guest completes with a proposed part", () => {
       rowButton(row.tree(), text).props.onClick();
       row.unmount();
     };
-    return { server, guest, proposal, row, input, finish };
+    return {
+      server,
+      guest,
+      proposal,
+      row,
+      input,
+      finish,
+      focused: () => focused,
+    };
+  }
+
+  for (const bad of ["quantity", "name"]) {
+    it(`targets the second part's ${bad} on Done and repeated Complete`, async () => {
+      const { guest, row, server, focused } = await edit("2");
+      const controls = () =>
+        elements(row.tree()).filter((e) => e.type === "input");
+      elements(row.tree())
+        .find((e) => [e.props.children].flat().includes(words.addPart))
+        ?.props.onClick();
+      const type = (index: number, value: string) =>
+        controls()[index]?.props.onChange({ target: { value } });
+      type(2, bad === "name" ? "" : "Gasket");
+      type(3, bad === "name" ? "2" : "0");
+      const index = bad === "name" ? 2 : 3;
+      rowButton(row.tree(), words.draft.done).props.onClick();
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        if (attempt > 1) await guest.press(words.complete);
+        const fields = controls();
+        const error = elements(row.tree()).find(
+          (e) => e.props.className === "co-error",
+        );
+        assert.deepEqual(
+          fields.map((e) => !!e.props["aria-invalid"]),
+          fields.map((_, i) => i === index),
+        );
+        assert.ok(error);
+        for (const [i, e] of fields.entries())
+          assert.equal(
+            e.props["aria-describedby"],
+            i === index ? error.props.id : undefined,
+          );
+        await land();
+        assert.equal(focused(), attempt);
+      }
+      assert.equal(server.status, "in_progress");
+      assert.deepEqual(server.patches, []);
+      assert.deepEqual(server.decisions, []);
+      type(index, bad === "name" ? "Gasket" : "5");
+      assert.ok(controls().every((e) => !e.props["aria-invalid"]));
+    });
+  }
+
+  for (const kind of ["pick", "other", "follow_up"]) {
+    it(`targets the invalid ${kind} on Complete`, async () => {
+      const { row, guest, focused } = await edit(
+        "",
+        false,
+        kind === "follow_up" ? kind : "problem",
+      );
+      const fields = () =>
+        elements(row.tree()).filter(
+          (e) => typeof e.props.onChange === "function",
+        );
+      fields()[0]?.props.onChange({
+        target: { value: kind === "other" ? OTHER_KEY : "" },
+      });
+      fields();
+      await guest.press(words.complete);
+      const inputs = fields();
+      assert.deepEqual(
+        inputs.map((e) => !!e.props["aria-invalid"]),
+        kind === "other" ? [false, true] : [true],
+      );
+      assert.ok(inputs.at(-1)?.props["aria-describedby"]);
+      await land();
+      assert.equal(focused(), 1);
+    });
   }
 
   for (const done of [true, false]) {

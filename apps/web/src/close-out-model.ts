@@ -491,6 +491,24 @@ function formatError(
   }
 }
 
+/** The first bad part in display order, including quantities whose blank
+ * name would otherwise make valuesOfDraft omit the row. */
+export function faultyParts(draft: CloseOutDraft, lists: PickLists) {
+  for (const row of draft.parts) {
+    const single = { ...draft, parts: [row], noParts: false };
+    const message = quantityWaits(single)
+      ? words.partBlank
+      : formatError(valuesOfDraft(single), "parts_used", lists);
+    if (message)
+      return {
+        id: row.id,
+        field: message === words.quantity ? "quantity" : "name",
+        message,
+      };
+  }
+  return null;
+}
+
 /**
  * What stands between this draft and Complete: each required field filled
  * (`closeOutMissing`; an explicit "No parts used" counts, time is what
