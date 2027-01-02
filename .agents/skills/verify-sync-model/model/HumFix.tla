@@ -2,10 +2,11 @@
 (***************************************************************************)
 (* Late evidence about a temporary fix (#1726). One fix is marked          *)
 (* temporary and linked to one repair, a work order that can be finished,  *)
-(* closed and brought back. Somebody on the repair can say three things    *)
+(* closed and brought back. Somebody on the repair can say four things     *)
 (* from a phone: that the repair was itself temporary, that it resolved    *)
-(* the fix, or that it didn't. One that reaches Hum after the repair is    *)
-(* Closed, or after the round it names ended, waits for a Supervisor.      *)
+(* the fix, that it didn't, or that they aren't sure. One that reaches Hum *)
+(* after the repair is Closed, or after the round it names ended, waits    *)
+(* for a Supervisor.                                                       *)
 (* Accepting it saves it as said and never reopens the repair.             *)
 (*                                                                         *)
 (* One action is one database transaction on Hum or one phone step.        *)
@@ -19,7 +20,8 @@ CONSTANTS
   MaxRound,  \* how often the repair can come back from Complete or Closed
   Mutant     \* "none", or a broken variant that must break a rule (scripts/check.mjs)
 
-Said == {"mark", "yes", "no"}  \* one statement of each kind, each with one id
+Said == {"mark", "yes", "no", "unsure"}  \* one statement of each kind, each with one id
+Doubts == Said \ {"yes"}  \* what speaks against a Yes
 
 VARIABLES
   status,      \* the repair: "open", "complete" or "closed"
@@ -146,13 +148,17 @@ Spec == Init /\ [][Next]_vars
 (* --- What Hum answers: temporaryFixes --- *)
 
 WaitsNow(s) == entry[s] \in Pending /\ names[s] = round
-\* waitsAgainst: a waiting mark or No in the repair's round now.
+\* saidAgainst: a waiting mark, No or "unsure" in the repair's round now.
 Against ==
-  \/ WaitsNow("mark") /\ Mutant # "ignore_waiting_mark"
-  \/ WaitsNow("no") /\ Mutant # "ignore_waiting_no"
+  \/ /\ \E s \in Doubts : WaitsNow(s) /\ Mutant # "ignore_waiting_" \o s
+     /\ ~(Mutant = "first_dismissal_clears"
+          /\ \E s \in Doubts : entry[s] = "dropped" /\ names[s] = round)
   \/ Mutant = "doubt_any_round" /\ entry["mark"] \in Pending
 Yes == Recorded("yes", round) \/ (Mutant = "count_waiting_yes" /\ WaitsNow("yes"))
-ByRepair == Finished /\ Yes /\ ~Recorded("mark", round) /\ ~Recorded("no", round) /\ ~Against
+RecordedAgainst ==
+  /\ \E s \in Doubts : Recorded(s, round)
+  /\ ~(Mutant = "last_dismissal_clears" /\ \E s \in Doubts : entry[s] = "dropped" /\ names[s] = round)
+ByRepair == Finished /\ Yes /\ ~RecordedAgainst /\ ~Against
 Resolved ==
   \/ bySupervisor /\ ~(Mutant = "doubt_beats_supervisor" /\ Against)
   \/ ByRepair
@@ -162,8 +168,13 @@ Resolved ==
 \* A waiting mark blocks resolution: until its decision is final, the repair it names resolves
 \* nothing in that round.
 WaitingMarkBlocks == WaitsNow("mark") => (Resolved => bySupervisor)
-\* So does a waiting No, which contradicts a Yes: the cautious reading.
+\* So does a waiting No, and a waiting "unsure".
 WaitingNoBlocks == WaitsNow("no") => (Resolved => bySupervisor)
+WaitingUnsureBlocks == WaitsNow("unsure") => (Resolved => bySupervisor)
+\* Of several, dismissing one leaves the others' doubt.
+EveryDoubtCounts == (\E s \in Doubts : WaitsNow(s)) => (Resolved => bySupervisor)
+\* An accepted one keeps the fix outstanding, whatever was dismissed before or after it.
+AcceptedDoubtStands == (\E s \in Doubts : Recorded(s, round)) => (Resolved => bySupervisor)
 \* A late Yes resolves nothing until its accept is final.
 LateYesWaits == (Resolved /\ ~bySupervisor) => (Recorded("yes", round) /\ entry["yes"] = "recorded")
 \* A late statement is recorded only through a decision.
@@ -175,8 +186,8 @@ KeepsItsRound == \A p \in records : p[2] = names[p[1]]
 RejectedIsNoRecord == \A s \in Said : entry[s] = "dropped" => \A r \in 0..MaxRound : ~Recorded(s, r)
 \* What is left resolves the fix: nothing but the repair's round now can take that away.
 OnlyItsRoundDoubts ==
-  (/\ Finished /\ Recorded("yes", round) /\ ~Recorded("mark", round) /\ ~Recorded("no", round)
-   /\ ~WaitsNow("mark") /\ ~WaitsNow("no")) => Resolved
+  (/\ Finished /\ Recorded("yes", round)
+   /\ \A s \in Doubts : ~Recorded(s, round) /\ ~WaitsNow(s)) => Resolved
 \* A Supervisor's own resolution stands, whatever waits.
 SupervisorStands == bySupervisor => Resolved
 \* Accepting never changes status or finish: nor the round, nor any event, so nor who and when.
@@ -188,6 +199,15 @@ RecordsStay == [][records \subseteq records']_vars
 (* --- Witnesses: each must be broken, or the rules above hold vacuously --- *)
 NeverDoubted == ~(WaitsNow("mark") /\ Finished /\ Recorded("yes", round) /\ ~bySupervisor)
 NeverDoubtedByNo == ~(WaitsNow("no") /\ Finished /\ Recorded("yes", round))
+NeverDoubtedByUnsure == ~(WaitsNow("unsure") /\ Finished /\ Recorded("yes", round))
+\* Two doubts at once, and one of them decided, either way, before the other.
+Dismissed(s) == entry[s] = "dropped" /\ names[s] = round /\ s \in wasLate
+NeverOneDismissedOneWaits ==
+  ~(Finished /\ Recorded("yes", round) /\ Dismissed("no") /\ WaitsNow("unsure") /\ ~bySupervisor)
+NeverOneAcceptedOneDismissed ==
+  ~(Finished /\ Recorded("yes", round) /\ "unsure" \in reviewed /\ Recorded("unsure", round)
+    /\ Dismissed("no") /\ ~bySupervisor)
+NeverAllDismissed == ~(ByRepair /\ \A s \in Doubts : Dismissed(s))
 NeverAcceptedWhenClosed == ~("mark" \in reviewed /\ status = "closed" /\ names["mark"] = round)
 NeverYesKeptUnderMark == ~("mark" \in reviewed /\ Recorded("mark", round) /\ Recorded("yes", round))
 NeverAcceptedAfterReopen == ~\E s \in reviewed : names[s] < round

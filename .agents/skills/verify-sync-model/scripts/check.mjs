@@ -243,6 +243,21 @@ const MUTANTS = {
     mutant: "ignore_waiting_no",
     breaks: ["WaitingNoBlocks"],
   },
+  fix_ignore_waiting_unsure: {
+    instance: "fix",
+    mutant: "ignore_waiting_unsure",
+    breaks: ["WaitingUnsureBlocks"],
+  },
+  fix_first_dismissal_clears: {
+    instance: "fix",
+    mutant: "first_dismissal_clears",
+    breaks: ["EveryDoubtCounts"],
+  },
+  fix_last_dismissal_clears: {
+    instance: "fix",
+    mutant: "last_dismissal_clears",
+    breaks: ["AcceptedDoubtStands"],
+  },
   fix_count_waiting_yes: {
     instance: "fix",
     mutant: "count_waiting_yes",
@@ -634,6 +649,10 @@ const WITNESSES = {
   NeverClosedAutomatically: "media",
   NeverDoubted: "fix",
   NeverDoubtedByNo: "fix",
+  NeverDoubtedByUnsure: "fix",
+  NeverOneDismissedOneWaits: "fix",
+  NeverOneAcceptedOneDismissed: "fix",
+  NeverAllDismissed: "fix",
   NeverAcceptedWhenClosed: "fix",
   NeverYesKeptUnderMark: "fix",
   NeverAcceptedAfterReopen: "fix",
