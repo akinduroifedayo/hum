@@ -127,7 +127,11 @@ import {
   type StoredValues,
   wordsOfOrders,
 } from "./agent-fields.ts";
-import { GRANT_CHECKS, type GrantCheck } from "./agent-policy.ts";
+import {
+  GRANT_CHECKS,
+  type GrantCheck,
+  REVIEWED_CHECKS,
+} from "./agent-policy.ts";
 import {
   lockedReadingContext,
   type ProposedReading,
@@ -702,6 +706,21 @@ async function sourceFor(
         : null;
     }
   }
+}
+
+/** Whether a cited record is the site's, or the whole company's, as an asset type's document is. */
+async function sourceAtSite(
+  db: Db,
+  siteId: string,
+  ref: AgentProposalSourceRef,
+): Promise<boolean> {
+  // Each kind is its table's name.
+  const res = await db.query<{ site_id: string | null }>(
+    `SELECT site_id FROM ${ref.kind} WHERE id = $1`,
+    [ref.id],
+  );
+  const row = res.rows[0];
+  return !!row && (row.site_id === null || row.site_id === siteId);
 }
 
 /** The people who could read and confirm it, never an agent, by name. */
@@ -1878,29 +1897,6 @@ function readOnlyRefusal(): AgentProposeError {
   };
 }
 
-/**
- * The live grants that count at `check`, or those of them among `actions`,
- * locked so a grant removed meanwhile is either seen removed or waits for
- * this write.
- */
-async function liveGrants(
-  db: Db,
-  agentId: string,
-  siteId: string,
-  check: GrantCheck,
-  actions: readonly (Action | GrantAction)[] = GRANT_CHECKS[check],
-): Promise<GrantAction[]> {
-  const res = await db.query<{ action: string }>(
-    `SELECT action FROM agent_grant
-     WHERE agent_id = $1 AND site_id = $2 AND action = ANY($3::text[])
-       AND deleted_at IS NULL
-     FOR SHARE`,
-    [agentId, siteId, actions],
-  );
-  const live = res.rows.map((r) => r.action);
-  return GRANT_CHECKS[check].filter((a) => live.includes(a));
-}
-
 async function liveSafetyProcedure(db: Db, workOrderId: string) {
   const res = await db.query(
     `SELECT 1 FROM document d
@@ -1966,11 +1962,42 @@ function savedAnswer(
 export function createAgentProposalsService({
   pool,
   now = Date.now,
+  reviewOutsideWrites = false,
 }: {
   pool: Pool;
   /** The server's clock, for Undo. */
   now?: () => number;
+  /** Sends each write in `REVIEWED_CHECKS` to a person, whatever its grant. Only tests turn it on until #1807. */
+  reviewOutsideWrites?: boolean;
 }): AgentProposalsService {
+  const reviewed = (check: GrantCheck) =>
+    reviewOutsideWrites && REVIEWED_CHECKS.has(check);
+
+  /**
+   * The live grants that count at `check`, or those of them among `actions`,
+   * locked so a grant removed meanwhile is either seen removed or waits for
+   * this write. None at a reviewed check: a verified fixed integration
+   * (#1802) would be let through here, and nowhere else.
+   */
+  async function liveGrants(
+    db: Db,
+    agentId: string,
+    siteId: string,
+    check: GrantCheck,
+    actions: readonly (Action | GrantAction)[] = GRANT_CHECKS[check],
+  ): Promise<GrantAction[]> {
+    if (reviewed(check)) return [];
+    const res = await db.query<{ action: string }>(
+      `SELECT action FROM agent_grant
+       WHERE agent_id = $1 AND site_id = $2 AND action = ANY($3::text[])
+         AND deleted_at IS NULL
+       FOR SHARE`,
+      [agentId, siteId, actions],
+    );
+    const live = res.rows.map((r) => r.action);
+    return GRANT_CHECKS[check].filter((a) => live.includes(a));
+  }
+
   async function write<T>(
     actor: string,
     fn: (tx: ActorTx) => Promise<T>,
@@ -2044,13 +2071,18 @@ export function createAgentProposalsService({
     return viewOf(db, personId, row, access);
   }
 
+  /** `siteId` holds the evidence to the site the write is for, as the reviewed path does (#1805). */
   async function checkSources(
     db: Db,
     agentId: string,
     sources: readonly AgentProposalSourceRef[],
+    siteId: string | null = null,
   ): Promise<AgentProposeError | null> {
     for (const ref of sources)
-      if (!(await sourceFor(db, agentId, ref)))
+      if (
+        !(await sourceFor(db, agentId, ref)) ||
+        (siteId !== null && !(await sourceAtSite(db, siteId, ref)))
+      )
         return {
           error: "source_refused",
           reason: agentProposeReason("source_refused"),
@@ -2064,6 +2096,7 @@ export function createAgentProposalsService({
     id: string,
     kind: AgentProposalKind,
     call: {
+      siteId: string;
       proposed: Record<string, unknown>;
       reason: string;
       sources: unknown;
@@ -2072,6 +2105,7 @@ export function createAgentProposalsService({
     const row = await readProposal(pool, id);
     if (!row) return null;
     if (
+      row.site_id !== call.siteId ||
       row.agent_id !== caller.agentId ||
       row.kind !== kind ||
       !sameProposal(row, call)
@@ -2125,7 +2159,12 @@ export function createAgentProposalsService({
       location_id: locationId,
       urgency: input.urgency,
     };
-    const sent = { proposed, reason: call.reason, sources: call.sources };
+    const sent = {
+      siteId,
+      proposed,
+      reason: call.reason,
+      sources: call.sources,
+    };
     const earlier = await earlierProposal(caller, id, "create", sent);
     if (earlier) return earlier;
     const taken = await pool.query("SELECT 1 FROM work_order WHERE id = $1", [
@@ -2386,11 +2425,15 @@ export function createAgentProposalsService({
     db: Db,
     target: "asset" | "location",
     id: string,
-  ): Promise<{ by: string; code: string | null } | null> {
-    const res = await db.query<{ by: string; code: string | null }>(
+  ): Promise<{ site_id: string; by: string; code: string | null } | null> {
+    const res = await db.query<{
+      site_id: string;
+      by: string;
+      code: string | null;
+    }>(
       target === "asset"
-        ? "SELECT created_by AS by, code FROM asset WHERE id = $1"
-        : "SELECT created_by AS by, code FROM location WHERE id = $1",
+        ? "SELECT site_id, created_by AS by, code FROM asset WHERE id = $1"
+        : "SELECT site_id, created_by AS by, code FROM location WHERE id = $1",
       [id],
     );
     return res.rows[0] ?? null;
@@ -2464,7 +2507,12 @@ export function createAgentProposalsService({
       });
     }
     const fields = fieldsOf({ kind: call.kind, proposed });
-    const sent = { proposed, reason: call.reason, sources: call.sources };
+    const sent = {
+      siteId,
+      proposed,
+      reason: call.reason,
+      sources: call.sources,
+    };
     const written = (code: string | null, grants: GrantAction[]) => ({
       written: {
         target,
@@ -2478,9 +2526,12 @@ export function createAgentProposalsService({
     const earlier = await earlierProposal(caller, id, call.kind, sent);
     if (earlier) return earlier;
     const made = await madeBy(pool, target, id);
-    // A granted create sent again: its own record answers again.
+    // A granted create sent again: its own record answers again. Reviewed, it
+    // doesn't: this content may differ, and nobody would have seen it.
     if (made)
-      return made.by === caller.agentId
+      return made.site_id === siteId &&
+        made.by === caller.agentId &&
+        !reviewed("new_asset_or_location")
         ? written(made.code, ["editAssetsAndLocations"])
         : { error: "id_taken" };
     try {
@@ -2493,6 +2544,7 @@ export function createAgentProposalsService({
           tx.client,
           caller.agentId,
           call.sources,
+          reviewed("new_asset_or_location") ? siteId : null,
         );
         if (source) return source;
         const granted = await liveGrants(
@@ -2600,6 +2652,7 @@ export function createAgentProposalsService({
         tx.client,
         caller.agentId,
         call.sources,
+        reviewed("asset_or_location_fields") ? now.site_id : null,
       );
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, now.site_id);
@@ -3632,6 +3685,7 @@ export function createAgentProposalsService({
         tx.client,
         caller.agentId,
         call.sources,
+        reviewed("meter_reading") ? siteId : null,
       );
       if (source) return source;
       const values = readingValues(reading);

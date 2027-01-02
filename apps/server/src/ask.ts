@@ -7,7 +7,11 @@ import {
   type AskReply,
   type AskRequest,
   type AskScope,
+  type AskSelection,
+  askDrilldownText,
+  askHasFilters,
   askRecordText,
+  type BacklogFilterField,
   type BacklogFilters,
   type BacklogOrder,
   type BacklogPlace,
@@ -90,6 +94,9 @@ function additionalMembershipBy(
   job: JobRow | null,
   wanted: readonly (AskQuestion | null)[],
 ): Listed | null {
+  // What the filters leave out is counted too, so every job can change it.
+  if (wanted.some((each) => each?.kind === "selection"))
+    return { filters: openingBacklogView.filters, levels: null };
   const levels = wanted.flatMap((each) =>
     each?.kind === "jobs" &&
     (scope.source !== "work_order" || each.subject === "asset")
@@ -283,9 +290,8 @@ async function jobAt(
 async function namesOf(
   db: PoolClient,
   site: string,
-  scope: AskScope,
+  scope: Extract<AskScope, { id: string }>,
   job: JobRow | null,
-  scoped: () => Promise<readonly BacklogOrder[] | null>,
 ): Promise<string[] | null> {
   if (scope.source === "work_order")
     return (
@@ -296,27 +302,43 @@ async function namesOf(
         }),
       ]
     );
-  if (scope.source === "asset") {
-    const name = await assetName(db, site, scope.id);
-    return name === null ? null : [name];
-  }
-  const { filters } = scope;
-  const names: (string | null)[] = [];
+  const name = await assetName(db, site, scope.id);
+  return name === null ? null : [name];
+}
+
+/** The filters on by name, or null when one names nothing readable here. */
+async function filterNames(
+  db: PoolClient,
+  site: string,
+  filters: BacklogFilters,
+  scoped: () => Promise<readonly BacklogOrder[] | null>,
+): Promise<AskSelection["filters"] | null> {
+  const named: { field: BacklogFilterField; name: string | null }[] = [];
   if (filters.location !== null)
-    names.push(await locationName(db, site, filters.location));
+    named.push({
+      field: "location",
+      name: await locationName(db, site, filters.location),
+    });
   if (filters.asset !== null)
-    names.push(await assetName(db, site, filters.asset));
+    named.push({
+      field: "asset",
+      name: await assetName(db, site, filters.asset),
+    });
   const level = priorities.find((each) => String(each) === filters.priority);
-  if (level) names.push(backlogPriorityText(level));
+  if (level)
+    named.push({ field: "priority", name: backlogPriorityText(level) });
   if (filters.assignee !== null) {
     // A person is named only by the jobs shown here, never by id alone.
     const { assignee } = backlogChoices((await scoped()) ?? [], filters);
-    names.push(
-      assignee.find(({ id }) => id === filters.assignee)?.name ?? null,
-    );
+    named.push({
+      field: "assignee",
+      name: assignee.find(({ id }) => id === filters.assignee)?.name ?? null,
+    });
   }
-  const found = names.filter((name): name is string => name !== null);
-  return found.length === names.length ? found : null;
+  const found = named.flatMap(({ field, name }) =>
+    name === null ? [] : [{ field, name }],
+  );
+  return found.length === named.length ? found : null;
 }
 
 const filtered = (orders: readonly BacklogOrder[], filters: BacklogFilters) =>
@@ -332,7 +354,18 @@ function inScope(
   if (scope.source === "asset") return onAsset(orders, scope.id);
   if (scope.source === "work_order")
     return orders.filter((order) => order.id === scope.id);
-  return filtered(orders, scope.filters);
+  if (scope.source !== "backlog" || scope.listed === undefined)
+    return filtered(orders, scope.filters);
+  const { listed } = scope;
+  const report = backlogReport(orders, {
+    ...openingBacklogView,
+    filters: scope.filters,
+    listed,
+  });
+  // A conversation holds the chosen bar even if it becomes empty.
+  return listed === "missing"
+    ? report.evidence.orders
+    : (report.groups.find(({ priority }) => priority === listed)?.orders ?? []);
 }
 
 export function createAskService({
@@ -399,8 +432,17 @@ export function createAskService({
         scope.source === "work_order"
           ? await jobAt(client, site, scope.id)
           : null;
-      const names = await namesOf(client, site, scope, job, scoped);
+      const selected =
+        "filters" in scope
+          ? await filterNames(client, site, scope.filters, scoped)
+          : null;
+      const names =
+        "filters" in scope
+          ? (selected?.map(({ name }) => name) ?? null)
+          : await namesOf(client, site, scope, job);
       if (!names) return NOT_FOUND;
+      const drilldown = scope.source === "backlog" ? scope.listed : undefined;
+      if (drilldown !== undefined) names.push(askDrilldownText(drilldown));
 
       const wanted = questions.map((question) =>
         readAskQuestion(question, scope),
@@ -409,12 +451,43 @@ export function createAskService({
         (each) => each?.kind === "pms_off" || each?.kind === "no_pm",
       );
       const evidence = checkPms ? await pmEvidence(client, site) : null;
-      const wantsJobs = wanted.some((each) => each?.kind === "jobs");
+      const wantsJobs = wanted.some(
+        (each) => each?.kind === "jobs" || each?.kind === "selection",
+      );
       const orders = wantsJobs ? await scoped() : null;
       const earlier = wantsJobs && from ? await ordersAt(from) : null;
 
+      const beforeOf = (
+        matching: (all: readonly BacklogOrder[]) => readonly BacklogOrder[],
+      ) =>
+        from && {
+          as_of: from.toISOString(),
+          count: earlier && matching(earlier).length,
+        };
+
       const answers = wanted.map((each): AskAnswer => {
         if (!each) return { kind: "unsupported" };
+        if (each.kind === "selection") {
+          // The app takes the filters off; one that can't still sends them.
+          if (!selected || (each.clear && askHasFilters(scope)))
+            return { kind: "unsupported" };
+          if (!orders) return { kind: "unavailable" };
+          const matching = (all: readonly BacklogOrder[]) =>
+            inScope(all, scope);
+          return {
+            kind: "jobs",
+            levels: null,
+            orders: [...matching(orders)],
+            before: beforeOf(matching),
+            selection: {
+              filters: selected,
+              ...(drilldown === undefined ? {} : { listed: drilldown }),
+              total: orders.length,
+              dated: to !== null,
+              cleared: each.clear,
+            },
+          };
+        }
         if (each.kind !== "jobs" && each.kind !== "draft")
           return { kind: each.kind, records: evidence?.[each.kind] ?? [] };
         if (each.kind === "draft") {
@@ -444,10 +517,7 @@ export function createAskService({
           kind: "jobs",
           levels,
           orders: matching(orders),
-          before: from && {
-            as_of: from.toISOString(),
-            count: earlier && matching(earlier).length,
-          },
+          before: beforeOf(matching),
         };
       });
 

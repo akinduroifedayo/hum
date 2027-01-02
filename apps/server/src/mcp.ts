@@ -619,6 +619,38 @@ const TOOLS: readonly Tool[] = [
     }),
   },
   {
+    name: "submit_fixed_meter_reading",
+    title: "Submit a signed meter reading",
+    description:
+      "Records one signed reading against a site Admin's fixed integration approval. Requires the dedicated approval credential and a signature from the pinned device.",
+    input: object(
+      {
+        site_id: siteId,
+        meter_id: uuid,
+        approval_id: uuid,
+        event_id: uuid,
+        value: { type: "number" },
+        recorded_at: { type: "string", format: "date-time" },
+        signature: { type: "string", minLength: 86, maxLength: 86 },
+      },
+      [
+        "site_id",
+        "meter_id",
+        "approval_id",
+        "event_id",
+        "value",
+        "recorded_at",
+        "signature",
+      ],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/meters/${pathId(a.meter_id)}/readings`,
+      body: bodyOf(a, "site_id", "meter_id"),
+    }),
+  },
+  {
     name: "propose_work_order_comment",
     title: "Propose a comment on a work order",
     description:
