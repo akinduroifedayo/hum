@@ -2326,6 +2326,12 @@ for (const [made, before, missing, also] of [
 
     const absent = [
       ...missing.map((name) => [EXPORT_RECORDS, name] as const),
+      ...(before < "0269_"
+        ? [
+            [EXPORT_RECORDS, "fixed_reading_approval"] as const,
+            [EXPORT_RECORDS, "fixed_reading_event"] as const,
+          ]
+        : []),
       ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
     ].map(([list, name]) => {
       const entry = Object.getOwnPropertyDescriptor(list, name);
