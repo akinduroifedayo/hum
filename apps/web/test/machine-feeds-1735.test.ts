@@ -100,6 +100,17 @@ const event: MachineEventView = {
   read_with: { ...temperature, number: 1, created_at: "2026-12-03T13:00:00Z" },
   asset: { id: "a1", code: "AST-0001", name: "Drive Motor M-304" },
   reading: { kind: "number", value: 71.5, unit: "°C" },
+  evidence: "live",
+  evidence_reason: null,
+  original: {
+    read_with: {
+      ...temperature,
+      number: 1,
+      created_at: "2026-12-03T13:00:00Z",
+    },
+    asset: { id: "a1", code: "AST-0001", name: "Drive Motor M-304" },
+    reading: { kind: "number", value: 71.5, unit: "°C" },
+  },
   times_sent: 2,
   conflicts: 0,
 };
@@ -145,6 +156,7 @@ describe("machine feeds, in words", () => {
   it("reads a test back as the sketch does", () => {
     const test = {
       ...event,
+      evidence: "test" as const,
       read_with: {
         ...temperature,
         number: 1,

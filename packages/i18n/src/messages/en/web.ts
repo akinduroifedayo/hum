@@ -13210,6 +13210,7 @@ export const web = {
   "web.machineFeeds.audit.words": "Values",
   "web.machineFeeds.audit.version": "Setup version",
   "web.machineFeeds.audit.approved": "Version turned on",
+  "web.machineFeeds.audit.heartbeat": "Heartbeat expected, in seconds",
   "web.webhooks.leave":
     "Leaving discards what you typed for webhooks at {site}, and any signing secret you haven’t copied.",
   "web.webhooks.state.on": "On",
