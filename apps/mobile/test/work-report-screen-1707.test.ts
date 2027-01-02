@@ -4,6 +4,7 @@ import { setTimeout as after } from "node:timers/promises";
 import { t as sessionText } from "@hum/i18n/session";
 import * as movement from "@hum/session/work-movement";
 import * as report from "@hum/session/work-report";
+import { NO_WORK_FILTERS } from "@hum/session/work-report";
 import * as reportWords from "@hum/session/work-report-words";
 import { contrastRatio, contrastThreshold } from "@hum/tokens";
 import * as model from "../src/reports/work-report-model.ts";
@@ -74,6 +75,7 @@ const page = async (
       openable: new Set([jobId(0), jobId(1)]),
       onOpenOrder: () => {},
       nowOpener: () => () => {},
+      nameOf: (_field: string, id: string) => named[id] ?? null,
       ...props,
     },
     steps,
@@ -100,6 +102,16 @@ const scrollEvent = (y: number, content = 1_000_000, screen = 600) => ({
     layoutMeasurement: { width: 400, height: screen },
   },
 });
+
+/** Names this phone has, as the shell hands them. */
+const named: Record<string, string> = {
+  [jobId(1)]: "Filler 2",
+  [jobId(2)]: "Line 3",
+  "1": "Priority 1",
+  "2": "Priority 2",
+  [jobId(4)]: "Dana Reyes",
+};
+const ASSET = { ...NO_WORK_FILTERS, asset: jobId(1) };
 
 describe("the Work report on a phone", () => {
   for (const platform of platforms)
@@ -1237,4 +1249,115 @@ describe("what the device review found", () => {
       assert.equal(phone.store.jobs()?.back, `${jobId(120)}:0`);
       assert.deepEqual(focused, [], "focus is on it already");
     });
+});
+
+describe("old figures while others are chosen", () => {
+  /** A report whose second answer waits, then what it was asked for. */
+  const second = (then: "fails" | "comes" = "comes") => {
+    const held = later<void>();
+    const phone = phoneWork({
+      report: async (query, ask) => {
+        if (ask === 2) {
+          await held.answer;
+          if (then === "fails") return down;
+        }
+        return ok(sent(reportOf(asked(query))));
+      },
+    });
+    return { phone, held };
+  };
+  const WAS = "Figures for 30 Nov to 29 Dec";
+  const spoken = (drawn: Parameters<typeof heard>[0]) =>
+    drawn.parts.flatMap(({ props }) =>
+      typeof props.label === "string"
+        ? [props.label]
+        : typeof props.accessibilityLabel === "string"
+          ? [props.accessibilityLabel]
+          : [],
+    );
+
+  for (const [what, change, who] of [
+    ["dates", { dates: "week" }, WAS],
+    ["a filter", { filters: ASSET }, `${WAS}, All assets`],
+    ["both", { dates: "week", filters: ASSET }, `${WAS}, All assets`],
+  ] as const)
+    it(`say whose they are once ${what} changed, then go`, async () => {
+      const { phone, held } = second();
+      const { drawn, show } = await page(phone);
+      assert.doesNotMatch(heard(drawn).join("\n"), /Figures for/);
+      said.length = 0;
+      focused.length = 0;
+      phone.store.choose(change);
+      const old = await show();
+      await show();
+      const lines = heard(old);
+      assert.ok(
+        lines.includes(`${who}, Loading report`),
+        `${who}\n${lines.join("\n")}`,
+      );
+      assert.ok(heard(old).join("\n").includes("28 unfinished, up 10"));
+      const headline = spoken(old).find((line) => /^28 unfinished/.test(line));
+      assert.equal(headline, `28 unfinished, up 10, ${who}`);
+      for (const row of ["21 to 27 Dec, 12 new", "New, ", "Unfinished work"]) {
+        const line = spoken(old).find((each) => each.startsWith(row));
+        assert.ok(line?.endsWith(who), `${row}: ${line}`);
+      }
+      const late = spoken(old).find((line) => line.startsWith("Late, "));
+      // Right now never follows the dates.
+      assert.equal(
+        late,
+        what === "dates" ? "Late, 13" : "Late, 13, Figures for All assets",
+      );
+      assert.deepEqual(said, [`${who}, Loading report`], "said once");
+      assert.deepEqual(focused, []);
+      held.come();
+      const now = heard(await show()).join("\n");
+      assert.doesNotMatch(now, /Figures for|Loading report/);
+      assert.equal(said.length, 1);
+    });
+
+  it("say so after a failure too, with Try again, until it works", async () => {
+    for (const change of [{ dates: "week" }, { filters: ASSET }] as const) {
+      const { phone, held } = second("fails");
+      const { show } = await page(phone);
+      phone.store.choose(change);
+      await show();
+      held.come();
+      const failed = await show();
+      const lines = heard(failed);
+      const at = lines.findIndex((line) => line.startsWith(WAS));
+      assert.ok(at >= 0);
+      assert.doesNotMatch(lines[at] ?? "", /Loading/);
+      assert.ok(
+        lines.findIndex((line) => /This report didn’t load/.test(line)) > at,
+        "the dates first, then the status",
+      );
+      press(failed, "Try again");
+      assert.doesNotMatch(heard(await show()).join("\n"), /Figures for/);
+    }
+  });
+
+  it("name the filter they were for, when the new choice has none", async () => {
+    const { phone, held } = second();
+    phone.store.choose({ filters: { ...ASSET, priority: "2" } });
+    const { drawn, show } = await page(phone);
+    assert.doesNotMatch(heard(drawn).join("\n"), /Figures for/);
+    phone.store.choose({ filters: NO_WORK_FILTERS });
+    const old = await show();
+    const who = `${WAS}, Asset: Filler 2, Priority 2`;
+    assert.ok(heard(old).includes(`${who}, Loading report`));
+    held.come();
+    await show();
+  });
+
+  it("offline shows none of them", async () => {
+    const { phone } = second();
+    const { drawn, props, show } = await page(phone);
+    assert.ok(drawn);
+    phone.store.choose({ filters: ASSET });
+    props.online = false;
+    const lines = heard(await show()).join("\n");
+    assert.match(lines, /Connect to see this report/);
+    assert.doesNotMatch(lines, /Figures for|28 unfinished/);
+  });
 });

@@ -7341,6 +7341,7 @@ export const mobile = {
   "mobile.firstWeek.import.shareTitle": "Your Hum address",
   "mobile.workReport.open": "Work that came in and went out",
   "mobile.workReport.dates": "Dates",
+  "mobile.workReport.figuresFor": "Figures for {what}",
   "mobile.workReport.earlier": "Earlier",
   "mobile.workReport.later": "Later",
   "mobile.workReport.step": "{way}, {dates}",

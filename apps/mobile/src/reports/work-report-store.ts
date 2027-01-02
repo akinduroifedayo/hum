@@ -42,6 +42,7 @@ export interface WorkChoice {
 export interface WorkAnswer {
   /** The choice it answers. */
   key: string;
+  choice: WorkChoice;
   read: WorkReportRead;
   savedAt: number;
 }
@@ -240,6 +241,7 @@ export function workReportStore({
   });
   let answer: WorkAnswer | null = kept && {
     key: keyOf(kept.value.choice),
+    choice: kept.value.choice,
     read: kept.value.read,
     savedAt: kept.savedAt,
   };
@@ -511,7 +513,12 @@ export function workReportStore({
     const read = readStatus(result);
     if (result.kind === "ok") {
       status = "idle";
-      answer = { key: keyOf(chosen), read: result.value.read, savedAt: now() };
+      answer = {
+        key: keyOf(chosen),
+        choice: chosen,
+        read: result.value.read,
+        savedAt: now(),
+      };
       cache.saveWork({ choice: chosen, sent: result.value.sent }, now());
       const { report } = answer.read;
       // A list goes with its row.

@@ -7,6 +7,7 @@ import {
   dayCount,
   WORK_ROWS,
   type WorkReportRead,
+  workDays,
   workRowSize,
 } from "@hum/session/work-report";
 import {
@@ -58,6 +59,9 @@ import {
 } from "./WorkReportSheets";
 import {
   chartText,
+  type FiguresFor,
+  type FilterName,
+  figuresFor,
   nowRows,
   periodRows,
   sumRows,
@@ -80,6 +84,8 @@ interface WorkReportProps {
   /** The work orders this phone holds. */
   openable: ReadonlySet<string> | null;
   onOpenOrder: (id: string) => void;
+  /** An asset, place, priority or person as this phone names it. */
+  nameOf: FilterName;
   /** What a `Right now` row opens; null where the phone has no such list. */
   nowOpener: (what: NowOpening, asOf: string) => (() => void) | null;
 }
@@ -119,6 +125,7 @@ export function WorkReportBody({
   covered,
   openable,
   onOpenOrder,
+  nameOf,
   nowOpener,
   heading,
   scrollY,
@@ -155,6 +162,30 @@ export function WorkReportBody({
   const report = read?.report ?? null;
   const jobs = store.jobs();
   const from = store.row();
+  const trying = store.retrying();
+  const failed = online && (status === "failed" || trying);
+  const chosen = store.choice();
+  /** Whose figures these are, while they aren't the chosen ones. */
+  const old = useMemo(
+    () =>
+      shown && shown.choice !== chosen && !store.current()
+        ? figuresFor(
+            shown.choice,
+            chosen,
+            shown.read.report ?? workDays(shown.choice.dates, today),
+            today,
+            nameOf,
+          )
+        : null,
+    [shown, chosen, store, today, nameOf],
+  );
+  const oldFor = old?.all.spoken ?? null;
+  const loading = sessionText("session.work-report.loading");
+  const waiting = oldFor && !failed ? `${oldFor}, ${loading}` : null;
+  useEffect(() => {
+    if (waiting) AccessibilityInfo.announceForAccessibility(waiting);
+    // Said once for each choice, whatever else is drawn again.
+  }, [chosen, waiting]);
 
   const focus = (node: HostInstance | null) => {
     // The sheet's window goes first, or its going would take the focus.
@@ -167,7 +198,6 @@ export function WorkReportBody({
   /** Where the page was as `Try again` was pressed. */
   const tried = useRef<number | null>(null);
   const failures = store.failures();
-  const trying = store.retrying();
   useSaid(
     sessionText("session.work-report.failed"),
     online && (status === "failed" || trying) ? failures : 0,
@@ -205,25 +235,33 @@ export function WorkReportBody({
     return (
       <>
         <Card>
-          <WorkHeadline report={report} at={at} />
-          <MovementChart read={read} report={report} at={at} row={row} />
+          <WorkHeadline report={report} at={at} old={oldFor} />
+          <MovementChart
+            read={read}
+            report={report}
+            at={at}
+            row={row}
+            old={oldFor}
+          />
           <Periods
             // Not by the last day, which moves on at midnight.
             key={`${report.from}:${workRowSize(dayCount(report))}`}
             report={report}
             at={at}
             chosen={row?.from ?? null}
+            old={oldFor}
             onOpen={(row, node) => open(row, null, node)}
           />
         </Card>
         <Sum
           report={report}
           at={at}
+          old={old?.all ?? null}
           onOpen={(kind, node) => open(null, kind, node)}
         />
       </>
     );
-  }, [shown, read, report, at, from, store]);
+  }, [shown, read, report, at, from, store, old, oldFor]);
 
   if (status === "gone")
     return (
@@ -236,7 +274,6 @@ export function WorkReportBody({
         />
       </View>
     );
-  const failed = online && (status === "failed" || trying);
   return (
     <View style={[styles.page, pad]}>
       <DatesControl
@@ -246,6 +283,9 @@ export function WorkReportBody({
       />
       {shown && !online ? (
         <OfflineLines savedAt={shown.savedAt} timeZone={timeZone} />
+      ) : null}
+      {old ? (
+        <OldFigures words={old.all} status={failed ? null : loading} />
       ) : null}
       {failed ? (
         <LoadFailed
@@ -265,11 +305,7 @@ export function WorkReportBody({
         />
       ) : null}
       {!shown && online && !failed ? (
-        <SkeletonRows
-          rows={6}
-          flush
-          label={sessionText("session.work-report.loading")}
-        />
+        <SkeletonRows rows={6} flush label={loading} />
       ) : null}
       {shown && !report ? (
         <Card>
@@ -280,7 +316,8 @@ export function WorkReportBody({
       {shown ? (
         <RightNow
           read={shown.read}
-          filters={store.choice().filters}
+          filters={shown.choice.filters}
+          old={old?.now ?? null}
           timeZone={timeZone}
           opener={(what) => nowOpener(what, shown.read.now.as_of)}
         />
@@ -433,14 +470,53 @@ function DatesControl({
   );
 }
 
+/** A spoken figure, with whose it is once other figures are chosen. */
+const spokenFor = (words: string, old: string | null) =>
+  old ? `${words}, ${old}` : words;
+
+/** Whose the figures under it are, and what is happening to the chosen ones. */
+function OldFigures({
+  words,
+  status = null,
+  inside = false,
+}: {
+  words: FiguresFor;
+  status?: string | null;
+  /** At the top of a card, which a phone can show with nothing over it. */
+  inside?: boolean;
+}) {
+  const { colors, type } = useShell();
+  return (
+    <View
+      accessible
+      accessibilityLabel={spokenText(
+        [words.spoken, status].filter(Boolean).join(", "),
+      )}
+      style={inside && styles.old}
+    >
+      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+        {words.text}
+      </HumText>
+      {status ? (
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {status}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
 function WorkHeadline({
   report,
   at,
+  old,
 }: {
   report: DatedWorkReport;
   at: WorkDaysAt;
+  old: string | null;
 }) {
   const { colors, type } = useShell();
+  const headline = workHeadline(report, at);
   const why = workWhy(report, at);
   return (
     <View style={styles.answer}>
@@ -449,9 +525,11 @@ function WorkHeadline({
         text={type.recordTitle}
         color={colors.textPrimary}
         accessibilityRole="header"
-        accessibilityLiveRegion="polite"
+        // Only a new answer is said by itself, not whose the old one is.
+        accessibilityLiveRegion={old ? "none" : "polite"}
+        accessibilityLabel={old ? spokenFor(headline, old) : undefined}
       >
-        {workHeadline(report, at)}
+        {headline}
       </HumText>
       {why ? (
         <HumText type="body" text={type.fact} color={colors.textSecondary}>
@@ -489,11 +567,13 @@ function MovementChart({
   report,
   at,
   row,
+  old,
 }: {
   read: WorkReportRead;
   report: DatedWorkReport;
   at: WorkDaysAt;
   row: { from: string; to: string } | null;
+  old: string | null;
 }) {
   const { colors, fontScale } = useShell();
   const window = useWindowDimensions();
@@ -554,7 +634,7 @@ function MovementChart({
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={spokenText(chartText(report, at))}
+      accessibilityLabel={spokenText(spokenFor(chartText(report, at), old))}
       onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
       style={{ height: plot.height }}
     >
@@ -693,11 +773,13 @@ function Periods({
   report,
   at,
   chosen,
+  old,
   onOpen,
 }: {
   report: DatedWorkReport;
   at: WorkDaysAt;
   chosen: string | null;
+  old: string | null;
   onOpen: (row: RowChoice, node: HostInstance | null) => void;
 }) {
   const { colors, type, fontScale } = useShell();
@@ -736,7 +818,7 @@ function Periods({
       {shown.map((row, n) => (
         <OpenRow
           key={row.key}
-          label={row.spoken}
+          label={spokenFor(row.spoken, old)}
           chosen={row.key === chosen}
           rule={n === 0 ? colors.headerRule : colors.hairline}
           onOpen={(node) => onOpen(row.opens, node)}
@@ -859,10 +941,12 @@ function Chevron({ shown = true }: { shown?: boolean }) {
 function Sum({
   report,
   at,
+  old,
   onOpen,
 }: {
   report: DatedWorkReport;
   at: WorkDaysAt;
+  old: FiguresFor | null;
   onOpen: (kind: WorkMovementKind, node: HostInstance | null) => void;
 }) {
   const { colors, type } = useShell();
@@ -870,12 +954,13 @@ function Sum({
   const note = workNote(report, at);
   return (
     <Card>
+      {old ? <OldFigures words={old} inside /> : null}
       {rows.map(({ kind, label, figure, known, spoken }, n) => (
         <OpenRow
           key={kind ?? label}
-          label={spoken}
+          label={spokenFor(spoken, old?.spoken ?? null)}
           rule={
-            n === 0
+            n === 0 && !old
               ? null
               : n === rows.length - 1
                 ? colors.headerRule
@@ -909,11 +994,14 @@ function Sum({
 function RightNow({
   read,
   filters,
+  old,
   timeZone,
   opener,
 }: {
   read: WorkReportRead;
   filters: BacklogFilters;
+  /** The filters these were counted under, when others are chosen. */
+  old: FiguresFor | null;
   timeZone: string;
   opener: (what: NowOpening) => (() => void) | null;
 }) {
@@ -934,6 +1022,7 @@ function RightNow({
           {time}
         </HumText>
       </View>
+      {old ? <OldFigures words={old} inside /> : null}
       {rows.map(({ what, label, figure, spoken, late }, n) => {
         const opens = opener(what);
         const ink = late ? colors.redlineText : colors.textPrimary;
@@ -941,7 +1030,7 @@ function RightNow({
         return (
           <OpenRow
             key={what}
-            label={spoken}
+            label={spokenFor(spoken, old?.spoken ?? null)}
             rule={n === 0 ? colors.headerRule : colors.hairline}
             onOpen={opens && (() => opens())}
           >
@@ -977,6 +1066,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   line: { padding: spacing.lg },
+  old: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   dates: {
     flexDirection: "row",
     borderWidth: 1,

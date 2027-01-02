@@ -2,7 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import {
   addDays,
+  type BacklogFilterField,
   type BacklogFilters,
+  backlogFilterFields,
   backlogReportCopy,
   isBacklogOrder,
   isoWeekday,
@@ -66,7 +68,11 @@ const KIND_WORDS: Record<WorkMovementKind, (count: number) => string> = {
     sessionText("session.work-report.sum.cancelled", { count }),
 };
 
-import { moveKey, type RowChoice } from "./work-report-store.ts";
+import {
+  moveKey,
+  type RowChoice,
+  type WorkChoice,
+} from "./work-report-store.ts";
 
 /** A label that starts its row. */
 const sentence = (words: string): string =>
@@ -295,6 +301,51 @@ export function jobRow(
   };
 }
 
+/* ------------------------------------------------------------ old figures */
+
+/** A filter's record as this phone names it; null where it can't. */
+export type FilterName = (
+  field: BacklogFilterField,
+  id: string,
+) => string | null;
+
+/** Whose figures these are, in words. */
+export interface FiguresFor {
+  text: string;
+  spoken: string;
+}
+
+/**
+ * The dates and filters old figures were for. A filter only the new choice has
+ * reads `All assets`, or the old figures would pass for that asset's.
+ * `Right now` never follows the dates, so it says only the filters, and
+ * nothing while they are the same.
+ */
+export function figuresFor(
+  was: WorkChoice,
+  chosen: WorkChoice,
+  days: ReportDays,
+  today: string,
+  nameOf: FilterName,
+): { all: FiguresFor; now: FiguresFor | null } {
+  const filters = backlogFilterFields.flatMap((field) => {
+    const id = was.filters[field];
+    if (id !== null) return [scopeText(field, nameOf(field, id))];
+    return chosen.filters[field] === null ? [] : [backlogReportCopy.all[field]];
+  });
+  const say = (parts: string[]): FiguresFor => ({
+    text: t("mobile.workReport.figuresFor", { what: parts.join(" · ") }),
+    spoken: t("mobile.workReport.figuresFor", { what: parts.join(", ") }),
+  });
+  const same = backlogFilterFields.every(
+    (field) => was.filters[field] === chosen.filters[field],
+  );
+  return {
+    all: say([workDatesText(days, today), ...filters]),
+    now: same ? null : say(filters),
+  };
+}
+
 /* -------------------------------------------------------------- right now */
 
 export interface NowRow {
@@ -392,7 +443,7 @@ export function nowTarget(
  * `Asset: Line 3`, as an asset and a location can share a name. One this phone
  * can't name still shows as something to take out.
  */
-const scopeText = (field: keyof BacklogFilters, name: string | null) =>
+export const scopeText = (field: keyof BacklogFilters, name: string | null) =>
   field === "priority" && name !== null
     ? name
     : sessionText("session.report.filter.is", {

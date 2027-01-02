@@ -34,6 +34,7 @@ import {
 } from "@hum/tokens";
 import {
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -238,7 +239,7 @@ import {
   type ReportsOverviewProps,
 } from "../reports/ReportsOverview";
 import { type NowOpening, WorkReportScreen } from "../reports/WorkReportScreen";
-import { nowTarget } from "../reports/work-report-model.ts";
+import { type FilterName, nowTarget } from "../reports/work-report-model.ts";
 import type { WorkReportStore } from "../reports/work-report-store.ts";
 import {
   type ChosenRequestFilter,
@@ -2840,6 +2841,17 @@ function Frame({
       workOrderOpen !== null,
     openable: reportOrders,
   };
+  const sitePeople = workOrders?.schedule.people;
+  const nameOfPlace = locations.nameOf;
+  const workFilterName = useCallback<FilterName>(
+    (field, id) =>
+      field === "priority"
+        ? workOrderCopy.priority(Number(id) as Priority)
+        : field === "assignee"
+          ? (sitePeople?.find((p) => p.id === id)?.name ?? null)
+          : nameOfPlace(id),
+    [sitePeople, nameOfPlace],
+  );
   /** What a `Right now` row on the Work report opens, if this phone has it. */
   const openCounted = (what: NowOpening, asOf: string) => {
     if (!workReport) return null;
@@ -2847,13 +2859,7 @@ function Frame({
     const { locations: placeTree } = assets.assetTree;
     const target = nowTarget(what, filters, asOf, {
       placesUnder: (id) => new Set([id, ...placeTree.descendantIds(id)]),
-      nameOf: (field, id) =>
-        field === "priority"
-          ? workOrderCopy.priority(Number(id) as Priority)
-          : field === "assignee"
-            ? (workOrders?.schedule.people.find((p) => p.id === id)?.name ??
-              null)
-            : locations.nameOf(id),
+      nameOf: workFilterName,
     });
     if (target.screen === "backlog")
       return backlog
@@ -4636,6 +4642,7 @@ function Frame({
               layer: true,
             })
           }
+          nameOf={workFilterName}
           nowOpener={openCounted}
           onClose={() => setWorkReportIn(null)}
         />
