@@ -388,7 +388,7 @@ export function requestRefusal(
       return t("mobile.inbox.copy.requestRefusal", { who, what });
     }
     case "related_request_unavailable":
-      return t("mobile.inbox.copy.requestRefusal.2");
+      return t("mobile.inbox.copy.requestRefusal.jointMerge");
     // Only Hum's suggestion had filled it in, and it is withdrawn.
     case "urgency_invalid":
       return t("mobile.requests.copy.requestsCopy.urgencyRequired");

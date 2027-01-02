@@ -331,6 +331,29 @@ describe("request triage while suggestions are withdrawn", () => {
     ]);
   });
 
+  it("explains a refused joint merge while both requests are still waiting", async () => {
+    const on = await open();
+    await on.panel("merge");
+    await on.tick();
+    on.hum.on = false;
+    on.hum.refuse = { error: "related_request_unavailable" };
+
+    const [both] = await on.submit();
+    assert.ok(both?.kind === "merge");
+    assert.equal(both.related_request_id, OLD);
+    assert.equal(
+      on.problem()?.trim(),
+      "You can’t merge the two requests together. You can still merge this request.",
+    );
+
+    assert.doesNotMatch(on.sheet(), /Also merge/);
+    assert.deepEqual(on.sent, [], "nothing is retried by itself");
+    await on.pick(MATCH);
+    assert.deepEqual(await on.submit(), [
+      { kind: "merge", work_order_id: MATCH },
+    ]);
+  });
+
   it("returns when AI is back, and replaces nobody's choice", async () => {
     const on = await open();
     await on.panel("approve");

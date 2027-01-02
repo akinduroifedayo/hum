@@ -317,4 +317,14 @@ describe("request triage on a phone while suggestions are withdrawn", () => {
       "Pick the work order to merge into.",
     );
   });
+
+  it("explains a refused joint merge without assuming either request was decided", () => {
+    assert.equal(
+      requestRefusal({
+        reason: "invalid",
+        detail: "related_request_unavailable",
+      } as never),
+      "You can’t merge the two requests together. Decide again on this request.",
+    );
+  });
 });
