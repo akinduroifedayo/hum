@@ -829,13 +829,16 @@ function Calendar({
   const target = touchTarget[platform].size;
   const step = (way: "previous" | "next") => {
     const to = monthStep(draft.month, way, at);
-    const month = to ? monthText(to) : "";
     return (
       <Press
         label={
           way === "previous"
-            ? t("mobile.workReport.previousMonth", { month })
-            : t("mobile.workReport.nextMonth", { month })
+            ? to
+              ? t("mobile.workReport.previousMonth", { month: monthText(to) })
+              : t("mobile.workReport.noPreviousMonth")
+            : to
+              ? t("mobile.workReport.nextMonth", { month: monthText(to) })
+              : t("mobile.workReport.noNextMonth")
         }
         state={to ? undefined : { disabled: true }}
         onPress={to ? () => onMonth(to) : undefined}

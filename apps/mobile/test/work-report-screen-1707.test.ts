@@ -1004,4 +1004,19 @@ describe("what the device review found", () => {
         assert.equal(column?.alignItems, "stretch", end);
       }
     });
+
+  for (const [words, steps, recorded] of [
+    ["Next month", [DATES, "Next month"], null],
+    ["Previous month", [DATES], "2026-11-10"],
+  ] as const)
+    it(`says ${words} alone when there is none to go to`, async () => {
+      const phone = phoneWork({
+        report: (query) => ok(sent(reportOf(asked(query), { recorded }))),
+      });
+      const { drawn } = await page(phone, [...steps]);
+      const arrow = drawn.parts.find(({ props }) =>
+        String(props.label).startsWith(words),
+      );
+      assert.equal(arrow?.props.label, words);
+    });
 });

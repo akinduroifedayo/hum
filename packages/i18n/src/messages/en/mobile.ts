@@ -7352,6 +7352,8 @@ export const mobile = {
   },
   "mobile.workReport.previousMonth": "Previous month, {month}",
   "mobile.workReport.nextMonth": "Next month, {month}",
+  "mobile.workReport.noPreviousMonth": "Previous month",
+  "mobile.workReport.noNextMonth": "Next month",
   "mobile.workReport.day.start": "{day}, start",
   "mobile.workReport.day.end": "{day}, end",
   "mobile.workReport.day.only": "{day}, start and end",
