@@ -845,6 +845,9 @@ export async function applyDowntimeCommand(
       }),
       // What it was made knowing goes with the answer, and never outlives it.
       ...(command.failed && {
+        // The locked row advances once. Even an identical answer from the
+        // same phone at the same instant is a new ruling on a new command.
+        failed_correction_version: row.version + 1,
         failed_evidence: command.evidence
           ? JSON.stringify(command.evidence)
           : null,

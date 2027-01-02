@@ -80,12 +80,13 @@ test("0258 keeps every linked stop and its history, and then takes one with no w
       ...row,
       planned: "unknown",
       start_uncertain: false,
-      // From 0262 and 0272 (#1736).
+      // From 0262, 0272 and 0273 (#1736).
       stop_reason: null,
       failed: "unknown",
       component: null,
       answered: {},
       failed_evidence: null,
+      failed_correction_version: null,
     })),
   );
   assert.deepEqual(await history(), trail);

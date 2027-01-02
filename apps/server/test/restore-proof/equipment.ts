@@ -686,9 +686,10 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
         reason: `EQ Checked ${n}`,
       });
       const { rows } = await h.pool.query<{ revision: string }>(
-        `SELECT min(e.sync_seq)::text AS revision FROM audit_entry e
+        `SELECT e.sync_seq::text AS revision FROM audit_entry e
            JOIN asset_downtime d ON d.id = e.record_id
-         WHERE d.id = $1 AND e.after_value #> '{answered,failed}' = d.answered -> 'failed'`,
+         WHERE d.id = $1 AND e.table_name = 'asset_downtime'
+           AND e.after_value -> 'version' = to_jsonb(d.failed_correction_version)`,
         [id],
       );
       return { id, revision: rows[0]?.revision ?? "" };
@@ -774,8 +775,12 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
 
 /** Each correction of whether a machine failed, as Hum reads it: its place, its reason and what it was made knowing (#1736). */
 export async function failureRulings(pool: pg.Pool) {
-  const { rows } = await pool.query<{ id: string; failed_evidence: unknown }>(
-    `SELECT id, failed_evidence FROM asset_downtime
+  const { rows } = await pool.query<{
+    id: string;
+    failed_evidence: unknown;
+    failed_correction_version: number | null;
+  }>(
+    `SELECT id, failed_evidence, failed_correction_version FROM asset_downtime
      WHERE answered #> '{failed,corrected}' = 'true' ORDER BY id`,
   );
   const client = await pool.connect();

@@ -452,7 +452,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
-  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'request',
+  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'stop_observation', 'stop_answer', 'pm_coverage_exception', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'temporary_fix_record',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'work_order_part_fill') THEN 'Work'

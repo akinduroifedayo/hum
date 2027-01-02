@@ -58,6 +58,7 @@ const ORDERS = [
       "0262_stop_classification.sql",
       "0268_stop_answer_reports.sql",
       "0272_stop_rulings.sql",
+      "0273_stop_correction_version.sql",
     ],
     adds: [],
     widens: false,

@@ -80,6 +80,7 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
     "0267_work_under_way_lock.sql",
     "0268_stop_answer_reports.sql",
     "0272_stop_rulings.sql",
+    "0273_stop_correction_version.sql",
   ]);
   const unanswered = {
     stop_reason: null,
@@ -93,6 +94,7 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
       ...row,
       ...unanswered,
       failed_evidence: null,
+      failed_correction_version: null,
     })),
     told: before.told.map((row) => ({ ...row, ...unanswered })),
     history: before.history,

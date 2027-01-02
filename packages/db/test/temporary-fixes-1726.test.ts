@@ -274,6 +274,7 @@ for (const [name, had] of [
       ...(had.length ? [] : [WORK_TIME]),
       "0268_stop_answer_reports.sql",
       "0272_stop_rulings.sql",
+      "0273_stop_correction_version.sql",
     ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);

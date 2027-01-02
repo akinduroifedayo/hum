@@ -66,10 +66,17 @@ test("0272 reads every earlier correction as made without others in view, and ch
   const trail = async () =>
     (await pool.query("SELECT * FROM audit_entry ORDER BY id")).rows;
   const before = [await rows(), await trail()] as const;
-  assert.deepEqual(await migrate(pool), ["0272_stop_rulings.sql"]);
+  assert.deepEqual(await migrate(pool), [
+    "0272_stop_rulings.sql",
+    "0273_stop_correction_version.sql",
+  ]);
   assert.deepEqual(
     await rows(),
-    before[0].map((row) => ({ ...row, failed_evidence: null })),
+    before[0].map((row) => ({
+      ...row,
+      failed_evidence: null,
+      failed_correction_version: null,
+    })),
   );
   assert.deepEqual(await trail(), before[1]);
 

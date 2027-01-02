@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 1,021 user triggers on 185 public tables through migration 0272. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 1,021 user triggers on 185 public tables through migration 0273. It uses the names from PostgreSQL, grouped by table. The nine exported tables without user triggers are `machine_event_repeat`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -47,6 +47,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 0267 adds `hum_planner_work_time` on `work_order`. It only holds locks while live work changes, so that filling an opening judges people's time as it stands. Replay writes nothing it guards. After handoff it runs for every change.
 
 0268 adds `stop_answer`, with the `hum_undone_link` guard of 0169, which keeps each answer under the report it was given under, and `hum_stop_first_answers` on `asset_downtime`, which copies a new stop's own answers there. Replaying that one would add each of them twice. Keep the answers, their stamps and the stop's own columns as stored. An older package without `stop_answer` goes through 0268 itself, which attributes what its history proves. It also changes the function behind `hum_b_stop_answers`. After handoff a stop can take back a stamp Hum kept for it, and nobody else's.
+
+0273 adds no trigger. Keep `failed_correction_version` with the stop and preserve its audit history. Older stops leave it null.
 
 0272 adds no trigger. Keep `failed_evidence` as stored: its revisions are `sync_seq` values, which a restore keeps. The CHECK on its shape stays on.
 

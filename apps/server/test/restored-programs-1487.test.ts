@@ -560,6 +560,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0262_stop_classification.sql");
         omitted.add("0268_stop_answer_reports.sql");
         omitted.add("0272_stop_rulings.sql");
+        omitted.add("0273_stop_correction_version.sql");
       }
       const has = (n: string) => !omitted.has(n);
       const old = join(dir, name);

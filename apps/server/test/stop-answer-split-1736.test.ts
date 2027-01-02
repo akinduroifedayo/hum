@@ -561,6 +561,17 @@ describe("a report that stays with the stop", () => {
         .map((e: Answer) => e.fields.map((f: Answer) => [f.name, f.after])),
       [[["Did this machine fail?", "Yes"]]],
     );
+    const work = await s.ok(
+      "reader",
+      "GET",
+      `/api/sites/${s.site.id}/audit?table=asset&record=${s.motor.id}&activity=Work`,
+    );
+    assert.deepEqual(
+      work.entries
+        .filter((e: Answer) => e.action === "Downtime details added")
+        .map((e: Answer) => e.activityKind),
+      ["Work"],
+    );
   });
 
   it("still refuses a second, different answer, and keeps a dispute one", async () => {

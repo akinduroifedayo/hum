@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import { updateRecord, withActor } from "@hum/db";
 import type { Json } from "@hum/sync";
 import type { Transport } from "@hum/sync/device";
 import { changeAssetDowntime } from "../../mobile/src/assets/downtime.ts";
@@ -105,7 +106,7 @@ async function outage(
       over: Record<string, Json> = {},
     ) => p.command(who, id, await body(id, failed, reason, over)),
     /** A phone that can lose the reply to what it sends. */
-    boss: async (who: Boss) => {
+    boss: async (who: Boss, madeAt?: string) => {
       let lose = false;
       const device = await h.device(
         p.people[who].id,
@@ -113,7 +114,17 @@ async function outage(
         (t) => ({
           ...t,
           push: async (request: Parameters<Transport["push"]>[0]) => {
-            const reply = await t.push(request);
+            const reply = await t.push(
+              madeAt
+                ? {
+                    ...request,
+                    changes: request.changes.map((change) => ({
+                      ...change,
+                      made_at: madeAt,
+                    })),
+                  }
+                : request,
+            );
             if (lose) throw new Error("the reply was lost");
             return reply;
           },
@@ -215,6 +226,84 @@ describe("two Supervisors who correct one outage with no signal", () => {
         assert.ok(failed_ruling.by_name);
       }
     });
+
+  it("reopens a dispute when the same Supervisor corrects B at the same device time", async () => {
+    const s = await outage();
+    const at = ago(1);
+    const b = await s.boss("supervisor", at);
+    await b.correct(s.b, "yes", "The bearing seized");
+    await b.sync();
+    const first = await s.seen(s.b);
+    const a = await s.boss("deputy");
+    await a.correct(s.a, "yes", "Checked both reports", { evidence: first });
+    await a.sync();
+    assert.deepEqual(await s.counts(), FAILED);
+    assert.equal((await s.of(s.b)).failed_settled_by, s.a);
+
+    await b.correct(s.b, "no", "The belt upstream stopped");
+    await b.lost();
+    const revised = await s.of(s.b);
+    await b.sync();
+    assert.equal((await s.row(s.b)).version, 3);
+    assert.deepEqual(await s.counts(), DISPUTED);
+    assert.equal(revised.failed_settled_by, null);
+    assert.equal(revised.failed_ruling.at, at);
+    assert.equal(revised.failed_ruling.reason, "The belt upstream stopped");
+    assert.notEqual(revised.failed_revision, first[0]?.revision);
+    assert.deepEqual(await s.of(s.b), revised);
+    const stale = await s.correct("deputy", s.a, "yes", "Old evidence", {
+      evidence: first,
+    });
+    assert.deepEqual(
+      [stale.status, stale.body],
+      [409, { error: "downtime_changed" }],
+    );
+    // The same correction under a new change ID has its own revision too.
+    await b.correct(s.b, "no", "The belt upstream stopped");
+    await b.sync();
+    assert.notEqual((await s.of(s.b)).failed_revision, revised.failed_revision);
+    const { rows } = await h.pool.query(
+      `SELECT after_value ->> 'correction_reason' AS reason
+       FROM audit_entry WHERE table_name = 'asset_downtime' AND record_id = $1
+         AND after_value #> '{answered,failed,corrected}' = 'true' ORDER BY sync_seq`,
+      [s.b],
+    );
+    assert.deepEqual(
+      rows.map((row) => row.reason),
+      [
+        "The bearing seized",
+        "The belt upstream stopped",
+        "The belt upstream stopped",
+      ],
+    );
+  });
+
+  it("reads a repeated stamp from before 0273 without taking a later time edit's reason", async () => {
+    const s = await outage();
+    const at = ago(1);
+    // Older writers left no pointer to the correction's version.
+    const old = (failed: string, reason: string) =>
+      withActor(h.pool, s.people.supervisor.id, (tx) =>
+        updateRecord(tx, "asset_downtime", s.b, {
+          failed,
+          answered: { failed: { at, corrected: true } },
+          correction_reason: reason,
+        }),
+      );
+    await old("yes", "Seized");
+    const previous = await s.of(s.b);
+    await old("no", "Supply stopped");
+    const changed = await s.of(s.b);
+    assert.notEqual(changed.failed_revision, previous.failed_revision);
+    assert.equal(changed.failed_ruling.reason, "Supply stopped");
+    const edit = await s.correct("supervisor", s.b, null, "Earlier end", {
+      restarted_at: ago(8),
+    });
+    assert.equal(edit.status, 200, edit.text);
+    const current = await s.of(s.b);
+    assert.equal(current.failed_revision, changed.failed_revision);
+    assert.equal(current.failed_ruling.reason, "Supply stopped");
+  });
 
   it("is settled when they agree", async () => {
     for (const [failed, counts] of [

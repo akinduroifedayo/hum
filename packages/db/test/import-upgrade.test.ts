@@ -487,6 +487,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0267_work_under_way_lock.sql",
     "0268_stop_answer_reports.sql",
     "0272_stop_rulings.sql",
+    "0273_stop_correction_version.sql",
   ]);
 });
 

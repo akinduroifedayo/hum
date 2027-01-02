@@ -2300,6 +2300,7 @@ for (const [made, before, missing, also] of [
   ],
   ["before each answer named its report", "0268_", [STOP_ANSWERS]],
   ["before a correction said what it knew of", "0272_", []],
+  ["before the stop stored its correction version", "0273_", []],
   ["today", "9999_", []],
 ] as [string, string, string[], string?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
@@ -2445,7 +2446,7 @@ for (const [made, before, missing, also] of [
       ).rows;
     const kept = await said(h.app);
     const { rowCount: informed } = await h.app.query(
-      "SELECT 1 FROM asset_downtime WHERE failed_evidence IS NOT NULL",
+      "SELECT 1 FROM asset_downtime WHERE failed_evidence IS NOT NULL OR failed_correction_version IS NOT NULL",
     );
     assert.equal(informed, 0, "nothing says it knew of another");
     if (answers) assert.deepEqual(kept, await said(source.app));

@@ -26,6 +26,7 @@ const STOP_ANSWERS = [
   "0262_stop_classification.sql",
   "0268_stop_answer_reports.sql",
   "0272_stop_rulings.sql",
+  "0273_stop_correction_version.sql",
 ];
 /** What a stop from before both says. */
 const BEFORE_STOPS = {
@@ -36,6 +37,7 @@ const BEFORE_STOPS = {
   component: null,
   answered: {},
   failed_evidence: null,
+  failed_correction_version: null,
 };
 const TABLES = [
   "pm_coverage_exception",
