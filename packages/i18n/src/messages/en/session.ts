@@ -725,6 +725,7 @@ export const session = {
   "session.audit.display.reading": "Reading",
   "session.audit.display.note": "Note",
   "session.audit.display.linkedWorkOrder": "Linked work order",
+  "session.audit.display.temporaryFixReason": "Reason",
   "session.labels.pdfTitle": "Hum QR labels",
   "session.work-order-priority.targetText.hours": {
     one: "{count} hour",
@@ -886,6 +887,31 @@ export const session = {
   "session.ask.before": "It was {count} on {at}.",
   "session.ask.noHistory":
     "Hum has no complete record for {at}, so it can’t compare.",
+  "session.ask.question.selection": "What is selected?",
+  "session.ask.question.clear": "Clear the filters",
+  "session.ask.selection.filter": "{field} “{name}”",
+  "session.ask.selection.filters":
+    "This conversation is filtered by {filters}.",
+  "session.ask.selection.whole":
+    "No filters are on in this conversation, so it covers the whole Backlog.",
+  "session.ask.selection.cleared":
+    "Clearing filters here doesn’t change the filters on the page.",
+  "session.ask.selection.live": "Hum reads Backlog as it is each time you ask.",
+  "session.ask.selection.dated":
+    "This conversation stays on that date and time. Later changes don’t show.",
+  "session.ask.selection.leftOut": {
+    one: "{count} more work order in Backlog doesn’t match the filters.",
+    other: "{count} more work orders in Backlog don’t match the filters.",
+  },
+  "session.ask.selection.estimated":
+    "Every matching work order has a complete estimate.",
+  "session.ask.selection.missing": {
+    one: "{count} of the matching work orders has no complete estimate. It is in the count but adds no labour hours.",
+    other:
+      "{count} of the matching work orders have no complete estimate. They are in the count but add no labour hours.",
+  },
+  "session.ask.selection.outside":
+    "Backlog itself leaves out work that is Requested, Scheduled with a day and shift, In progress, On hold, Complete, Closed or Cancelled.",
   "session.ask.draft":
     "You asked for a follow-up to {source}. Nothing is created until you review and save it.",
   "session.ask.draftHelp":
@@ -1865,6 +1891,26 @@ export const session = {
   "session.week-draft.blocked": {
     one: "{count} placement needs changes",
     other: "{count} placements need changes",
+  },
+  "session.week-draft.rejected.title": "Placements not used · {count}",
+  "session.week-draft.rejected.row": "Row {row} of Hum’s draft",
+  "session.week-draft.rejected.unreadable": "Missing or unreadable details",
+  "session.week-draft.rejected.unknownWork":
+    "No matching work order at this site",
+  "session.week-draft.rejected.notWaiting": "Not waiting in the backlog",
+  "session.week-draft.rejected.outsideWeek": "Day outside this week",
+  "session.week-draft.rejected.unknownShift":
+    "No matching shift or crew at this site",
+  "session.week-draft.rejected.repeated": "Repeats another placement",
+  "session.week-draft.rejected.more": {
+    one: "{count} more couldn’t be used.",
+    other: "{count} more couldn’t be used.",
+  },
+  "session.week-draft.rejected.left": "Placement not used · {reason}",
+  "session.week-draft.rejected.all": {
+    one: "The {count} placement Hum drafted couldn’t be used. Nothing changed on the week, and planning by hand still works.",
+    other:
+      "None of the {count} placements Hum drafted could be used. Nothing changed on the week, and planning by hand still works.",
   },
   "session.planner-week.unestimatedWork": {
     one: "{count} job without an estimate",

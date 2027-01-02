@@ -2,6 +2,8 @@ import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import {
   type AppRequestSender,
+  askBacklogScope,
+  askBacklogView,
   type BacklogFilters,
   backlogCopy,
   can,
@@ -1768,6 +1770,7 @@ function Frame({
   }, [complianceOpen]);
   const readsBacklog = backlog !== null;
   const backlogOpen = readsBacklog && backlogSite === site.id;
+  useComplianceStore(backlogOpen ? backlogChange : null);
   useEffect(() => {
     setBacklogSite((was) => (readsBacklog && was === site.id ? was : null));
   }, [readsBacklog, site.id]);
@@ -2635,6 +2638,14 @@ function Frame({
   }, [weekHere, askSession]);
   const firstWeekOpen =
     weekHere && firstWeekIn?.siteId === site.id && !firstWeekIn.away;
+  const backlogRange = backlogOpen ? backlogChange?.range() : null;
+  const backlogBeforeDate = backlogOpen
+    ? backlogChange?.read().saved?.value.before
+    : null;
+  const backlogForAsk = askBacklogView(
+    backlog?.view() ?? openingBacklogView,
+    backlog?.read().saved?.value.orders ?? [],
+  );
   const pageScope = askScopeHere({
     order: openOrderId,
     pmAsset: shownPm?.asset_id,
@@ -2643,6 +2654,17 @@ function Frame({
       : reportOpen || tab === "reports"
         ? "reports"
         : null,
+    backlog: backlogOpen
+      ? askBacklogScope(
+          backlogForAsk,
+          backlogRange ?? {
+            from:
+              backlogBeforeDate?.state === "available"
+                ? backlogBeforeDate.as_of
+                : null,
+          },
+        )
+      : undefined,
     filters: customOpen
       ? undefined
       : complianceOpen
@@ -2934,7 +2956,11 @@ function Frame({
                   ? (dates) => {
                       ask.setTyped("");
                       ask.session.start(
-                        askBacklogChange(dates, backlog.view().filters),
+                        askBacklogChange(
+                          dates,
+                          backlogForAsk.filters,
+                          backlogForAsk,
+                        ),
                       );
                     }
                   : undefined

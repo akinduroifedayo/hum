@@ -59,7 +59,7 @@ const drawn: Record<string, RegExp[]> = {
   "reports/custom-report-model.ts": [/by: order\.title_by/],
   "requests/RequestsSection.tsx": [/by=\{w\.title_by\}/],
   "work-orders/DraftWeekSheet.tsx": [
-    /<WordsBy by=\{l\.order\.title_by\}/,
+    /creditedWords\(title, order\?\.title_by\)/,
     /<WordsBy by=\{title_by\}/,
     /<WordsBy by=\{order\?\.title_by\}/,
   ],

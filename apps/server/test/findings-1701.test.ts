@@ -16,6 +16,7 @@ import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
 import {
   type Device,
   noCloseOutRequired,
+  noonZone,
   readyToSchedule,
   type SyncHarness,
   startSyncHarness,
@@ -33,6 +34,8 @@ let skew = 0;
 let lines = 0;
 const people = new Map<string, { id: string; token: string }>();
 const now = () => Date.now() + skew;
+// A PM schedules by its site's own day, so the site keeps one day for the whole run.
+const ZONE = noonZone();
 
 // biome-ignore lint/suspicious/noExplicitAny: the helper exercises several HTTP response shapes
 type Answer = Record<string, any>;
@@ -160,7 +163,7 @@ async function walk() {
       location_id: line,
       title: `${name} weekly round`,
       interval_days: 7,
-      start_on: dayIn("UTC", new Date(now() - 7 * 86_400_000)),
+      start_on: dayIn(ZONE, new Date(now() - 7 * 86_400_000)),
       lead_days: 4,
       checkpoints: [
         {
@@ -335,7 +338,7 @@ const byStep = (all: ChecklistFinding[], step: string) => {
 
 before(async () => {
   h = await startSyncHarness({ now });
-  site = (await h.createSite("Sample Works", [])).id;
+  site = (await h.createSite("Sample Works", [], [], ZONE)).id;
   otherSite = (await h.createSite("Sample Mill", [])).id;
   await noCloseOutRequired(h.appPool, site);
   await noCloseOutRequired(h.appPool, otherSite);

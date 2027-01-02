@@ -782,6 +782,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "organisation_id",
           "agent_id",
           "key_hash",
+          "fixed_reading_only",
           "last_four",
           "revoked_at",
           "revoked_by",
@@ -2496,6 +2497,31 @@ export const AUDIT_COLUMNS = perLanguage(
         decided_at: siteTime(
           t(
             "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.decided_at",
+          ),
+        ),
+      },
+      temporary_fix_record: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "round",
+          // The entry's title says what was said.
+          "kind",
+          "answer",
+          "repair_round",
+          "replaces",
+          "decided_by_name",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        repair_id: reference(auditDisplayWords.linkedWorkOrder),
+        reason: literal(auditDisplayWords.temporaryFixReason),
+        decided_at: siteTime(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.temporary_fix_record.decided_at",
           ),
         ),
       },

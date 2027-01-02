@@ -135,6 +135,7 @@ export async function settle(
     "login",
     "agent",
     "agent_key",
+    "fixed_reading_approval",
     "hum_event",
     "mail_delivery",
     "audit_export",
@@ -171,6 +172,10 @@ export async function settle(
   );
   await c.query(
     "UPDATE agent_key SET revoked_at=now(),revoked_by=$1 WHERE revoked_at IS NULL",
+    [person],
+  );
+  await c.query(
+    "UPDATE fixed_reading_approval SET revoked_at=now(),revoked_by=$1 WHERE revoked_at IS NULL",
     [person],
   );
   await c.query(`

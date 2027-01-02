@@ -43,6 +43,7 @@ test("settlement only changes pending work and active credentials", async (t) =>
     ],
     agent: ["read_only_at", [], [null, past]],
     agent_key: ["revoked_at", [null], [past]],
+    fixed_reading_approval: ["revoked_at", [null], [past]],
     hum_event: ["dispatched_at", [null], [past]],
     mail_delivery: [
       "outcome",
@@ -192,13 +193,13 @@ test("settlement only changes pending work and active credentials", async (t) =>
 // Every newly exported table must explicitly opt in to history-only replay
 // or decide how to disable credentials, automation and outbound activity.
 test("every exported kind has a restore decision", () => {
-  const settled = `webhook webhook_delivery machine_feed agent agent_key agent_proposal audit_export closeout_draft hum_event login mail_delivery
+  const settled = `webhook webhook_delivery machine_feed agent agent_key fixed_reading_approval agent_proposal audit_export closeout_draft hum_event login mail_delivery
  pm_interval_look report_export report_run report_schedule request restore_off site_ai_setting site_mail_setting sync_conflict time_sheet_export`;
   const history = `site_webhook_setting webhook_try agent_grant approval_rule asset asset_downtime asset_event asset_part asset_type asset_type_part
 audit_entry automation_rule automation_rule_draft_decision automation_rule_run backlog_insight_dismissal backlog_view chart_insight_dismissal
 checklist_finding_response checklist_result checklist_signoff checklist_step checklist_template checkpoint_result
 closeout_ai_field comment comment_version document document_note document_part
-document_version equipment_flag equipment_flag_photo first_week_list home_default home_filter home_layout
+document_version equipment_flag equipment_flag_photo first_week_list fixed_reading_event home_default home_filter home_layout
 home_layout_name home_pin home_start_choice home_starting_layout import_batch import_batch_kept import_batch_missing import_batch_refresh import_batch_row import_matches import_person import_proposal_decision import_proposal_set label_print labour_rate
 location machine_event machine_event_repeat machine_mapping machine_signal media media_part meter meter_decision meter_reading notification
 notification_item organisation part part_bin part_bin_count part_bin_count_movement
@@ -217,7 +218,7 @@ report_snapshot_reader report_template report_view request_email request_suggest
 serial_spare_action serial_spare_repair_cycle sign_in_failure site site_closeout_setting
 site_crew site_guest site_hold_reasons site_labour_setting site_member
 site_notification_setting site_other_cost_setting site_priority_setting site_shift
-stop_observation storeroom storeroom_bin sync_change sync_era time_category_multiplier vendor work_order
+stop_observation storeroom storeroom_bin sync_change sync_era temporary_fix_record time_category_multiplier vendor work_order
 work_order_approval work_order_approval_decision work_order_approval_told
 work_order_bin_count_assignment work_order_checkpoint work_order_closeout
 work_order_event work_order_hold work_order_import work_order_import_undo work_order_other_cost work_order_part_fill work_order_part_pick
@@ -237,8 +238,24 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "994", tables: "182" }],
+    [{ triggers: "1005", tables: "184" }],
   );
+  const approvalTriggers = await h.owner.query<{ tgname: string }>(`
+    SELECT tgname FROM pg_trigger WHERE NOT tgisinternal
+      AND tgrelid = 'fixed_reading_approval'::regclass ORDER BY tgname`);
+  assert.deepEqual(
+    approvalTriggers.rows.map((r) => r.tgname),
+    [
+      "hum_a_fixed_reading_approval_rules",
+      "hum_record_audit",
+      "hum_record_no_delete",
+      "hum_record_no_truncate",
+      "hum_record_stamp",
+    ],
+  );
+  const eventTriggers = await h.owner.query(`
+    SELECT 1 FROM pg_trigger WHERE NOT tgisinternal AND tgrelid = 'fixed_reading_event'::regclass`);
+  assert.equal(eventTriggers.rowCount, 0);
   for (const name of [
     "hum_undone_link()",
     "hum_agent_proposal_comment()",

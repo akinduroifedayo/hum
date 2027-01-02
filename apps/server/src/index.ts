@@ -46,6 +46,7 @@ import { sweepDueWork } from "./due-work.ts";
 import { withoutContents } from "./event-readers.ts";
 import { createFirstWeekService } from "./first-week.ts";
 import { createFirstWeekSuggestions } from "./first-week-suggestion.ts";
+import { createFixedReadings } from "./fixed-readings.ts";
 import { createFlagsService } from "./flags.ts";
 import { createFullExports } from "./full-exports.ts";
 import { createHomeDefaultsService } from "./home-defaults.ts";
@@ -85,6 +86,7 @@ import {
   createOrganisationLogos,
   type OrganisationLogos,
 } from "./organisation-logos.ts";
+import { createOutsideWritePreview } from "./outside-write-preview.ts";
 import { createPartMovementsService } from "./part-movements.ts";
 import { createPartTransfersService } from "./part-transfers.ts";
 import { createPartsService } from "./parts.ts";
@@ -625,6 +627,8 @@ const services = databaseUrl
       machineFeeds: createMachineFeeds({ pool }),
       machineIngest: createMachineIngest({ pool }),
       push,
+      outsideWritePreview: createOutsideWritePreview({ pool }),
+      fixedReadings: createFixedReadings({ pool }),
       agents: createAgentsService({
         pool,
         callsPerMinute: agentCallsPerMinute,

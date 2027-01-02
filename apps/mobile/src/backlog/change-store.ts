@@ -31,6 +31,7 @@ export interface BacklogChangeStore
   compare(dates: BacklogRange, view: BacklogChangeView): void;
   /** Goes back to comparing with today. */
   compareNow(): void;
+  range(): BacklogRange | null;
   dismiss(): Promise<void>;
   setHidden(hidden: boolean): Promise<void>;
   /** Takes a choice Hum saved from Home's Insight. */
@@ -103,6 +104,7 @@ export function backlogChangeStore({
   return {
     ...base,
     read,
+    range: () => range,
     close: () => {
       closed = true;
       base.close();

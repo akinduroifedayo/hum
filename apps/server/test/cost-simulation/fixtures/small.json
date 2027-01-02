@@ -1,0 +1,282 @@
+{
+  "simulated": true,
+  "name": "Small",
+  "about": "One plant, 12 people, 80 assets. Invented.",
+  "seed": 1825,
+  "aiEnabled": true,
+  "monthlyLimit": null,
+  "priority": [
+    "activeWork",
+    "investigations",
+    "proactive",
+    "background",
+    "evaluation"
+  ],
+  "rates": {
+    "textBlock": 0.02,
+    "speechMinute": 0.06,
+    "page": 0.03,
+    "lookup": 0.001,
+    "storedGbMonth": 0.5,
+    "fixedPerMonth": 80
+  },
+  "manual": {
+    "tasksPerMonth": 2400,
+    "seconds": {
+      "median": 95,
+      "p95": 240
+    }
+  },
+  "workloads": {
+    "chat": {
+      "tasksPerMonth": 900,
+      "perAttempt": {
+        "textBlocks": 3,
+        "speechMinutes": 0,
+        "pages": 0,
+        "lookups": 2
+      },
+      "seconds": {
+        "median": 1.4,
+        "p95": 3.4
+      },
+      "busyRate": 0.02,
+      "lostRate": 0.002,
+      "unusableRate": 0.02,
+      "retries": {
+        "max": 2,
+        "firstWaitSeconds": 0.5
+      },
+      "fallback": {
+        "qualified": true,
+        "busyRate": 0.02,
+        "timeMultiplier": 1.4,
+        "costMultiplier": 1.3
+      },
+      "stored": {
+        "mbPerTask": 0.02,
+        "keptMonths": 12
+      }
+    },
+    "documentAnswers": {
+      "tasksPerMonth": 220,
+      "perAttempt": {
+        "textBlocks": 8,
+        "speechMinutes": 0,
+        "pages": 6,
+        "lookups": 4
+      },
+      "seconds": {
+        "median": 4.2,
+        "p95": 8.6
+      },
+      "busyRate": 0.03,
+      "lostRate": 0.003,
+      "unusableRate": 0.04,
+      "retries": {
+        "max": 2,
+        "firstWaitSeconds": 1
+      },
+      "fallback": {
+        "qualified": true,
+        "busyRate": 0.03,
+        "timeMultiplier": 1.5,
+        "costMultiplier": 1.6
+      },
+      "stored": {
+        "mbPerTask": 0.1,
+        "keptMonths": 12
+      }
+    },
+    "voice": {
+      "tasksPerMonth": 340,
+      "perAttempt": {
+        "textBlocks": 3,
+        "speechMinutes": 2.5,
+        "pages": 0,
+        "lookups": 1
+      },
+      "seconds": {
+        "median": 6,
+        "p95": 15
+      },
+      "busyRate": 0.03,
+      "lostRate": 0.004,
+      "unusableRate": 0.03,
+      "retries": {
+        "max": 2,
+        "firstWaitSeconds": 1
+      },
+      "fallback": null,
+      "stored": {
+        "mbPerTask": 3,
+        "keptMonths": 6
+      }
+    },
+    "retrieval": {
+      "tasksPerMonth": 1500,
+      "perAttempt": {
+        "textBlocks": 0,
+        "speechMinutes": 0,
+        "pages": 0,
+        "lookups": 6
+      },
+      "seconds": {
+        "median": 0.25,
+        "p95": 0.7
+      },
+      "busyRate": 0.005,
+      "lostRate": 0.0005,
+      "unusableRate": 0.005,
+      "retries": {
+        "max": 1,
+        "firstWaitSeconds": 0.1
+      },
+      "fallback": null,
+      "stored": {
+        "mbPerTask": 0,
+        "keptMonths": 0
+      }
+    },
+    "investigations": {
+      "tasksPerMonth": 25,
+      "perAttempt": {
+        "textBlocks": 60,
+        "speechMinutes": 0,
+        "pages": 20,
+        "lookups": 80
+      },
+      "seconds": {
+        "median": 75,
+        "p95": 210
+      },
+      "busyRate": 0.04,
+      "lostRate": 0.01,
+      "unusableRate": 0.08,
+      "retries": {
+        "max": 3,
+        "firstWaitSeconds": 5
+      },
+      "fallback": {
+        "qualified": false,
+        "busyRate": 0.05,
+        "timeMultiplier": 1.2,
+        "costMultiplier": 0.5
+      },
+      "stored": {
+        "mbPerTask": 0.5,
+        "keptMonths": 24
+      }
+    },
+    "monitoring": {
+      "tasksPerMonth": 620,
+      "perAttempt": {
+        "textBlocks": 2,
+        "speechMinutes": 0,
+        "pages": 0,
+        "lookups": 12
+      },
+      "seconds": {
+        "median": 5,
+        "p95": 14
+      },
+      "busyRate": 0.02,
+      "lostRate": 0.002,
+      "unusableRate": 0.03,
+      "retries": {
+        "max": 3,
+        "firstWaitSeconds": 10
+      },
+      "fallback": null,
+      "stored": {
+        "mbPerTask": 0.01,
+        "keptMonths": 6
+      }
+    },
+    "documentReading": {
+      "tasksPerMonth": 30,
+      "perAttempt": {
+        "textBlocks": 40,
+        "speechMinutes": 0,
+        "pages": 45,
+        "lookups": 0
+      },
+      "seconds": {
+        "median": 50,
+        "p95": 160
+      },
+      "busyRate": 0.03,
+      "lostRate": 0.005,
+      "unusableRate": 0.05,
+      "retries": {
+        "max": 3,
+        "firstWaitSeconds": 10
+      },
+      "fallback": {
+        "qualified": true,
+        "busyRate": 0.05,
+        "timeMultiplier": 1.5,
+        "costMultiplier": 1.4
+      },
+      "stored": {
+        "mbPerTask": 12,
+        "keptMonths": 36
+      }
+    },
+    "classification": {
+      "tasksPerMonth": 700,
+      "perAttempt": {
+        "textBlocks": 1,
+        "speechMinutes": 0,
+        "pages": 0,
+        "lookups": 1
+      },
+      "seconds": {
+        "median": 0.8,
+        "p95": 2
+      },
+      "busyRate": 0.02,
+      "lostRate": 0.001,
+      "unusableRate": 0.02,
+      "retries": {
+        "max": 2,
+        "firstWaitSeconds": 2
+      },
+      "fallback": {
+        "qualified": true,
+        "busyRate": 0.02,
+        "timeMultiplier": 1.3,
+        "costMultiplier": 1.5
+      },
+      "stored": {
+        "mbPerTask": 0,
+        "keptMonths": 0
+      }
+    },
+    "evaluation": {
+      "tasksPerMonth": 300,
+      "perAttempt": {
+        "textBlocks": 6,
+        "speechMinutes": 0.2,
+        "pages": 2,
+        "lookups": 4
+      },
+      "seconds": {
+        "median": 3.5,
+        "p95": 9
+      },
+      "busyRate": 0.02,
+      "lostRate": 0.002,
+      "unusableRate": 0.06,
+      "retries": {
+        "max": 1,
+        "firstWaitSeconds": 2
+      },
+      "fallback": null,
+      "stored": {
+        "mbPerTask": 0.05,
+        "keptMonths": 12
+      }
+    }
+  }
+}
