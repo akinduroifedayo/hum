@@ -77,15 +77,20 @@ export async function everyKindOfProposal(
     }),
   );
   const note = randomUUID();
-  await withActor(h.appPool, agent, (tx) =>
-    applyComment(tx, {
-      id: note,
-      site,
-      madeAt: null,
-      offline: false,
-      fields: { work_order_id: order, body: "Seal is dry", mentions: [] },
-    }),
-  );
+  const obsolete = randomUUID();
+  await withActor(h.appPool, agent, async (tx) => {
+    for (const [id, body] of [
+      [note, "Seal is dry"],
+      [obsolete, "Duplicate guard note"],
+    ] as const)
+      await applyComment(tx, {
+        id,
+        site,
+        madeAt: null,
+        offline: false,
+        fields: { work_order_id: order, body, mentions: [] },
+      });
+  });
   const at = `/api/sites/${site}`;
   const work = { asset_id: asset, location_id: null, work_type: "corrective" };
   const ask = async (
@@ -162,6 +167,13 @@ export async function everyKindOfProposal(
       "PATCH",
       `/api/work-orders/${order}/comments/${note}`,
       { body: "Seal is dry and cracked", mentions: [] },
+    ),
+    comment_withdraw: await ask(
+      "work_order",
+      order,
+      "POST",
+      `/api/work-orders/${order}/comments/${obsolete}/withdraw`,
+      {},
     ),
     status_move: await ask(
       "work_order",
