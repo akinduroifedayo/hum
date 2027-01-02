@@ -234,7 +234,7 @@ describe("what the phone asks Hum for", () => {
     assert.deepEqual(
       sent,
       Array(3).fill(
-        "meter_reading,comment,comment_edit,status_move,request_create",
+        "meter_reading,comment,comment_edit,comment_withdraw,status_move,request_create",
       ),
     );
   });

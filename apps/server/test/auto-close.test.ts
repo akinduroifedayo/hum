@@ -12,7 +12,11 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
-import { AUTO_CLOSE_ACTOR, closeIfAutomatic } from "../src/close-out.ts";
+import {
+  AUTO_CLOSE_ACTOR,
+  closeIfAutomatic,
+  NO_DRAFTING,
+} from "../src/close-out.ts";
 import {
   closeOutRuleAt,
   readyToSchedule,
@@ -322,7 +326,7 @@ test("Complete with the close-out confirmed closes at once, as Hum, with the rea
   // A repeat does nothing; Closed and Cancelled work is never closed again.
   assert.equal(
     await withActor(s.h.pool, s.id("Supervisor"), (tx) =>
-      closeIfAutomatic(tx, wo),
+      closeIfAutomatic(tx, wo, NO_DRAFTING),
     ),
     false,
   );
@@ -338,7 +342,7 @@ test("a work type not set to close automatically stays Complete", async (t) => {
   assert.equal(done.body.work_order?.status, "complete");
   assert.equal(
     await withActor(s.h.pool, s.id("Supervisor"), (tx) =>
-      closeIfAutomatic(tx, wo),
+      closeIfAutomatic(tx, wo, NO_DRAFTING),
     ),
     false,
   );
@@ -356,7 +360,9 @@ test("with Checklist required, work with no checklist stays Complete until one i
     close_automatically: true,
   });
   const auto = () =>
-    withActor(s.h.pool, s.id("Supervisor"), (tx) => closeIfAutomatic(tx, wo));
+    withActor(s.h.pool, s.id("Supervisor"), (tx) =>
+      closeIfAutomatic(tx, wo, NO_DRAFTING),
+    );
   assert.equal(await auto(), false);
   assert.equal(await s.status(wo), "complete");
   const byHand = await s.call(

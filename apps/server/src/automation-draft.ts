@@ -15,7 +15,7 @@ import {
   type RuleDraftUnsettled,
   readNewAutomationRule,
 } from "@hum/session";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, isAiOff, stillUsable } from "./ai.ts";
 import {
   openInRule,
   readRuleDraftAnswer,
@@ -194,6 +194,13 @@ export function createRuleDrafts({
         ? await rules.preview(person, site, { event, conditions, actions })
         : null;
       if (preview && "error" in preview) return preview;
+      // AI may have gone off while Hum worked out the preview.
+      const still = await stillUsable(sent);
+      if (!still.sent)
+        return {
+          kind: "none",
+          reason: isAiOff(still) ? "ai_off" : "unavailable",
+        };
       return {
         kind: "draft",
         proof,

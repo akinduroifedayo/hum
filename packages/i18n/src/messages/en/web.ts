@@ -4677,8 +4677,8 @@ export const web = {
   "web.triage-copy.triageCopy.mergeInto": "Merge into {code}",
   "web.triage-copy.triageCopy.mergePair": "Merge 2 requests into {code}",
   "web.triage-copy.triageCopy.mergeRelated": "Also merge the {at} request",
-  "web.triage-copy.triageCopy.relatedUnavailable":
-    "The related request is no longer waiting. You can still merge this request.",
+  "web.triage-copy.triageCopy.jointMergeUnavailable":
+    "You can’t merge the two requests together. You can still merge this request.",
   "web.triage-copy.triageCopy.pickTarget": "Pick the work order to merge into.",
   "web.triage-copy.triageCopy.rejectTitle": "Reject the request",
   "web.triage-copy.triageCopy.reasonLabel": "Reason the requester sees",
@@ -13086,6 +13086,7 @@ export const web = {
   "web.machineFeeds.audit.words": "Values",
   "web.machineFeeds.audit.version": "Setup version",
   "web.machineFeeds.audit.approved": "Version turned on",
+  "web.machineFeeds.audit.heartbeat": "Heartbeat expected, in seconds",
   "web.webhooks.leave":
     "Leaving discards what you typed for webhooks at {site}, and any signing secret you haven’t copied.",
   "web.webhooks.state.on": "On",

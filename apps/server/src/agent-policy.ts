@@ -77,6 +77,8 @@ export const WRITES_ALLOWED = [
   "POST /api/sites/:siteId/machine-events/:feedId",
   // i18n-ignore: a route; an integration sends test events, which reach no record (#1735)
   "POST /api/sites/:siteId/machine-events/:feedId/test",
+  // i18n-ignore: a route; an integration shows its sender is there, once an Admin turned the feed on (#1737)
+  "POST /api/sites/:siteId/machine-events/:feedId/heartbeat",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
 ] as const;
@@ -103,9 +105,10 @@ export type GrantCheck = keyof typeof GRANT_CHECKS;
 /**
  * The checks where a grant stops counting once an install reviews outside
  * writes (#1792), so the write waits for a person. Off on every install until
- * #1807. Each review ticket adds its own: #1805 added these.
+ * #1807.
  */
 export const REVIEWED_CHECKS: ReadonlySet<GrantCheck> = new Set<GrantCheck>([
+  "work_order_comment",
   "new_asset_or_location",
   "asset_or_location_fields",
   "meter_reading",
@@ -180,6 +183,8 @@ const NO_REQUEST_ID: ReadonlySet<string> = new Set([
   "POST /api/sites/:siteId/machine-events/:feedId",
   // i18n-ignore: a route; a test is never saved as an event
   "POST /api/sites/:siteId/machine-events/:feedId/test",
+  // i18n-ignore: a route; a heartbeat sent again moves nothing, and each period carries its own ID (#1737)
+  "POST /api/sites/:siteId/machine-events/:feedId/heartbeat",
   // i18n-ignore: a route; each tool call inside it carries its own
   "POST /api/mcp",
 ]);

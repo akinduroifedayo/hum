@@ -40,6 +40,7 @@ import {
   planFields,
   requestDescriptionProblem,
   seesCommentHistory,
+  type TemporaryFixRefusal,
   type TitleBy,
   titleProblem,
   validEstimatedCost,
@@ -78,6 +79,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { raisedForGuest, withRaisedBy } from "./agent-fields.ts";
+import { holdAiSettings } from "./ai.ts";
 import {
   type DowntimeError,
   insertAssetDowntime,
@@ -97,10 +99,12 @@ import {
   workOrderCreateAction,
 } from "./checklists.ts";
 import {
+  acceptsDraft,
   type CloseOutDrafting,
   checkCloseOutEdit,
   NO_DRAFTING,
 } from "./close-out.ts";
+import { hiddenDraftsAt } from "./close-out-draft.ts";
 import {
   applyComment,
   applyCommentVersion,
@@ -174,6 +178,11 @@ import {
   serialInspectionOrder,
   UUID_TEXT,
 } from "./sync/index.ts";
+import {
+  applyTemporaryFix,
+  arrivalOf,
+  temporaryFixOf,
+} from "./temporary-fixes.ts";
 import type { TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
@@ -372,16 +381,40 @@ function siteReaderCursorEpoch(
   handlesFlags: boolean,
   commentHistory: boolean,
   purchaseOrders: readonly string[],
+  hiddenDrafts: readonly string[],
 ): string {
   return epochOf(
-    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:labour-setting-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}${purchaseOrders.length ? `:purchase-comments:${purchaseOrders.join(",")}` : ""}`,
+    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:labour-setting-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}${purchaseOrders.length ? `:purchase-comments:${purchaseOrders.join(",")}` : ""}${hiddenDraftsView(hiddenDrafts)}`,
   );
 }
 
+/**
+ * The close-out drafts Hum hides (#1800), by id. Switching AI changes no
+ * draft's row, so a phone that holds one downloads the site again to lose it,
+ * and again to get it back.
+ */
+const hiddenDraftsView = (ids: readonly string[]) =>
+  ids.length ? `:hidden-drafts:${ids.join(",")}` : "";
+
 /** A guest's view (#176): the work orders assigned to them, by id. */
-function guestViewEpoch(epoch: string, assigned: string): string {
-  return epochOf(`${epoch}:guest-v4:${assigned}`);
+function guestViewEpoch(
+  epoch: string,
+  assigned: string,
+  hiddenDrafts: readonly string[],
+): string {
+  return epochOf(
+    `${epoch}:guest-v4:${assigned}${hiddenDraftsView(hiddenDrafts)}`,
+  );
 }
+
+/** Rows of a page without the drafts its reader may not see. */
+const withoutDrafts = <T extends { table_name: string; row: ServerRow }>(
+  rows: readonly T[],
+  hidden: readonly string[],
+) =>
+  rows.filter(
+    (r) => r.table_name !== "closeout_draft" || !hidden.includes(r.row.id),
+  );
 
 /**
  * A Requester's view (#287): their own requests and the work orders those
@@ -422,7 +455,8 @@ function commandRefusal(
     | WorkOrderCommandError
     | PmError
     | TriageCommandError
-    | TransferError,
+    | TransferError
+    | TemporaryFixRefusal,
 ): Receipt {
   switch (result.error) {
     case "not_found":
@@ -1142,6 +1176,8 @@ export function createSyncService({
       return checklistEntry(tx, who, entry, change, late);
     if (change.op === "create" && entry.table === "checklist_finding_response")
       return findingEntry(tx, who, change, late);
+    if (change.op === "create" && entry.table === "temporary_fix_record")
+      return temporaryFixEntry(tx, change, late);
     if (change.op === "create" && entry.table === "work_order_other_cost")
       return otherCostEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "asset_downtime") {
@@ -1443,6 +1479,31 @@ export function createSyncService({
   }
 
   /**
+   * What a phone says about a temporary fix (#1726): only ever added, judged
+   * by `applyTemporaryFix`. `late` is an accepted one, which reopens nothing.
+   */
+  async function temporaryFixEntry(
+    tx: ActorTx,
+    change: Change,
+    late: boolean,
+  ): Promise<Receipt> {
+    const command = temporaryFixOf(change);
+    if (!command) return refuse(change, "invalid", "bad_request");
+    const result = await applyTemporaryFix(tx, change.site_id, command, now, {
+      late,
+      madeAt: deviceTime(change.made_at),
+    });
+    if ("error" in result) return commandRefusal(change, result);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
    * An other cost from a device (#416, rule 5): only ever added, never a
    * clash, judged by `applyOtherCost`. One that arrives after Close or
    * Cancel waited in the review queue; `late` is an accepted one.
@@ -1604,6 +1665,11 @@ export function createSyncService({
           mayDo(held, "handleEquipmentFlag"),
           seesCommentHistory({ roles: heldList(held) }),
           orders,
+          await hiddenDraftsAt(
+            tx.client,
+            change.site_id,
+            await drafting(change.site_id, tx.client),
+          ),
         )
       );
     };
@@ -1715,6 +1781,13 @@ export function createSyncService({
         parsePartKitCommand(change.fields))
     )
       await lockPartReservations(tx, change.site_id);
+    // Before any record: both may rest on what AI proposed (#1800).
+    if (
+      entry.table === "work_order_closeout"
+        ? acceptsDraft(parsed.kind)
+        : entry.table === "request" && change.fields.suggestion_id !== undefined
+    )
+      await holdAiSettings(tx.client, change.site_id);
     const late = await lateness(tx, who, entry, change, author);
     if (late) {
       await actAs(tx, held, needs, {
@@ -3605,6 +3678,8 @@ export function createSyncService({
       return refuse(change, "invalid", "bad_comment_photos");
     if (entry.table === "part_movement")
       return syncPartMovement(tx, who, entry, change, author);
+    if (entry.table === "temporary_fix_record")
+      return syncTemporaryFix(tx, who, entry, change, author);
     if (entry.table === "serial_spare_action") {
       if (change.made_offline !== true) return refuse(change, "op_not_allowed");
       return syncSerialInspection(tx, who, entry, change, author);
@@ -3784,6 +3859,36 @@ export function createSyncService({
         : refuse(change, "change_id_taken");
 
     const late = await lateness(tx, who, entry, change, author);
+    return late
+      ? routeToReview(tx, who, entry, change, late)
+      : apply(tx, who, entry, change);
+  }
+
+  /**
+   * A statement about a temporary fix (#1726): kept now, or waiting for a
+   * supervisor when it is late. The phone's change has its own receipt under
+   * its `change_id`. The statement's is under its record's id, which
+   * `arrivalOf` and `applyTemporaryFix` let through once, so one sent in two
+   * changes, or by two routes, is one record or one entry.
+   */
+  async function syncTemporaryFix(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    author: Author,
+  ): Promise<Receipt> {
+    const command = temporaryFixOf(change);
+    if (!command) return refuse(change, "invalid", "bad_request");
+    const arrival = await arrivalOf(tx, change.site_id, command, now);
+    if ("error" in arrival) return commandRefusal(change, arrival);
+    if (arrival.arrived === "before")
+      return bareLate(change.change_id, arrival.review_id);
+    const late =
+      arrival.arrived === "kept"
+        ? null
+        : ((await lateness(tx, who, entry, change, author)) ??
+          (arrival.arrived === "late" ? arrival : null));
     return late
       ? routeToReview(tx, who, entry, change, late)
       : apply(tx, who, entry, change);
@@ -4458,6 +4563,7 @@ export function createSyncService({
     baseSeq: bigint,
     xmin: bigint,
     personId: string,
+    hiddenDrafts: readonly string[] = [],
   ): Promise<PullPage> {
     const res = await db.query<{
       table_name: string;
@@ -4486,7 +4592,10 @@ export function createSyncService({
           ? { txidFloor: cursor.txidFloor, after: last, nextTxidFloor }
           : { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null },
       ),
-      rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
+      rows: withoutDrafts(rows, hiddenDrafts).map((r) => ({
+        table: r.table_name,
+        row: r.row,
+      })),
       more,
     };
   }
@@ -4509,6 +4618,7 @@ export function createSyncService({
       handlesFlags: boolean;
       commentHistory: boolean;
       purchaseOrders: readonly string[];
+      hiddenDrafts: readonly string[];
     },
     photos: number,
   ): Promise<{ page: PullPage; photos: number }> {
@@ -4555,7 +4665,10 @@ export function createSyncService({
                 cursor
               : { txidFloor: cursor.txidFloor, after: last, nextTxidFloor },
         ),
-        rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
+        rows: withoutDrafts(rows, viewer.hiddenDrafts).map((r) => ({
+          table: r.table_name,
+          row: r.row,
+        })),
         more,
       },
       photos: photos - rows.filter((r) => r.table_name === PHOTO_TABLE).length,
@@ -4667,7 +4780,17 @@ export function createSyncService({
         );
         if (guestLogin.rowCount) {
           const site = guest.rows[0];
-          const guestEpoch = site ? guestViewEpoch(epoch, site.assigned) : "";
+          const drafts = !!site && (await drafting(site.site_id, client));
+          // Only their own work's: another draft is nothing to their phone.
+          const theirs = new Set(site?.assigned.split(","));
+          const hidden = site
+            ? (await hiddenDraftsAt(client, site.site_id, drafts)).filter(
+                (id) => theirs.has(id),
+              )
+            : [];
+          const guestEpoch = site
+            ? guestViewEpoch(epoch, site.assigned, hidden)
+            : "";
           const stale = [...cursors]
             .filter(([id, c]) => id !== site?.site_id || c.epoch !== guestEpoch)
             .map(([id]) => id);
@@ -4687,6 +4810,7 @@ export function createSyncService({
                   baseSeq,
                   xmin,
                   who.person_id,
+                  hidden,
                 ),
               ]
             : [];
@@ -4696,12 +4820,11 @@ export function createSyncService({
           );
           await client.query("COMMIT");
           const sites = site ? [site.site_id] : [];
-          const drafts = await Promise.all(sites.map((id) => drafting(id)));
           return {
             sites,
             pages,
             access: access.rows[0]?.access_generation ?? 0,
-            close_out_drafting: sites.filter((_, i) => drafts[i]),
+            close_out_drafting: drafts ? sites : [],
           };
         }
         const roles = await personRoles(client, who.person_id);
@@ -4750,6 +4873,16 @@ export function createSyncService({
             );
           }
         }
+        // In the same snapshot as the rows, so a phone never learns that AI is
+        // on or off at a site from another moment than what it holds there.
+        const draftsAt = new Set<string>();
+        const hiddenDrafts = new Map<string, readonly string[]>();
+        for (const site of sites) {
+          if (!readsSite(site)) continue;
+          const drafts = await drafting(site, client);
+          if (drafts) draftsAt.add(site);
+          hiddenDrafts.set(site, await hiddenDraftsAt(client, site, drafts));
+        }
         const siteEpoch = (site: string) =>
           requestsOnly(site)
             ? requesterViewEpoch(epoch, who.person_id, linked.get(site) ?? "")
@@ -4759,6 +4892,7 @@ export function createSyncService({
                 handlesFlags(site),
                 commentHistory(site),
                 purchaseOrders.get(site) ?? [],
+                hiddenDrafts.get(site) ?? [],
               );
         const foreign = [...cursors]
           .filter(([site, c]) => c.epoch !== siteEpoch(site))
@@ -4799,6 +4933,7 @@ export function createSyncService({
               handlesFlags: handlesFlags(site),
               commentHistory: commentHistory(site),
               purchaseOrders: purchaseOrders.get(site) ?? [],
+              hiddenDrafts: hiddenDrafts.get(site) ?? [],
             },
             photos,
           );
@@ -4810,15 +4945,12 @@ export function createSyncService({
           [who.person_id],
         );
         await client.query("COMMIT");
-        const drafts = await Promise.all(
-          sites.map((site) => readsSite(site) && drafting(site)),
-        );
         return {
           install_id: epoch,
           sites,
           pages,
           access: access.rows[0]?.access_generation ?? 0,
-          close_out_drafting: sites.filter((_, i) => drafts[i]),
+          close_out_drafting: sites.filter((site) => draftsAt.has(site)),
         };
       } catch (err) {
         await client.query("ROLLBACK").catch(() => {});

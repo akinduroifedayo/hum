@@ -55,7 +55,7 @@ function has(text, ...parts) {
     assert.ok(text.includes(part), `"${part}" is missing from:\n${text}`);
 }
 
-const EXPECTED_OPERATIONS = 676;
+const EXPECTED_OPERATIONS = 677;
 const NEXT_OPERATION = `OP-${EXPECTED_OPERATIONS + 1}`;
 
 const STATUS = "propose_work_order_status";
@@ -101,16 +101,16 @@ test("the inventory matches the code, entry for entry", () => {
       baseline: 670,
       basis: {
         route: 578,
-        "client or sync": 27,
+        "client or sync": 28,
         "derived or manual": 31,
         "target only": 40,
       },
       behavior: { untested: EXPECTED_OPERATIONS },
-      routes: 638,
-      routesExcluded: 23,
-      agents: { read: 167, person_only: 241, not_yet: 201, write_allowed: 29 },
-      sync: 75,
-      syncTables: 26,
+      routes: 641,
+      routesExcluded: 24,
+      agents: { read: 167, person_only: 243, not_yet: 201, write_allowed: 30 },
+      sync: 76,
+      syncTables: 27,
       clientRows: 98,
       tools: 165,
       moves: 10,

@@ -466,7 +466,7 @@ describe("agent proposals in the database (#572)", () => {
        FROM pg_constraint WHERE conname = 'agent_proposal_kind_check'`,
     );
     const others = kinds.map((k) => k.kind).filter((k) => k !== ask.kind);
-    assert.equal(others.length, 12);
+    assert.equal(others.length, 13);
     const links: Record<string, string[]> = {
       change: ["work_order_id"],
       priority: ["work_order_id"],
@@ -476,6 +476,7 @@ describe("agent proposals in the database (#572)", () => {
       meter_reading: ["meter_id", "asset_id"],
       comment: ["work_order_id"],
       comment_edit: ["work_order_id", "comment_id"],
+      comment_withdraw: ["work_order_id", "comment_id"],
       status_move: ["work_order_id"],
     };
     const client = await pool.connect();

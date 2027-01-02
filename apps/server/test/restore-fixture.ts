@@ -253,16 +253,27 @@ export function before0221(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "automation_rule_draft_decision");
 }
 
+/** What feed gaps added to machine feeds (#1737). */
+export const FEED_GAP_TABLES = [
+  "machine_heartbeat",
+  "machine_heartbeat_sent",
+  "machine_period",
+];
 /** What machine feeds added (#1735), each after what it names. */
 export const MACHINE_TABLES = [
+  ...FEED_GAP_TABLES,
   "machine_event_repeat",
   "machine_event",
   "machine_mapping",
   "machine_signal",
   "machine_feed",
 ];
-const MACHINE_FEEDS = "0259_machine_feeds.sql";
-const FIXED_READING_APPROVAL = "0269_fixed_reading_approval.sql";
+const MACHINE_MIGRATIONS = [
+  "0259_machine_feeds.sql",
+  "0263_machine_feed_gaps.sql",
+  "0270_machine_heartbeat_memory.sql",
+];
+export const FIXED_READING_APPROVAL = "0269_fixed_reading_approval.sql";
 export const FIXED_READING_TABLES = [
   "fixed_reading_approval",
   "fixed_reading_event",
@@ -286,7 +297,9 @@ export function before0259(m: About, files: Map<string, Uint8Array>) {
   for (const table of MACHINE_TABLES)
     if (m.records[table]) omitEmpty(m, files, table);
   delete m.left_out.machine_test;
-  m.hum.migrations = m.hum.migrations.filter((name) => name !== MACHINE_FEEDS);
+  m.hum.migrations = m.hum.migrations.filter(
+    (name) => !MACHINE_MIGRATIONS.includes(name),
+  );
 }
 
 /**
@@ -315,11 +328,14 @@ export const WEBHOOK_MIGRATIONS = [
   "0235_webhook_dispatch.sql",
   "0237_webhook_claims.sql",
   // Machine feeds came after webhooks, so a Hum before webhooks has neither.
-  MACHINE_FEEDS,
+  ...MACHINE_MIGRATIONS,
   "0261_pm_coverage_exceptions.sql",
   "0265_temporary_fixes.sql",
   "0267_work_under_way_lock.sql",
+  "0268_hidden_draft_lets_go.sql",
   FIXED_READING_APPROVAL,
+  "0274_review_outside_comment_withdrawals.sql",
+  "0275_withdrawal_confirmation_clock.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {

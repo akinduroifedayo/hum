@@ -1372,6 +1372,7 @@ export function SignedIn({
     siteId,
     requestsData,
     connection === "online" && !networkDown,
+    profile.syncedAt,
   );
   const estimateSite =
     session && !guest && mayHere(session, "editWorkOrders") ? siteId : null;

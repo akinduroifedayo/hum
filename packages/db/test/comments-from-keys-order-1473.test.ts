@@ -55,6 +55,8 @@ const ORDERS = [
       "0258_stop_without_work_order.sql",
       "0259_machine_feeds.sql",
       "0261_pm_coverage_exceptions.sql",
+      "0263_machine_feed_gaps.sql",
+      "0270_machine_heartbeat_memory.sql",
     ],
     adds: [],
     widens: false,
@@ -160,6 +162,7 @@ for (const { late, adds, widens } of ORDERS)
             meter_reading: ["meter_id", "asset_id"],
             comment: ["work_order_id"],
             comment_edit: ["work_order_id", "comment_id"],
+            comment_withdraw: ["work_order_id", "comment_id"],
             status_move: ["work_order_id"],
           };
           const row: Record<string, unknown> = {

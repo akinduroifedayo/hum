@@ -27,6 +27,7 @@ import {
   write,
 } from "./inbox-screen.ts";
 import { type Drawn, h } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // Comments on the phone (#1352), drawn from their shipped source: a refused
 // edit is a neutral note with its two outlined buttons, and the box is the
@@ -254,6 +255,58 @@ describe("a comment an agent or integration wrote (#1473)", () => {
     assert.equal(all(drawn, "AgentMark").length, 1);
     assert.equal(all(drawn, "Avatar").length, 0);
   });
+});
+
+it("expands withdrawn comment history to fit each version on Android", () => {
+  const row = stage("comments/Thread.tsx", "PhoneCommentRow", {
+    extra: stands,
+    more: files,
+    platform: "android",
+  });
+  const at = new Date(NOW).toISOString();
+  const updated = "The sensor was checked twice.";
+  const original = "Check the sensor before restarting.";
+  const props = {
+    thread: thread({ viewer: { id: "supervisor", roles: ["Supervisor"] } }),
+    comment: comment({
+      body: null,
+      withdrawn: { name: "Line Watch", at },
+      history: [
+        { number: 3, kind: "withdraw", body: null, at },
+        { number: 2, kind: "edit", body: updated, at },
+        { number: 1, kind: "post", body: original, at },
+      ],
+    }),
+    controls: { editing: null, start: press, edit: press, close: press },
+  };
+  tap(button(row(props), "History"));
+  const expanded = row(props);
+  for (const label of ["Comment history", updated]) {
+    const container = around(
+      expanded,
+      words(expanded, label),
+      (part) => part.type === "View",
+    );
+    assert.equal(styleOf(container).flex ?? 0, 0, label);
+  }
+  for (const label of ["Comment history", "Withdraw", updated, original]) {
+    const text = words(expanded, label).node;
+    const bounds = frame(text);
+    assert.ok(bounds.height > 0, label);
+    for (let parent = text.getParent(); parent; parent = parent.getParent()) {
+      const container = frame(parent);
+      assert.ok(
+        bounds.y + bounds.height <= container.y + container.height + 1,
+        `${label} extends below its container`,
+      );
+    }
+  }
+  const redacted = screen(
+    row({ ...props, comment: { ...props.comment, history: null } }),
+  );
+  assert.ok(!redacted.includes("[History]"));
+  assert.ok(!redacted.includes(updated));
+  assert.ok(!redacted.includes(original));
 });
 
 describe("writing a comment", () => {

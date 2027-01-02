@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   bySuggestedUrgency,
+  decidedOn,
   nextRequest,
   type PrioritySetting,
   type RequestSuggestion,
@@ -82,6 +83,7 @@ import {
   REASON_MAX,
   rejectError,
   searchRequests,
+  suggestionWithdrawn,
   type TriageForm,
   type TriagePlace,
   withStarter,
@@ -258,7 +260,13 @@ export function TriagePage({
   const nothingLoaded = list.kind === "failed" && list.requests === null;
   const now = new Date();
   const queue = triageQueue(requests ?? [], now, timeZone);
-  const suggestions = useSuggestions(api, siteId, queue.waiting, online);
+  const { suggestions, doubt } = useSuggestions(
+    api,
+    siteId,
+    queue.waiting,
+    online,
+    list,
+  );
   const waiting = bySuggestedUrgency(queue.waiting, suggestions);
   const hasUrgency = waiting.some((r) => suggestions[r.id]?.urgency);
   const assetById = useMemo(
@@ -280,6 +288,8 @@ export function TriagePage({
     typed: string | null;
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The last refusal of a value only Hum's suggestion filled in. */
+  const [withdrawn, setWithdrawn] = useState<object | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   /** The request on screen, so a late answer can tell. Null once the page is gone. */
@@ -375,6 +385,11 @@ export function TriagePage({
         ?.querySelector<HTMLElement>('.triage-panel [type="submit"]')
         ?.focus();
   }, [problem]);
+  useEffect(() => {
+    const form = sheet.current?.querySelector<HTMLElement>(".triage-panel");
+    if (withdrawn && form && document.activeElement === document.body)
+      toFirstProblem(form);
+  }, [withdrawn]);
 
   useEffect(() => {
     if (selected === null && shown[0]) setSelected(shown[0].id);
@@ -388,17 +403,17 @@ export function TriagePage({
     if (compact) drawer.onClose();
   };
 
-  const send = async (decision: TriageDecision) => {
+  const send = async (decision: TriageDecision, own: string | null) => {
     if (!current || sending.current || !online) return;
     sending.current = true;
     setBusy(true);
     setProblem(null);
     const following = nextRequest(waiting, current.id);
     const place = placeName(current, assetById, placeById);
-    const result = await decide(current.id, {
-      ...decision,
-      ...(suggestion ? { suggestion_id: suggestion.id } : {}),
-    });
+    const result = await decide(
+      current.id,
+      decidedOn(decision, suggestion, own),
+    );
     sending.current = false;
     setBusy(false);
     // The answer can come after the person opened another request or left the
@@ -434,6 +449,10 @@ export function TriagePage({
         },
         typed: typedIn(decision, current),
       });
+    } else if (suggestionWithdrawn(result.error)) {
+      // Its field empties, and says what to pick.
+      doubt();
+      setWithdrawn(result.error);
     } else setProblem(failureText(result.error));
     if (failureReloads(result.error)) {
       reload();
@@ -851,7 +870,7 @@ export function TriagePage({
               now={now}
               timeZone={timeZone}
               onPanel={showPanel}
-              onDecide={(d) => void send(d)}
+              onDecide={(d, own) => void send(d, own)}
             />
           ) : first || nothingLoaded ? null : (
             <QuietLine text={words.emptyTitle} />
@@ -992,7 +1011,7 @@ export const wholeCodes = (text: string) =>
   );
 
 /** A decision that can't be sent yet: the first field to fix takes focus. */
-function toFirstProblem(form: HTMLFormElement) {
+function toFirstProblem(form: HTMLElement) {
   requestAnimationFrame(() => {
     const field = form.querySelector<HTMLElement>(
       'input[aria-invalid="true"],textarea[aria-invalid="true"],[role="radiogroup"][aria-invalid="true"] input',
@@ -1051,7 +1070,8 @@ function RequestSheet({
   now: Date;
   timeZone: string;
   onPanel: (panel: Panel) => void;
-  onDecide: (decision: TriageDecision) => void;
+  /** `own` is the urgency or the work order the person picked themselves. */
+  onDecide: (decision: TriageDecision, own: string | null) => void;
   onOpenOrder: (id: string) => void;
 }) {
   const sourceId = useId();
@@ -1128,6 +1148,9 @@ function RequestSheet({
   const alsoMerge = mergeRelated ? related?.id : undefined;
   const reasonProblem = triedReject ? rejectError(reason) : null;
 
+  const chooseUrgency = (u: string) =>
+    setDraft((was) => ({ ...was, urgency: u as (typeof urgencies)[number] }));
+
   const onApprove = (e: FormEvent) => {
     e.preventDefault();
     setTriedApprove(true);
@@ -1138,13 +1161,16 @@ function RequestSheet({
       toFirstProblem(e.currentTarget as HTMLFormElement);
       return;
     }
-    onDecide({
-      kind: "approve",
-      work_order_id: workOrderId,
-      title: draft.title,
-      work_type: draft.work_type,
-      urgency,
-    });
+    onDecide(
+      {
+        kind: "approve",
+        work_order_id: workOrderId,
+        title: draft.title,
+        work_type: draft.work_type,
+        urgency,
+      },
+      draft.urgency,
+    );
   };
   const onMerge = (e: FormEvent) => {
     e.preventDefault();
@@ -1153,11 +1179,14 @@ function RequestSheet({
       toFirstProblem(e.currentTarget as HTMLFormElement);
       return;
     }
-    onDecide({
-      kind: "merge",
-      work_order_id: picked.id,
-      ...(alsoMerge ? { related_request_id: alsoMerge } : {}),
-    });
+    onDecide(
+      {
+        kind: "merge",
+        work_order_id: picked.id,
+        ...(alsoMerge ? { related_request_id: alsoMerge } : {}),
+      },
+      target,
+    );
   };
   const onReject = (e: FormEvent) => {
     e.preventDefault();
@@ -1166,7 +1195,7 @@ function RequestSheet({
       toFirstProblem(e.currentTarget as HTMLFormElement);
       return;
     }
-    onDecide({ kind: "reject", reason });
+    onDecide({ kind: "reject", reason }, null);
   };
   const cancel = (
     <button
@@ -1315,9 +1344,7 @@ function RequestSheet({
               aria-labelledby={`triage-urgency-${request.id}-legend`}
               name={`triage-urgency-${request.id}`}
               value={urgency}
-              onChange={(u) =>
-                setDraft({ ...draft, urgency: u as (typeof urgencies)[number] })
-              }
+              onChange={chooseUrgency}
               isDisabled={busy}
               isInvalid={Boolean(approveProblems.urgency)}
               aria-describedby={
@@ -1328,7 +1355,13 @@ function RequestSheet({
               optionsClassName="wo-urgency"
             >
               {urgencies.map((u) => (
-                <Radio key={u} className="wo-urgency-row" value={u}>
+                <Radio
+                  key={u}
+                  className="wo-urgency-row"
+                  value={u}
+                  // Also when Hum chose it already: that tells nobody of a change.
+                  onPress={() => chooseUrgency(u)}
+                >
                   <span className="wo-urgency-text">
                     <span className="wo-urgency-name">
                       {urgencyLabels[u]}{" "}
@@ -1474,7 +1507,12 @@ function RequestSheet({
                   <div key={label} className="wo-urgency">
                     <p className="hum-label">{label}</p>
                     {rows.map((w) => (
-                      <Radio key={w.id} className="wo-urgency-row" value={w.id}>
+                      <Radio
+                        key={w.id}
+                        className="wo-urgency-row"
+                        value={w.id}
+                        onPress={() => setTarget(w.id)}
+                      >
                         <span className="wo-urgency-text">
                           <span className="wo-urgency-name">
                             {`${codeOf(w)} · ${w.title}`}{" "}

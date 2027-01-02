@@ -1986,6 +1986,21 @@ export const session = {
   "session.review.wasNowOf.now.photo": "Photo attached",
   "session.review.wasNowOf.now.recording": "Recording attached",
   "session.review.wasNowOf.field.checkpoint": "Checkpoint",
+  "session.temporaryFix.field": "Temporary fix",
+  "session.temporaryFix.marked": "This fix was temporary",
+  "session.temporaryFix.linked": "Linked to work that will fix it for good",
+  "session.temporaryFix.yes": "This work resolved it",
+  "session.temporaryFix.no": "This work didn’t resolve it",
+  "session.temporaryFix.unsure": "Not sure this work resolved it",
+  "session.temporaryFix.resolved": "Resolved elsewhere",
+  "session.temporaryFix.repairJob": "Repair job",
+  "session.temporaryFix.madeOnHidden": "A work order that isn’t available here",
+  "session.temporaryFix.madeOnReopened": {
+    one: "{code}, after it was reopened",
+    other: "{code}, after it was reopened {count} times",
+  },
+  "session.temporaryFix.timesReopened": "Times reopened",
+  "session.temporaryFix.timesReopenedOn": "{code} · {count}",
   "session.review.wasNowOf.now.checkpointDone": "Done",
   "session.review.wasNowOf.now.checkpointSkipped": "Skipped: {reason}",
   "session.routes.reviewName": "Checkpoint {number} · {name} {code}",
@@ -2208,6 +2223,20 @@ export const session = {
   "session.machine-feeds.reason.unitMissing": "It didn’t say the unit.",
   "session.machine-feeds.reason.unitUncertain":
     "Hum doesn’t know the unit {unit}.",
+  "session.machine-feeds.reason.mappingNotInForce":
+    "Hum has no record of an approved setup for this signal at that time.",
+  "session.machine-feeds.reason.timeTooOld":
+    "It happened more than {days} days before it reached Hum.",
+  "session.machine-feeds.period.invalid":
+    "Not saved. A period needs a period_id, from, a later until, and says: sent or lost.",
+  "session.machine-feeds.period.idReused":
+    "Not saved. This period_id was already sent with other values.",
+  "session.machine-feeds.period.ahead":
+    "Not saved. The period ends more than 5 minutes ahead.",
+  "session.machine-feeds.period.signalNotApproved":
+    "Not saved. A signal changed, and an Admin hasn’t turned the change on yet. Once it’s on, send the events Hum refused, then this period.",
+  "session.machine-feeds.period.tooOld":
+    "Not saved. The period ended more than {days} days ago, so late data can’t fill it.",
   "session.machine-feeds.reason.unknownSignal": "No signal with this name.",
   "session.machine-feeds.reason.assetUnavailable":
     "The machine is retired or removed.",
@@ -2852,6 +2881,9 @@ export const session = {
   "session.agentProposals.newReadingOf": "New reading, {meter}",
   "session.agentProposals.newComment": "New comment",
   "session.agentProposals.editComment": "Edit a comment",
+  "session.agentProposals.withdrawComment": "Withdraw comment",
+  "session.agentProposals.commentWithdrawalConfirmed":
+    "Comment withdrawal confirmed",
   "session.agentProposals.inList.title": "title",
   "session.agentProposals.inList.workType": "work type",
   "session.agentProposals.inList.subType": "sub-type",
