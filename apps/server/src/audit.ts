@@ -1830,7 +1830,10 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
         fields.map((field) => ({
           name: proposalFieldLabel(field, kind),
           before: value(field, base),
-          after: value(field, proposed),
+          after:
+            kind === "comment_withdraw" && field === "comment"
+              ? whatChanges(fields, kind)
+              : value(field, proposed),
         })),
       ),
       own("reason"),
@@ -1861,7 +1864,10 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
           (outcomes[field] ?? "unchanged") === "unchanged"
             ? null
             : value(field, proposed),
-        after: value(field, saved),
+        after:
+          kind === "comment_withdraw" && field === "comment"
+            ? t("server.audit.comments.withdrawn")
+            : value(field, saved),
       })),
     ),
   ];
