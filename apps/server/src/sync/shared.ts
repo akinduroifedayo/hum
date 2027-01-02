@@ -61,15 +61,18 @@ export const GUEST_ASSIGNED = `(SELECT w.id FROM work_order w
 export const GUEST_STOP_ASSETS = `(SELECT c.asset_id FROM work_order_checkpoint c
   WHERE c.site_id = $1 AND c.deleted_at IS NULL AND c.work_order_id IN ${GUEST_ASSIGNED})`;
 
-/** The work order an entry was made for, by its sent change (#158, #177). */
+/**
+ * The work order an entry was made for, by its sent change (#158, #177): the
+ * first of these fields it has.
+ */
 export const entryWorkOrderSql = (
-  field: "work_order_id" | "repair_work_order_id",
+  ...fields: ("work_order_id" | "repair_work_order_id" | "repair_id")[]
 ) => `(
     SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
                               'state', CASE WHEN ch.payload -> 'fields' ->> 'comment_id' IS NULL THEN w.status END,
                               'asset_retired', ch.payload -> 'fields' ->> 'comment_id' IS NULL AND a.state = 'retired', 'version', 0,
                               'field_versions', '{}'::jsonb)
     FROM sync_change ch
-    JOIN work_order w ON w.id::text = lower(ch.payload -> 'fields' ->> '${field}')
+    JOIN work_order w ON w.id::text = lower(coalesce(${fields.map((field) => `ch.payload -> 'fields' ->> '${field}'`).join(", ")}))
     LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
     WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;

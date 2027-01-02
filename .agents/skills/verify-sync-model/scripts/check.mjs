@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Model-checks Hum's offline sync (model/HumSync.tla), a work order's files
-// with the Missing mark (model/HumMedia.tla) and a PM's schedule (model/HumPm.tla) with TLC.
+// with the Missing mark (model/HumMedia.tla), late evidence about a temporary fix
+// (model/HumFix.tla) and a PM's schedule (model/HumPm.tla) with TLC.
 //
 //   node .agents/skills/verify-sync-model/scripts/check.mjs            the rules, every slice
 //   node .agents/skills/verify-sync-model/scripts/check.mjs --mutants  each broken variant must break its rule
@@ -41,6 +42,8 @@ const INSTANCES = {
   // A refused change corrected, refused again, or discarded, on one phone (#1725).
   resend: { spec: "HumSync", maxPushes: 4, maxGen: 0 },
   media: { spec: "HumMedia" },
+  // A temporary fix, its repair, and what a phone says of them too late (#1726).
+  fix: { spec: "HumFix" },
   // One PM on a time trigger: asset or route, fixed or floating (#516).
   pm: { spec: "HumPm" },
   // An asset PM on a meter: confirmed, voided and late readings, and a rollover.
@@ -133,6 +136,7 @@ const DEFAULT_INSTANCES = [
   "guest",
   "resend",
   "media",
+  "fix",
   "pm",
   "pm_meter",
   "pm_both",
@@ -227,6 +231,83 @@ const MUTANTS = {
     instance: "media",
     mutant: "no_access_check",
     breaks: ["EndedUploadsNoPart"],
+  },
+  // Late evidence about a temporary fix (#1726).
+  fix_ignore_waiting_mark: {
+    instance: "fix",
+    mutant: "ignore_waiting_mark",
+    breaks: ["WaitingMarkBlocks"],
+  },
+  fix_ignore_waiting_no: {
+    instance: "fix",
+    mutant: "ignore_waiting_no",
+    breaks: ["WaitingNoBlocks"],
+  },
+  fix_ignore_waiting_unsure: {
+    instance: "fix",
+    mutant: "ignore_waiting_unsure",
+    breaks: ["WaitingUnsureBlocks"],
+  },
+  fix_first_dismissal_clears: {
+    instance: "fix",
+    mutant: "first_dismissal_clears",
+    breaks: ["EveryDoubtCounts"],
+  },
+  fix_last_dismissal_clears: {
+    instance: "fix",
+    mutant: "last_dismissal_clears",
+    breaks: ["AcceptedDoubtStands"],
+  },
+  fix_count_waiting_yes: {
+    instance: "fix",
+    mutant: "count_waiting_yes",
+    breaks: ["LateYesWaits"],
+  },
+  // What `reopen_then_apply` does for every other late entry on a Closed work order.
+  fix_accept_reopens: {
+    instance: "fix",
+    mutant: "accept_reopens",
+    breaks: ["AcceptKeepsWork"],
+  },
+  fix_accept_finishes_again: {
+    instance: "fix",
+    mutant: "accept_finishes_again",
+    breaks: ["AcceptKeepsWork"],
+  },
+  fix_accept_erases_yes: {
+    instance: "fix",
+    mutant: "accept_erases_yes",
+    breaks: ["RecordsStay"],
+  },
+  fix_accept_for_now: {
+    instance: "fix",
+    mutant: "accept_for_now",
+    breaks: ["KeepsItsRound"],
+  },
+  fix_late_recorded: {
+    instance: "fix",
+    mutant: "late_recorded",
+    breaks: ["LateIsReviewed"],
+  },
+  fix_no_statement_id: {
+    instance: "fix",
+    mutant: "no_statement_id",
+    breaks: ["RecordedOnce"],
+  },
+  fix_reject_records: {
+    instance: "fix",
+    mutant: "reject_records",
+    breaks: ["RejectedIsNoRecord"],
+  },
+  fix_doubt_any_round: {
+    instance: "fix",
+    mutant: "doubt_any_round",
+    breaks: ["OnlyItsRoundDoubts"],
+  },
+  fix_doubt_beats_supervisor: {
+    instance: "fix",
+    mutant: "doubt_beats_supervisor",
+    breaks: ["SupervisorStands"],
   },
   // PM schedule (#516): each mutant is a change to packages/session/src/pm-schedule.ts.
   pm_no_catch_up: {
@@ -566,6 +647,21 @@ const WITNESSES = {
   NeverClearedAfterClose: "media",
   NeverLostForGood: "media",
   NeverClosedAutomatically: "media",
+  NeverDoubted: "fix",
+  NeverDoubtedByNo: "fix",
+  NeverDoubtedByUnsure: "fix",
+  NeverOneDismissedOneWaits: "fix",
+  NeverOneAcceptedOneDismissed: "fix",
+  NeverAllDismissed: "fix",
+  NeverAcceptedWhenClosed: "fix",
+  NeverYesKeptUnderMark: "fix",
+  NeverAcceptedAfterReopen: "fix",
+  NeverEarlierRoundWaits: "fix",
+  NeverLateYesCounted: "fix",
+  NeverResolvedAfterReject: "fix",
+  NeverResolvedAgainLater: "fix",
+  NeverSupervisorOverDoubt: "fix",
+  NeverInTimeBeforeAutoClose: "fix",
   NeverOnTime: "pm",
   NeverEarly: "pm",
   NeverLate: "pm",
@@ -632,6 +728,7 @@ const COVERED = [
   "apps/server/src/sync/requests.ts",
   "apps/server/src/sync/pms.ts",
   "apps/server/src/checklists.ts",
+  "apps/server/src/temporary-fixes.ts",
   "apps/server/src/other-cost.ts",
   "apps/server/src/comments.ts",
   "apps/server/src/work-order-time.ts",
@@ -639,6 +736,7 @@ const COVERED = [
   "apps/server/src/meter-history.ts",
   "packages/db/src/records.ts",
   "packages/session/src/review.ts",
+  "packages/session/src/temporary-fixes.ts",
   "packages/session/src/work-order-lifecycle.ts",
   "apps/mobile/src/inbox/model.ts",
   "packages/sync/src/protocol.ts",
@@ -695,6 +793,7 @@ const COVERED_SQL = [
   "hum_accepting",
   "hum_guest_on_work",
   "hum_work_order_time_rules",
+  "hum_temporary_fix_record_rules",
   "hum_asset_place",
   "hum_asset_tree_check",
   // Every new table's triggers call these, so only a new definition counts.

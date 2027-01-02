@@ -672,7 +672,11 @@ export function lateLine(
 ): string {
   const refusal = refusalOf(failure);
   if (refusal.kind === "barred") return refusal.text;
-  if ("toast" in refusal && refusal.toast) return refusal.toast;
+  if ("toast" in refusal && refusal.toast) {
+    if (failure.error === "work_order_closeout_unconfirmed")
+      return `${copy.lateNotSaved(recordName(view), view.agent.name)} ${refusal.toast}`;
+    return refusal.toast;
+  }
   // Hum may have saved it: only its answer is known to be lost.
   const say =
     failure.error === "no_connection"
@@ -801,6 +805,13 @@ export function refusalOf(
       return {
         kind: "reload",
         toast: t("web.workOrderApproval.refusedRejected"),
+      };
+    case "work_order_closeout_unconfirmed":
+      return {
+        kind: "reload",
+        toast: t(
+          "web.close-out-copy.closeOutCopy.refused.work_order_closeout_unconfirmed",
+        ),
       };
     case "proposal_changed":
       return {
