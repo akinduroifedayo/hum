@@ -75,11 +75,15 @@ const setRoles = (roles: string[]) =>
     await updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles });
   });
 /** Until someone waits for a site's AI settings. Each look is a round trip, never a sleep. */
-async function queued() {
+async function queued(scope?: string, done?: () => boolean) {
   for (let looks = 0; looks < 5000; looks += 1) {
+    assert.ok(!done?.(), "the send settled before its settings writer");
     const { rowCount } = await h.pool.query(
       `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+         AND ($1::text IS NULL OR (objsubid = 1 AND mode = 'ShareLock'
+           AND ((classid::bigint << 32) | objid::bigint) = hashtextextended($1, 0)))
          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      [scope ?? null],
     );
     if (rowCount) return;
   }
@@ -260,8 +264,44 @@ describe("AI goes off while the transport is stalled", () => {
         config: MANAGED,
         fetch: fake,
       });
+      let releaseWriter = () => {};
+      const writerGate = new Promise<void>((resolve) => {
+        releaseWriter = resolve;
+      });
+      const writerAtSettings = once(transport, "writer at settings");
       const admin = createAiService({
-        pool: h.pool,
+        pool: new Proxy(h.pool, {
+          get(pool, key) {
+            if (key !== "connect") {
+              const value = Reflect.get(pool, key);
+              return typeof value === "function" ? value.bind(pool) : value;
+            }
+            return async () => {
+              const client = await pool.connect();
+              return new Proxy(client, {
+                get(client, key) {
+                  if (key === "query")
+                    return async (...args: unknown[]) => {
+                      if (
+                        args[0] ===
+                          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))" &&
+                        Array.isArray(args[1]) &&
+                        args[1][0] === `ai_setting:${site}`
+                      ) {
+                        transport.emit("writer at settings");
+                        await writerGate;
+                      }
+                      return Reflect.apply(client.query, client, args);
+                    };
+                  const value = Reflect.get(client, key);
+                  return typeof value === "function"
+                    ? value.bind(client)
+                    : value;
+                },
+              });
+            };
+          },
+        }),
         config: MANAGED,
         fetch: async () => new Response(),
       });
@@ -277,7 +317,10 @@ describe("AI goes off while the transport is stalled", () => {
           disclosure,
           matching ? ["import_matching"] : [],
         );
-      const sending = send(worker);
+      let finished = false;
+      const sending = send(worker).finally(() => {
+        finished = true;
+      });
       await entered;
       const saving =
         feature === null
@@ -292,13 +335,16 @@ describe("AI goes off while the transport is stalled", () => {
       try {
         const shutdown = async () => {
           await queued();
+          await Promise.all([canceled, writerAtSettings]);
+          await queued(`ai_transport:${site}:${feature ?? ""}`, () => finished);
           const other = createAiGateway({
             pool: h.pool,
             config: MANAGED,
             fetch: fake,
           });
           concurrent = send(other);
-          const [saved] = await Promise.all([saving, canceled]);
+          releaseWriter();
+          const saved = await saving;
           assert.ok("version" in saved);
           assert.equal(reasonOf(await sending), reason);
           assert.equal(reasonOf(await concurrent), reason);
@@ -317,6 +363,7 @@ describe("AI goes off while the transport is stalled", () => {
         completed = true;
       } finally {
         clearTimeout(timer);
+        releaseWriter();
         if (!completed) cleanup.abort();
         await Promise.allSettled([sending, saving, concurrent]);
       }

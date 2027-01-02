@@ -788,6 +788,13 @@ export function createAiGateway({
         const action = SENDER_NEEDS[each];
         return action ? [{ each, action }] : [];
       });
+      const scopes = [
+        transportKey(siteId),
+        ...new Set(features.map((each) => transportKey(siteId, each))),
+      ];
+      const holdTransport = async (client: PoolClient) => {
+        for (const scope of scopes) await lockAi(client, scope, "shared");
+      };
 
       /**
        * Holds the settings, and says where this may go now or why nowhere.
@@ -862,12 +869,7 @@ export function createAiGateway({
           }
         | Unsent
       >(pool, "system:ai", async ({ client }) => {
-        // Only the site and features this dispatch uses can interrupt it.
-        const scopes = [
-          transportKey(siteId),
-          ...new Set(features.map((each) => transportKey(siteId, each))),
-        ];
-        for (const scope of scopes) await lockAi(client, scope, "shared");
+        await holdTransport(client);
         await client.query("SAVEPOINT sender");
         const now = await allowed(client);
         if ("sent" in now) return now;
@@ -936,7 +938,6 @@ export function createAiGateway({
       });
       if ("sent" in answered) return answered;
       const { receipt, period } = answered;
-      // Recheck under the settings lock after the writer has had its turn.
       // What may no longer be shown is dropped, and none of it is logged.
       const recheck = async (client: PoolClient): Promise<Unsent | null> => {
         const now = await allowed(client, true);
@@ -954,7 +955,12 @@ export function createAiGateway({
           ? recheck(client)
           : withActor(pool, "system:ai", (tx) => recheck(tx.client));
       if (answered.switching)
-        return (await ask()) ?? { sent: false, reason: "withheld" };
+        return withActor(pool, "system:ai", async ({ client }) => {
+          // The writer can hold a transport lock before it takes the settings
+          // lock. Queue behind it in transport-first order in a fresh transaction.
+          await holdTransport(client);
+          return (await recheck(client)) ?? { sent: false, reason: "withheld" };
+        });
       const response = await answered.response.catch(() => null);
       if (!response) return { sent: false, reason: "unreachable" };
       const answer = {
