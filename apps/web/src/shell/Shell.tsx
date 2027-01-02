@@ -2312,7 +2312,7 @@ export function Shell({
   );
   const landingElsewhere = costSite !== null && costSite !== site.id;
   useEffect(() => {
-    if (landingElsewhere) return;
+    if (landingElsewhere || workLink) return;
     if (costAddress) {
       if (window.location.pathname + window.location.search !== costAddress)
         setAddress(costAddress);
@@ -2370,7 +2370,10 @@ export function Shell({
             setReportView("cost");
           }),
         );
-    } else if (showsCost) setReportView(costFrom.current);
+    } else if (showsCost && !workReportLink(window.location.search))
+      // The Work report's own listener lands its link. Another view first
+      // would clear the address it reads.
+      setReportView(costFrom.current);
   };
   const { stamped: isStamped } = activityHistory;
   useEffect(() => {

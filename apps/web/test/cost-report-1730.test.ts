@@ -474,3 +474,25 @@ it("draws the phone's lists from the same view", () => {
   assert.ok(html.includes("78% of spend"));
   assert.ok(html.includes("2,800 before"));
 });
+
+describe("Cost and Work in one tab's history", () => {
+  const shell = readFileSync(
+    new URL("../src/shell/Shell.tsx", import.meta.url),
+    "utf8",
+  );
+
+  it("leaves a Work address for Work to read when Back goes past Cost", () => {
+    assert.match(
+      shell,
+      /\} else if \(showsCost && !workReportLink\(window\.location\.search\)\)\s+(?:\/\/[^\n]*\s+)*setReportView\(costFrom\.current\);/,
+    );
+    assert.match(shell, /if \(landingElsewhere \|\| workLink\) return;/);
+  });
+
+  it("keeps Cost on screen when Work's listener hears the same Back", () => {
+    assert.match(
+      shell,
+      /\} else if \(showsWork\.current\)\s+(?:\/\/[^\n]*\s+)*setReportView\(\(view\) => \(view === "work" \? "overview" : view\)\);/,
+    );
+  });
+});
