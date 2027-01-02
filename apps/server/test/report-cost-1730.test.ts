@@ -1,8 +1,26 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { type TestContext, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createRecord, withActor } from "@hum/db";
-import { dayIn, type Role, tenThousandths } from "@hum/session";
+import {
+  dayIn,
+  groupReportChart,
+  isReportBacklogChart,
+  newReportChart,
+  parseReportExport,
+  parseReportRun,
+  projectReportChart,
+  type ReportResult,
+  type Role,
+  tenThousandths,
+} from "@hum/session";
+import {
+  costPage,
+  costPageFile,
+  openingCostPlace,
+  parseCostPageAnswer,
+} from "@hum/session/cost-page";
 import {
   compareMaintenanceCost,
   type MaintenanceCost,
@@ -19,6 +37,7 @@ import { createMaintenanceCostReader } from "../src/report-cost.ts";
 import {
   noCloseOutRequired,
   noonZone,
+  PASSWORD,
   startSyncHarness,
 } from "./sync-harness.ts";
 
@@ -133,13 +152,14 @@ async function plant(
   await configure(h.pool, people.admin, site.id, { primary: people.manager });
 
   const tokens = new Map<string, string>();
+  /** As one of `people`, or as a guest by their id. */
   async function api<T = { id: string }>(
-    person: keyof typeof people,
+    person: keyof typeof people | (string & {}),
     method: string,
     path: string,
-    body: object,
+    body?: object,
   ): Promise<T> {
-    const id = people[person];
+    const id = people[person as keyof typeof people] ?? person;
     const token = tokens.get(id) ?? (await h.signIn(id)).token;
     tokens.set(id, token);
     const reply = await h.app.request(path, {
@@ -149,7 +169,7 @@ async function plant(
         "content-type": "application/json",
         origin: "https://hum.example.test",
       },
-      body: JSON.stringify(body),
+      ...(body && { body: JSON.stringify(body) }),
     });
     const answer = await reply.json();
     assert.ok(reply.ok, `${method} ${path} ${JSON.stringify(answer)}`);
@@ -178,8 +198,39 @@ async function plant(
     { name: "A1" },
   );
 
+  /** The signed-in guest invited here, under the name the other calls use. */
+  async function invite(name: string) {
+    const made = await api<{ guest: { id: string }; link: { token: string } }>(
+      "manager",
+      "POST",
+      `${at}/guests`,
+      {
+        name,
+        email: `${name.toLowerCase().replaceAll(" ", ".")}@contractor.example`,
+        ends_on: "2099-12-31",
+      },
+    );
+    const used = await h.app.request(`/api/links/${made.link.token}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "https://hum.example.test",
+      },
+      body: JSON.stringify({
+        password: PASSWORD,
+        client: "phone",
+        device_id: randomUUID(),
+      }),
+    });
+    assert.equal(used.status, 200, await used.clone().text());
+    tokens.set(made.guest.id, ((await used.json()) as { token: string }).token);
+    return made.guest.id;
+  }
+
   const world = {
     h,
+    zone,
+    invite,
     site,
     at,
     hall,
@@ -264,9 +315,9 @@ async function plant(
       });
       return id;
     },
-    rate: (rate: string) =>
+    rate: (rate: string, target: object = { kind: "site_default" }) =>
       api("admin", "POST", `${at}/labour-rates`, {
-        target: { kind: "site_default" },
+        target,
         rate,
         from: dayIn(zone, new Date()),
       }),
@@ -1025,6 +1076,263 @@ test("time and other cost stay in the currency their money was set in", async (t
       ["100.00", "USD"],
     ]);
   });
+});
+
+/**
+ * How long each stretch below lasts. The database refuses work that hasn't
+ * ended yet, so work begun after a change can only be this short.
+ */
+const STRETCH = 100;
+
+/**
+ * Everyone whose time Hum prices from a different source, each on one job:
+ * their own rate, the site's default, a guest's own and the guest default.
+ */
+async function pricedFourWays(t: TestContext) {
+  const p = await plant(t); // EUR
+  const pump = await p.asset("Example Pump");
+  const job = await p.job(pump, "corrective");
+  const [known, visiting] = [
+    await p.invite("Example Known Guest"),
+    await p.invite("Example Visiting Guest"),
+  ];
+  const { worker, supervisor } = p.people;
+  await p.api("manager", "PATCH", `/api/work-orders/${job}`, {
+    lead_id: worker,
+    assignee_ids: [supervisor, known, visiting],
+  });
+  const own = (person_id: string) => ({ kind: "person", person_id });
+  const who = [worker, supervisor, known, visiting];
+  /** One rate for each of them, from what a stretch of work is to cost. */
+  async function rates(...costs: [number, number, number, number]) {
+    const [person, site, guest, visitor] = costs.map((cost) =>
+      ((cost * HOUR) / STRETCH).toFixed(2),
+    ) as [string, string, string, string];
+    await p.rate(person, own(worker));
+    await p.rate(site);
+    await p.rate(guest, own(known));
+    await p.rate(visitor, { kind: "guest_default" });
+  }
+  /** A stretch of work by each of them, begun now unless told when. */
+  async function work(begun?: string) {
+    const from = begun ?? new Date().toISOString();
+    if (!begun) await sleep(STRETCH + 20);
+    for (const person of who)
+      await p.api(person, "POST", `/api/work-orders/${job}/time`, {
+        kind: "manual",
+        started_at: from,
+        ended_at: new Date(Date.parse(from) + STRETCH).toISOString(),
+      });
+    return from;
+  }
+  /** What each of them was charged at for work begun then. */
+  async function charged(from: string) {
+    const { rows } = await p.h.pool.query<{ person_id: string; id: string }>(
+      "SELECT person_id, id FROM work_order_time WHERE started_at = $1",
+      [from],
+    );
+    const { postings } = await p.read("admin");
+    return who.map((person) => {
+      const id = rows.find((row) => row.person_id === person)?.id;
+      const line = postings.find((posting) => posting.id === id);
+      assert.ok(line);
+      return `${line.currency ?? "own"} ${line.amount}`;
+    });
+  }
+  return { ...p, pump, job, rates, work, charged };
+}
+
+test("labour keeps the currency its rate was typed in, whenever the work was done", async (t) => {
+  const p = await pricedFourWays(t);
+  const at = todayAt();
+  const inEuros = ["EUR 20.00", "EUR 30.00", "EUR 40.00", "EUR 50.00"];
+  // Typed today, so they price this morning too.
+  await p.rates(20, 30, 40, 50);
+  await p.useCurrency("USD");
+
+  await t.test("work from before the change, sent after it", async () => {
+    assert.deepEqual(await p.charged(await p.work(at(1))), inEuros);
+  });
+  await t.test("work after the change, at a rate from before it", async () => {
+    assert.deepEqual(await p.charged(await p.work()), inEuros);
+  });
+  await t.test("a rate typed after the change, for work after it", async () => {
+    await p.rates(21, 31, 41, 51);
+    const from = await p.work();
+    assert.deepEqual(await p.charged(from), [
+      "own 21.00",
+      "own 31.00",
+      "own 41.00",
+      "own 51.00",
+    ]);
+  });
+  await t.test("and for that morning, before it", async () => {
+    assert.deepEqual(await p.charged(await p.work(at(3))), [
+      "own 21.00",
+      "own 31.00",
+      "own 41.00",
+      "own 51.00",
+    ]);
+  });
+  await t.test("the site back in its first currency", async () => {
+    await p.useCurrency("EUR");
+    assert.deepEqual(await p.charged(await p.work()), [
+      "USD 21.00",
+      "USD 31.00",
+      "USD 41.00",
+      "USD 51.00",
+    ]);
+  });
+});
+
+test("work with no rate is in the currency of its own day, and a tie goes to the new one", async (t) => {
+  const p = await pricedFourWays(t); // EUR
+  const at = todayAt();
+  await p.useCurrency("USD");
+  const unpriced = (currency: string) => Array(4).fill(`${currency} 0.00`);
+  assert.deepEqual(await p.charged(await p.work(at(1))), unpriced("EUR"));
+  assert.deepEqual(await p.charged(await p.work()), unpriced("own"));
+
+  // Hum never lets anyone date these, so this one goes in with triggers off.
+  await p.rates(20, 30, 40, 50);
+  const client = await p.h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(
+      `UPDATE labour_rate SET created_at = (
+         SELECT max(created_at) FROM audit_entry
+         WHERE table_name = 'site' AND record_id = $1
+           AND before_value ->> 'currency' <> after_value ->> 'currency')
+       WHERE site_id = $1`,
+      [p.site.id],
+    );
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+  assert.deepEqual(await p.charged(await p.work(at(2))), [
+    "own 20.00",
+    "own 30.00",
+    "own 40.00",
+    "own 50.00",
+  ]);
+});
+
+test("the Cost page, a Home pin and a saved report with its files all name that currency", async (t) => {
+  const p = await pricedFourWays(t); // EUR
+  const today = dayIn(p.zone, new Date());
+  await p.rates(1020, 1030, 1040, 1050);
+  await p.useCurrency("USD");
+  await p.work(); // EUR 4,140, at rates from before the change
+  await p.spend(p.job, "7.00"); // USD 7
+
+  const answer = parseCostPageAnswer(
+    await p.api(
+      "admin",
+      "GET",
+      `${p.at}/cost-report?from=${today}&to=${today}&compare=none`,
+    ),
+  );
+  const page = costPage(answer, openingCostPlace);
+  assert.equal(page.total, "$7");
+  assert.deepEqual(
+    page.leftOut.map(({ text }) => text),
+    ["€4,140 from 4 charges is not in this total."],
+  );
+  const { rows } = costPageFile(answer, openingCostPlace);
+  for (const amount of ["€1,020", "€1,030", "€1,040", "€1,050"])
+    assert.ok(
+      rows.some((row) => row.includes(amount) && row.includes("EUR")),
+      amount,
+    );
+
+  const report = randomUUID();
+  const plain = newReportChart(randomUUID(), "cost_total");
+  assert.ok(!isReportBacklogChart(plain));
+  const chart = groupReportChart(
+    { ...plain, dates: { kind: "inherit" } },
+    "kind",
+  );
+  await p.api("admin", "PUT", `${p.at}/reports/${report}`, {
+    name: "Example spend",
+    revision: 0,
+    definition: {
+      charts: [chart],
+      dates: {
+        period: { kind: "fixed", from: today, to: today },
+        comparison: { kind: "none" },
+      },
+    },
+  });
+  const inEuros = (result: ReportResult | null | undefined) => {
+    assert.ok(result);
+    const { total } = projectReportChart(result);
+    assert.equal(total.value, 7);
+    assert.deepEqual(
+      total.other_currencies?.map(({ currency, value }) => [currency, value]),
+      [["EUR", 4140]],
+    );
+  };
+  /** Reads again until Hum has made it. */
+  async function ready<T extends { state: string }>(
+    path: string,
+    read: (body: unknown) => T,
+  ) {
+    for (let tries = 0; tries < 500; tries += 1) {
+      const now = read(await p.api("admin", "GET", path));
+      if (now.state === "ready") return now;
+      assert.match(now.state, /^(running|preparing)$/);
+      await sleep(10);
+    }
+    throw new Error("it never finished");
+  }
+
+  const pin = randomUUID();
+  await p.api("admin", "PUT", `${p.at}/home-report-pins/${pin}`, {
+    report_id: report,
+    chart_id: chart.id,
+  });
+  const pinned = await p.api<{ data: { result: ReportResult } }>(
+    "admin",
+    "GET",
+    `${p.at}/monitor/pins/${pin}`,
+  );
+  inEuros(pinned.data.result);
+
+  const run = randomUUID();
+  await p.api("admin", "POST", `${p.at}/report-runs`, {
+    id: run,
+    source: { kind: "report", report_id: report, view_id: null },
+  });
+  const made = await ready(`${p.at}/report-runs/${run}`, parseReportRun);
+  inEuros(made.results?.[0]);
+  for (const format of ["summary_csv", "detail_csv"] as const) {
+    const exports = `${p.at}/report-runs/${run}/exports`;
+    const { id } = parseReportExport(
+      await p.api("admin", "POST", exports, {
+        id: randomUUID(),
+        format,
+        handoff: "download",
+        charts: [chart.id],
+      }),
+    );
+    await ready(`${exports}/${id}`, parseReportExport);
+    const file = await p.h.app.request(`${exports}/${id}/file`, {
+      headers: p.h.bearer((await p.h.signIn(p.people.admin)).token),
+    });
+    assert.equal(file.status, 200);
+    const lines = (await file.text()).split("\n");
+    if (format === "summary_csv") {
+      const total = lines.find((line) => line.includes('"Total"'));
+      assert.match(total ?? "", /"Total","7","USD".*another currency: €4,140/);
+    } else
+      for (const amount of [1020, 1030, 1040, 1050])
+        assert.ok(
+          lines.some((line) => line.includes(`"${amount}","EUR","No"`)),
+          `${amount}`,
+        );
+  }
 });
 
 test("an answer kept before work types still reads for its reader", async (t) => {

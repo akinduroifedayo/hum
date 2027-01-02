@@ -169,16 +169,16 @@ async function currencyHistory({
 }
 
 /**
- * When each start's or hand-added stretch's rate was set: the work itself
- * picks it, but a rate set later the same day prices that morning too, in the
- * currency it was typed in. The choice matches `hum_labour_rate_at`.
+ * When the rate behind each start or hand-added stretch was typed, so its cost
+ * keeps the currency the site had then, however much later the work was done.
+ * Work with no rate has only its own time. Matches `hum_labour_rate_at`.
  */
 async function ratesSetAt(
   { db, site }: Reading,
   orders: readonly string[],
 ): Promise<Map<string, string>> {
   const { rows } = await db.query<{ time_id: string; at: Date }>(
-    `SELECT c.time_id, greatest(c.worked_at, r.created_at) AS at
+    `SELECT c.time_id, coalesce(r.created_at, c.worked_at) AS at
      FROM work_order_time_cost c
      LEFT JOIN LATERAL (
        SELECT l.created_at FROM labour_rate l
