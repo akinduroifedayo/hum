@@ -375,6 +375,24 @@ export function labourAccess(
   };
 }
 
+const LABOUR_VIEWS = ["none", "cost", "missing_rates"] as const;
+
+/** How much of a site's labour cost someone sees, least first. */
+export type LabourView = (typeof LABOUR_VIEWS)[number];
+
+export const labourViewOf = ({
+  cost,
+  no_rate,
+}: Pick<LabourAccess, "cost" | "no_rate">): LabourView =>
+  cost ? (no_rate ? "missing_rates" : "cost") : "none";
+
+/** Whether `a` shows more of labour than `b`. */
+export const seesMoreLabour = (a: LabourView, b: LabourView): boolean =>
+  LABOUR_VIEWS.indexOf(a) > LABOUR_VIEWS.indexOf(b);
+
+export const readLabourView = (value: string | null): LabourView | null =>
+  LABOUR_VIEWS.find((view) => view === value) ?? null;
+
 // Cost math, in whole cents with half up, so lines add up to the total.
 
 export type RateSource =

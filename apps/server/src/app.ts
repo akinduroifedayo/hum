@@ -117,6 +117,7 @@ import {
   SCHEDULE_REFUSALS,
   type ScheduleError,
   type ScheduleRefusal,
+  SESSION_LABOUR_HEADER,
   SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
@@ -1284,7 +1285,7 @@ export function createApp({
     reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
     repeatBreakdowns?: RepeatBreakdownsService;
-    costPage?: Pick<MaintenanceCostReader, "costPage">;
+    costPage?: Pick<MaintenanceCostReader, "costPage" | "labourView">;
     reportRelationships?: ReportRelationshipsService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
@@ -1795,9 +1796,16 @@ export function createApp({
     c.header("Cache-Control", "no-store");
     const who = await identify(c, "passive");
     if (!who.ok) return deny(c, who.error, 401);
-    return c.req.query("view") === "1"
-      ? c.json(await auth.view(who.identity.person_id, who.identity.client))
-      : c.body(null, 204);
+    const person = who.identity.person_id;
+    if (c.req.query("view") === "1")
+      return c.json(await auth.view(person, who.identity.client));
+    const site = c.req.query("site");
+    if (site !== undefined && costPage)
+      c.header(
+        SESSION_LABOUR_HEADER,
+        UUID.test(site) ? await costPage.labourView(person, site) : "none",
+      );
+    return c.body(null, 204);
   });
 
   const siteAnswer = (

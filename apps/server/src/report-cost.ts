@@ -7,13 +7,16 @@ import {
   isReportCostChart,
   type LabourAccess,
   type LabourSetting,
+  type LabourView,
   labourAccess,
+  labourViewOf,
   type OtherCostLine,
   otherCostLines,
   type ReportCostResult,
   type ReportDates,
   type ReportResult,
   reportPeriodGap,
+  seesMoreLabour,
   siteToday,
   timeSheet,
   type WorkType,
@@ -494,17 +497,6 @@ async function jobsBehind(
   return withTitleBy(db, rows, ({ id }) => id);
 }
 
-const LABOUR_VIEWS = ["none", "cost", "missing_rates"] as const;
-
-/** How much of a site's labour cost someone sees, least first. */
-export type LabourView = (typeof LABOUR_VIEWS)[number];
-
-const labourViewOf = ({
-  cost,
-  no_rate,
-}: Pick<LabourAccess, "cost" | "no_rate">): LabourView =>
-  cost ? (no_rate ? "missing_rates" : "cost") : "none";
-
 /** Whether something made with the `kept` view shows more than the person may see now. */
 export async function withholdsLabour(
   db: Pool | PoolClient,
@@ -514,10 +506,7 @@ export async function withholdsLabour(
 ): Promise<boolean> {
   if (kept === null) return false;
   const may = await accessNow(db, person, siteId);
-  return (
-    !may ||
-    LABOUR_VIEWS.indexOf(labourViewOf(may.access)) < LABOUR_VIEWS.indexOf(kept)
-  );
+  return !may || seesMoreLabour(kept, labourViewOf(may.access));
 }
 
 /** A kept cost chart as the person may see it now, and the earlier period it compares with. */
@@ -655,6 +644,12 @@ export function createMaintenanceCostReader({
           postings: await postingsWithin(found, range, as_of),
         });
       }),
+
+    /** How much of the site's labour the person sees now: none where they can't read the site, or there is none. */
+    async labourView(person: string, siteId: string): Promise<LabourView> {
+      const may = await accessNow(pool, person, siteId);
+      return may ? labourViewOf(may.access) : "none";
+    },
 
     /**
      * The Cost page: a period and the one before it, in one reading with one

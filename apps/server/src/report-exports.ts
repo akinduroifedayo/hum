@@ -3,6 +3,7 @@ import { t as sessionText } from "@hum/i18n/session";
 import type { LabelFonts } from "@hum/labels/pdf";
 import { reportPdf } from "@hum/labels/report-pdf";
 import {
+  type LabourView,
   parseReportDefinition,
   previousReportResult,
   projectReportHandover,
@@ -26,11 +27,7 @@ import { emitEvent } from "./events.ts";
 import type { OrganisationLogos } from "./organisation-logos.ts";
 import { pmShared } from "./pms.ts";
 import { brokenConstraint } from "./report-builder.ts";
-import {
-  type LabourView,
-  reportResultsNow,
-  withholdsLabour,
-} from "./report-cost.ts";
+import { reportResultsNow, withholdsLabour } from "./report-cost.ts";
 import {
   type ReportExportInput,
   type ReportHandoverExport,

@@ -11,6 +11,7 @@ import {
   type CostReportRead,
   useCostReport,
 } from "../src/reports/cost/useCostReport.ts";
+import { askSessionStatus } from "../src/session-check.ts";
 import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 import { elements, mount, unmountAll } from "./drive-component.ts";
 
@@ -21,7 +22,13 @@ const { CostReport } = await import("../src/reports/cost/CostReport.tsx");
 
 const SITE = "0c000000-0000-4000-8000-000000000001";
 const OTHER = "0c000000-0000-4000-8000-000000000002";
-type Asked = { url: string; answer: (body: object, status?: number) => void };
+type Asked = {
+  url: string;
+  init?: RequestInit;
+  answer: (body: object, status?: number) => void;
+  /** Answers the session check, which has no body. */
+  check: (labour?: string, status?: number) => void;
+};
 let asked: Asked[] = [];
 const fetched = globalThis.fetch;
 let page: EventTarget & { visibilityState?: string };
@@ -29,14 +36,25 @@ let screen: EventTarget;
 
 beforeEach(() => {
   asked = [];
-  globalThis.fetch = ((url: string) =>
-    new Promise((resolve) =>
+  globalThis.fetch = ((url: string, init?: RequestInit) =>
+    new Promise((resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      );
       asked.push({
         url: String(url),
+        init,
+        check: (labour, status = 204) =>
+          resolve(
+            new Response(null, {
+              status,
+              headers: labour === undefined ? {} : { "x-hum-labour": labour },
+            }),
+          ),
         answer: (body, status = 200) =>
           resolve(Response.json(body, { status })),
-      }),
-    )) as typeof fetch;
+      });
+    })) as typeof fetch;
   page = Object.assign(new EventTarget(), {
     visibilityState: "visible",
     querySelector: () => null,
@@ -99,6 +117,21 @@ function opened(over: Record<string, unknown> = {}) {
       for (let i = 0; i < 4; i++) await sleep(2);
       return now();
     },
+    /** Answers the nth question, a session check. */
+    async checked(n: number, labour?: string, status?: number) {
+      now();
+      const check = asked[n];
+      assert.ok(check && isCheck(check), `${n} is no session check`);
+      check.check(labour, status);
+      for (let i = 0; i < 4; i++) await sleep(2);
+      return now();
+    },
+    /** The next session check, answered at once. */
+    async check(labour?: string, status?: number) {
+      now();
+      void checkNow();
+      return this.checked(asked.length - 1, labour, status);
+    },
   };
 }
 /** Home's read of the site's own setting; its answer is `asked`'s latest. */
@@ -124,6 +157,10 @@ const open = () =>
     ),
   ) as CostPageAnswer;
 const closed = () => withoutLabour();
+/** The check `AuthApp` makes every 5 s, as `observeSession` asks for it. */
+const checkNow = (signal = new AbortController().signal) =>
+  askSessionStatus(signal);
+const isCheck = ({ url }: Asked) => url.startsWith("/api/session/status");
 /** What an Admin is given: labour, and which hours have no rate. */
 const all = () => JSON.parse(JSON.stringify(answerOf())) as CostPageAnswer;
 const hasLabour = ({ shown }: CostReportRead) =>
@@ -316,6 +353,11 @@ describe("an old answer that arrives last", () => {
   type Tab = ReturnType<typeof opened>;
   /** Ways a tab is told again what it knows. Each says where its question is in `asked`. */
   const AGAIN: Record<string, (tab: Tab) => number> = {
+    "the session check": (tab) => {
+      tab.now();
+      void checkNow();
+      return asked.length - 1;
+    },
     "Home's read of the setting": () => {
       void createWorkOrdersApi().timeCategories(SITE);
       return asked.length - 1;
@@ -326,8 +368,12 @@ describe("an old answer that arrives last", () => {
       return asked.length - 1;
     },
   };
-  const closedBy = (way: string) =>
-    /Home/.test(way) ? setting(false) : closed();
+  /** Answers the nth question with "labour is closed". */
+  async function said(tab: Tab, way: string, n: number) {
+    if (way !== "the session check")
+      return tab.answers(n, /Home/.test(way) ? setting(false) : closed());
+    return tab.checked(n, "none");
+  }
   /** Cost with labour closed, as this tab knows, and its figures on screen. */
   async function knownClosed() {
     const tab = opened();
@@ -343,8 +389,7 @@ describe("an old answer that arrives last", () => {
         press(tab.now(), (file) => files.push(file)).onClick();
         const old = asked.length - 1;
         // Opened while Hum answers that, then closed again.
-        for (let n = 0; n < times; n++)
-          await tab.answers(again(tab), closedBy(way));
+        for (let n = 0; n < times; n++) await said(tab, way, again(tab));
         const before = asked.length;
         await tab.answers(old, open());
         assert.deepEqual(files, [], "not from the old answer");
@@ -364,7 +409,7 @@ describe("an old answer that arrives last", () => {
         const old = asked.length - 1;
         for (let n = 0; n < times; n++) {
           // A Cost read for the page would replace the old one, so an export reads.
-          if (/Home/.test(way)) await tab.answers(again(tab), setting(false));
+          if (way !== "a Cost read") await said(tab, way, again(tab));
           else {
             press(tab.now(), () => {}).onClick();
             await tab.answers(asked.length - 1, closed());
@@ -515,6 +560,228 @@ describe("an old answer that arrives last", () => {
       assert.deepEqual(files, []);
       assert.ok(hasLabour(tab.now()));
       assert.equal(asked.length, 3);
+    }
+  });
+});
+
+describe("the session check while Cost is on screen", () => {
+  const reads = () => asked.filter((one) => !isCheck(one)).length;
+
+  it("takes labour off an idle tab, and it stays off when the re-read fails", async () => {
+    const tab = opened();
+    await tab.answers(0, open());
+    tab.now().choose({ asset: PUMP.id, open: { by: "asset", key: PUMP.id } });
+    const told = await tab.check("none");
+    assert.equal(told.shown, null);
+    assert.deepEqual([told.place.asset, told.place.open], [null, null]);
+    assert.equal(reads(), 2, "and it reads again");
+    const failed = await tab.answers(2, { error: "no" }, 500);
+    assert.ok(failed.failed);
+    assert.equal(failed.shown, null);
+    for (let n = 0; n < 3; n++)
+      assert.equal((await tab.check("none")).shown, null);
+    assert.equal(reads(), 2);
+  });
+
+  it("does nothing for an answer it knows, however often it comes", async () => {
+    for (const [labour, answer, seesLabour] of [
+      ["cost", open, false],
+      ["none", closed, false],
+      ["missing_rates", all, true],
+    ] as const) {
+      unmountAll();
+      asked = [];
+      const tab = opened({ seesLabour });
+      const first = await tab.answers(0, answer());
+      for (let n = 0; n < 4; n++)
+        assert.equal((await tab.check(labour)).shown, first.shown);
+      assert.equal(reads(), 1);
+    }
+  });
+
+  it("reads again when labour is opened, and misses nothing when it was closed and opened between two checks", async () => {
+    const tab = opened();
+    const first = await tab.answers(0, open());
+    assert.equal((await tab.check("cost")).shown, first.shown);
+    await tab.check("none");
+    await tab.answers(asked.length - 1, closed());
+    assert.equal(tab.now().shown?.value.withheld, "labour");
+    const told = await tab.check("cost");
+    assert.equal(
+      told.shown,
+      null,
+      "the old figures don't come back by themselves",
+    );
+    assert.ok(hasLabour(await tab.answers(asked.length - 1, open())));
+    assert.equal(reads(), 3);
+  });
+
+  it("can't give labour back with an answer from before the change", async () => {
+    const tab = opened();
+    await tab.answers(0, open());
+    void checkNow();
+    tab.now().retry();
+    await tab.answers(2, closed());
+    await tab.answers(3, closed());
+    const late = await tab.checked(1, "cost");
+    assert.equal(late.shown?.value.withheld, "labour");
+    assert.equal(reads(), 3);
+  });
+
+  it("stops a Cost read and a file that were on their way", async () => {
+    const tab = opened();
+    await tab.answers(0, open());
+    const files: unknown[] = [];
+    press(tab.now(), (file) => files.push(file)).onClick();
+    tab.now().retry();
+    tab.now();
+    await tab.check("none");
+    assert.equal(asked.length, 5, "the page reads again");
+    await tab.answers(1, open());
+    assert.equal(hasLabour(await tab.answers(2, open())), false);
+    assert.deepEqual(files, []);
+    await tab.answers(5, closed());
+    assert.match(await textOf(files), /Excluding labour/);
+    assert.doesNotMatch(await textOf(files), /Dana Reyes|5,400/);
+    await tab.answers(4, closed());
+    assert.equal(tab.now().shown?.value.withheld, "labour");
+  });
+
+  it("leaves nothing to save until the figures are read again", async () => {
+    const tab = opened();
+    const before = await tab.answers(0, open());
+    const files: unknown[] = [];
+    const old = press(before, (file) => files.push(file));
+    await tab.check("none");
+    // A press that was already on its way, from the figures that went.
+    old.onClick();
+    await tab.answers(asked.length - 1, closed());
+    assert.equal(files.length, 1);
+    assert.doesNotMatch(await textOf(files), /Dana Reyes|5,400/);
+  });
+
+  it("refuses the first read too, when it began before labour closed", async () => {
+    const tab = opened();
+    await tab.check("none");
+    assert.equal(hasLabour(await tab.answers(0, open())), false);
+    assert.equal(
+      (await tab.answers(2, closed())).shown?.value.withheld,
+      "labour",
+    );
+  });
+
+  it("goes by a role taken away and by access that ended", async () => {
+    for (const [given, labour, refused] of [
+      [open, "none", null],
+      [all, "cost", null],
+      [open, "none", "not_found"],
+    ] as const) {
+      unmountAll();
+      asked = [];
+      const tab = opened({ accessKey: "manager", seesLabour: true });
+      await tab.answers(0, given());
+      assert.equal((await tab.check(labour)).shown, null);
+      const then = await tab.answers(
+        2,
+        refused ? { error: refused } : labour === "none" ? closed() : open(),
+        refused ? 404 : 200,
+      );
+      assert.equal(then.may, refused === null);
+      assert.equal(then.shown === null, refused !== null);
+      assert.doesNotMatch(
+        JSON.stringify(then.shown ?? null),
+        labour === "none" ? /Dana Reyes/ : /states_missing_rates|worked_ms/,
+      );
+    }
+  });
+
+  it("keeps one site's answer from another's", async () => {
+    const tab = opened();
+    await tab.answers(0, open());
+    void checkNow();
+    assert.match(asked[1]?.url ?? "", new RegExp(`site=${SITE}$`));
+    tab.set({ siteId: OTHER });
+    const there = await tab.answers(2, open());
+    assert.ok(hasLabour(there));
+    assert.equal(
+      (await tab.checked(1, "none")).shown?.value,
+      there.shown?.value,
+    );
+    assert.equal(asked.length, 3);
+    void checkNow();
+    assert.match(asked[3]?.url ?? "", new RegExp(`site=${OTHER}$`));
+    await tab.checked(3, "cost");
+    // The first site heard it all the same.
+    assert.equal(tab.set({ siteId: SITE }).shown, null);
+  });
+
+  it("drops nothing for a check that failed, ran out of time or says nothing", async () => {
+    const tab = opened();
+    const { shown } = await tab.answers(0, open());
+    for (const [labour, status] of [
+      [undefined, 204],
+      ["everything", 204],
+      ["none", 502],
+      ["none", 401],
+      ["none", 200],
+    ] as const)
+      assert.equal(
+        (await tab.check(labour, status)).shown?.value,
+        shown?.value,
+      );
+    const gone = new AbortController();
+    const answer = checkNow(gone.signal);
+    gone.abort();
+    await assert.rejects(answer);
+    assert.equal(tab.now().shown?.value, shown?.value);
+    assert.equal(tab.set({ online: false }).shown?.value, shown?.value);
+    assert.equal(reads(), 1);
+  });
+
+  it("is the bare check anywhere else, as a phone's always is", async () => {
+    const bare = async () => {
+      void checkNow();
+      const { url, init } = asked.at(-1) ?? {};
+      assert.equal(url, "/api/session/status");
+      assert.deepEqual(Object.keys(init ?? {}).sort(), [
+        "credentials",
+        "signal",
+      ]);
+    };
+    await bare();
+    const tab = opened({ active: false });
+    tab.now();
+    await bare();
+    tab.set({ active: true });
+    void checkNow();
+    assert.equal(asked.at(-1)?.url, `/api/session/status?site=${SITE}`);
+    tab.set({ active: false });
+    await bare();
+    tab.set({ active: true });
+    unmountAll();
+    await bare();
+  });
+
+  it("lets a slow read and a slow file through while access stays as it was", async () => {
+    for (const [labour, answer] of [
+      ["cost", open],
+      ["none", closed],
+    ] as const) {
+      unmountAll();
+      asked = [];
+      const tab = opened();
+      const files: unknown[] = [];
+      // The first read is slow too: the check is the first to say anything.
+      for (let n = 0; n < 3; n++) await tab.check(labour);
+      assert.ok((await tab.answers(0, answer())).shown);
+      press(tab.now(), (file) => files.push(file)).onClick();
+      tab.now().choose({ compare: false });
+      tab.now();
+      for (let n = 0; n < 4; n++) await tab.check(labour);
+      await tab.answers(4, answer());
+      assert.equal((await tab.answers(5, answer())).waiting, false);
+      assert.equal(files.length, 1);
+      assert.equal(reads(), 3);
     }
   });
 });

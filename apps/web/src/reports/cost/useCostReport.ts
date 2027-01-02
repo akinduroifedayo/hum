@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import { createCaller, type Fetch, humFetch } from "../../api-call.ts";
-import { labourTick, onLabourHeard } from "../../labour-open.ts";
+import { labourTick, onLabourHeard, watchLabour } from "../../labour-open.ts";
 import { parseReportError } from "../../pm-compliance-api.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import type { RecordPlace } from "../record-place.ts";
@@ -162,14 +162,25 @@ export function useCostReport({
       }),
     [siteId, seesLabour, reader, hear],
   );
+  const onScreen = may && active;
+  useEffect(
+    () =>
+      onScreen
+        ? watchLabour({
+            siteId,
+            hear: (said, at) => hear(reader, said, at),
+          })
+        : undefined,
+    [onScreen, siteId, reader, hear],
+  );
   const read = usePmRead(
     `${scope}|${asked}`,
-    may && active,
+    onScreen,
     online,
     load,
     onSignedOut,
   );
-  const reading = may && active && online;
+  const reading = onScreen && online;
   const { reload } = read;
   useEffect(() => {
     if (!reading) return;

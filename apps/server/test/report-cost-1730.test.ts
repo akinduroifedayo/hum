@@ -232,6 +232,15 @@ async function plant(
     h,
     zone,
     invite,
+    /** The session check, naming this site. */
+    async status(person: string) {
+      const id = people[person as keyof typeof people] ?? person;
+      const token = tokens.get(id) ?? (await h.signIn(id)).token;
+      tokens.set(id, token);
+      return h.app.request(`/api/session/status?site=${site.id}`, {
+        headers: h.bearer(token),
+      });
+    },
     site,
     at,
     hall,
@@ -1281,6 +1290,33 @@ test("a part with no price stays one after the site changes its currency, and ho
     if (who === "admin") assert.match(said, hint);
     else assert.doesNotMatch(JSON.stringify(answer) + said, hint, who);
   }
+});
+
+test("the session check tells a guest nothing of labour, even where it is open", async (t) => {
+  const p = await pricedFourWays(t);
+  const guest = await p.invite("Example Check Guest");
+  const { setting } = await p.api<{
+    setting: { version: number; categories: Record<string, unknown>[] };
+  }>("admin", "GET", `${p.at}/labour`);
+  await p.api("admin", "PUT", `${p.at}/labour`, {
+    version: setting.version,
+    labour_cost_open: true,
+    categories: setting.categories.map(
+      ({ key, name, multiplier, retired_at }) => ({
+        key,
+        name,
+        multiplier,
+        retired: retired_at !== null,
+      }),
+    ),
+  });
+  const said = async (who: string) => {
+    const reply = await p.status(who);
+    assert.equal(reply.status, 204);
+    return reply.headers.get("x-hum-labour");
+  };
+  assert.equal(await said("worker"), "cost");
+  assert.equal(await said(guest), "none");
 });
 
 test("the Cost page, a Home pin and a saved report with its files all name that currency", async (t) => {

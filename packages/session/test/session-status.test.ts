@@ -4,6 +4,7 @@ import {
   checkSessionStatus,
   observeSession,
   SESSION_CHECK_MS,
+  SESSION_LABOUR_HEADER,
   type SessionLoss,
   type SessionStatus,
 } from "../src/session-status.ts";
@@ -149,5 +150,18 @@ it("reads a guest's ended access with its reason, and nothing else from the answ
       answer({ error: "guest_access_ended", reason: "a work order title" }),
     ),
     "unreachable",
+  );
+});
+
+it("takes an answer that also says something of labour as it always did (#1730)", async () => {
+  assert.equal(
+    await checkSessionStatus(
+      async () =>
+        new Response(null, {
+          status: 204,
+          headers: { [SESSION_LABOUR_HEADER]: "none" },
+        }),
+    ),
+    "active",
   );
 });

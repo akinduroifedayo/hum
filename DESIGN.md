@@ -4065,7 +4065,7 @@ What maintenance cost for a site over chosen dates, on web and phones. Ife appro
 
 `Export CSV` holds what the page shows, for the same reader: the same totals, words, left-out money and withheld comparisons.
 
-**When an Admin closes or opens labour cost.** The reader's role stays, so the page goes by the site's setting too. As soon as the phone or the tab hears of it, every figure, open charge and filter goes and the page reads again. Nothing read before comes back, and a file on its way stops. A phone hears by sync. A web tab hears from any answer that says so, and asks again when it is opened, looked at or back online. On web `Export CSV` needs a connection, because it saves what Hum answers then, not what is on screen.
+**When an Admin closes or opens labour cost.** The reader's role stays, so the page goes by the site's setting too. As soon as the phone or the tab hears of it, every figure, open charge and filter goes and the page reads again. Nothing read before comes back, and a file on its way stops. A phone hears by sync. A web tab hears from any answer that says so, and asks again when it is opened, looked at or back online. While Cost is on screen, the check every 5 seconds that the session is still open asks that too, so a tab nobody touches hears within about that time. An answer that changes nothing redraws nothing. A check that fails, or says nothing, takes nothing away. An answer may show more labour only if Hum was asked for it after the last one arrived. On web `Export CSV` needs a connection, because it saves what Hum answers then, not what is on screen. If Hum's answers keep coming from before a change, it stops after three and saves nothing.
 
 ### PM compliance (#523)
 

@@ -2,7 +2,6 @@ import {
   checkSessionStatus,
   currencyForLocale,
   observeSession,
-  SESSION_STATUS_PATH,
   sessionFromView,
 } from "@hum/session";
 import {
@@ -16,7 +15,6 @@ import {
 } from "react";
 import { createAgentProposalsApi } from "../agent-proposals-api.ts";
 import { createAiApi } from "../ai-api.ts";
-import { humFetch } from "../api-call.ts";
 import { createApprovalsApi } from "../approvals-api.ts";
 import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAssetsApi } from "../assets-api.ts";
@@ -66,6 +64,7 @@ import { createRestoreApi } from "../restore-api.ts";
 import { createRestoreFlow } from "../restore-flow.ts";
 import { restoreSheetKey } from "../restore-model.ts";
 import { createScheduleApi } from "../schedule-api.ts";
+import { askSessionStatus } from "../session-check.ts";
 import { createSessionReread } from "../session-reread.ts";
 import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
@@ -420,13 +419,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   useEffect(() => {
     if (!personId) return;
     const observer = observeSession({
-      check: (signal) =>
-        checkSessionStatus(() =>
-          humFetch(SESSION_STATUS_PATH, {
-            credentials: "same-origin",
-            signal,
-          }),
-        ),
+      check: (signal) => checkSessionStatus(() => askSessionStatus(signal)),
       canCheck: () => navigator.onLine && !document.hidden,
       onLost: (loss) =>
         dispatch({

@@ -1,7 +1,9 @@
+import type { LabourView } from "@hum/session";
+
 /**
  * Whether a site's labour cost is open, as this tab hears it. An Admin can
- * close it while someone's role stays as it was, so an answer that says it is
- * the only way a tab finds out.
+ * close it while someone's role stays as it was, so only an answer that
+ * says so tells the tab.
  */
 export interface LabourHeard {
   siteId: string;
@@ -28,4 +30,27 @@ export function askLabourOpen(siteId: string) {
   return (open: boolean) => {
     for (const listener of listeners) listener({ siteId, open, asked });
   };
+}
+
+interface LabourWatch {
+  siteId: string;
+  /** Takes how much of labour the reader sees, and when Hum was asked. */
+  hear: (labour: LabourView, asked: number) => void;
+}
+let watch: LabourWatch | null = null;
+
+/** The site whose Cost page is on screen, for the session check to ask about. Returns what ends it. */
+export function watchLabour(next: LabourWatch) {
+  watch = next;
+  return () => {
+    if (watch === next) watch = null;
+  };
+}
+
+/** Called before the session check; `hear` takes its answer, for the page that was on screen then. */
+export function askLabourWatched() {
+  if (!watch) return null;
+  const { siteId, hear } = watch;
+  const asked = labourTick();
+  return { siteId, hear: (labour: LabourView) => hear(labour, asked) };
 }

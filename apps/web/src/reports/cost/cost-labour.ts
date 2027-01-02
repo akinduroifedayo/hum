@@ -1,18 +1,14 @@
+import { type LabourView, seesMoreLabour } from "@hum/session";
 import type { CostPageAnswer } from "@hum/session/cost-page";
 import { labourTick } from "../../labour-open.ts";
 
-/** What an answer let its reader see of labour, least first. */
-const VIEWS = ["none", "cost", "missing_rates"] as const;
-export type CostLabour = (typeof VIEWS)[number];
-
-export const costLabourOf = ({ current }: CostPageAnswer): CostLabour =>
+/** What an answer let its reader see of labour. */
+export const costLabourOf = ({ current }: CostPageAnswer): LabourView =>
   current.excludes_labour
     ? "none"
     : current.states_missing_rates
       ? "missing_rates"
       : "cost";
-
-const rank = (labour: CostLabour) => VIEWS.indexOf(labour);
 
 /**
  * The labour each reader was last known to see at each site. Every change
@@ -22,12 +18,12 @@ const rank = (labour: CostLabour) => VIEWS.indexOf(labour);
 export function costLabourSeen() {
   const seen = new Map<
     string,
-    { labour: CostLabour; since: number; round: number }
+    { labour: LabourView; since: number; round: number }
   >();
   return {
     /** Whether figures with this much labour are no more than the reader may see. */
-    allows: (reader: string, labour: CostLabour) =>
-      rank(labour) <= rank(seen.get(reader)?.labour ?? "none"),
+    allows: (reader: string, labour: LabourView) =>
+      !seesMoreLabour(labour, seen.get(reader)?.labour ?? "none"),
     round: (reader: string) => seen.get(reader)?.round ?? 0,
     /**
      * Takes what Hum said to a question asked at `asked`. True on a change.
@@ -36,9 +32,9 @@ export function costLabourSeen() {
      * question asked after the last answer arrived: of two on their way at
      * once, nothing says which Hum answered last.
      */
-    hear(reader: string, labour: CostLabour, asked: number): boolean {
+    hear(reader: string, labour: LabourView, asked: number): boolean {
       const was = seen.get(reader);
-      if (was && asked < was.since && rank(labour) > rank(was.labour))
+      if (was && asked < was.since && seesMoreLabour(labour, was.labour))
         return false;
       const changed = was !== undefined && was.labour !== labour;
       seen.set(reader, {
