@@ -6,7 +6,7 @@ import * as movement from "@hum/session/work-movement";
 import * as report from "@hum/session/work-report";
 import { NO_WORK_FILTERS } from "@hum/session/work-report";
 import * as reportWords from "@hum/session/work-report-words";
-import { contrastRatio, contrastThreshold } from "@hum/tokens";
+import { contrastRatio, contrastThreshold, disabledOpacity } from "@hum/tokens";
 import * as model from "../src/reports/work-report-model.ts";
 import * as plot from "../src/reports/work-report-plot.ts";
 import * as storeOf from "../src/reports/work-report-store.ts";
@@ -936,12 +936,13 @@ describe("a press on figures that are no longer the chosen dates’", () => {
         const heading = { current: { heading: true } };
         const { drawn, show } = await page(phone, [], { heading });
         press(drawn, "Earlier");
-        const old = await show();
+        await show();
         if (when === "have come") {
           held.come();
           await show();
         }
-        press(old, pressed);
+        // Drawn before the dates changed: the press was on its way.
+        press(drawn, pressed);
         await show();
         closed(phone);
         focused.length = 0;
@@ -1631,7 +1632,7 @@ describe("Filter on the Work report", () => {
     assert.equal(opened.length, 2);
     phone.store.choose({ filters: ASSET });
     const old = await show();
-    press(old, "Late");
+    assert.throws(() => press(old, "Late"), /no button/, "it is off");
     press(drawn, "Late");
     assert.equal(opened.length, 2, "nothing for another filter");
     held.come();
@@ -1818,5 +1819,201 @@ describe("the Work report’s sheets as the connection goes", () => {
     assert.equal(query.get("days"), null);
     assert.equal(query.get("unit"), "month");
     assert.equal(query.get("asset"), jobId(1));
+  });
+});
+
+describe("rows of old figures", () => {
+  type Drawn = Parameters<typeof heard>[0];
+  type Part = Drawn["parts"][number];
+  const styleOf = (part: Part) =>
+    Object.assign({}, ...[part.props.style].flat(9).filter(Boolean)) as {
+      opacity?: number;
+    };
+  const pressable = ({ type }: Part) => type === "Press";
+  const inside = (drawn: Drawn, card: string) =>
+    drawn.parts.filter(
+      ({ type, path, props }) =>
+        path.includes(`${card}>`) &&
+        path.includes("OpenRow") &&
+        (type === "Press" || (type === "View" && props.accessible)),
+    );
+  const off = (part: Part) => {
+    const state = part.props.state as { disabled?: boolean } | undefined;
+    const faded = styleOf(part).opacity === disabledOpacity;
+    assert.equal(state?.disabled === true, faded, "look and state agree");
+    assert.equal(part.props.onPress === undefined, faded, "and the press");
+    assert.equal(part.props.role, undefined, "still a button");
+    return faded;
+  };
+  /** Each row that opens something, as it was drawn. */
+  const rows = (drawn: Drawn) => ({
+    periods: inside(drawn, "Periods").filter(pressable),
+    sum: inside(drawn, "Sum").filter(pressable),
+    now: inside(drawn, "RightNow").filter(pressable),
+  });
+  const paths = (parts: Part[]) => parts.map(({ path }) => path);
+  const controls = (drawn: Drawn, also: RegExp[]) => {
+    for (const name of [/^Earlier, /, /^Dates, /, /^Filter/, ...also]) {
+      const part = drawn.parts.find(
+        (each) => pressable(each) && name.test(String(each.props.label)),
+      );
+      assert.ok(part?.props.onPress, `${name} works`);
+      assert.equal(styleOf(part).opacity, undefined);
+    }
+    for (const part of drawn.parts)
+      if (styleOf(part).opacity === disabledOpacity)
+        assert.match(part.path, /OpenRow/, "only rows are dimmed");
+  };
+  const nowOpener = (opened: string[]) => (what: string) =>
+    what === "plan" ? null : () => opened.push(what);
+
+  for (const platform of platforms)
+    for (const [what, change] of [
+      ["dates", { dates: "week" }],
+      ["a filter", { filters: ASSET }],
+      ["both", { dates: "week", filters: ASSET }],
+    ] as const)
+      it(`are off once ${what} changed, until they are current, ${platform}`, async () => {
+        const first = later<void>();
+        const again = later<void>();
+        const phone = phoneWork({
+          report: async (query, ask) => {
+            if (ask === 2) {
+              await first.answer;
+              return down;
+            }
+            if (ask === 3) await again.answer;
+            return ok(sent(reportOf(asked(query))));
+          },
+        });
+        const opened: string[] = [];
+        const { drawn, show } = await page(
+          phone,
+          [],
+          { nowOpener: nowOpener(opened) },
+          { platform },
+        );
+        const was = rows(drawn);
+        assert.ok(was.periods.length > 1 && was.sum.length > 1);
+        assert.equal(was.now.length, 5);
+        const plain = (now: Drawn) => {
+          const views = ["Sum", "RightNow"].map((card) =>
+            inside(now, card).filter((part) => !pressable(part)),
+          );
+          assert.deepEqual(
+            views.map(({ length }) => length),
+            [2, 1],
+          );
+          for (const view of views.flat()) {
+            assert.equal(styleOf(view).opacity, undefined);
+            assert.equal(view.props.accessibilityState, undefined);
+          }
+        };
+        const current = (now: Drawn) => {
+          const { periods, sum, now: counts } = rows(now);
+          for (const part of [...periods, ...sum, ...counts])
+            assert.equal(off(part), false, String(part.props.label));
+          plain(now);
+          for (const part of [...periods, ...sum]) {
+            (part.props.onPress as () => void)();
+            assert.ok(phone.store.jobs(), String(part.props.label));
+            phone.store.closeJobs();
+          }
+          opened.length = 0;
+          for (const part of counts) (part.props.onPress as () => void)();
+          assert.equal(opened.length, 5);
+        };
+        const old = (now: Drawn, also: RegExp[] = []) => {
+          const { periods, sum, now: counts } = rows(now);
+          assert.deepEqual(paths(periods), paths(was.periods));
+          assert.deepEqual(paths(sum), paths(was.sum));
+          assert.deepEqual(paths(counts), paths(was.now));
+          for (const part of [...periods, ...sum]) {
+            assert.equal(off(part), true, String(part.props.label));
+            assert.match(String(part.props.label), /Figures for/);
+          }
+          for (const part of counts)
+            assert.equal(off(part), what !== "dates", "filters alone");
+          plain(now);
+          controls(now, also);
+          // A press that was on its way as they went.
+          for (const part of [...was.periods, ...was.sum])
+            (part.props.onPress as () => void)();
+          assert.equal(phone.store.jobs(), null);
+          opened.length = 0;
+          for (const part of was.now) (part.props.onPress as () => void)();
+          assert.equal(opened.length, what === "dates" ? 5 : 0);
+        };
+
+        current(drawn);
+        await show();
+        await after(150);
+        focused.length = 0;
+        phone.store.choose(change);
+        old(await show());
+        first.come();
+        const failed = await show();
+        old(failed, [/^Try again/]);
+        press(failed, "Try again");
+        old(await show());
+        await after(150);
+        assert.deepEqual(focused, [], "focus stays");
+        again.come();
+        const fresh = await show();
+        assert.deepEqual(paths(rows(fresh).sum), paths(was.sum));
+        assert.deepEqual(paths(rows(fresh).now), paths(was.now));
+        current(fresh);
+      });
+
+  it("are on again once the first choice is back, and as it is read again", async () => {
+    const held = later<void>();
+    const phone = phoneWork({
+      report: async (query, ask) => {
+        if (ask > 1) await held.answer;
+        return ok(sent(reportOf(asked(query))));
+      },
+    });
+    const { drawn, props, show } = await page(phone);
+    const was = rows(drawn);
+    phone.store.choose({ dates: "week", filters: ASSET });
+    for (const part of Object.values(rows(await show())).flat())
+      assert.equal(off(part), true);
+    phone.store.choose({ dates: "days30", filters: NO_WORK_FILTERS });
+    const back = rows(await show());
+    assert.equal(phone.store.status(), "loading");
+    for (const card of ["periods", "sum", "now"] as const) {
+      assert.deepEqual(paths(back[card]), paths(was[card]));
+      for (const part of back[card]) assert.equal(off(part), false);
+    }
+    props.online = false;
+    for (const part of Object.values(rows(await show())).flat())
+      assert.equal(off(part), false, "offline too");
+  });
+
+  it("leave Show all working", async () => {
+    const held = later<void>();
+    const phone = phoneWork({
+      report: async (query, ask) => {
+        if (ask > 1) await held.answer;
+        return ok(sent(reportOf(asked(query))));
+      },
+    });
+    phone.store.choose({ dates: "days84" });
+    const { show } = await page(phone);
+    phone.store.choose({ filters: ASSET });
+    const before = await show();
+    const more = (now: Drawn) =>
+      rows(now).periods.find(({ props }) =>
+        /^Show all/.test(String(props.label)),
+      );
+    const all = more(before);
+    assert.ok(all);
+    assert.equal(off(all), false);
+    (all.props.onPress as () => void)();
+    const now = await show();
+    assert.equal(more(now), undefined);
+    assert.equal(rows(before).periods.filter(off).length, 12);
+    assert.ok(rows(now).periods.length > 12);
+    for (const part of rows(now).periods) assert.equal(off(part), true);
   });
 });

@@ -23,7 +23,7 @@ import {
   workUnitText,
   workWhy,
 } from "@hum/session/work-report-words";
-import { phoneSizes, spacing } from "@hum/tokens";
+import { disabledOpacity, phoneSizes, spacing } from "@hum/tokens";
 import {
   type ReactNode,
   type RefObject,
@@ -263,6 +263,7 @@ export function WorkReportBody({
     opener.current = null;
     if (answer) focus(heading?.current ?? null);
   }, [closed, answer, heading]);
+  const rowsStand = shown !== null && store.rowsStand(shown);
   const figures = useMemo(() => {
     if (!shown || !read || !report) return null;
     const row = chosenRow(report, from);
@@ -293,6 +294,7 @@ export function WorkReportBody({
             at={at}
             chosen={row?.from ?? null}
             old={oldFor}
+            stands={rowsStand}
             onOpen={(row, node) => open(row, null, node)}
           />
         </Card>
@@ -300,11 +302,12 @@ export function WorkReportBody({
           report={report}
           at={at}
           old={old?.all ?? null}
+          stands={rowsStand}
           onOpen={(kind, node) => open(null, kind, node)}
         />
       </>
     );
-  }, [shown, read, report, at, from, store, old, oldFor]);
+  }, [shown, read, report, at, from, store, old, oldFor, rowsStand]);
 
   if (status === "gone")
     return (
@@ -402,6 +405,7 @@ export function WorkReportBody({
           read={shown.read}
           filters={shown.choice.filters}
           old={old?.now ?? null}
+          stands={store.countsStand(shown)}
           timeZone={timeZone}
           opener={(what) => {
             const open = nowOpener(
@@ -853,6 +857,7 @@ function OpenRow({
   label,
   chosen = false,
   rule,
+  stands = true,
   onOpen,
   style,
   children,
@@ -861,6 +866,8 @@ function OpenRow({
   chosen?: boolean;
   /** The line over it. */
   rule: string | null;
+  /** Off, it looks and reads as disabled: what it would open has changed. */
+  stands?: boolean;
   onOpen: ((node: HostInstance | null) => void) | null;
   style?: object;
   children: ReactNode;
@@ -878,10 +885,17 @@ function OpenRow({
     <Press
       ref={node}
       label={label}
-      state={chosen ? { selected: true } : undefined}
-      onPress={() => onOpen(node.current)}
+      state={
+        chosen || !stands
+          ? {
+              ...(chosen && { selected: true }),
+              ...(!stands && { disabled: true }),
+            }
+          : undefined
+      }
+      onPress={stands ? () => onOpen(node.current) : undefined}
       pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
-      style={look}
+      style={[look, !stands && { opacity: disabledOpacity }]}
     >
       {children}
     </Press>
@@ -913,12 +927,15 @@ function Periods({
   at,
   chosen,
   old,
+  stands,
   onOpen,
 }: {
   report: DatedWorkReport;
   at: WorkDaysAt;
   chosen: string | null;
   old: string | null;
+  /** A press on these figures still opens their jobs. */
+  stands: boolean;
   onOpen: (row: RowChoice, node: HostInstance | null) => void;
 }) {
   const { colors, type, fontScale } = useShell();
@@ -960,6 +977,7 @@ function Periods({
           label={spokenFor(row.spoken, old)}
           chosen={row.key === chosen}
           rule={n === 0 ? colors.headerRule : colors.hairline}
+          stands={stands}
           onOpen={(node) => onOpen(row.opens, node)}
           style={large ? styles.largeRow : styles.periodRow}
         >
@@ -1081,11 +1099,14 @@ function Sum({
   report,
   at,
   old,
+  stands,
   onOpen,
 }: {
   report: DatedWorkReport;
   at: WorkDaysAt;
   old: FiguresFor | null;
+  /** A press on these figures still opens their jobs. */
+  stands: boolean;
   onOpen: (kind: WorkMovementKind, node: HostInstance | null) => void;
 }) {
   const { colors, type } = useShell();
@@ -1105,6 +1126,7 @@ function Sum({
                 ? colors.headerRule
                 : colors.hairline
           }
+          stands={stands}
           onOpen={kind ? (node) => onOpen(kind, node) : null}
         >
           <FigureLine
@@ -1134,6 +1156,7 @@ function RightNow({
   read,
   filters,
   old,
+  stands,
   timeZone,
   opener,
 }: {
@@ -1141,6 +1164,8 @@ function RightNow({
   filters: BacklogFilters;
   /** The filters these were counted under, when others are chosen. */
   old: FiguresFor | null;
+  /** A press on these counts still opens their work. */
+  stands: boolean;
   timeZone: string;
   opener: (what: NowOpening) => ((node: HostInstance | null) => void) | null;
 }) {
@@ -1171,6 +1196,7 @@ function RightNow({
             key={what}
             label={spokenFor(spoken, old?.spoken ?? null)}
             rule={n === 0 ? colors.headerRule : colors.hairline}
+            stands={stands}
             onOpen={opens}
           >
             {icon ? (

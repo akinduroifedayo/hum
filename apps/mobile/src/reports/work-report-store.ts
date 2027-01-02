@@ -142,6 +142,11 @@ export interface WorkReportStore {
    */
   countsStand(pressed: WorkAnswer): boolean;
   /**
+   * Whether the date and sum rows of this report open their jobs, as
+   * `openJobs` asks at the press.
+   */
+  rowsStand(pressed: WorkAnswer): boolean;
+  /**
    * `pressed` is the report the button was drawn from. Once the dates chosen
    * are others, a press on it does nothing.
    */
@@ -609,6 +614,7 @@ export function workReportStore({
     },
     countsStand: ({ choice: { filters } }) =>
       keyOf({ ...choice, filters }) === keyOf(choice),
+    rowsStand: stands,
     row: () => row,
     jobs: () => {
       if (!opened) return null;
