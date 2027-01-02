@@ -48,8 +48,9 @@ import {
   rolesOnWorkOrder,
   workOrderVisibleTo,
 } from "./access.ts";
+import { holdAiSettings } from "./ai.ts";
 import { checklistStateOf } from "./checklists.ts";
-import { readDraft } from "./close-out-draft.ts";
+import { draftHidden, readDraft, shownDraft } from "./close-out-draft.ts";
 import { checkpointAssetsOf } from "./route-checkpoints.ts";
 import { crewsOf } from "./schedule.ts";
 import {
@@ -211,7 +212,8 @@ export async function closeOutValuesFor(
 /**
  * Whether the site drafts close-outs from a recording now (#165): AI ready
  * and Structured close-out on (`gateway.ready`). The Complete gate and pull
- * ask it; without a gateway no site drafts.
+ * ask it, and where it is false an undecided draft is hidden (`draftHidden`);
+ * without a gateway no site drafts.
  */
 export type CloseOutDrafting = (siteId: string, db?: Db) => Promise<boolean>;
 export const NO_DRAFTING: CloseOutDrafting = () => Promise.resolve(false);
@@ -415,6 +417,20 @@ export async function lockForDraft(
   return { order, held, technician };
 }
 
+/** Whether a command takes on what Hum drafted. Dismissing a draft doesn't. */
+export const acceptsDraft = (kind: string) =>
+  kind === "confirm_draft" || kind === "confirm_draft_for";
+
+/**
+ * Holds the AI settings of the work order's site, before its row is locked as
+ * every writer of a draft does, so a switch-off is saved before or after the
+ * whole confirm (#1800).
+ */
+async function holdAiFor(tx: ActorTx, workOrderId: string): Promise<void> {
+  const site = await siteOf(tx.client, workOrderId);
+  if (site) await holdAiSettings(tx.client, site);
+}
+
 /**
  * Confirming a close-out (WO rule 11): by the technician (the Start/Complete
  * row with WO rule 8), or in their place by a Planner, Supervisor, Manager
@@ -430,9 +446,11 @@ export async function applyCloseOutCommand(
   personId: string,
   workOrderId: string,
   command: CloseOutCommand,
+  drafting: CloseOutDrafting,
   siteId?: string,
   madeAt: Date | null = null,
 ): Promise<{ closeout: CloseOut } | CloseOutError> {
+  if (acceptsDraft(command.kind)) await holdAiFor(tx, workOrderId);
   const locked = await lockOrder(tx, personId, workOrderId, siteId);
   if ("error" in locked) return locked;
   const { order, held } = locked;
@@ -442,7 +460,7 @@ export async function applyCloseOutCommand(
   if (problem) return { error: "invalid", field: "note", problem };
   if (isLocked(order.status)) return { error: "work_order_locked" };
   if (command.kind === "dismiss_draft")
-    return dismissDraft(tx, personId, workOrderId, locked, madeAt);
+    return dismissDraft(tx, personId, workOrderId, locked, drafting, madeAt);
   if (command.kind === "confirm" || command.kind === "confirm_draft") {
     if (!(await worksOn(tx, order, held, personId)))
       return { error: "work_order_not_assigned" };
@@ -457,7 +475,15 @@ export async function applyCloseOutCommand(
 
   const drafted =
     command.kind === "confirm_draft" || command.kind === "confirm_draft_for"
-      ? await draftDecision(tx, personId, workOrderId, order, held, command)
+      ? await draftDecision(
+          tx,
+          personId,
+          workOrderId,
+          order,
+          held,
+          command,
+          drafting,
+        )
       : null;
   if (drafted && "error" in drafted) return drafted;
   if (drafted && "repeat" in drafted) return { closeout: current as CloseOut };
@@ -527,7 +553,7 @@ export async function applyCloseOutCommand(
         ],
       );
   }
-  await closeIfAutomatic(tx, workOrderId);
+  await closeIfAutomatic(tx, workOrderId, drafting);
   return { closeout: (await readCloseOut(tx.client, workOrderId)) as CloseOut };
 }
 
@@ -551,6 +577,7 @@ async function draftDecision(
     CloseOutCommand,
     { kind: "confirm_draft" | "confirm_draft_for" }
   >,
+  drafting: CloseOutDrafting,
 ): Promise<
   | { repeat: true }
   | Exclude<ReturnType<typeof draftConfirmation>, { problem: unknown }>
@@ -566,6 +593,14 @@ async function draftDecision(
     return { repeat: true };
   if (draft.state === "confirmed" || draft.state === "dismissed")
     return { error: "work_order_closeout_draft_decided" };
+  const hidden = await draftHidden(tx.client, draft, drafting);
+  if (hidden)
+    return {
+      error:
+        hidden === "ai_off"
+          ? "work_order_closeout_draft_ai_off"
+          : "work_order_closeout_draft_missing",
+    };
   if (draft.state !== "ready" || !draft.proposal)
     return { error: "work_order_closeout_draft_not_ready" };
   if (!sameJson(command.proposal, draft.proposal))
@@ -599,6 +634,7 @@ async function dismissDraft(
   personId: string,
   workOrderId: string,
   { order, held }: { order: Locked; held: HeldRoles },
+  drafting: CloseOutDrafting,
   madeAt: Date | null,
 ): Promise<{ closeout: CloseOut } | CloseOutError> {
   const technician = await worksOn(tx, order, held, personId);
@@ -623,7 +659,7 @@ async function dismissDraft(
   );
   await updateRecord(tx, "closeout_draft", workOrderId, { state: "dismissed" });
   // The draft no longer holds Close (WO rule 10).
-  await closeIfAutomatic(tx, workOrderId);
+  await closeIfAutomatic(tx, workOrderId, drafting);
   return { closeout };
 }
 
@@ -634,12 +670,13 @@ type CloseOutOrder = Pick<WorkOrder, "site_id" | "work_type"> & {
 /**
  * What a work order still needs before Complete or Close, judged on
  * everything Hum holds now (WO rules 10, 11 and 22), its AI draft included:
- * while that is drafting or ready, Close waits (#165).
+ * while that is drafting or ready, and not hidden, Close waits (#165).
  */
 export async function closeOutStateOf(
   db: Db,
   workOrderId: string,
   order: CloseOutOrder,
+  drafting: CloseOutDrafting,
   draftPending = false,
 ): Promise<CloseOutState> {
   const setting = await readCloseOutSetting(db, order.site_id);
@@ -665,13 +702,14 @@ export async function closeOutStateOf(
     checklist: checklistGate(await checklistStateOf(db, workOrderId)),
     fromPm: madeFromPm(order),
     draftPending,
-    draftState: (await readDraft(db, workOrderId))?.state ?? null,
+    draftState: (await shownDraft(db, workOrderId, drafting))?.state ?? null,
   });
 }
 
 /**
  * Whether an AI draft is pending on the work order (#165): a live
- * recording on it, the site drafting close-outs now and no dismissed draft.
+ * recording on it, the site drafting close-outs now and no dismissed or
+ * hidden draft.
  * While it is, Complete waits for no typed field (`closeOutMissing`).
  */
 export async function draftPendingOn(
@@ -685,12 +723,39 @@ export async function draftPendingOn(
        AND deleted_at IS NULL AND purged_at IS NULL AND missing_at IS NULL LIMIT 1`,
     [workOrderId],
   );
+  const draft = await readDraft(db, workOrderId);
+  if (await draftHidden(db, draft, drafting)) return false;
   return (
     draftPendingFor({
       recording: (recording.rowCount ?? 0) > 0,
-      draft: await readDraft(db, workOrderId),
+      draft,
       drafting: (recording.rowCount ?? 0) > 0 && (await drafting(siteId, db)),
     }) === true
+  );
+}
+
+/** Whether its AI draft is hidden, and so lets go of Close (#1800). */
+export const draftLetsGo = async (
+  tx: ActorTx,
+  workOrderId: string,
+  drafting: CloseOutDrafting,
+): Promise<boolean> =>
+  (await draftHidden(
+    tx.client,
+    await readDraft(tx.client, workOrderId),
+    drafting,
+  )) !== null;
+
+/**
+ * Tells the database's Close gate that this work order's draft is hidden
+ * (0268), for the write that closes it; "" right after. It lasts no longer
+ * than the transaction, and a rollback to a savepoint from before takes it
+ * back, so a refused write leaves nothing for later work to inherit.
+ */
+export async function setDraftHidden(tx: ActorTx, id: string): Promise<void> {
+  await tx.client.query(
+    "SELECT set_config('hum.closeout_draft_hidden', $1, true)",
+    [id],
   );
 }
 
@@ -782,6 +847,7 @@ export async function asSystem<T>(
 export async function closeIfAutomatic(
   tx: ActorTx,
   workOrderId: string,
+  drafting: CloseOutDrafting,
 ): Promise<boolean> {
   const found = await tx.client.query<
     CloseOutOrder & Pick<WorkOrder, "status">
@@ -795,8 +861,8 @@ export async function closeIfAutomatic(
   const setting = await readCloseOutSetting(tx.client, order.site_id);
   if (!closeOutRuleFor(setting, order.work_type).close_automatically)
     return false;
-  if (!(await closeOutStateOf(tx.client, workOrderId, order)).ready)
-    return false;
+  const state = await closeOutStateOf(tx.client, workOrderId, order, drafting);
+  if (!state.ready) return false;
   if (await mediaUploading(tx.client, workOrderId)) return false;
 
   try {
@@ -804,8 +870,14 @@ export async function closeIfAutomatic(
       tx,
       "auto_close",
       [AUTO_CLOSE_ACTOR, "", "", "hum", "", "", "", "", AUTO_CLOSE_REASON],
-      (system) =>
-        updateRecord(system, "work_order", workOrderId, { status: "closed" }),
+      async (system) => {
+        const hidden = await draftLetsGo(system, workOrderId, drafting);
+        if (hidden) await setDraftHidden(system, workOrderId);
+        await updateRecord(system, "work_order", workOrderId, {
+          status: "closed",
+        });
+        if (hidden) await setDraftHidden(system, "");
+      },
     );
     return true;
   } catch (err) {

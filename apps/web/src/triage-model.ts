@@ -293,17 +293,25 @@ export function failureText(failure: TriageFailure): string | null {
     case "work_order_asset_retired":
       return words.retired;
     case "invalid":
-      return failure.field === "reason"
-        ? (rejectError("") ?? words.failed)
-        : words.titleBlank;
+      switch (failure.field) {
+        case "reason":
+          return rejectError("") ?? words.failed;
+        default:
+          return words.titleBlank;
+      }
     default:
       return words.failed;
   }
 }
 
-/** A refusal that means the list is stale: reload it. */
+/** Whether only Hum's suggestion filled in the value, and it is withdrawn (#1800). */
+export const suggestionWithdrawn = (failure: TriageFailure): boolean =>
+  failure.error === "invalid" && failure.problem === "required";
+
+/** A refusal that means the list, or Hum's suggestion, is stale: reload it. */
 export function failureReloads(failure: TriageFailure): boolean {
   return (
+    suggestionWithdrawn(failure) ||
     failure.error === "request_decided" ||
     failure.error === "not_found" ||
     failure.error === "request_work_order_locked" ||

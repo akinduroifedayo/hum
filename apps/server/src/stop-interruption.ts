@@ -68,7 +68,7 @@ export async function failuresReceived(
            AND d.answered #> '{failed,corrected}' = 'true'
            AND CASE WHEN d.failed_correction_version IS NOT NULL
              THEN e.after_value -> 'version' = to_jsonb(d.failed_correction_version)
-             -- Before 0273 use the latest visible change to this answer.
+             -- Before 0279 use the latest visible change to this answer.
              -- A later edit to the times alone must not replace its reason.
              ELSE e.after_value #> '{answered,failed}' = d.answered -> 'failed'
                AND (e.before_value #> '{answered,failed}' IS DISTINCT FROM e.after_value #> '{answered,failed}'

@@ -278,7 +278,7 @@ describe("two Supervisors who correct one outage with no signal", () => {
     );
   });
 
-  it("reads a repeated stamp from before 0273 without taking a later time edit's reason", async () => {
+  it("reads a repeated stamp from before 0279 without taking a later time edit's reason", async () => {
     const s = await outage();
     const at = ago(1);
     // Older writers left no pointer to the correction's version.

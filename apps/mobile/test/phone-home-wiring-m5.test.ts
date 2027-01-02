@@ -625,7 +625,7 @@ describe("Home in the shell", () => {
     );
     assert.match(
       shell,
-      /onAskHum=\{\s*ask\s*\? \(dates\) => \{\s*ask\.setTyped\(""\);\s*ask\.session\.start\(\s*askBacklogChange\(dates, backlog\.view\(\)\.filters\),?\s*\);/,
+      /onAskHum=\{\s*ask\s*\? \(dates\) => \{\s*ask\.setTyped\(""\);\s*ask\.session\.start\(\s*askBacklogChange\(\s*dates,\s*backlogForAsk\.filters,\s*backlogForAsk,?\s*\),?\s*\);/,
     );
     assert.match(
       shell,

@@ -3,6 +3,7 @@ import {
   isMachineResult,
   type MachineEventPage,
   type MachineEventView,
+  type MachineEvidenceReason,
   type MachineFeedCreate,
   type MachineFeedError,
   type MachineFeedState,
@@ -12,6 +13,7 @@ import {
   type MachineMapping,
   type MachineMeaning,
   type MachineReading,
+  type MachineReadWith,
   type MachineReason,
   type MachineResult,
   type MachineSender,
@@ -192,8 +194,29 @@ function result(v: unknown): MachineResult {
   if (!isMachineResult(v)) throw new Error("expected a result");
   return v;
 }
+const evidence = oneOf(
+  "live",
+  "late",
+  "unrecorded",
+  "held",
+  "rejected",
+  "not_eligible",
+);
 // A reason a newer Hum gives is words this page lacks, so it reads as an error.
 const reason = (v: unknown) => orNull(text)(v) as MachineReason | null;
+
+function readWith(v: unknown): MachineReadWith {
+  const m = object(v);
+  return {
+    ...mapping(m),
+    number: count(m.number),
+    created_at: time(m.created_at),
+  };
+}
+function assetNamed(v: unknown): NonNullable<MachineEventView["asset"]> {
+  const a = object(v);
+  return { id: text(a.id), code: text(a.code), name: text(a.name) };
+}
 
 function eventView(v: unknown): MachineEventView {
   const o = object(v);
@@ -205,19 +228,21 @@ function eventView(v: unknown): MachineEventView {
     received_at: time(o.received_at),
     result: result(o.result),
     reason: reason(o.reason),
-    read_with: orNull((with_) => {
-      const m = object(with_);
-      return {
-        ...mapping(m),
-        number: count(m.number),
-        created_at: time(m.created_at),
-      };
-    })(o.read_with),
-    asset: orNull((asset) => {
-      const a = object(asset);
-      return { id: text(a.id), code: text(a.code), name: text(a.name) };
-    })(o.asset),
+    read_with: orNull(readWith)(o.read_with),
+    asset: orNull(assetNamed)(o.asset),
     reading: orNull(reading)(o.reading),
+    evidence: evidence(o.evidence),
+    evidence_reason: orNull(text)(
+      o.evidence_reason,
+    ) as MachineEvidenceReason | null,
+    original: orNull((read) => {
+      const was = object(read);
+      return {
+        read_with: readWith(was.read_with),
+        asset: assetNamed(was.asset),
+        reading: orNull(reading)(was.reading),
+      };
+    })(o.original),
     times_sent: count(o.times_sent),
     conflicts: count(o.conflicts),
   };
@@ -230,6 +255,7 @@ function testView(v: unknown): MachineTestView {
     received_at: time(o.received_at),
     observed_at: orNull(time)(o.observed_at),
     result: result(o.result),
+    evidence: oneOf("test")(o.evidence),
     reason: reason(o.reason),
     read_with: orNull((with_) => {
       const m = object(with_);

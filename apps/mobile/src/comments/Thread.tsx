@@ -507,14 +507,14 @@ export function PhoneCommentRow({
         />
       ) : null}
       {history && comment.history ? (
-        <View style={styles.body}>
+        <View style={styles.history}>
           <HumText type="body" color={colors.textPrimary}>
             {t("mobile.comments.historyTitle")}
           </HumText>
           {comment.history.map((version, i) => (
             <View
               key={version.number ?? `${version.kind}:${version.at}`}
-              style={styles.body}
+              style={styles.history}
             >
               <HumText type="meta" color={colors.textSecondary}>
                 {i === 0
@@ -1150,6 +1150,7 @@ export function PhoneRequesterMessages({
 
 const styles = StyleSheet.create({
   body: { flex: 1, gap: spacing.sm },
+  history: { gap: spacing.sm },
   mention: { fontWeight: "700", textDecorationLine: "underline" },
   photos: {
     flexDirection: "row",

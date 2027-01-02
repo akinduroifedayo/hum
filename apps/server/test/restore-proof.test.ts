@@ -103,7 +103,7 @@ const PROGRAM_STATES: Record<string, number> = {
   "agent_grant.action=sendAppRequest": 1,
   "agent_proposal.acting_role=Requester": 2,
   "agent_proposal.acting_role=Team lead": 3,
-  "agent_proposal.acting_role=Technician": 11,
+  "agent_proposal.acting_role=Technician": 12,
   "agent_proposal.closed_as=comment_changed": 1,
   "agent_proposal.closed_as=comment_edit_window": 1,
   "agent_proposal.closed_as=comment_withdrawn": 1,
@@ -112,10 +112,11 @@ const PROGRAM_STATES: Record<string, number> = {
   "agent_proposal.closed_as=role_refused": 1,
   "agent_proposal.kind=comment": 2,
   "agent_proposal.kind=comment_edit": 9,
+  "agent_proposal.kind=comment_withdraw": 1,
   "agent_proposal.kind=meter_reading": 3,
   "agent_proposal.kind=request_create": 2,
   "agent_proposal.kind=status_move": 1,
-  "meter_reading.source=api": 2,
+  "meter_reading.source=api": 3,
 };
 
 /**
@@ -455,7 +456,8 @@ describe("an invented plant, exported and restored", () => {
     );
     hooks = await seedWebhooks(h);
     automation = await seedAutomation(h);
-    machineKeys = await seedMachines(h);
+    const machines = await seedMachines(h);
+    machineKeys = machines.keys;
     await hooks.raise();
     server.migrations = migrationFiles();
     const check = await exported(h.pool, h.admin, join(dir, "plant.zip"));
@@ -473,6 +475,7 @@ describe("an invented plant, exported and restored", () => {
     await disconnect(target.admin);
     assert.ok(result.ok, JSON.stringify(result));
     await verifyPrograms(target.app);
+    await machines.verifyFixedReading(target.app);
     await verifyProposals(target.app);
     await verifyOldWork(target.app, walk);
     await verifySix(target.app);
@@ -853,16 +856,23 @@ describe("an invented plant, exported and restored", () => {
       (
         await pool.query(
           `SELECT kind, status, pending, count(*)::int AS records FROM agent_proposal
-           WHERE confirm_reached_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 2`,
+           WHERE confirm_reached_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 2, 1`,
         )
       ).rows;
     const edit = { kind: "comment_edit", records: 1 };
     const saved = { ...edit, status: "confirmed", pending: null, records: 2 };
+    const withdrawal = {
+      kind: "comment_withdraw",
+      status: "confirmed",
+      pending: null,
+      records: 1,
+    };
     assert.deepEqual(await confirmed(h.pool), [
       saved,
+      withdrawal,
       { ...edit, status: "waiting", pending: "confirm" },
     ]);
-    assert.deepEqual(await confirmed(target.app), [saved]);
+    assert.deepEqual(await confirmed(target.app), [saved, withdrawal]);
     await disconnect(target.app);
   });
 

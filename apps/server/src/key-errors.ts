@@ -178,7 +178,10 @@ const MESSAGES = {
   comment_input_invalid: () => t("server.key-errors.commentInputInvalid"),
   mention_refused: () => t("server.key-errors.mentionRefused"),
   comment_not_author: () => t("server.key-errors.commentNotAuthor"),
-  comment_edit_window: () => t("server.key-errors.commentEditWindow"),
+  comment_edit_window: (detail) =>
+    typeof detail.reason === "string"
+      ? detail.reason
+      : t("server.key-errors.commentEditWindow"),
   comment_withdrawn: () => t("server.key-errors.commentWithdrawn"),
   request_paused: () => t("server.key-errors.requestPaused"),
   request_place_missing: () => t("server.key-errors.requestPlaceMissing"),

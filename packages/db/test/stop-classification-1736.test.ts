@@ -76,11 +76,17 @@ test("0262 guesses nothing about an old stop, and then keeps who gave each answe
   const before = await held();
   assert.deepEqual(await migrate(pool), [
     "0262_stop_classification.sql",
+    "0263_machine_feed_gaps.sql",
     "0265_temporary_fixes.sql",
     "0267_work_under_way_lock.sql",
-    "0268_stop_answer_reports.sql",
-    "0272_stop_rulings.sql",
-    "0273_stop_correction_version.sql",
+    "0268_hidden_draft_lets_go.sql",
+    "0269_fixed_reading_approval.sql",
+    "0270_machine_heartbeat_memory.sql",
+    "0274_review_outside_comment_withdrawals.sql",
+    "0275_withdrawal_confirmation_clock.sql",
+    "0277_stop_answer_reports.sql",
+    "0278_stop_rulings.sql",
+    "0279_stop_correction_version.sql",
   ]);
   const unanswered = {
     stop_reason: null,

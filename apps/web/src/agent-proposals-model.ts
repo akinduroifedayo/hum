@@ -17,6 +17,7 @@ import {
   COMMENT_BODY_MAX,
   type CommentMention,
   closedLine,
+  commentWithdrawalConfirmed,
   dayLabel,
   decidedLine,
   estimateProblem,
@@ -319,7 +320,7 @@ const NOT_TYPED: readonly AgentProposalField[] = [
 
 /** An edit of a program's own comment is confirmed or rejected as it stands (#1473). */
 export const mayEdit = (view: Pick<AgentProposalView, "kind">): boolean =>
-  view.kind !== "comment_edit";
+  view.kind !== "comment_edit" && view.kind !== "comment_withdraw";
 
 export function draftsOf(view: Pick<AgentProposalView, "rows">): Drafts {
   return Object.fromEntries(
@@ -947,6 +948,7 @@ export function decisionToast(
     return copy.createdToast(made.code, view.agent.name);
   if (view.kind === "comment")
     return copy.commentConfirmedToast(view.agent.name, place);
+  if (view.kind === "comment_withdraw") return commentWithdrawalConfirmed();
   if (view.kind === "comment_edit")
     return copy.commentEditConfirmedToast(view.agent.name, place);
   const { choices, drafts } = decision.pick;

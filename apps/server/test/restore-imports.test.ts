@@ -43,6 +43,9 @@ import {
   before0257,
   editArchive,
   exported,
+  FEED_GAP_TABLES,
+  FIXED_READING_APPROVAL,
+  FIXED_READING_TABLES,
   limits,
   MACHINE_TABLES,
   omitEmpty,
@@ -1370,6 +1373,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.ok(older.ok);
   assert.deepEqual([...older.missingTables].sort(), [
     "checklist_finding_response",
+    ...FIXED_READING_TABLES,
     "import_proposal_decision",
     "import_proposal_set",
     ...[...MACHINE_TABLES].sort(),
@@ -2283,30 +2287,64 @@ for (const [made, before, missing, also] of [
   [
     "before the coverage exceptions",
     "0261_",
-    [EXCEPTIONS, STOP_REASONS, STOP_ANSWERS, TEMPORARY_FIXES],
+    [
+      EXCEPTIONS,
+      ...FEED_GAP_TABLES,
+      STOP_REASONS,
+      STOP_ANSWERS,
+      TEMPORARY_FIXES,
+    ],
   ],
   [
     "before the stop answers",
     "0262_",
-    [STOP_REASONS, STOP_ANSWERS, TEMPORARY_FIXES],
+    [...FEED_GAP_TABLES, STOP_REASONS, STOP_ANSWERS, TEMPORARY_FIXES],
+  ],
+  [
+    "before the feed gaps",
+    "0263_",
+    [...FEED_GAP_TABLES, STOP_ANSWERS, TEMPORARY_FIXES],
   ],
   ["before the temporary fixes", "0265_", [STOP_ANSWERS, TEMPORARY_FIXES]],
-  // Main had 0267 before either 0262 or 0265.
+  // As main made them, which had 0267 (#1705) first.
   [
     "with the work time lock, before the temporary fixes",
-    "0262_",
-    [STOP_REASONS, STOP_ANSWERS, TEMPORARY_FIXES],
-    "0267_work_under_way_lock.sql",
+    "0265_",
+    [STOP_ANSWERS, TEMPORARY_FIXES],
+    ["0267_work_under_way_lock.sql"],
   ],
-  ["before each answer named its report", "0268_", [STOP_ANSWERS]],
-  ["before a correction said what it knew of", "0272_", []],
-  ["before the stop stored its correction version", "0273_", []],
+  [
+    "with the work time lock, before the feed gaps and the temporary fixes",
+    "0263_",
+    [...FEED_GAP_TABLES, STOP_ANSWERS, TEMPORARY_FIXES],
+    ["0267_work_under_way_lock.sql"],
+  ],
+  // Then main had 0265 (#1726) as well, before 0263 (#1737).
+  [
+    "with the temporary fixes and the work time lock, before the feed gaps",
+    "0263_",
+    [...FEED_GAP_TABLES, STOP_ANSWERS],
+    ["0265_temporary_fixes.sql", "0267_work_under_way_lock.sql"],
+  ],
+  [
+    "with fixed reading approvals before the feed gaps",
+    "0263_",
+    [...FEED_GAP_TABLES, STOP_ANSWERS],
+    [
+      "0265_temporary_fixes.sql",
+      "0267_work_under_way_lock.sql",
+      FIXED_READING_APPROVAL,
+    ],
+  ],
+  ["before each answer named its report", "0277_", [STOP_ANSWERS]],
+  ["before a correction said what it knew of", "0278_", []],
+  ["before the stop stored its correction version", "0279_", []],
   ["today", "9999_", []],
-] as [string, string, string[], string?][])
+] as [string, string, string[], string[]?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "hum-component-zip-"));
     for (const name of migrationFiles())
-      if (name < before || name === also)
+      if (name < before || also?.includes(name))
         await copyFile(join(migrationsDir, name), join(dir, name));
     const source = await restoreDatabase(dir);
     t.after(() => source.close());
@@ -2398,6 +2436,10 @@ for (const [made, before, missing, also] of [
 
     const absent = [
       ...missing.map((name) => [EXPORT_RECORDS, name] as const),
+      ...(before <= FIXED_READING_APPROVAL &&
+      !also?.includes(FIXED_READING_APPROVAL)
+        ? FIXED_READING_TABLES.map((table) => [EXPORT_RECORDS, table] as const)
+        : []),
       ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
     ].map(([list, name]) => {
       const entry = Object.getOwnPropertyDescriptor(list, name);
@@ -2450,7 +2492,7 @@ for (const [made, before, missing, also] of [
     );
     assert.equal(informed, 0, "nothing says it knew of another");
     if (answers) assert.deepEqual(kept, await said(source.app));
-    // Which report each was given under comes with them, once. 0268 works it
+    // Which report each was given under comes with them, once. 0277 works it
     // out for a package from before it, as it does for an upgrade.
     const reported = async (pool: typeof h.app) =>
       (
@@ -2465,7 +2507,7 @@ for (const [made, before, missing, also] of [
         ? kept.map(({ id, answered }) => ({
             report_id: id,
             stamps: answered,
-            rows: before > "0268_" ? "1" : "3",
+            rows: before > "0277_" ? "1" : "3",
           }))
         : [],
     );

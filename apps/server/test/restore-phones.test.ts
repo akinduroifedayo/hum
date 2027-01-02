@@ -49,6 +49,7 @@ import {
   editArchive,
   exported,
   exportsBefore0226,
+  FIXED_READING_TABLES,
   limits,
   MACHINE_TABLES,
   omitEmpty,
@@ -114,9 +115,9 @@ const STOPS = "0258_stop_without_work_order.sql";
 /** It adds to what both make (#1736). */
 const STOP_ANSWERS = [
   "0262_stop_classification.sql",
-  "0268_stop_answer_reports.sql",
-  "0272_stop_rulings.sql",
-  "0273_stop_correction_version.sql",
+  "0277_stop_answer_reports.sql",
+  "0278_stop_rulings.sql",
+  "0279_stop_correction_version.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
@@ -761,6 +762,7 @@ for (const kind of [
         "checklist_finding_response",
         ...WEBHOOK_TABLES,
         ...MACHINE_TABLES,
+        ...FIXED_READING_TABLES,
       ]);
     if (kind === "undo")
       assert.deepEqual(check.missingTables, [
@@ -774,6 +776,7 @@ for (const kind of [
         "checklist_finding_response",
         ...WEBHOOK_TABLES,
         ...MACHINE_TABLES,
+        ...FIXED_READING_TABLES,
       ]);
     const client = await h.owner.connect();
     try {

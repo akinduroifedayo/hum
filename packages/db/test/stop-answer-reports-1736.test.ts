@@ -26,11 +26,11 @@ const stamp = (minute: number) => ({ at: at(minute) });
 
 // Invented records only. 0262 copied a report's answers onto the stop it was
 // filed with and kept no note of where they came from.
-test("0268 gives an answer back to the report its stamp proves, and guesses at no other (#1736)", async (t) => {
+test("0277 gives an answer back to the report its stamp proves, and guesses at no other (#1736)", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-reports-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of fs.readdirSync(migrationsDir))
-    if (name < "0268_")
+    if (name < "0277_")
       fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
   const { pool, close } = await freshDatabase(dir);
   t.after(close);
@@ -186,7 +186,7 @@ test("0268 gives an answer back to the report its stamp proves, and guesses at n
   const before = [await all(), await reports()];
   const trail = await history();
   assert.equal((await row(gone.stop)).failed, "yes", "0262 left it there");
-  const own = "0268_stop_answer_reports.sql";
+  const own = "0277_stop_answer_reports.sql";
   fs.copyFileSync(path.join(migrationsDir, own), path.join(dir, own));
   assert.deepEqual(await migrate(pool, dir), [own]);
 

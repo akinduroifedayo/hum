@@ -276,6 +276,7 @@
   font-variant-numeric: tabular-nums;
 }
 .ask-answer > p {
+  white-space: pre-line;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }

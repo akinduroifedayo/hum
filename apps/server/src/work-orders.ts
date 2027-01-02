@@ -128,6 +128,7 @@ import {
   type CloseOutError,
   closeIfAutomatic,
   closeOutStateOf,
+  draftLetsGo,
   draftPendingOn,
   mediaUploading,
   NO_DRAFTING,
@@ -135,8 +136,9 @@ import {
   readCloseOut,
   readCloseOutSetting,
   saveCloseOutSetting,
+  setDraftHidden,
 } from "./close-out.ts";
-import { aiFieldsOf, readDraft } from "./close-out-draft.ts";
+import { aiFieldsOf, shownDraft } from "./close-out-draft.ts";
 import { serviceBookingsOf } from "./direct-purchases.ts";
 import {
   emitEvent,
@@ -475,9 +477,10 @@ async function readDetail(
   db: Db,
   id: string,
   personId: string,
+  drafting: CloseOutDrafting,
   automatic = false,
 ): Promise<WorkOrderDetail> {
-  const detail = await readUntold(db, id, personId);
+  const detail = await readUntold(db, id, personId, drafting);
   if (!automatic) await tellRejections(db, personId, [detail.work_order]);
   return detail;
 }
@@ -487,6 +490,7 @@ async function readUntold(
   db: Db,
   id: string,
   personId: string,
+  drafting: CloseOutDrafting,
 ): Promise<WorkOrderDetail> {
   const events = await db.query(
     `SELECT ${EVENT_COLUMNS} FROM work_order_event e
@@ -527,7 +531,7 @@ async function readUntold(
     late_time: await lateTimeOf(db, id),
     closeout: await readCloseOut(db, id),
     late_closeout: await lateCloseOutsOf(db, id),
-    closeout_draft: await readDraft(db, id),
+    closeout_draft: await shownDraft(db, id, drafting),
     closeout_ai_fields: await aiFieldsOf(db, id),
     agent_fields: await agentFieldsOf(db, id),
     agent_grant_fields: await agentGrantFieldsOf(db, id),
@@ -544,9 +548,15 @@ async function readGuestDetail(
   db: Db,
   id: string,
   guestId: string,
+  drafting: CloseOutDrafting,
   automatic = false,
 ): Promise<WorkOrderDetail> {
-  const { approval_asks_on: _, ...full } = await readUntold(db, id, guestId);
+  const { approval_asks_on: _, ...full } = await readUntold(
+    db,
+    id,
+    guestId,
+    drafting,
+  );
   const order = raisedForGuest(full.work_order);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
@@ -619,14 +629,15 @@ async function readDetailFor(
   tx: ActorTx,
   id: string,
   personId: string,
+  drafting: CloseOutDrafting,
 ): Promise<WorkOrderDetail> {
   const { rows } = await tx.client.query<{ guest: boolean }>(
     `SELECT ${guestAssigned("w", "$2")} AS guest FROM work_order w WHERE w.id = $1`,
     [id, personId],
   );
   return rows[0]?.guest
-    ? readGuestDetail(tx.client, id, personId)
-    : readDetail(tx.client, id, personId);
+    ? readGuestDetail(tx.client, id, personId, drafting)
+    : readDetail(tx.client, id, personId, drafting);
 }
 
 /** Its late close-out edits and confirms, open or decided, oldest first (WO rule 18, #162). */
@@ -946,7 +957,13 @@ export async function applyWorkOrderCommand(
     step.to === "complete" &&
     (await draftPendingOn(tx.client, id, current.site_id, drafting));
   if (step.to === "complete" || step.to === "closed") {
-    const state = await closeOutStateOf(tx.client, id, current, draftPending);
+    const state = await closeOutStateOf(
+      tx.client,
+      id,
+      current,
+      drafting,
+      draftPending,
+    );
     const needs = step.to === "complete" ? state.complete : state;
     // The checklist the work type requires comes first (#400): the
     // technician can't attach one.
@@ -1022,11 +1039,15 @@ export async function applyWorkOrderCommand(
   if ("reason" in move) await setReason(tx, move.reason.trim());
   // The database's Complete gate takes Hum's word that the site drafts (#165).
   if (draftPending) await setDraftPending(tx, id);
+  // And its Close gate, that the draft is hidden and holds nothing (#1800).
+  const hidden = step.to === "closed" && (await draftLetsGo(tx, id, drafting));
+  if (hidden) await setDraftHidden(tx, id);
   // Back to Planned takes it off its day and shift (#144), in the same entry.
   await updateRecord(tx, "work_order", id, {
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
+  if (hidden) await setDraftHidden(tx, "");
   if (asked && start.start === "first") {
     await recordStartedBefore(tx, asked.id, id);
     await emitStartedFirst(tx, {
@@ -1056,7 +1077,7 @@ export async function applyWorkOrderCommand(
     await stopTimersForComplete(tx, current.site_id, id, madeAt, now);
     await endPm(null);
     // WO rule 10: a type set to close automatically closes now if nothing holds it.
-    await closeIfAutomatic(tx, id);
+    await closeIfAutomatic(tx, id, drafting);
   }
   return { row: await readRow(tx.client, id) };
 }
@@ -1481,7 +1502,7 @@ export function createWorkOrdersService({
     )
       return { error: "id_taken" };
     return {
-      detail: await readDetail(pool, input.id as string, personId),
+      detail: await readDetail(pool, input.id as string, personId, drafting),
       created: false,
     };
   }
@@ -1786,8 +1807,8 @@ export function createWorkOrdersService({
       const visible = await visibleOrder(personId, id);
       if (!visible) return { error: "not_found" };
       if (visible.held.guest)
-        return readGuestDetail(pool, id, personId, automatic);
-      const detail = await readUntold(pool, id, personId);
+        return readGuestDetail(pool, id, personId, drafting, automatic);
+      const detail = await readUntold(pool, id, personId, drafting);
       const photos = await pool.query<{ id: string }>(
         `SELECT m.id FROM request r
          JOIN media m ON m.request_id = r.id AND m.site_id = r.site_id
@@ -1866,7 +1887,7 @@ export function createWorkOrdersService({
             location_id: locationId,
           });
           return {
-            detail: await readDetail(tx.client, made.id, personId),
+            detail: await readDetail(tx.client, made.id, personId, drafting),
             created: true,
           };
         });
@@ -1889,7 +1910,7 @@ export function createWorkOrdersService({
         );
         return "error" in updated
           ? updated
-          : readDetail(tx.client, id, personId);
+          : readDetail(tx.client, id, personId, drafting);
       });
     },
 
@@ -1961,7 +1982,8 @@ export function createWorkOrdersService({
           now,
           drafting,
         );
-        if (!("error" in applied)) return readDetailFor(tx, id, personId);
+        if (!("error" in applied))
+          return readDetailFor(tx, id, personId, drafting);
         if (approvalRefusedStart(applied.error))
           await toldOf(tx.client, personId, [id]);
         return applied;
@@ -1978,7 +2000,7 @@ export function createWorkOrdersService({
           ? logged
           : {
               time: logged.time,
-              detail: await readDetailFor(tx, id, personId),
+              detail: await readDetailFor(tx, id, personId, drafting),
             };
       });
       return "error" in result && result.error === "wrong_site"
@@ -1993,17 +2015,29 @@ export function createWorkOrdersService({
         const edited = await applyCloseOutEdit(tx, personId, id, changes);
         return "error" in edited
           ? edited
-          : { ...edited, detail: await readDetailFor(tx, id, personId) };
+          : {
+              ...edited,
+              detail: await readDetailFor(tx, id, personId, drafting),
+            };
       });
       return closeOutAnswer(result);
     },
 
     async confirmCloseOut(personId, id, command) {
       const result = await write(personId, async (tx) => {
-        const confirmed = await applyCloseOutCommand(tx, personId, id, command);
+        const confirmed = await applyCloseOutCommand(
+          tx,
+          personId,
+          id,
+          command,
+          drafting,
+        );
         return "error" in confirmed
           ? confirmed
-          : { ...confirmed, detail: await readDetailFor(tx, id, personId) };
+          : {
+              ...confirmed,
+              detail: await readDetailFor(tx, id, personId, drafting),
+            };
       });
       return closeOutAnswer(result);
     },

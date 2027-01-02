@@ -13,11 +13,11 @@ const at = (minute: number) =>
   new Date(Date.UTC(2026, 11, 4, 8, minute)).toISOString();
 
 // Invented records only.
-test("0272 reads every earlier correction as made without others in view, and changes none (#1736)", async (t) => {
+test("0278 reads every earlier correction as made without others in view, and changes none (#1736)", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-rulings-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of fs.readdirSync(migrationsDir))
-    if (name < "0272_")
+    if (name < "0278_")
       fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
   const { pool, close } = await freshDatabase(dir);
   t.after(close);
@@ -67,8 +67,8 @@ test("0272 reads every earlier correction as made without others in view, and ch
     (await pool.query("SELECT * FROM audit_entry ORDER BY id")).rows;
   const before = [await rows(), await trail()] as const;
   assert.deepEqual(await migrate(pool), [
-    "0272_stop_rulings.sql",
-    "0273_stop_correction_version.sql",
+    "0278_stop_rulings.sql",
+    "0279_stop_correction_version.sql",
   ]);
   assert.deepEqual(
     await rows(),

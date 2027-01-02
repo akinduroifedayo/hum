@@ -103,7 +103,7 @@ export const triageCopy = {
     t("web.triage-copy.triageCopy.mergePair", { code }),
   mergeRelated: (at: string) =>
     t("web.triage-copy.triageCopy.mergeRelated", { at }),
-  relatedUnavailable: t("web.triage-copy.triageCopy.relatedUnavailable"),
+  relatedUnavailable: t("web.triage-copy.triageCopy.jointMergeUnavailable"),
   pickTarget: t("web.triage-copy.triageCopy.pickTarget"),
 
   rejectTitle: t("web.triage-copy.triageCopy.rejectTitle"),

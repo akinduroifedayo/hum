@@ -47,7 +47,7 @@ const ORDERS = [
     widens: true,
   },
   {
-    // 0258, 0261, 0262 and 0268 use 0169's link check, and 0259 its guard.
+    // 0258, 0261, 0262 and 0277 use 0169's link check, and 0259 its guard.
     late: [
       "0169_import_undo.sql",
       ...LATE_IMPORT_SOURCES,
@@ -56,9 +56,11 @@ const ORDERS = [
       "0259_machine_feeds.sql",
       "0261_pm_coverage_exceptions.sql",
       "0262_stop_classification.sql",
-      "0268_stop_answer_reports.sql",
-      "0272_stop_rulings.sql",
-      "0273_stop_correction_version.sql",
+      "0263_machine_feed_gaps.sql",
+      "0270_machine_heartbeat_memory.sql",
+      "0277_stop_answer_reports.sql",
+      "0278_stop_rulings.sql",
+      "0279_stop_correction_version.sql",
     ],
     adds: [],
     widens: false,
@@ -164,6 +166,7 @@ for (const { late, adds, widens } of ORDERS)
             meter_reading: ["meter_id", "asset_id"],
             comment: ["work_order_id"],
             comment_edit: ["work_order_id", "comment_id"],
+            comment_withdraw: ["work_order_id", "comment_id"],
             status_move: ["work_order_id"],
           };
           const row: Record<string, unknown> = {

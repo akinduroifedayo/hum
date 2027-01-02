@@ -64,6 +64,7 @@ interface Account {
 
 let h: SyncHarness;
 let site: string;
+let reviewComments = false;
 let line: string;
 let motor: string;
 const people = new Map<Role, { id: string; token: string }>();
@@ -337,7 +338,10 @@ const move = (order: string, kind: string, from: string, role: Role) =>
   api(role, "POST", `/api/work-orders/${order}/${kind}`, { from });
 
 before(async () => {
-  h = await startSyncHarness({ purchasing: { policy: signedInPurchasing } });
+  h = await startSyncHarness({
+    purchasing: { policy: signedInPurchasing },
+    reviewOutsideWrites: (siteId) => reviewComments && siteId === site,
+  });
   const plant = await h.createSite("Example Plant 12", []);
   site = plant.id;
   organisation = plant.organisation_id;
@@ -2637,17 +2641,23 @@ async function trailShows(
   return { id: told.record_id, site_id, entry };
 }
 
-const everyKind = async (copilot: Awaited<ReturnType<typeof proposer>>) =>
-  everyKindOfProposal(h, {
-    site,
-    location: line,
-    asset: motor,
-    order: await createOrder("Check the hot gearbox"),
-    asker: id("Technician"),
-    agent: copilot.id,
-    asPlanner: (method, path, body) => api("Planner", method, path, body),
-    propose: copilot.propose,
-  });
+async function everyKind(copilot: Awaited<ReturnType<typeof proposer>>) {
+  reviewComments = true;
+  try {
+    return await everyKindOfProposal(h, {
+      site,
+      location: line,
+      asset: motor,
+      order: await createOrder("Check the hot gearbox"),
+      asker: id("Technician"),
+      agent: copilot.id,
+      asPlanner: (method, path, body) => api("Planner", method, path, body),
+      propose: copilot.propose,
+    });
+  } finally {
+    reviewComments = false;
+  }
+}
 
 /** Every envelope's proposal is safe to send: no address, key, source, proposed value's column or decider's list. */
 const nothingKept = (envelope: WebhookEnvelope) =>
@@ -2695,6 +2705,7 @@ test("each kind of proposal goes to the roles the trail shows it to, in the trai
     // A comment's words, where its own entries show: to who sees its history.
     comment: ["Admin", "Manager", "Planner and Manager"],
     comment_edit: ["Admin", "Manager", "Planner and Manager"],
+    comment_withdraw: ["Admin", "Manager", "Planner and Manager"],
     status_move: readsSite,
     request_create: ["Admin", "Manager", "Planner and Manager"],
   };
@@ -2738,6 +2749,7 @@ test("each kind of proposal goes to the roles the trail shows it to, in the trai
       id("Planner"),
       proposal,
       { reason: "Not this week" },
+      agentWrites,
     );
     assert.ok(!("error" in answer), JSON.stringify(answer));
   }

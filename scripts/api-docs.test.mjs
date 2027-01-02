@@ -546,13 +546,24 @@ describe("the API reference (#1468)", () => {
       ].sort(),
     );
     assert.deepEqual(refs(withdraw, 200), ["written: AgentWritten"]);
-    assert.equal(withdraw.responses[202], undefined);
+    assert.deepEqual(refs(withdraw, 202), ["proposal: AgentOwnProposal"]);
     assert.deepEqual(codes(withdraw), [
       "agent_read_only",
+      "comment_edit_window",
       "comment_not_author",
       "comment_withdrawn",
     ]);
     const reading = paths["/api/sites/{siteId}/meters/{id}/readings"].post;
     assert.deepEqual(reading["x-hum-access"].grants, ["recordMeterReading"]);
+    const { oneOf } = reading.requestBody.content["application/json"].schema;
+    assert.deepEqual(
+      oneOf.map((form) => [...form.required].sort()),
+      [
+        ["reason", "recorded_at", "value"],
+        ["approval_id", "event_id", "recorded_at", "signature", "value"],
+      ],
+    );
+    assert.ok(oneOf.every((form) => form.additionalProperties === false));
+    assert.equal(oneOf[1].properties.signature.minLength, 86);
   });
 });

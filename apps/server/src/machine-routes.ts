@@ -1,11 +1,13 @@
 import type {
   AssetMachineSignals,
+  MachineCoverage,
   MachineEventPage,
   MachineEventView,
   MachineFeedCreate,
   MachineFeedError,
   MachineFeeds,
   MachineFeedView,
+  MachineHeartbeatReceipt,
   MachineReceipts,
   MachineSenders,
   MachineSignalCreate,
@@ -20,6 +22,7 @@ import { bodyLimit } from "hono/body-limit";
 import type { AgentCaller } from "./agents.ts";
 import type { MachineFeedsService } from "./machine-feeds.ts";
 import type { MachineIngest, MachineIngestError } from "./machine-ingest.ts";
+import { timeOf } from "./machine-mapping.ts";
 import { decodeCursor } from "./notification-inbox.ts";
 import type { RouteGate } from "./route-gate.ts";
 
@@ -55,6 +58,8 @@ type Answer =
   | MachineEventView
   | MachineTests
   | MachineReceipts
+  | MachineCoverage
+  | MachineHeartbeatReceipt
   | AssetMachineSignals
   | { removed: true }
   | MachineFeedError
@@ -114,6 +119,9 @@ const isRename = only<{ version: number; name: string }>({
   version: count,
   name: text,
 });
+const isHeartbeat = only<{ version: number; heartbeat_seconds: number | null }>(
+  { version: count, heartbeat_seconds: orNull(count) },
+);
 const isSignal = only<MachineSignalCreate>({
   id: uuid,
   name: text,
@@ -198,6 +206,33 @@ export function mountMachineRoutes(
     return id
       ? withBody(c, isRename, (body) => feeds.rename(actor, siteId, id, body))
       : gone(c);
+  });
+  gate.put(`${FEED}/heartbeat`, (c, { actor, siteId }) => {
+    const [id] = ids(c, "id") ?? [];
+    return id
+      ? withBody(c, isHeartbeat, (body) =>
+          feeds.expectHeartbeat(actor, siteId, id, body),
+        )
+      : gone(c);
+  });
+  gate.get(`${FEED}/coverage`, async (c, { actor, siteId }) => {
+    const [id] = ids(c, "id") ?? [];
+    if (!id) return gone(c);
+    const { from, until } = c.req.query();
+    const asked = {
+      from: timeOf(from ?? null) ?? undefined,
+      until: timeOf(until ?? null) ?? undefined,
+    };
+    if (
+      Object.entries(c.req.queries()).some(
+        ([key, values]) =>
+          !["from", "until"].includes(key) || values.length !== 1,
+      ) ||
+      (from !== undefined && !asked.from) ||
+      (until !== undefined && !asked.until)
+    )
+      return answer(c, { error: "bad_request" });
+    return answer(c, await feeds.coverage(actor, siteId, id, asked));
   });
   // In the query, as Hum's other removals: a proxy may drop a DELETE's body.
   gate.delete(FEED, async (c, { actor, siteId }) => {
@@ -291,7 +326,7 @@ export function mountMachineRoutes(
   });
 
   const receive =
-    (take: MachineIngest["live"]) =>
+    (take: MachineIngest["live"] | MachineIngest["heartbeat"]) =>
     (c: Context, { siteId }: { siteId: string }) => {
       const caller = callerOf(c);
       if (!caller) return answer(c, { error: "role_refused" });
@@ -307,6 +342,11 @@ export function mountMachineRoutes(
   routes.post(
     "/api/sites/:siteId/machine-events/:feedId/test",
     receive(ingest.test),
+  );
+
+  routes.post(
+    "/api/sites/:siteId/machine-events/:feedId/heartbeat",
+    receive(ingest.heartbeat),
   );
 
   routes.get(

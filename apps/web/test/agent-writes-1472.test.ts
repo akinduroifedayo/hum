@@ -29,7 +29,7 @@ it("says which later writes it reads wherever a proposal, grant, count or readin
   for (const [path, kinds] of sent)
     assert.equal(
       kinds,
-      "meter_reading,comment,comment_edit,status_move,request_create",
+      "meter_reading,comment,comment_edit,comment_withdraw,status_move,request_create",
       path,
     );
 });

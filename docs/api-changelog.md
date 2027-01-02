@@ -4,6 +4,10 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
+A gateway can show that it is there with `POST /api/sites/{siteId}/machine-events/{feedId}/heartbeat`, and say there that it has sent, or lost, every event of a period. An Admin sets how often Hum expects one. Without that, and for a gateway that sends none, nothing changes.
+
+Each of the `receipts` for machine events also has `evidence`, `evidence_reason`, `evidence_message` and `evidence_mapping`. They say what Hum can take the event as evidence of, read with the setup that was approved when it happened. An event from a time with no approved setup, such as before the feed was first turned on, or from more than 7 days before it arrived, is `not_eligible`. Every other field answers as before, so an event can be `accepted` and `not_eligible`.
+
 An asset's `latest_stop` and `downtime` now also say why the machine stopped and whether it failed, as separate answers. `stop_reason` is the site's reason with the words it had then, and null when nobody recorded one; the key `unknown` means someone said the reason is unknown. `failed` is `yes`, `no` or `unknown`: it is `unknown` until someone answers, and no other field sets it. It is what that one stop says: when a Supervisor corrected two overlapping stops of a machine differently, Hum counts the failure as disputed until they agree. `component` is the part affected, when known: an asset inside the machine or a name from the site's list. The new read `GET /api/sites/:siteId/stop-reasons` lists the site's reasons, retired ones too. Agents get it as the MCP tool `list_stop_reasons`.
 
 New read: `GET /api/sites/:siteId/repeat-breakdowns` answers which breakdowns in a period had an earlier one in the 30 days before, on the same machine with the same recorded problem, with both failed components. Agents get it as the MCP tool `list_repeat_breakdowns`.

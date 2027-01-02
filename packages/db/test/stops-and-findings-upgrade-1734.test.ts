@@ -24,9 +24,9 @@ const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 /** It adds to what 0258 makes, so an install without that lacks it too (#1736). */
 const STOP_ANSWERS = [
   "0262_stop_classification.sql",
-  "0268_stop_answer_reports.sql",
-  "0272_stop_rulings.sql",
-  "0273_stop_correction_version.sql",
+  "0277_stop_answer_reports.sql",
+  "0278_stop_rulings.sql",
+  "0279_stop_correction_version.sql",
 ];
 /** What a stop from before both says. */
 const BEFORE_STOPS = {

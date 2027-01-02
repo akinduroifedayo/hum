@@ -2523,8 +2523,8 @@ export const mobile = {
   "mobile.inbox.copy.requestRefusal.what": "decided it",
   "mobile.inbox.copy.requestRefusal":
     "{who} {what} before your decision reached Hum. The first decision stands.",
-  "mobile.inbox.copy.requestRefusal.2":
-    "The related request was already decided. Decide again on the remaining request.",
+  "mobile.inbox.copy.requestRefusal.jointMerge":
+    "You can’t merge the two requests together. Decide again on this request.",
   "mobile.inbox.copy.requestRefusal.3":
     "That work order is Closed or Cancelled now. Decide again on the request.",
   "mobile.inbox.copy.requestRefusal.4":

@@ -149,6 +149,8 @@ const PEOPLE = "0182_import_person.sql";
 const DECISIONS = "0186_work_order_approval_decisions.sql";
 const ANSWERS = "0197_work_order_approval_answers.sql";
 const REQUESTS = "0210_requests_from_keys.sql";
+const COMMENT_WITHDRAWALS = "0274_review_outside_comment_withdrawals.sql";
+const WITHDRAWAL_CLOCK = "0275_withdrawal_confirmation_clock.sql";
 const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";
@@ -163,6 +165,10 @@ const FINDINGS = [
   "0260_checklist_first_answer.sql",
 ];
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
+// Adds to the tables MACHINE_FEEDS makes, so an install without that lacks this too (#1737).
+const FEED_GAPS = "0263_machine_feed_gaps.sql";
+// Replaces a function of FEED_GAPS's (#1737).
+const HEARTBEATS = "0270_machine_heartbeat_memory.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
@@ -176,9 +182,9 @@ const STOPS = "0258_stop_without_work_order.sql";
 // Adds to what 0245 and 0258 make, so an install without either lacks this too (#1736).
 const STOP_ANSWERS = [
   "0262_stop_classification.sql",
-  "0268_stop_answer_reports.sql",
-  "0272_stop_rulings.sql",
-  "0273_stop_correction_version.sql",
+  "0277_stop_answer_reports.sql",
+  "0278_stop_rulings.sql",
+  "0279_stop_correction_version.sql",
 ];
 const withStopAnswers = (missing: readonly string[]) =>
   missing.includes(STOPS) || missing.includes(FAILED_COMPONENT)
@@ -367,6 +373,8 @@ const ORDERS = {
     // Uses 0169's guard.
     MACHINE_FEEDS,
     EXCEPTIONS,
+    FEED_GAPS,
+    HEARTBEATS,
   ],
 };
 
@@ -380,7 +388,13 @@ describe("every order the restore's files can land in ends the same", () => {
   const upgrades = [
     ...Object.entries(ORDERS).map(([name, files]) => ({
       name,
-      missing: [...files, ...PM_IMPORTS].sort(),
+      missing: [
+        ...files,
+        ...PM_IMPORTS,
+        ...(files.includes(REQUESTS)
+          ? [COMMENT_WITHDRAWALS, WITHDRAWAL_CLOCK]
+          : []),
+      ].sort(),
     })),
     {
       name: "the inspection findings before the failed component",
@@ -402,6 +416,8 @@ describe("every order the restore's files can land in ends the same", () => {
         STOPS,
         MACHINE_FEEDS,
         EXCEPTIONS,
+        FEED_GAPS,
+        HEARTBEATS,
       ],
     },
     {
@@ -435,11 +451,22 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       // Main from before 0259 (#1735) never had 0256 either.
       name: "main with everything but the shortage fills and the machine feeds",
-      missing: ["0256_part_shortage_fill.sql", MACHINE_FEEDS],
+      missing: [
+        "0256_part_shortage_fill.sql",
+        MACHINE_FEEDS,
+        FEED_GAPS,
+        HEARTBEATS,
+      ],
     },
     {
       name: "main with the inspection findings and the coverage exceptions, before the shortage fills, the stops and the machine feeds",
-      missing: ["0256_part_shortage_fill.sql", STOPS, MACHINE_FEEDS],
+      missing: [
+        "0256_part_shortage_fill.sql",
+        STOPS,
+        MACHINE_FEEDS,
+        FEED_GAPS,
+        HEARTBEATS,
+      ],
     },
     {
       name: "main with the inspection findings, before the shortage fills, the stops, the machine feeds and the coverage exceptions",
@@ -448,11 +475,13 @@ describe("every order the restore's files can land in ends the same", () => {
         STOPS,
         MACHINE_FEEDS,
         EXCEPTIONS,
+        FEED_GAPS,
+        HEARTBEATS,
       ],
     },
     {
       name: "the inspection findings before the machine feeds",
-      missing: [MACHINE_FEEDS, EXCEPTIONS],
+      missing: [MACHINE_FEEDS, EXCEPTIONS, FEED_GAPS, HEARTBEATS],
     },
     {
       name: "the machine feeds before the inspection findings",
@@ -460,11 +489,32 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "neither the inspection findings nor the machine feeds",
-      missing: [...FINDINGS, MACHINE_FEEDS].sort(),
+      missing: [...FINDINGS, MACHINE_FEEDS, FEED_GAPS, HEARTBEATS].sort(),
     },
     {
       name: "main's findings, stops and coverage exceptions before the machine feeds",
-      missing: [MACHINE_FEEDS],
+      missing: [MACHINE_FEEDS, FEED_GAPS, HEARTBEATS],
+    },
+    {
+      // Main had 0265 (#1726) and 0267 (#1705) before 0263 and 0270.
+      name: "main before the feed gaps",
+      missing: [FEED_GAPS, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps before what they remember of a heartbeat",
+      missing: [HEARTBEATS],
+    },
+    {
+      name: "main before the feed gaps and the lock of work under way",
+      missing: [FEED_GAPS, WORK_TIME, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps before the lock of work under way and what they remember of a heartbeat",
+      missing: [WORK_TIME, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps and what they remember of a heartbeat before the lock of work under way",
+      missing: [WORK_TIME],
     },
     {
       name: "the machine feeds before main's findings, stops and coverage exceptions",
@@ -472,7 +522,13 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "a Hum from before the findings, the stops, the machine feeds and the coverage exceptions",
-      missing: [...FINDINGS_AND_STOPS, MACHINE_FEEDS, EXCEPTIONS].sort(),
+      missing: [
+        ...FINDINGS_AND_STOPS,
+        MACHINE_FEEDS,
+        EXCEPTIONS,
+        FEED_GAPS,
+        HEARTBEATS,
+      ].sort(),
     },
     {
       name: "the coverage exceptions before the inspection findings",
@@ -524,6 +580,23 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       name: "neither the temporary fixes nor the work time lock",
       missing: [TEMPORARY_FIXES, WORK_TIME],
+    },
+    {
+      // Main had 0267 alone of these before 0265 and 0263 (#1737).
+      name: "main with the work time lock, before the feed gaps and the temporary fixes",
+      missing: [FEED_GAPS, TEMPORARY_FIXES, HEARTBEATS],
+    },
+    {
+      name: "main before the feed gaps, the temporary fixes and the work time lock",
+      missing: [FEED_GAPS, TEMPORARY_FIXES, WORK_TIME, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps and the work time lock before the temporary fixes and what the gaps remember of a heartbeat",
+      missing: [TEMPORARY_FIXES, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps before the temporary fixes, the work time lock and what the gaps remember of a heartbeat",
+      missing: [TEMPORARY_FIXES, WORK_TIME, HEARTBEATS],
     },
     {
       name: "equipment and work order refresh before first week and proposals",

@@ -10,7 +10,13 @@ import {
   pmDraftReviewCopy,
   siteToday,
 } from "@hum/session";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { PmDetail } from "../../pms-api.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import type { Pms } from "../usePms.ts";
@@ -23,6 +29,7 @@ import {
   type PmDraftPanel,
   type PmDraftPick,
   pagesRead,
+  panelWhen,
   pickSource,
   pmDraftFailure,
 } from "./pm-drafts-model.ts";
@@ -77,27 +84,57 @@ export function PmDraftHost({
     new Map(),
   );
   const drafting = useRef<AbortController | null>(null);
-  const focusEntry = useRef(false);
+  const focusNext = useRef<"entry" | "panel" | null>(null);
+  /** The newest read of the list, and how often Hum has said if AI is on. */
+  const reads = useRef({ newest: 0, told: 0 });
   const { online, siteId, onSignedOut } = pms;
   const mayBuild = pms.may.build;
 
+  /** Shows what Hum says of AI here. What the focus is on may go with it. */
+  const settle = useCallback((available: boolean) => {
+    reads.current.told += 1;
+    const at = document.activeElement;
+    if (at?.id === "pmd-open") focusNext.current = "entry";
+    else if (at?.closest?.("#pmd-panel")) focusNext.current = "panel";
+    setPanel((was) => panelWhen(available, was));
+  }, []);
+
+  /** Reads the list, and gives whether AI is on, or null when it can't say. */
+  const readList = useCallback(async (): Promise<boolean | null> => {
+    const read = ++reads.current.newest;
+    const { told } = reads.current;
+    const result = await api.list(siteId);
+    const available = result.ok ? result.value.available : null;
+    if (read !== reads.current.newest) return available;
+    // Hum said so after this was asked: it may be from before, so ask again.
+    if (told !== reads.current.told) return readList();
+    if (result.ok) {
+      setList(result.value);
+      setListFailed(false);
+      settle(result.value.available);
+    } else if (pmDraftFailure(result.error).kind === "signed_out")
+      onSignedOut();
+    else setListFailed(true);
+    return available;
+  }, [api, siteId, onSignedOut, settle]);
+
+  // AI can go off or on while the form is open: read again on coming back.
   useEffect(() => {
     if (!online || !mayBuild) return;
-    let live = true;
-    void api.list(siteId).then((result) => {
-      if (!live) return;
-      if (result.ok) {
-        setList(result.value);
-        setListFailed(false);
-        return;
-      }
-      if (pmDraftFailure(result.error).kind === "signed_out") onSignedOut();
-      else setListFailed(true);
-    });
-    return () => {
-      live = false;
+    const refresh = () => void readList();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
     };
-  }, [api, online, mayBuild, siteId, onSignedOut]);
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    const { current } = reads;
+    return () => {
+      current.newest += 1;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [online, mayBuild, readList]);
 
   useEffect(
     () =>
@@ -113,11 +150,21 @@ export function PmDraftHost({
     },
     [onDirty],
   );
+  const aiOff = list !== null && !list.available;
+  // Offline, or with the list unknown, the button stays: the panel says why.
+  const offered = list ? list.available : !online || listFailed;
   useEffect(() => {
-    if (panel.kind !== "closed" || !focusEntry.current) return;
-    focusEntry.current = false;
-    document.getElementById("pmd-open")?.focus();
-  }, [panel.kind]);
+    const next = focusNext.current;
+    if (next === "panel" && panel.kind !== "closed")
+      document.getElementById("pmd-panel-title")?.focus();
+    // With no button to go back to, the form's first field.
+    else if (next === "entry" && panel.kind === "closed")
+      document.getElementById(offered ? "pmd-open" : "pm-title")?.focus();
+  }, [panel.kind, offered]);
+  // Nothing changed: the focus stays where it is, now and later.
+  useEffect(() => {
+    focusNext.current = null;
+  });
 
   const read = new Map([...(list ? pagesRead(list.drafts) : []), ...readHere]);
 
@@ -132,6 +179,7 @@ export function PmDraftHost({
     const abort = new AbortController();
     drafting.current = abort;
     setPanel({ kind: "drafting", pick, title, pages });
+    const { told } = reads.current;
     const result = await api.create(
       siteId,
       pmDraftCreateBody(form, from, newPmDraft(today)),
@@ -143,6 +191,15 @@ export function PmDraftHost({
       const created = result.value;
       if (created.kind === "none") {
         setPanel({ kind: "none", pick, reason: created.reason });
+        if (created.reason !== "ai_off") return;
+        const overlapped = told !== reads.current.told;
+        setList((was) => ({
+          ...(was ?? { from_documents: false, drafts: [] }),
+          available: false,
+        }));
+        settle(false);
+        // A list read meanwhile may be the later word.
+        if (overlapped) void readList();
         return;
       }
       const { source } = created.draft;
@@ -181,7 +238,7 @@ export function PmDraftHost({
   function close() {
     drafting.current?.abort();
     drafting.current = null;
-    focusEntry.current = true;
+    focusNext.current = "entry";
     setPanel({ kind: "closed" });
   }
 
@@ -198,9 +255,14 @@ export function PmDraftHost({
     pms.openPm(saved.pm.id);
   }
 
-  const aiOff = list !== null && !list.available;
-  // Offline, or with the list unknown, the button stays: the panel says why.
-  const offered = list ? list.available : !online || listFailed;
+  async function gone() {
+    // AI off hides a draft: what was typed in the form is still the person's.
+    if ((await readList()) === false) return stillOpen() && close();
+    if (!stillOpen()) return;
+    onDirty(false);
+    pms.openList();
+  }
+
   const open = panel.kind !== "closed" && panel.kind !== "review";
 
   const entry: PmSetupEntry = {
@@ -260,6 +322,7 @@ export function PmDraftHost({
           onView={(view) => setPanel({ kind: "review", view })}
           onApproved={approved}
           onRejected={close}
+          onGone={() => void gone()}
           onLeave={() => {
             // A late refusal leaves too.
             if (!stillOpen()) return;
