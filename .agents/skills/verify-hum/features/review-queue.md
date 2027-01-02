@@ -17,6 +17,14 @@ Preconditions: the fixture has no late entries. Use the seeded leaf asset `Dock 
 1. Disconnect Priya's phone from Hum. Edit the leaf asset’s Model to `Late inspection` and save. In Ada's web session retire that asset with the reason `Verification retirement`. Confirm Retired on web, then reconnect Priya.
 2. As Sam open the late entry. Verify its author, proposed Model and the retirement in its timeline. Select `Keep as note (fields unchanged)` on web. After the Undo period, reopen the asset. Verify it stays Retired with the original Model, and its Activity records the decision. As the author, check the decision as well.
 
+### Late stop answers on web (#1736)
+
+Use a sync fixture with a late stop answer, such as the example in `packages/session/test/stop-classification-1736.test.ts`. The phone has no form for sending these answers yet.
+
+1. As a reviewer open **Conflict Inbox → Review queue** and select the late stop. Check **Was** and **Now** under **Why it stopped** (Unknown reason → Mechanical fault) and **Did this machine fail?** (Unknown → Yes). Planning is a separate answer.
+2. For **Failed component**, check **Now** says Seal. A blank previous component has no Was row. With a previous component, check its original name appears under Was. Omitted answers have no comparison. No list keys, IDs or revisions should appear.
+3. For a late correction, check that the correction explanation stays separate from the stop reason. Compare the same three answer fields before deciding.
+
 ### Late evidence about a temporary fix (#1726)
 
 No screen sends these yet, so a script does, through the public routes and the phone's sync push. Start the launcher with `HUM_FIXTURE=late-fixes`, or run `HUM_URL=<api> node scripts/dev-fixture-late-fixes.mjs` once on a live run (`endpoints.api` in `run.json`). It lets corrective work be completed without close-out answers, makes the jobs, sends ten statements too late, fails if the review queue doesn't read back as below, and prints the codes. Sam reviews. Dana sees their own entries under `Sent for review`.

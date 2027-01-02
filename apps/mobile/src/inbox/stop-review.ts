@@ -269,7 +269,8 @@ export function stopReview(
     reason === "not_allowed" ||
     detail === "downtime_not_assigned" ||
     detail === "role_refused";
-  const subject = action === "answer" ? store.stopSubject(id).id : id;
+  const subject =
+    action === "answer" ? store.stopSubject(id, change.change_id).id : id;
   const current =
     action === "new" || unavailable
       ? undefined

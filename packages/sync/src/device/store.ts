@@ -267,6 +267,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   state TEXT NOT NULL CHECK (state IN ('saved_on_device', 'queued', 'uploading', 'sent')),
   receipt TEXT,
   stop_start TEXT,
+  reported_stop TEXT,
   attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS outbox_record ON outbox (table_name, record_id, seq);
@@ -720,6 +721,12 @@ export class DeviceStore {
       )
     )
       db.exec("ALTER TABLE outbox ADD COLUMN stop_start TEXT");
+    if (
+      !db.get(
+        "SELECT 1 FROM pragma_table_info('outbox') WHERE name = 'reported_stop'",
+      )
+    )
+      db.exec("ALTER TABLE outbox ADD COLUMN reported_stop TEXT");
     if (
       !db.get(
         "SELECT 1 FROM pragma_table_info('request_copy') WHERE name = 'refusal'",
@@ -1685,7 +1692,15 @@ export class DeviceStore {
   }
 
   /** A phone can address an answer by its own report or on-the-spot order. */
-  stopSubject(id: string) {
+  stopSubject(id: string, answerId?: string) {
+    if (answerId) {
+      const stop = this.db.get<{ reported_stop: string }>(
+        `SELECT reported_stop FROM outbox WHERE change_id = ? AND record_id = ?
+         AND reported_stop IS NOT NULL`,
+        [answerId, id],
+      )?.reported_stop;
+      if (stop) return { id: stop, start: null };
+    }
     const shared = this.stopReported(id, Number.MAX_SAFE_INTEGER);
     if (shared) return { id: shared, start: null };
     const order = this.onTheSpotStarts().find(
@@ -3130,8 +3145,26 @@ export class DeviceStore {
           completeSites.has(entry.change.site_id)) &&
         !recordsWithAShownChange.has(key) &&
         this.serverCopyHolds(entry)
-      )
+      ) {
+        const { change, receipt } = entry;
+        // A pulled on-the-spot order can leave the queue before its answer.
+        // Keep only the stop reference on that answer until it too leaves.
+        if (
+          change.table === "work_order" &&
+          change.on_the_spot?.machine_stopped &&
+          receipt?.outcome === "applied" &&
+          receipt.downtime_id
+        )
+          this.db.run(
+            `UPDATE outbox SET reported_stop = ?
+             WHERE table_name = 'asset_downtime' AND record_id = ? AND seq > ?
+               AND json_extract(change, '$.site_id') = ?
+               AND json_extract(change, '$.fields.kind') = 'downtime_classify'
+               AND (state <> 'sent' OR json_extract(receipt, '$.outcome') = 'refused')`,
+            [receipt.downtime_id, change.record_id, entry.seq, change.site_id],
+          );
         this.db.run("DELETE FROM outbox WHERE seq = ?", [entry.seq]);
+      }
     }
   }
 

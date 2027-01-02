@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
+import { can } from "@hum/session";
 import type { Change, Json } from "@hum/sync";
 import {
   changeAssetDowntime,
   stopsByAsset,
 } from "../../mobile/src/assets/downtime.ts";
 import { inboxOf } from "../../mobile/src/inbox/model.ts";
+import { stopReview } from "../../mobile/src/inbox/stop-review.ts";
 import { type Answer, ago, MINUTE, stopScene } from "./stop-scene-1736.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -1180,8 +1182,12 @@ describe("an answer sent under a report filed with another stop", () => {
       assert.equal((await s.row(mine)).stop_reason, null);
     });
 
-  for (const refused of [false, true])
-    it(`${refused ? "keeps a refused one findable" : "gives way"} when the report was work started on the spot`, async () => {
+  for (const [refused, pullBetween] of [
+    [false, false],
+    [true, false],
+    [true, true],
+  ] as const)
+    it(`${refused ? "keeps a refused one findable" : "gives way"} when the report was work started on the spot${pullBetween ? ", with the order pulled before the answer" : ""}`, async () => {
       const s = await twoPhones();
       await s.a.sync();
       const order = s.b.store.createAndStart(
@@ -1199,7 +1205,14 @@ describe("an answer sent under a report filed with another stop", () => {
           timer_snapshot: [],
         },
       );
+      if (pullBetween) await s.b.engine.push();
       changeAssetDowntime(s.b.store, order, answer);
+      if (pullBetween) {
+        await s.b.engine.pull();
+        s.b.restart();
+        assert.deepEqual(s.b.store.onTheSpotStarts(), []);
+        assert.equal(s.b.store.pendingCount(), 1);
+      }
       if (refused)
         await s.command("operator", s.stopId, { ...answer, failed: "no" });
       await s.b.sync();
@@ -1210,8 +1223,74 @@ describe("an answer sent under a report filed with another stop", () => {
         await s.correct("no");
         return s.onlyTheStop("no");
       }
-      const [item] = inboxOf(s.b.store, s.site.id, ["Technician"]).items;
-      assert.ok(item?.kind === "not_applied");
-      assert.equal(item.record?.id, s.motor.id);
+      for (const reopened of [false, true]) {
+        if (reopened) {
+          s.b.restart();
+          await s.b.sync();
+        }
+        const { store } = s.b;
+        const [item] = inboxOf(store, s.site.id, ["Technician"]).items;
+        assert.ok(item?.kind === "not_applied");
+        assert.equal(item.record?.id, s.motor.id);
+        assert.equal(item.refusal.change.record_id, order);
+        assert.equal(item.refusal.detail, "downtime_already_answered");
+        const detail = (role: "Supervisor" | "Technician", lost = false) =>
+          stopReview(
+            store,
+            {
+              personId: s.people.other.id,
+              roles: [role],
+              may: (action) => can(role, action),
+              assets: [
+                {
+                  id: s.motor.id,
+                  name: "Feed motor M-12",
+                  code: null,
+                  state: "active",
+                },
+              ],
+              orders: [],
+              schedule: { crews: [] },
+            },
+            lost ? { ...item.refusal, reason: "not_a_member" } : item.refusal,
+            "UTC",
+          );
+        const supervisor = detail("Supervisor");
+        assert.ok(supervisor);
+        assert.equal(
+          supervisor.record?.id,
+          s.motor.id,
+          reopened ? "after restart" : "after pull",
+        );
+        assert.deepEqual(supervisor.different, [
+          { label: "Did this machine fail?", value: "No" },
+        ]);
+        assert.equal(supervisor.canOpen, true);
+        assert.match(supervisor.why, /open the stop and correct it/);
+        assert.equal(detail("Technician")?.canOpen, false);
+        assert.match(detail("Technician")?.why ?? "", /ask a Supervisor/);
+        const lost = detail("Supervisor", true);
+        assert.equal(lost?.record, null);
+        assert.deepEqual(lost?.different, []);
+        assert.equal(lost?.canOpen, false);
+        assert.equal(store.pendingCount(), 0);
+        assert.deepEqual(store.onTheSpotStarts(), []);
+        assert.deepEqual(
+          store.outbox().map((e) => e.change.change_id),
+          [item.id],
+        );
+      }
+      const [refusal] = s.b.store.notApplied();
+      assert.ok(refusal);
+      s.b.store.discard(refusal.change.change_id);
+      await s.b.sync();
+      s.b.restart();
+      assert.deepEqual(s.b.store.notApplied(), []);
+      assert.deepEqual(s.b.store.outbox(), []);
+      assert.equal(
+        s.b.store.stopSubject(order, refusal.change.change_id).id,
+        order,
+      );
+      assert.equal((await s.row(s.stopId)).failed, "no");
     });
 });

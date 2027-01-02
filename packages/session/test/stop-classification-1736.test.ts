@@ -101,10 +101,24 @@ describe("what a stop says about its cause and the machine", () => {
     const rows = wasNowOf({
       table_name: "asset_downtime",
       op: "command",
-      fields: { kind: "downtime_classify", failed: "yes", component: seal },
-      late_was: { failed: "unknown", component: null },
+      fields: {
+        kind: "downtime_classify",
+        stop_reason: motorFault,
+        failed: "yes",
+        component: seal,
+      },
+      late_was: {
+        stop_reason: { key: "unknown", text: "Unknown reason" },
+        failed: "unknown",
+        component: null,
+      },
     } as never);
     assert.deepEqual(rows, [
+      {
+        field: "Why it stopped",
+        was: "Unknown reason",
+        now: "Mechanical fault",
+      },
       { field: "Did this machine fail?", was: "Unknown", now: "Yes" },
       { field: "Failed component", was: null, now: "Seal" },
     ]);
