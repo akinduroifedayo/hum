@@ -16,7 +16,11 @@ export function useSuggestions(
   requests: readonly SiteRequest[],
   online: boolean,
   list: unknown,
-): Readonly<Record<string, RequestSuggestion>> {
+): {
+  suggestions: Readonly<Record<string, RequestSuggestion>>;
+  /** Hum refused one: shows none until it has said again that it gives them. */
+  doubt: () => void;
+} {
   const [, changed] = useState({});
   const reader = useMemo(() => {
     const suggest = api.suggest;
@@ -55,5 +59,8 @@ export function useSuggestions(
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [reader]);
-  return reader?.shown() ?? {};
+  return {
+    suggestions: reader?.shown() ?? {},
+    doubt: () => reader?.resume(),
+  };
 }

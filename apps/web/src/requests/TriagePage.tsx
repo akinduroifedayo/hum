@@ -83,6 +83,7 @@ import {
   REASON_MAX,
   rejectError,
   searchRequests,
+  suggestionWithdrawn,
   type TriageForm,
   type TriagePlace,
   withStarter,
@@ -259,7 +260,13 @@ export function TriagePage({
   const nothingLoaded = list.kind === "failed" && list.requests === null;
   const now = new Date();
   const queue = triageQueue(requests ?? [], now, timeZone);
-  const suggestions = useSuggestions(api, siteId, queue.waiting, online, list);
+  const { suggestions, doubt } = useSuggestions(
+    api,
+    siteId,
+    queue.waiting,
+    online,
+    list,
+  );
   const waiting = bySuggestedUrgency(queue.waiting, suggestions);
   const hasUrgency = waiting.some((r) => suggestions[r.id]?.urgency);
   const assetById = useMemo(
@@ -281,6 +288,8 @@ export function TriagePage({
     typed: string | null;
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The last refusal of a value only Hum's suggestion filled in. */
+  const [withdrawn, setWithdrawn] = useState<object | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   /** The request on screen, so a late answer can tell. Null once the page is gone. */
@@ -376,6 +385,11 @@ export function TriagePage({
         ?.querySelector<HTMLElement>('.triage-panel [type="submit"]')
         ?.focus();
   }, [problem]);
+  useEffect(() => {
+    const form = sheet.current?.querySelector<HTMLElement>(".triage-panel");
+    if (withdrawn && form && document.activeElement === document.body)
+      toFirstProblem(form);
+  }, [withdrawn]);
 
   useEffect(() => {
     if (selected === null && shown[0]) setSelected(shown[0].id);
@@ -435,6 +449,10 @@ export function TriagePage({
         },
         typed: typedIn(decision, current),
       });
+    } else if (suggestionWithdrawn(result.error)) {
+      // Its field empties, and says what to pick.
+      doubt();
+      setWithdrawn(result.error);
     } else setProblem(failureText(result.error));
     if (failureReloads(result.error)) {
       reload();
@@ -993,7 +1011,7 @@ export const wholeCodes = (text: string) =>
   );
 
 /** A decision that can't be sent yet: the first field to fix takes focus. */
-function toFirstProblem(form: HTMLFormElement) {
+function toFirstProblem(form: HTMLElement) {
   requestAnimationFrame(() => {
     const field = form.querySelector<HTMLElement>(
       'input[aria-invalid="true"],textarea[aria-invalid="true"],[role="radiogroup"][aria-invalid="true"] input',

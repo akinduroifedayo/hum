@@ -31,7 +31,7 @@ const { observeWrites, writeSignal } = await import("../src/api-call.ts");
 
 const uuid = (n: number) =>
   `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const [OLD, NEW, MATCH] = [uuid(1), uuid(2), uuid(80)];
+const [OLD, NEW, MATCH, OTHER] = [uuid(1), uuid(2), uuid(80), uuid(81)];
 const waiting = (id: string, minute: number): SiteRequest => ({
   id,
   site_id: "s1",
@@ -60,6 +60,7 @@ const order = {
   id: MATCH,
   code: "WO-0042",
   title: "Leveller lip check",
+  created_at: "2026-12-20T14:00:00.000Z",
   status: "scheduled",
   priority: 3,
   asset_id: null,
@@ -134,7 +135,7 @@ describe("request triage while suggestions are withdrawn", () => {
       siteId: "s1",
       siteName: "Sample Works",
       timeZone: "America/Chicago",
-      orders: [order],
+      orders: [order, { ...order, id: OTHER, code: "WO-0043" }],
       setting: defaultPrioritySetting as unknown as PrioritySetting,
       assets: [],
       places: [{ id: "l1", name: "Dock 3", path: null }],
@@ -193,7 +194,17 @@ describe("request triage while suggestions are withdrawn", () => {
       },
       /** What the sheet reads as. */
       sheet: () => words(form),
-      tree: () => tree,
+      /** The errors on screen. Merge's button says what to pick too. */
+      alerts: () =>
+        elements(form)
+          .filter((e) => e.props.role === "alert")
+          .map(words)
+          .join("\n"),
+      /** The error that isn't any field's. */
+      problem: () => {
+        const given = one(tree, "RequestSheet").props.problem;
+        return given ? words(given) : null;
+      },
       list: () =>
         elements(tree)
           .filter((e) => nameOf(e) === "RequestCard")
@@ -373,18 +384,105 @@ describe("request triage while suggestions are withdrawn", () => {
     assert.equal(on.chosen(), "high");
   });
 
-  it("says what to pick when Hum refuses one, and looks again", async () => {
-    const on = await open();
-    await on.panel("approve");
-    on.hum.refuse = { error: "invalid", field: "urgency", problem: "required" };
-    on.hum.on = false;
-    assert.equal((await on.submit()).length, 1);
-    assert.equal(on.chosen(), null);
-    assert.match(
-      words(one(on.tree(), "RequestSheet").props.problem),
-      /Pick an urgency to approve/,
-    );
-  });
+  /** How often the open form says it, at its field or above its buttons. */
+  const times = (text: string, of: string) => text.split(of).length - 1;
+  const FORMS = [
+    {
+      form: "approve",
+      field: "urgency",
+      hums: "high",
+      other: "low",
+      says: "Pick an urgency to approve.",
+    },
+    {
+      form: "merge",
+      field: "work_order_id",
+      hums: MATCH,
+      other: OTHER,
+      says: "Pick the work order to merge into.",
+    },
+  ] as const;
+  for (const { form, field, hums, other, says } of FORMS)
+    describe(`when Hum refuses to ${form} on a value only it filled in`, () => {
+      /** Refused before the page had heard of the switch. */
+      async function refused() {
+        const on = await open();
+        await on.panel(form);
+        if (form === "approve") await on.field("Free the leveller");
+        assert.equal(on.chosen(), hums);
+        on.hum.refuse = { error: "invalid", field, problem: "required" };
+        on.hum.on = false;
+        on.hum.hold = true;
+        assert.equal((await on.submit()).length, 1);
+        return on;
+      }
+
+      it("says so once, at the field, before the suggestion's own check is back", async () => {
+        const on = await refused();
+        assert.equal(on.chosen(), null, "Hum's value is let go of");
+        assert.equal(times(on.alerts(), says), 1);
+        assert.equal(on.problem(), null);
+        await on.release();
+        await on.poll();
+        assert.equal(on.chosen(), null);
+        assert.equal(times(on.alerts(), says), 1);
+        assert.deepEqual(on.sent, [], "nothing is sent by itself");
+      });
+
+      for (const [what, value] of [
+        ["another", other],
+        ["the same", hums],
+      ] as const)
+        it(`takes ${what} value the person picks, and says nothing more`, async () => {
+          const on = await refused();
+          await on.pick(value);
+          assert.equal(times(on.alerts(), says), 0);
+          assert.equal(on.chosen(), value);
+          assert.deepEqual(on.sent, []);
+          const [sent] = await on.submit();
+          assert.ok(sent && sent.kind !== "reject");
+          assert.equal(
+            sent.kind === "approve" ? sent.urgency : sent.work_order_id,
+            value,
+          );
+          // Theirs alone: no suggestion is named, so nothing needs telling apart.
+          assert.equal(sent.suggestion_id, undefined);
+          if (sent.kind === "approve")
+            assert.equal(sent.title, "Free the leveller");
+        });
+
+      it("marks the same value as the person's once AI is back", async () => {
+        const on = await refused();
+        await on.pick(hums);
+        on.hum.on = true;
+        on.hum.hold = false;
+        await on.release();
+        await on.poll();
+        const [sent] = await on.submit();
+        assert.deepEqual(
+          [sent?.suggestion_id, sent?.own_choice],
+          [suggestion.id, true],
+        );
+      });
+
+      it("keeps any other error through a choice", async () => {
+        const on = await open();
+        await on.panel(form);
+        for (const error of [
+          { error: "no_connection" },
+          { error: "related_request_unavailable" },
+          { error: "invalid", field: "title", problem: "blank" },
+        ] as const) {
+          on.hum.refuse = error;
+          await on.submit();
+          const said = on.problem();
+          assert.ok(said, error.error);
+          await on.pick(other);
+          await on.pick(hums);
+          assert.equal(on.problem(), said);
+        }
+      });
+    });
 
   it("reads Hum's refusal, and its question is no write", async () => {
     const before = writeSignal.current();
