@@ -675,6 +675,7 @@ OP-673,Read,preview outside writes before migration,route,,,untested
 OP-674,Propose,approve a fixed meter integration,route,,,untested
 OP-675,Propose,revoke a fixed meter integration,route,,,untested
 OP-676,Propose,submit a signed fixed meter reading,route,598,,untested
-OP-677,Read,see what stops came to,route,,,untested
-OP-678,Read,stop reasons,route,,,untested
-OP-679,Guide,set stop reasons,route,,,untested
+OP-677,Propose,record temporary fix evidence,client or sync,,sync temporary_fix_record,untested
+OP-678,Read,see what stops came to,route,,,untested
+OP-679,Read,stop reasons,route,,,untested
+OP-680,Guide,set stop reasons,route,,,untested

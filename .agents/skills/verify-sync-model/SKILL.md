@@ -1,11 +1,11 @@
 ---
 name: verify-sync-model
-description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing but a guest's queued work kept for review, a refused change's author can always discard it, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, a work order's files with the Missing mark (WO rule 20), and a PM's schedule (#516): time and meter triggers, whichever comes first, one open work order, one outcome per cycle, never behind, fixed catch-up, paused over switched off over overdue, rollovers and readings confirmed late, and a route's stops and checkpoints (#522). Use when a PR touches covered code (`check.mjs --touches origin/main` lists it), or when a sync or PM bug needs every order of steps checked."
+description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing but a guest's queued work kept for review, a refused change's author can always discard it, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, a work order's files with the Missing mark (WO rule 20), late evidence about a temporary fix (#1726), and a PM's schedule (#516): time and meter triggers, whichever comes first, one open work order, one outcome per cycle, never behind, fixed catch-up, paused over switched off over overdue, rollovers and readings confirmed late, and a route's stops and checkpoints (#522). Use when a PR touches covered code (`check.mjs --touches origin/main` lists it), or when a sync or PM bug needs every order of steps checked."
 ---
 
 # Verify the sync model
 
-`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. `model/HumMedia.tla` models one work order file: resumable part uploads, a phone lost for good, the Missing mark, Complete, Close (by a Supervisor, or by Hum when the work type closes automatically, WO rule 10) and a late arrival (WO rule 20). `model/HumPm.tla` models one PM's schedule (#516) as `packages/session/src/pm-schedule.ts` works it out: an asset PM on a time trigger, a meter or whichever comes first, or a two-asset route on a time trigger, fixed or floating, with days passing, readings confirmed, voided and confirmed late, a meter rollover, Complete, Skip by a person or as asset not in service, Raise now, assets paused, returned and Retired, the PM switched off and on, and a route's stops edited, applied to its open work order and each done on its own day or skipped (#522). TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
+`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. `model/HumMedia.tla` models one work order file: resumable part uploads, a phone lost for good, the Missing mark, Complete, Close (by a Supervisor, or by Hum when the work type closes automatically, WO rule 10) and a late arrival (WO rule 20). `model/HumFix.tla` models one temporary fix and the repair linked to it: what a phone says of them in time or too late, the decision on each late entry, and what Hum answers meanwhile (#1726). `model/HumPm.tla` models one PM's schedule (#516) as `packages/session/src/pm-schedule.ts` works it out: an asset PM on a time trigger, a meter or whichever comes first, or a two-asset route on a time trigger, fixed or floating, with days passing, readings confirmed, voided and confirmed late, a meter rollover, Complete, Skip by a person or as asset not in service, Raise now, assets paused, returned and Retired, the PM switched off and on, and a route's stops edited, applied to its open work order and each done on its own day or skipped (#522). TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
 
 ## When a change needs it
 
@@ -27,6 +27,7 @@ A file is on the list (`COVERED` in `scripts/check.mjs`) when it holds a modelle
 - a change's id, result and author, its late entry and the decision on it, and its state on the phone;
 - a person's access, roles and sessions;
 - a work order's status, its files' parts, Missing marks and their audit entries;
+- what was said about a temporary fix, and whether it is resolved;
 - an asset's state, and a PM's readings, due points, work order and outcomes;
 - a route's stops, the checkpoints on its work order and what was decided at each.
 
@@ -82,12 +83,12 @@ Close calls left out, so a change there needs no run:
 Needs Java 11 or later (`JAVA` to pick one). The script downloads TLC 1.7.4 once into `<repo>/.hum/tools/` and checks its SHA-256.
 
 ```sh
-node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on sixteen slices, about 15 minutes, 40 on a busy Mac
+node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on seventeen slices, about 15 minutes, 40 on a busy Mac
 node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each broken variant must break its rule, about 3 minutes
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, about 2 minutes
 ```
 
-Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the summaries on the PR. To rerun one model, pass each of its slices separately to `--instance`: `restore`, `phones`, `document_note`, `access`, `clash`, `guest` and `resend` for `HumSync`, `media` for `HumMedia`, and the eight `pm` slices for `HumPm`. `--mutants` and `--witnesses` always run for all three models. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
+Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the summaries on the PR. To rerun one model, pass each of its slices separately to `--instance`: `restore`, `phones`, `document_note`, `access`, `clash`, `guest` and `resend` for `HumSync`, `media` for `HumMedia`, `fix` for `HumFix`, and the eight `pm` slices for `HumPm`. `--mutants` and `--witnesses` always run for all four models. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
 
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
@@ -99,6 +100,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `guest` | edit e1 on d1, by a contractor guest (#177) | the `access` steps without role changes, access ending up to twice, and the ended guest intake keeping queued work for review | 2 pushes, 2 ends |
 | `resend` | a refused edit or command e1 on d1, its linked correction r1, a second correction r2 of r1, and the author's own discard x1 (#1725) | Hum takes or refuses each try, whatever it holds; every answer lost, replayed or heard after a restart; a discard queued on the phone, or made in Hum's own inbox while a correction waits | 4 pushes, access and roles still (1,765,898 states) |
 | `media` (`HumMedia.tla`) | one file in 2 parts on one work order | parts sent, stored, lost and resumed, the phone lost for good, access ends and returns, Missing mark by a lead or a technician, Complete, Close by a Supervisor or automatically, late arrival | none needed (396 states) |
+| `fix` (`HumFix.tla`) | a mark, a Yes, a No and an "unsure", each said once about one repair linked to one fix (#1726) | Complete, Close by a Supervisor or automatically, Move back or Reopen, each statement queued and reaching Hum at any later time, accept, reject, Undo, finalize, a Supervisor resolving the fix elsewhere | the repair brought back twice (4,266,558 states) |
 | `pm` (`HumPm.tla`) | one PM: an asset PM on a1 or a route over a1 and a2, fixed or floating, every 3 days with 1 day's lead, set up on day 0 from a start of day 0, day -4 (off the grid) or day -6 (due on day 0) | a day passing, Complete, Skip (by a person or as asset not in service), Raise now, each asset paused, returned or Retired, switch off and on; set up on, or imported: switched off, its assets changing before its schedule starts (#1018) | days 0 to 7, cycles up to 4 (643,284 states) |
 | `pm_meter` (`HumPm.tla`) | one asset PM every 2 units on a meter with a lead of 1, fixed or floating, set up at its start reading, or 2 or 3 past it | a reading confirmed or voided to any value, Complete at any reading up to the last one (work finished offline), the reading at the last completion confirmed late or voided, one rollover of 1, and the `pm` steps but the calendar | readings 0 to 6, cycles up to 3 (millions of states) |
 | `pm_both` (`HumPm.tla`) | one asset PM every 3 days or every 2 units, whichever comes first, fixed or floating | the steps of both slices above | days 0 to 4 from a start of day 0 or day -6 (due on day 0), readings 0 to 3, cycles up to 3 (millions of states) |
@@ -139,6 +141,24 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `LateFileAttaches` (media) | A file that arrives after Close attaches. | `refuse_late_file` |
 | `ArrivalKeepsStatus` (media) | A file's arrival never reopens the work order; it changes the status only to close Complete work whose type closes automatically. | `reopen_on_arrival` |
 | `EndedUploadsNoPart` (media) | Hum stores no part from a session whose access ended. | `media_no_access_check` |
+
+| Rule (in `HumFix.tla`) | In plain words | Mutant that breaks it |
+| --- | --- | --- |
+| `WaitingMarkBlocks` | A waiting mark blocks resolution: until the decision on it is final, the repair it names resolves nothing in that round. | `ignore_waiting_mark` |
+| `WaitingNoBlocks`, `WaitingUnsureBlocks` | So does a waiting No, and a waiting "unsure" (Ife, 2027-01-02). | `ignore_waiting_no`, `ignore_waiting_unsure` |
+| `EveryDoubtCounts` | With several waiting, dismissing one leaves the fix in doubt until the last is dismissed. | `first_dismissal_clears` |
+| `AcceptedDoubtStands` | An accepted one keeps the fix outstanding in that round, whatever was dismissed before or after it. | `last_dismissal_clears` |
+| `LateYesWaits` | A late Yes resolves nothing until its accept is final. | `count_waiting_yes` |
+| `AcceptKeepsWork` | Accepting never changes status or finish: the repair's status, round and events, so who finished it and when, stay as they were. | `accept_reopens`, `accept_finishes_again` |
+| `RecordsStay` | What was recorded stays readable: an earlier Yes is still there under an accepted report that takes its support away. | `accept_erases_yes` |
+| `LateIsReviewed` | A late statement is recorded only by an accept. | `late_recorded` |
+| `RecordedOnce` | A statement is one record, however often and by whatever route it is sent. | `no_statement_id` |
+| `KeepsItsRound` | A record is for the round its author named, also when the repair came back before the accept. | `accept_for_now` |
+| `RejectedIsNoRecord` | A rejected statement is never recorded. | `reject_records` |
+| `OnlyItsRoundDoubts` | Nothing waiting about another round takes a resolution away. | `doubt_any_round` |
+| `SupervisorStands` | A Supervisor's resolution of the fix itself stands, whatever waits. | `doubt_beats_supervisor` |
+
+Its mutants are keyed `fix_<name>`.
 
 | Rule (in `HumPm.tla`) | In plain words | Mutant that breaks it |
 | --- | --- | --- |
@@ -198,11 +218,11 @@ When a PR changes what a covered step does on purpose:
 2. Add a rule for a new promise, and a mutant in `scripts/check.mjs` (`MUTANTS`) that breaks it. Add a witness (`WITNESSES`) for a new case.
 3. Run the model's slices, `--mutants` and `--witnesses`. Each must exit 0.
 4. Regenerate the chart (below) when a step the person sees changed.
-5. Update the coverage table. The sync commit stands for all three models, so move it to the PR's head only when all three describe the code there. Otherwise leave it for `/maintain-formal-verification-skill`.
+5. Update the coverage table. The sync commit stands for every model, so move it to the PR's head only when all of them describe the code there. Otherwise leave it for `/maintain-formal-verification-skill`.
 
 ## Coverage
 
-Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
+Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. The sync, media and PM models were last confirmed to describe the code below at this commit on main. `HumFix.tla` is newer: it describes the code of the change that added it (#1726). `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |
@@ -243,6 +263,19 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were l
 | `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate (`apps/server/src/work-orders.ts`) and the `hum_b_work_order_media_gate` trigger (`hum_work_order_media_gate`, now in `0056_comments.sql`), waiting only for live files neither verified nor Missing |
 | `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `packages/session/src/media.ts`) and `hum_media_rules` (now in `packages/db/migrations/0056_comments.sql`); `media_missing_unverified` (`0022`) keeps a verified file from being Missing; `hum_record_audit` (now in `0012`) writes the audit entry for the mark and for clearing it |
 
+`HumFix.tla` describes late evidence about temporary fixes (#1726). `temporaryFixes` and the rest of its domain are in `packages/session/src/temporary-fixes.ts`, the locks, receipts and reads in `apps/server/src/temporary-fixes.ts`. A statement waits as any late entry does, so its steps through `sync_change` and the review queue are `HumSync.tla`'s.
+
+| Model action | Code |
+| --- | --- |
+| `TechCompletes`, `SupervisorCloses`, `SupervisorBringsBack` | `applyWorkOrderCommand`, with `closeIfAutomatic` in the transaction that completes the job. `round` and the finishes are `roundOf` over `work_order_event` |
+| `PhoneSays` | not built: no screen queues a statement yet. The phone must queue it before the Complete it belongs with, since `oldestQueuedPerRecord` sends the oldest first |
+| `HumTakes` | `syncTemporaryFix` in `sync.ts`: `arrivalOf` (access, the statement's id, an earlier round), `lateness` over `temporaryFixJudgedBy` (Closed), then `routeToReview`, or `applyTemporaryFix` |
+| no `HumTakesAgain` | `holdStatement` lets one statement id through at a time, then finds its receipt (`temporary-fix:<id>` in `sync_change`) or its review entry |
+| `SupervisorResolves` | `applyTemporaryFix` with a `resolve` |
+| `ReviewerAccepts`, `ReviewerRejects`, `EntryOpensAgain` | `review`, `undoReview`, and `applyDecision` when it no longer applies |
+| `HumFinalizesAccept`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor` with `acceptEffect`'s `attach`, then `applyTemporaryFix` with `late`; `hum_temporary_fix_record_rules` (`0265`) has no status rule to pass |
+| `records`, `Against`, `Resolved` | `history`, `saidAgainst` and `temporaryFixes`, on what `evidenceOf` reads in one statement: the records, the events and the entries not final |
+
 `HumPm.tla` describes the PM engine, `packages/session/src/pm-schedule.ts`, and the order in which `settlePmMeter` (`packages/session/src/pm-meter.ts`) and `apps/server/src/pms.ts` chain its steps. Each action is one transaction on the PM's current day. When the server reaches a step on a later day, `advanceTo` evaluates every day between first, which is `Tick`s and then the step. A late reading is the one exception: `settlePmMeter` corrects on the day the PM stands at and then advances to today, which is `Correct` and then `Tick`s. On a meter PM the server settles to the last confirmed reading before every other step (`settleWith` in `pms.ts`); the model does the same (`Settled`). When one reading jumps past several due points, its step makes the order for the first, and the next settle records the others.
 
 | Model action | Code |
@@ -275,6 +308,8 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were l
 ## Scope
 
 Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, a person's Undo before the upload (`withdraw`), a report sent online (`sendOfflineRequest`), the phone deleting its own copy of a verified file, what a corrected resend holds and the versions its fields keep (`resendRefused`), its kind and author, a correction of an export-restored refusal or by a person whose access or role changed meanwhile, a refused follow-up’s entries moved to the job Hum kept or one the person chose (#1701, a resend with another work order: `follow-up-recovery-1701.test.ts`), and discards of choices, `seen` field versions, field-level clash creation, the asset Retired, work order Closed or Cancelled and checklist signed-off late reasons, first-result-wins between two add-only checklist results (both are kept; `sync-hostile-checklists.test.ts` covers it), pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
+
+Left out of `HumFix.tla`: a second fix on the same repair, a second repair, links, a statement waiting only for a mark or link that waits, what an answer replaces, two phones with a mark each, Cancelled, a Retired asset, a job someone else completed, who may read what, and an export and restore. `apps/server/test/temporary-fixes-late-1726.test.ts` and `temporary-fixes-restore-1726.test.ts` cover them.
 
 For PMs: `needs_attention` as a shown state, reasons and causes (`switched_off_reason`), `updateOpen` effects, plan edits (`editPmSchedule`), an offline completion's score at its device day (`endCycle`) and a phone that syncs on a later day than the work was finished (#1044), a route with more than two stops at a time, stops edited together with the trigger, which of two results for one checkpoint counts (the first; `apps/server/test/routes.test.ts`), an imported PM's stops edited, its meter read or a day passing before its schedule starts (each is the same as importing it that way), an import onto an asset already Retired, a retire dated before the import (`apps/server/test/pm-import-retirement-1018.test.ts`), whether an order has started (apply is refused then; the model also applies it later, so it checks more than can happen), the order of the stops, the lead as a share, a time trigger and a meter with different tolerance shares (the model gives both one `Share`), a work order that recorded its window before #1042 (it keeps it, such as 0.7 days on a weekly PM; the model's orders record the window their plan gives), and routes on a meter (not allowed) are left out. Out of service and In storage are one state, paused, as `isPaused` treats them.
 

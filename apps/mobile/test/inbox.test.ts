@@ -12,6 +12,7 @@ import {
 import type { Receipt, RefusalReason, ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { comparisonOf as webComparisonOf } from "../../web/src/review-model.ts";
 import { formLook } from "../src/auth/look.ts";
 import {
   deviceLabel,
@@ -25,6 +26,7 @@ import {
   acceptEffectOf,
   acceptsAsNote,
   clashesOf,
+  comparisonOf,
   decisionEffect,
   decisionFields,
   discardedWith,
@@ -41,7 +43,6 @@ import {
   settleFields,
   shownAt,
 } from "../src/inbox/model.ts";
-
 import { mount } from "./render-bar.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -1189,5 +1190,321 @@ describe("late entries on the phone (#77)", () => {
       )?.rejected,
       "Scrapped",
     );
+  });
+});
+
+describe("late evidence about a temporary fix on a phone (#1726)", () => {
+  const id = (n: number) =>
+    `0000000a-000b-4000-8000-${String(n).padStart(12, "0")}`;
+  const [FIX, REPAIR, OLD, NEW] = [id(10), id(20), id(31), id(32)];
+  const job = (
+    jobId: string,
+    code: string,
+    status: string,
+    asset_id: string,
+    over: object = {},
+  ): [string, ServerRow] => [
+    "work_order",
+    {
+      id: jobId,
+      site_id: SITE,
+      code,
+      title: `Job ${code}`,
+      status,
+      asset_id,
+      deleted_at: null,
+      version: 2,
+      field_versions: {},
+      ...over,
+    } as ServerRow,
+  ];
+  const asset = (assetId: string, state: string): [string, ServerRow] => [
+    "asset",
+    {
+      id: assetId,
+      site_id: SITE,
+      code: "A-1",
+      name: "Pump",
+      state,
+      deleted_at: null,
+      version: 1,
+      field_versions: {},
+    } as ServerRow,
+  ];
+  const fixJob = job(FIX, "WO-101", "in_progress", OLD);
+  const repairJob = job(REPAIR, "WO-202", "closed", NEW);
+  const late = (
+    kind: "mark" | "link" | "answer" | "resolve",
+    held: [string, ServerRow][] = [fixJob, repairJob],
+    fields: object = {},
+  ) => {
+    const store = storeWith([
+      asset(OLD, "retired"),
+      asset(NEW, "in_service"),
+      ...held,
+      [
+        "sync_conflict",
+        {
+          id: id(40),
+          site_id: SITE,
+          table_name: "temporary_fix_record",
+          record_id: id(41),
+          field: null,
+          route: "review_queue",
+          status: "open",
+          version: 1,
+          field_versions: {},
+          detail: true,
+          late_reason: "closed",
+          late_at: "2026-12-04T09:30:00.000Z",
+          late_was: null,
+          late_choice: null,
+          entry_op: "create",
+          entry_fields: {
+            kind,
+            work_order_id: FIX,
+            round: 0,
+            ...((kind === "link" || kind === "answer") && {
+              repair_id: REPAIR,
+            }),
+            ...(kind === "answer" && { repair_round: 0, answer: "yes" }),
+            ...(kind === "resolve" && { reason: "Line replaced" }),
+            ...fields,
+          },
+          change_id: "late-fix",
+          client_person_id: ME,
+          client_name: "Luis",
+          client_made_at: "2026-12-04T09:00:00.000Z",
+          client_made_offline: true,
+          client_received_at: "2026-12-04T10:00:00.000Z",
+          resolution: null,
+        },
+      ],
+    ]);
+    const item = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone")
+      .review[0];
+    assert.ok(item);
+    return { store, item };
+  };
+  const rows = (...given: Parameters<typeof late>) =>
+    comparisonOf(late(...given).item).map(
+      ({ field, now }) => `${field}: ${now}`,
+    );
+
+  it("shows and opens the job Hum judged it by, with that job's status and asset", () => {
+    for (const [kind, jobId, code, state, retired] of [
+      ["mark", FIX, "WO-101", "in_progress", true],
+      ["link", REPAIR, "WO-202", "closed", undefined],
+      ["answer", REPAIR, "WO-202", "closed", undefined],
+      ["resolve", FIX, "WO-101", "in_progress", true],
+    ] as const) {
+      const { item, store } = late(kind);
+      assert.deepEqual(
+        [item.record?.table, item.record?.id, item.record?.code],
+        ["work_order", jobId, code],
+        kind,
+      );
+      assert.deepEqual(
+        [item.now.state, item.now.assetRetired],
+        [state, retired],
+        kind,
+      );
+      assert.equal(acceptEffectOf(item), "attach");
+      const on = (order: string) =>
+        lateOf(
+          store,
+          inboxOf(store, SITE, ["Supervisor"], new Map(), "someone"),
+          "work_order",
+          order,
+        );
+      const other = jobId === FIX ? REPAIR : FIX;
+      assert.equal(on(jobId)?.open, 1, kind);
+      assert.equal(on(other), null, kind);
+    }
+  });
+
+  it("names no job when the phone doesn't hold the one it is about, or it was removed", () => {
+    for (const held of [
+      [fixJob],
+      [
+        fixJob,
+        job(REPAIR, "WO-202", "closed", NEW, {
+          deleted_at: "2026-12-04T09:00:00.000Z",
+        }),
+      ],
+    ]) {
+      const { item } = late("answer", held);
+      assert.equal(item.record, null);
+      assert.equal(item.now.state, null);
+    }
+  });
+
+  it("tells two fixes on one repair, and two rounds of one fix, apart", () => {
+    const yes = "Temporary fix: This work resolved it";
+    const other = job(id(11), "WO-102", "closed", OLD);
+    const jobs = [fixJob, other, repairJob];
+    assert.deepEqual(rows("answer", jobs), [yes, "Repair job: WO-101"]);
+    assert.deepEqual(rows("answer", jobs, { work_order_id: id(11) }), [
+      yes,
+      "Repair job: WO-102",
+    ]);
+    assert.deepEqual(rows("answer", jobs, { round: 1 }), [
+      yes,
+      "Repair job: WO-101, after it was reopened",
+    ]);
+    for (const [repair_round, more] of [
+      [0, []],
+      [1, ["Times reopened: WO-202 · 1"]],
+      [2, ["Times reopened: WO-202 · 2"]],
+    ] as const)
+      assert.deepEqual(rows("answer", jobs, { repair_round }), [
+        yes,
+        "Repair job: WO-101",
+        ...more,
+      ]);
+    for (const held of [
+      [repairJob],
+      [
+        job(FIX, "WO-101", "closed", OLD, {
+          deleted_at: "2026-12-04T09:00:00.000Z",
+        }),
+        repairJob,
+      ],
+    ])
+      assert.deepEqual(rows("answer", held), [
+        yes,
+        "Repair job: A work order that isn’t available here",
+      ]);
+  });
+
+  const removed = { deleted_at: "2026-12-04T09:00:00.000Z" };
+  const unknown = "Times reopened: A work order that isn’t available here · 2";
+
+  it("counts the answering job's reopenings beside its own code, or alone for the same job", () => {
+    const times = (held: [string, ServerRow][], fields: object = {}) =>
+      rows("answer", held, { repair_round: 2, ...fields })[2];
+    for (const repair_id of [FIX, FIX.toUpperCase()]) {
+      assert.equal(times([fixJob], { repair_id }), "Times reopened: 2");
+      assert.equal(times([fixJob], { repair_id, repair_round: 0 }), undefined);
+    }
+    assert.equal(
+      times([fixJob, job(REPAIR, "WO-101", "closed", NEW)]),
+      "Times reopened: WO-101 · 2",
+    );
+    for (const held of [
+      [fixJob],
+      [fixJob, job(REPAIR, "WO-202", "closed", NEW, removed)],
+      [fixJob, job(REPAIR, "WO-202", "closed", NEW, { code: null })],
+    ]) {
+      assert.equal(times(held), unknown);
+      assert.equal(times(held, { repair_round: 0 }), undefined);
+    }
+  });
+
+  it("says it in the queue, in Sent for review and on the job's own page", () => {
+    const { store, item } = late("answer", [fixJob, repairJob], {
+      repair_round: 2,
+    });
+    const inbox = inboxOf(store, SITE, ["Technician"], new Map(), ME);
+    const sent = inbox.sent[0];
+    assert.ok(sent);
+    const card = lateOf(store, inbox, "work_order", REPAIR)?.cards[0];
+    for (const shown of [comparisonOf(item), comparisonOf(sent), card?.rows])
+      assert.equal(shown?.[2]?.now, "WO-202 · 2");
+  });
+
+  it("reads the same on the web", () => {
+    for (const [held, record] of [
+      [[fixJob, repairJob], { code: "WO-202", fix: "WO-101" }],
+      [[fixJob], null],
+      [[repairJob], { code: "WO-202", fix: null }],
+    ] as const)
+      for (const repair_round of [0, 1, 2]) {
+        const { item } = late("answer", [...held], { repair_round });
+        const web = webComparisonOf({
+          entry: item.entry,
+          record: record && {
+            code: record.code,
+            name: "Replace pipe",
+            state: "closed",
+            version: 0,
+            current_fields: { temporary_fix_code: record.fix },
+          },
+        });
+        const phone = comparisonOf(item);
+        // Without its record the web has no code for the other job either.
+        assert.deepEqual(
+          record ? phone : phone.filter((_, at) => at !== 1),
+          record ? web : web.filter((_, at) => at !== 1),
+        );
+      }
+  });
+
+  it("reads, opens and shows the same whichever case its ids were sent in, as the web does", () => {
+    // The codes the web gets: its server finds the jobs in any case.
+    const shown = (held: [string, ServerRow][], fields: object) => {
+      const { store, item } = late("answer", held, {
+        repair_round: 2,
+        ...fields,
+      });
+      const inbox = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone");
+      const on = lateOf(store, inbox, "work_order", REPAIR);
+      const web = webComparisonOf({
+        entry: item.entry,
+        record: {
+          code: "WO-202",
+          name: "Job WO-202",
+          state: "closed",
+          version: 0,
+          current_fields: { temporary_fix_code: "WO-101" },
+        },
+      });
+      return {
+        rows: comparisonOf(item),
+        record: item.record,
+        now: item.now,
+        open: on?.open,
+        card: on?.cards[0]?.rows,
+        web,
+      };
+    };
+    const cases = [
+      (given: string) => given.toUpperCase(),
+      (given: string) => given.replace("a", "A"),
+    ];
+    const gone = (row: [string, ServerRow]): [string, ServerRow] => [
+      row[0],
+      { ...row[1], ...removed } as ServerRow,
+    ];
+    const held = [
+      [fixJob, repairJob],
+      [repairJob],
+      [fixJob],
+      [gone(fixJob), repairJob],
+      [fixJob, gone(repairJob)],
+    ];
+    const missing = "A work order that isn’t available here";
+    for (const [at, jobs] of held.entries()) {
+      const sent = { work_order_id: FIX, repair_id: REPAIR };
+      const lower = shown(jobs, sent);
+      assert.deepEqual(
+        lower.rows.slice(1).map(({ now }) => now),
+        [
+          at === 1 || at === 3 ? missing : "WO-101",
+          `${at === 2 || at === 4 ? missing : "WO-202"} · 2`,
+        ],
+      );
+      assert.deepEqual(lower.card, lower.rows);
+      if (at === 0) assert.deepEqual(lower.rows, lower.web);
+      for (const as of cases)
+        for (const over of [
+          { work_order_id: as(FIX) },
+          { repair_id: as(REPAIR) },
+          { work_order_id: as(FIX), repair_id: as(REPAIR) },
+        ]) {
+          assert.notDeepEqual({ ...sent, ...over }, sent);
+          assert.deepEqual(shown(jobs, { ...sent, ...over }), lower);
+        }
+    }
   });
 });
