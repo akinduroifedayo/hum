@@ -146,7 +146,7 @@ export async function readCommentVersionWords(
   );
   const row = rows[0];
   return row
-    ? commentWordsOf({ comment: row.body, mentions: row.mentions })
+    ? { body: row.body ?? "", mentions: commentMentionsOf(row.mentions) ?? [] }
     : null;
 }
 
