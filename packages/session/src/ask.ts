@@ -3,11 +3,24 @@ import { t } from "@hum/i18n/session";
 import {
   type BacklogOrder,
   type BacklogPlace,
+  backlogCopy,
+  backlogPriorityText,
   parseBacklogOrder,
 } from "./backlog.ts";
 import { readPriorityWords } from "./backlog-change.ts";
-import type { BacklogFilters } from "./backlog-report.ts";
+import {
+  type BacklogDrilldown,
+  type BacklogFilterField,
+  type BacklogFilters,
+  type BacklogView,
+  backlogFilterFields,
+  backlogReport,
+  backlogReportCopy,
+  isBacklogFiltered,
+  openingBacklogView,
+} from "./backlog-report.ts";
 import { parseBacklogFilters } from "./backlog-view.ts";
+import { labourTotal } from "./labour-estimate.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import type { ReportResult } from "./report-builder.ts";
 import type { ReportPick } from "./report-connections.ts";
@@ -34,9 +47,57 @@ export interface AskDates {
 
 /** What a conversation is about, from where it started. It never changes in place. */
 export type AskScope =
-  | ({ source: AskFilterSource; filters: BacklogFilters } & AskDates)
+  | ({
+      source: Exclude<AskFilterSource, "backlog">;
+      filters: BacklogFilters;
+    } & AskDates)
+  | ({
+      source: "backlog";
+      filters: BacklogFilters;
+      listed?: BacklogDrilldown;
+    } & AskDates)
   | { source: "asset"; id: string }
   | { source: "work_order"; id: string };
+
+/** A bar the report closed after a refresh no longer narrows the page. */
+export function askBacklogView(
+  view: BacklogView,
+  orders: readonly BacklogOrder[],
+): BacklogView {
+  if (view.listed === null || view.listed === "missing") return view;
+  return {
+    ...view,
+    listed: backlogReport(orders, view).open?.priority ?? null,
+  };
+}
+
+/** Only the report parameters that determine which jobs are listed. */
+export function askBacklogScope(
+  {
+    filters,
+    listed,
+    presentation,
+  }: Pick<BacklogView, "filters" | "listed" | "presentation">,
+  dates: AskDates,
+): Extract<AskScope, { source: "backlog" }> {
+  return {
+    source: "backlog",
+    filters,
+    ...dates,
+    ...(listed !== null && (listed === "missing" || presentation === "bars")
+      ? { listed }
+      : {}),
+  };
+}
+
+export const askHasFilters = (scope: AskScope): boolean =>
+  ("filters" in scope && isBacklogFiltered(scope.filters)) ||
+  (scope.source === "backlog" && scope.listed !== undefined);
+
+export const askDrilldownText = (listed: BacklogDrilldown): string =>
+  listed === "missing"
+    ? backlogCopy.missingOrders
+    : backlogPriorityText(listed);
 
 export interface AskRequest {
   scope: AskScope;
@@ -58,10 +119,30 @@ export const firstWeekQuestions = perLanguage(() => ({
   no_pm: t("session.ask.whichAssets"),
 }));
 
+/** Asks what a list's conversation covers, or takes its filters off. */
+export const askSelectionQuestions = perLanguage(() => ({
+  inspect: t("session.ask.question.selection"),
+  clear: t("session.ask.question.clear"),
+}));
+
 export type FirstWeekQuestion = keyof typeof firstWeekQuestions;
 
 export interface AskEvidence extends BacklogPlace {
   critical: boolean;
+}
+
+/** What a list's conversation covers, apart from the jobs that match. */
+export interface AskSelection {
+  /** The filters on, by name as they are now. */
+  filters: { field: BacklogFilterField; name: string }[];
+  /** The Backlog list when narrowed by a bar or missing estimates. */
+  listed?: BacklogDrilldown;
+  /** Every job in Backlog then, so the rest are what the filters leave out. */
+  total: number;
+  /** Whether it is held to the scope's own time rather than read as of now. */
+  dated: boolean;
+  /** Whether the person asked to clear the filters. */
+  cleared: boolean;
 }
 
 export type AskAnswer =
@@ -72,6 +153,11 @@ export type AskAnswer =
       orders: BacklogOrder[];
       /** Null `count`: the records then are incomplete, which isn't zero. */
       before: { as_of: string; count: number | null } | null;
+      /**
+       * Only when asked about the selection. An app that predates it still
+       * reads the count and the jobs.
+       */
+      selection?: AskSelection;
     }
   | { kind: "draft"; draft: AskDraft }
   | { kind: "unsupported" | "not_allowed" | "unavailable" };
@@ -112,6 +198,7 @@ export type AskQuestion =
       subject: "scope" | "asset";
       levels: Priority[] | null;
     }
+  | { kind: "selection"; clear: boolean }
   | { kind: "draft"; title: string };
 
 export const MAX_ASK_QUESTIONS = 10;
@@ -132,6 +219,56 @@ const SCOPE_WORDS = new Set([
   "here",
   "on",
 ]);
+
+// i18n-ignore: words matched in what a person types, never shown
+const ABOUT_SELECTION =
+  /\b(?:selected|selection|filters?|excluded|exclusions?|left out|dates?)\b/;
+// i18n-ignore: words matched in what a person types, never shown
+const SELECTION_WORDS =
+  /^(?:selected|selection|filters?|excluded|exclusions?|left|out|dates?|what|whats|which|why|how|is|are|does|do|the|this|these|it|my|me|i|have|current|currently|active|conversation|backlog|jobs?|work|orders?|cover|covers|covered|show|tell|list|about|from|for|in|on|and|by|of|now|here|please)$/;
+// i18n-ignore: words matched in what a person types, never shown
+const CLEAR_SELECTION =
+  /^(?:please )?(?:clear|remove|reset) (?:all )?(?:(?:the|my|these|this) )?(?:current )?(?:filters?|selection)(?: please)?$/;
+
+/** A question about what the conversation covers, or null at any word that asks for more. */
+function readSelectionQuestion(asked: string): AskQuestion | null {
+  const given = asked.toLowerCase();
+  const { inspect, clear } = askSelectionQuestions;
+  if (given === inspect.toLowerCase())
+    return { kind: "selection", clear: false };
+  if (given === clear.toLowerCase()) return { kind: "selection", clear: true };
+  const plain = given
+    .replace(/[’']/g, "")
+    .replace(/[,\s]+/g, " ")
+    .replace(/[ .?!]+$/, "");
+  if (CLEAR_SELECTION.test(plain)) return { kind: "selection", clear: true };
+  return ABOUT_SELECTION.test(plain) &&
+    plain.split(" ").every((word) => SELECTION_WORDS.test(word))
+    ? { kind: "selection", clear: false }
+    : null;
+}
+
+/** The same dates with no filters on, when `question` clears any; else null. */
+export function askClearedScope(
+  scope: AskScope,
+  question: string,
+): AskScope | null {
+  const asked = readAskQuestion(question, scope);
+  if (
+    !("filters" in scope) ||
+    asked?.kind !== "selection" ||
+    !asked.clear ||
+    !askHasFilters(scope)
+  )
+    return null;
+  const { source, from, to } = scope;
+  return {
+    source,
+    filters: openingBacklogView.filters,
+    from,
+    ...(to === undefined ? {} : { to }),
+  };
+}
 
 function subjectOf(scope: AskScope, named: string): "scope" | "asset" | null {
   if (scope.source === "work_order")
@@ -164,6 +301,10 @@ export function readAskQuestion(
         asked.toLowerCase() === firstWeekQuestions[kind].toLowerCase()
       )
         return { kind };
+  }
+  if ("filters" in scope && scope.source !== "first_week") {
+    const selection = readSelectionQuestion(asked);
+    if (selection) return selection;
   }
   const drafted = DRAFT.exec(asked)?.[1];
   if (drafted !== undefined) {
@@ -206,9 +347,16 @@ function time(value: unknown, path: string): string {
   return at;
 }
 
+function parseDrilldown(value: unknown): BacklogDrilldown {
+  if (value === "missing" || isPriority(value)) return value;
+  throw new SessionViewError("listed is not a Backlog drilldown");
+}
+
 function parseScope(value: unknown): AskScope {
   if (!isObject(value)) throw new SessionViewError("scope is not a scope");
   const { source } = value;
+  if ("listed" in value && source !== "backlog")
+    throw new SessionViewError("only Backlog has a drilldown");
   if (source === "asset" || source === "work_order") {
     const id = str(value.id, "scope.id");
     if (!UUID.test(id)) throw new SessionViewError("scope.id is not an id");
@@ -216,12 +364,14 @@ function parseScope(value: unknown): AskScope {
   }
   const known = askFilterSources.find((each) => each === source);
   if (!known) throw new SessionViewError("scope.source is not a source");
-  return {
-    source: known,
+  const parameters = {
     filters: parseBacklogFilters(value.filters),
     from: textOrNull(value.from, "scope.from"),
     ...(value.to === undefined ? {} : { to: time(value.to, "scope.to") }),
   };
+  return known === "backlog" && "listed" in value
+    ? { source: known, ...parameters, listed: parseDrilldown(value.listed) }
+    : { source: known, ...parameters };
 }
 
 /** The times behind a dated Backlog chart's figures; any other is asked about now. */
@@ -290,6 +440,26 @@ function parseBefore(value: unknown): { as_of: string; count: number | null } {
   return { as_of: time(value.as_of, "before.as_of"), count };
 }
 
+function parseSelection(value: unknown, matching: number): AskSelection {
+  if (!isObject(value)) throw new SessionViewError("selection is not one");
+  const { total } = value;
+  if (typeof total !== "number" || !Number.isInteger(total) || total < matching)
+    throw new SessionViewError("selection.total is not a count");
+  return {
+    filters: list(value.filters, "selection.filters").map((each) => {
+      const field =
+        isObject(each) && backlogFilterFields.find((one) => one === each.field);
+      if (!isObject(each) || !field)
+        throw new SessionViewError("selection.filters is not filters");
+      return { field, name: str(each.name, "selection.filters.name") };
+    }),
+    ...("listed" in value ? { listed: parseDrilldown(value.listed) } : {}),
+    total,
+    dated: bool(value.dated, "selection.dated"),
+    cleared: bool(value.cleared, "selection.cleared"),
+  };
+}
+
 function parseDraft(value: unknown): AskDraft {
   if (!isObject(value) || !isObject(value.source))
     throw new SessionViewError("draft is not a draft");
@@ -332,11 +502,15 @@ function parseAnswer(value: unknown): AskAnswer {
     return { kind, records };
   }
   if (kind !== "jobs") throw new SessionViewError("answer has no kind");
+  const orders = list(value.orders, "orders").map(parseBacklogOrder);
   return {
     kind,
     levels: parseLevels(value.levels),
-    orders: list(value.orders, "orders").map(parseBacklogOrder),
+    orders,
     before: value.before === null ? null : parseBefore(value.before),
+    ...(value.selection !== undefined && {
+      selection: parseSelection(value.selection, orders.length),
+    }),
   };
 }
 
@@ -399,6 +573,63 @@ export const askRecordText = ({
 }: Pick<BacklogPlace, "code" | "name">): string =>
   [code, name].filter(Boolean).join(" · ");
 
+type JobsAnswer = Extract<AskAnswer, { kind: "jobs" }>;
+
+function jobsText(
+  { orders, before }: JobsAnswer,
+  as_of: string,
+  timeZone: string,
+): string {
+  const found = t("session.ask.jobs", {
+    count: orders.length,
+    at: sitePhotoTime(as_of, timeZone),
+  });
+  if (before === null) return found;
+  const at = sitePhotoTime(before.as_of, timeZone);
+  const { count } = before;
+  return [
+    found,
+    count === null
+      ? t("session.ask.noHistory", { at })
+      : t("session.ask.before", { count, at }),
+  ].join(" ");
+}
+
+/** One line each: the filters, the dates and count, estimates, then what is left out and why. */
+function selectionText(
+  { filters, listed, total, dated, cleared }: AskSelection,
+  orders: readonly BacklogOrder[],
+  counted: string,
+): string {
+  const { missing } = labourTotal(orders);
+  const names = filters.map(({ field, name }) =>
+    t("session.ask.selection.filter", {
+      field: backlogReportCopy.fields[field],
+      name,
+    }),
+  );
+  if (listed !== undefined) names.push(askDrilldownText(listed));
+  const on =
+    names.length > 0
+      ? t("session.ask.selection.filters", { filters: names.join(", ") })
+      : t("session.ask.selection.whole");
+  return [
+    cleared ? `${on} ${t("session.ask.selection.cleared")}` : on,
+    `${counted} ${dated ? t("session.ask.selection.dated") : t("session.ask.selection.live")}`,
+    orders.length === 0
+      ? null
+      : missing > 0
+        ? t("session.ask.selection.missing", { count: missing })
+        : t("session.ask.selection.estimated"),
+    names.length > 0
+      ? t("session.ask.selection.leftOut", { count: total - orders.length })
+      : null,
+    t("session.ask.selection.outside"),
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
+}
+
 export function askAnswerText(
   answer: AskAnswer,
   as_of: string,
@@ -432,19 +663,10 @@ export function askAnswerText(
       });
     }
     case "jobs": {
-      const found = t("session.ask.jobs", {
-        count: answer.orders.length,
-        at: sitePhotoTime(as_of, timeZone),
-      });
-      if (answer.before === null) return found;
-      const at = sitePhotoTime(answer.before.as_of, timeZone);
-      const { count } = answer.before;
-      return [
-        found,
-        count === null
-          ? t("session.ask.noHistory", { at })
-          : t("session.ask.before", { count, at }),
-      ].join(" ");
+      const counted = jobsText(answer, as_of, timeZone);
+      return answer.selection
+        ? selectionText(answer.selection, answer.orders, counted)
+        : counted;
     }
   }
 }
