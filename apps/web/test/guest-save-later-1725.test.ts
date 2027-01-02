@@ -3318,7 +3318,7 @@ describe("a failure after the guest left", () => {
     });
   }
 
-  async function openParts() {
+  async function openParts(keepSaved = false) {
     const server = hum();
     const ready = drafted("ready");
     server.extra = {
@@ -3342,6 +3342,14 @@ describe("a failure after the guest left", () => {
       return result;
     };
     const guest = await open(server);
+    if (keepSaved) {
+      guest.note(NOTE);
+      server.write({ note: "Staff inspection" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note", "saved").onChange();
+      await guest.settled();
+    }
     const given = guest.proposal();
     const rowOf = (guestRow: boolean) =>
       mount(
@@ -3381,6 +3389,50 @@ describe("a failure after the guest left", () => {
       assert.deepEqual(guest.partNames(), ["Seal", "Pin"]);
     });
   }
+
+  it("keeps an open proposal quantity when Keep saved leaves no PATCH", async () => {
+    const { server, guest, row, input } = await openParts(true);
+    input(row, words.quantityLabel(2)).onChange({ target: { value: "7" } });
+    row.tree();
+    await guest.press(words.saveForLater);
+    row.unmount();
+    const parts = [
+      { name: "Seal", quantity: 2 },
+      { name: "Pin", quantity: 7 },
+    ];
+    assert.equal(server.attempts.length, 0);
+    assert.equal(guest.shows.note, "Staff inspection");
+    assert.equal(
+      guest.rows().some((e) => e.props["data-field"] === "note"),
+      false,
+    );
+    assert.deepEqual(guest.proposal().edits.parts_used, parts);
+    await guest.press(words.saveForLater);
+    guest.leave();
+    await guest.reopen();
+    assert.deepEqual(guest.proposal().edits.parts_used, parts);
+    assert.deepEqual(guest.partNames(), []);
+    guest.follow(OTHER);
+    guest.discard();
+    guest.leave();
+    await guest.reopen();
+    assert.deepEqual(guest.proposal().edits, {});
+    assert.equal(guest.shows.note, "Staff inspection");
+    assert.equal(server.attempts.length, 0);
+  });
+
+  for (const keepSaved of [false, true])
+    it(`keeps an edited proposal pick without a PATCH, Keep saved=${keepSaved}`, async () => {
+      const { server, guest, row } = await openParts(keepSaved);
+      row.unmount();
+      const edits = { cause: { key: "other", text: "Loose fitting" } };
+      guest.proposal().onEdits(edits);
+      await guest.press(words.saveForLater);
+      assert.deepEqual(guest.proposal().edits, edits);
+      assert.equal(server.attempts.length, 0);
+      await guest.press(words.cancel);
+      assert.deepEqual(guest.proposal().edits, {});
+    });
 
   it("keeps a proposal-only quantity local on Save for later", async () => {
     const { server, guest, row, input } = await openParts();

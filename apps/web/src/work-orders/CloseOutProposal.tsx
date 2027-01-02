@@ -309,8 +309,8 @@ function RowLine({
 
 /** A guest's open row. A save asks it first, so a bad quantity isn't lost. */
 export type GuestRow = {
-  /** Returns a problem, true for an edit kept via Done, or null if untouched. */
-  check: React.RefObject<(() => string | true | null) | null>;
+  /** Keeps a valid change via Done or returns the problem to show. */
+  check: React.RefObject<(() => string | null) | null>;
   onSettled: () => void;
 };
 
@@ -379,7 +379,7 @@ export function RowEditor({
       // A refusal can replace this editor with the comparison. Give it
       // the same proposal edit as Done, without accepting Hum's offer.
       onDone(v);
-      return true;
+      return null;
     };
     return () => {
       check.current = null;

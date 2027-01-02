@@ -395,7 +395,7 @@ export function CloseOutEditor({
     about?: CloseOutValueField | "draft" | "row" | undefined;
   } | null>(null);
   const problem = issue?.text ?? null;
-  const openRow = useRef<(() => string | true | null) | null>(null);
+  const openRow = useRef<(() => string | null) | null>(null);
   const guestRow = {
     check: openRow,
     onSettled: () => setIssue((last) => (last?.about === "row" ? null : last)),
@@ -1207,8 +1207,8 @@ export function CloseOutEditor({
     }
     if (saveForLater && quantityWaits(selected))
       return setProblem(words.partBlank, "parts_used");
-    const row = openRow.current?.();
-    if (typeof row === "string") return setProblem(row, "row");
+    const wrong = openRow.current?.();
+    if (wrong) return setProblem(wrong, "row");
     if (!beginPress("complete")) return;
     setBusy(true);
     setProblem(null);
@@ -1260,16 +1260,19 @@ export function CloseOutEditor({
 
   const saveLater = async () => {
     if (lock.current || !online || blocked()) return;
-    const row = openRow.current?.();
-    if (typeof row === "string") return setProblem(row, "row");
+    const wrong = openRow.current?.();
+    if (wrong) return setProblem(wrong, "row");
     const incomplete = quantityWaits(selected);
     if (Object.keys(changes).length === 0) {
       if (incomplete) return setProblem(words.partBlank, "parts_used");
+      // No PATCH means the selected answers are already saved. Settle
+      // them in place: Cancel would also discard local proposal decisions.
+      retainOmissions();
+      settle(held);
+      setProblem(null);
       // Save for later cannot revise a follow-up created by Confirm all.
       if (form.followUpEdit !== undefined) {
         saveTop.current = saveButton.current?.getBoundingClientRect().top;
-        if (review) settle(held);
-        setProblem(null);
         setLocalResult((last) => ({
           press: (last?.press ?? 0) + 1,
           checked: false,
@@ -1281,15 +1284,6 @@ export function CloseOutEditor({
         return;
       }
       setLocalResult(null);
-      // A proposal edit alone is local until Confirm all. Cancel would
-      // discard it even though the guest just asked us to keep it.
-      if (!review && (row || edits.parts_used)) return;
-      if (!Object.values(offered).includes(null)) return onCancel();
-      // A choice of the saved value needs no PATCH. Cancel would remount
-      // the editor and forget which proposal fields were left out.
-      retainOmissions();
-      settle(held);
-      setProblem(null);
       return;
     }
     setLocalResult(null);
