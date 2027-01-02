@@ -897,12 +897,12 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/cost-report": {
       is: "Every maintenance charge over a period, and over the days before.",
-      more: "Add up `amount` for the postings without a `currency`: that is what maintenance cost in the site's own currency. One with a `currency` was charged while the site used another, and is never part of that total. A return is negative. A posting with `no_cost` has no price or labour rate, so the total is only what is known so far. `worked_ms`, how long the work took, is only on labour and only for a key that may know which time had no rate.\n\n`excludes_labour` is true for a key that may not see labour cost: no labour is in the answer, `previous` is null and `withheld` is `labour`. A key that sees labour cost but may not know which time had no rate never gets the days before either, whether or not any time lacks a rate: `previous` is null and `withheld` is `rates`. Only an Admin's key may know. For one, `withheld` is `records` when Hum's records here start after the earlier days did. Don't compare the two periods when either has a posting with `no_cost`.",
+      more: "Add up `amount` for the postings without a `currency`: that is what maintenance cost in the site's own currency. One with a `currency` was charged while the site used another, and is never part of that total. A return is negative. A posting with `no_cost` has no price or labour rate, so the total is only what is known so far. `worked_ms`, how long the work took, is only on labour and only for a key that may know which time had no rate.\n\n`excludes_labour` is true for a key that may not see labour cost: no labour is in the answer.\n\n`dates.previous` is the earlier range you asked to compare with, and `previous` is its figures. The range comes even when the figures are withheld: then `previous` is null and `withheld` says why. `labour` means the key may not see labour cost. `rates` means it sees labour cost but may not know which time had no rate, and it is the same whether or not any time lacks one. Only an Admin's key may know. For one, `records` means Hum's records here start after the earlier range did. With `compare=none`, `dates.previous`, `previous` and `withheld` are all null for every key.\n\nDon't compare the two periods when either has a posting with `no_cost`.",
       query: {
         ...workDates,
         compare: may(
           oneOf(["previous", "none"]),
-          "`none` leaves out the days before. `previous` when left out.",
+          "`none` leaves out the earlier range and its figures. `previous` when left out.",
         ),
       },
     },

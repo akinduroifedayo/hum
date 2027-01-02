@@ -203,7 +203,7 @@ export const MCP_READS: readonly ReadTool[] = [
     query: [...workDates, "compare"],
     values: { unit: reportCalendarUnits, compare: ["previous", "none"] },
     description:
-      "Every maintenance charge at a site over chosen dates, by default the last 30 days, and over the days before. A charge with its own currency is not in that total: never add it to the others. A charge with no_cost has no price or rate, so the total is only what is known so far. excludes_labour means labour is left out for this agent, and then no earlier days come.",
+      "Every maintenance charge at a site over chosen dates, by default the last 30 days, and over the days before. A charge with its own currency is not in that total: never add it to the others. A charge with no_cost has no price or rate, so the total is only what is known so far. excludes_labour means labour is left out for this agent. dates.previous is the earlier range asked for, and previous its figures. The range comes even when the figures are withheld: then previous is null and withheld says why. labour means this agent may not see labour cost; rates means it sees labour cost but may not know which hours have no rate, whether or not any do; records means Hum's records there start after the earlier range did. With compare none, all three are null.",
   },
   { name: "get_performance", path: `${site}/performance` },
   { name: "get_performance_measure", path: `${site}/performance/:measure` },
