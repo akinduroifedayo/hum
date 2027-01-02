@@ -633,7 +633,10 @@ const services = databaseUrl
         pool,
         callsPerMinute: agentCallsPerMinute,
       }),
-      agentProposals: createAgentProposalsService({ pool }),
+      agentProposals: createAgentProposalsService({
+        pool,
+        drafting: closeOutDrafts.drafting,
+      }),
       ...(restore && { restoreSetup: restore.setup }),
     }
   : undefined;
