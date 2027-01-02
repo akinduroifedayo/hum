@@ -11,6 +11,7 @@ import {
   closeOutAiFieldOf,
   closeOutDraftOf,
   type DraftFailure,
+  draftHoldsClose,
   livePicks,
   MAX_DRAFT_PHOTO_BYTES,
   MAX_DRAFT_RECORDING_BYTES,
@@ -19,7 +20,7 @@ import {
   type WorkOrderError,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, type AiSendResult, stillUsable } from "./ai.ts";
 import {
   asSystem,
   type CloseOutDrafting,
@@ -70,6 +71,69 @@ export interface CloseOutDraftsService {
   idle(): Promise<void>;
 }
 
+/**
+ * SQL on a `closeout_draft` row: undecided, though its work was Closed since.
+ * Only a hidden draft lets go of Close, so someone finished the work by hand
+ * without it. It is never offered again, not even when the work is reopened:
+ * it was drafted for a close-out that someone has written since (#1800).
+ */
+const outlivedSql = (draft: string) =>
+  `(${draft}.state IN ('drafting', 'ready') AND EXISTS (
+    SELECT 1 FROM work_order_event e WHERE e.work_order_id = ${draft}.id
+      AND e.kind = 'closed' AND e.sync_seq > ${draft}.sync_seq))`;
+
+/** Whether the work order's draft is such a one. To act on it, lock the work order first. */
+async function outlived(db: Db, workOrderId: string): Promise<boolean> {
+  const found = await db.query(
+    `SELECT 1 FROM closeout_draft d WHERE d.id = $1 AND ${outlivedSql("d")}`,
+    [workOrderId],
+  );
+  return (found.rowCount ?? 0) > 0;
+}
+
+/**
+ * Why a draft is hidden, or null: nobody has decided it, and AI or Structured
+ * close-out is off at its site, or its work was Closed without it. A hidden
+ * draft is kept as it is. It is shown to no one, holds nothing and can't be
+ * confirmed. To act on the answer, hold the site's AI settings first.
+ */
+export async function draftHidden(
+  db: Db,
+  draft: CloseOutDraft | null,
+  drafting: CloseOutDrafting,
+): Promise<"ai_off" | "outlived" | null> {
+  if (!draft || !draftHoldsClose(draft.state)) return null;
+  if (!(await drafting(draft.site_id, db))) return "ai_off";
+  return (await outlived(db, draft.id)) ? "outlived" : null;
+}
+
+/** The work order's draft as people may see it: null for a hidden one. */
+export async function shownDraft(
+  db: Db,
+  workOrderId: string,
+  drafting: CloseOutDrafting,
+): Promise<CloseOutDraft | null> {
+  const draft = await readDraft(db, workOrderId);
+  return (await draftHidden(db, draft, drafting)) ? null : draft;
+}
+
+/** The hidden drafts at a site, by id, in order. */
+export async function hiddenDraftsAt(
+  db: Db,
+  siteId: string,
+  drafts: boolean,
+): Promise<string[]> {
+  const res = await db.query<{ id: string }>(
+    `SELECT d.id FROM closeout_draft d
+     WHERE d.site_id = $1 AND d.state IN ('drafting', 'ready')
+       AND (NOT $2::boolean OR ${outlivedSql("d")})
+     ORDER BY d.id`,
+    [siteId, drafts],
+  );
+  return res.rows.map(({ id }) => id);
+}
+
+/** The draft as stored, hidden or not. What people get is `shownDraft`. */
 export async function readDraft(
   db: Db,
   workOrderId: string,
@@ -138,6 +202,9 @@ async function setDrafting(
   if (!digest) return null;
   const draft = await readDraft(tx.client, workOrderId);
   if (!decide(draft, digest)) return null;
+  // Closed without it since it was picked: a write would make it look newer
+  // than that Close, and bring it back.
+  if (await outlived(tx.client, workOrderId)) return null;
   const written = draft
     ? await updateRecord<RecordFields>(tx, "closeout_draft", workOrderId, {
         state: "drafting",
@@ -158,6 +225,29 @@ async function setDrafting(
     mediaId,
     version: written.version,
   };
+}
+
+/**
+ * Whether the draft is still the one this job was claimed for, on work nobody
+ * has finished without it. Asked as the recording is about to leave, with the
+ * AI settings held: work can be closed by hand and reopened since the claim,
+ * while AI was off. The work order is locked before its draft, as every other
+ * writer locks them, so a Close is saved before this or after.
+ */
+async function stillWanted(db: Db, job: Job): Promise<boolean> {
+  const order = await db.query<{ status: string }>(
+    "SELECT status FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+    [job.workOrderId],
+  );
+  const status = order.rows[0]?.status;
+  if (!status || status === "closed" || status === "cancelled") return false;
+  const draft = await db.query(
+    `SELECT 1 FROM closeout_draft d
+     WHERE d.id = $1 AND d.state = 'drafting' AND d.version = $2
+       AND NOT ${outlivedSql("d")}`,
+    [job.workOrderId, job.version],
+  );
+  return (draft.rowCount ?? 0) > 0;
 }
 
 /** The newest live, verified recording on the work order. */
@@ -249,6 +339,11 @@ async function payloadFor(
   };
 }
 
+const failureOf = ({
+  reason,
+}: Exclude<AiSendResult, { sent: true }>): DraftFailure =>
+  reason === "site_off" || reason === "feature_off" ? "ai_off" : "unreachable";
+
 export function createCloseOutDrafts({
   pool,
   gateway,
@@ -301,9 +396,15 @@ export function createCloseOutDrafts({
           proposal: unknown;
         }
       | { state: "failed"; failed_reason: DraftFailure },
+    /** What a ready draft was read from. */
+    answer?: AiSendResult,
   ): Promise<void> {
     try {
       await withActor(pool, DRAFT_ACTOR, async (tx) => {
+        // Before any other lock, and held until the draft is kept.
+        const usable = answer && (await stillUsable(answer, tx.client));
+        if (usable && !usable.sent)
+          result = { state: "failed", failed_reason: failureOf(usable) };
         // The work order before its draft, as every other writer locks them.
         await tx.client.query(
           "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
@@ -318,6 +419,8 @@ export function createCloseOutDrafts({
         );
         const row = current.rows[0];
         if (row?.state !== "drafting" || row.version !== job.version) return;
+        // Closed without it meanwhile: it stays as it was, also once reopened.
+        if (await outlived(tx.client, job.workOrderId)) return;
         await updateRecord(
           tx,
           "closeout_draft",
@@ -327,7 +430,7 @@ export function createCloseOutDrafts({
             : result,
         );
         if (result.state === "failed")
-          await closeIfAutomatic(tx, job.workOrderId);
+          await closeIfAutomatic(tx, job.workOrderId, drafting);
       });
     } catch (err) {
       if (err instanceof pg.DatabaseError && err.code === "P0001") return;
@@ -342,15 +445,26 @@ export function createCloseOutDrafts({
         state: "failed",
         failed_reason: "recording_unavailable",
       });
-    const sent = await gateway?.send(job.siteId, FEATURE, payload);
+    const sent = await gateway?.send(
+      job.siteId,
+      FEATURE,
+      payload,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (db) => stillWanted(db, job),
+    );
+    // Nobody wants it any more, and nothing was sent: the draft stays as it is.
+    if (sent && !sent.sent && sent.reason === "changed") return;
     if (!sent?.sent) {
       if (sent?.reason === "refused_field")
         console.error(`close-out draft refused ${sent.field}`);
-      const reason: DraftFailure =
-        !sent || sent.reason === "site_off" || sent.reason === "feature_off"
-          ? "ai_off"
-          : "unreachable";
-      return finish(job, { state: "failed", failed_reason: reason });
+      return finish(job, {
+        state: "failed",
+        failed_reason: sent ? failureOf(sent) : "ai_off",
+      });
     }
     if (sent.status < 200 || sent.status > 299)
       return finish(job, { state: "failed", failed_reason: "unreachable" });
@@ -366,7 +480,7 @@ export function createCloseOutDrafts({
     );
     if (!answer)
       return finish(job, { state: "failed", failed_reason: "malformed" });
-    return finish(job, { state: "ready", ...answer });
+    return finish(job, { state: "ready", ...answer }, sent);
   }
 
   /** Sends the job once in this process; a second ask for the same work order waits on the first. */
@@ -457,6 +571,14 @@ export function createCloseOutDrafts({
         const draft = await readDraft(tx.client, workOrderId);
         if (draft?.state === "dismissed" || draft?.state === "confirmed")
           return { error: "work_order_closeout_draft_decided" } as const;
+        const hidden = await draftHidden(tx.client, draft, drafting);
+        if (hidden)
+          return {
+            error:
+              hidden === "ai_off"
+                ? "work_order_closeout_draft_ai_off"
+                : "work_order_closeout_draft_missing",
+          } as const;
         const note = await newestRecording(tx.client, workOrderId);
         if (!note)
           return { error: "work_order_closeout_draft_missing" } as const;
@@ -482,6 +604,7 @@ export function createCloseOutDrafts({
         `SELECT d.id, d.source_media_id FROM closeout_draft d
          JOIN work_order w ON w.id = d.id
          WHERE d.state = 'drafting' AND d.updated_at < $1
+           AND NOT ${outlivedSql("d")}
            AND w.status NOT IN ('closed', 'cancelled')
          ORDER BY d.updated_at LIMIT 50`,
         [new Date(now() - DRAFT_STALE_MS)],

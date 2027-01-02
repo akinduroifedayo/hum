@@ -37,6 +37,15 @@ type Headers = Record<string, string>;
 type Sender = { id: string; keyId: string; headers: Headers };
 type Event = Partial<MachineSent> & { event_id: string };
 
+/**
+ * When the sample events happened: after every feed here is turned on, since an
+ * event is read with the mapping in force then (#1737), and within the 5
+ * minutes a gateway's clock may run ahead.
+ */
+const HAPPENED = Date.now() + 4 * 60_000;
+const happened = (seconds = 0) =>
+  new Date(HAPPENED + seconds * 1000).toISOString();
+
 describe("machine feeds", () => {
   let h: SyncHarness;
   let home: string;
@@ -172,7 +181,7 @@ describe("machine feeds", () => {
   const event = (id: string, over: Partial<MachineSent> = {}): Event => ({
     event_id: id,
     signal: "m304.temp",
-    observed_at: "2026-12-03T08:05:00-06:00",
+    observed_at: happened(),
     value: 71.5,
     unit: "°C",
     quality: "good",
@@ -277,6 +286,12 @@ describe("machine feeds", () => {
       ],
       ["POST", at(`/${feed.id}/turn-on`, site), seen(feed)],
       ["POST", at(`/${feed.id}/turn-off`, site), seen(feed)],
+      [
+        "PUT",
+        at(`/${feed.id}/heartbeat`, site),
+        { version: feed.version, heartbeat_seconds: 60 },
+      ],
+      ["GET", at(`/${feed.id}/coverage`, site)],
       ["GET", at(`/${feed.id}/events`, site)],
       ["GET", at(`/${feed.id}/events/${randomUUID()}`, site)],
       ["GET", at(`/${feed.id}/tests`, site)],
@@ -1075,7 +1090,7 @@ describe("machine feeds", () => {
       const receipt = await sent(
         bridge,
         feed.id,
-        event(id, { observed_at: "2026-12-04T08:05:00-06:00", ...over }),
+        event(id, { observed_at: happened(30), ...over }),
       );
       assert.deepEqual([receipt.result, receipt.reason], [result, reason]);
       assert.ok(receipt.message, "in plain words too");
@@ -1102,7 +1117,7 @@ describe("machine feeds", () => {
       .signals;
     assert.deepEqual(shown?.last_good, {
       reading: { kind: "number", value: 71.5, unit: "°C" },
-      observed_at: "2026-12-03T14:05:00.000Z",
+      observed_at: happened(),
     });
   });
 
@@ -1127,7 +1142,7 @@ describe("machine feeds", () => {
     await sent(
       from,
       feed.id,
-      event("early", { value: 60, observed_at: "2026-12-02T08:05:00-06:00" }),
+      event("early", { value: 60, observed_at: happened(-60) }),
     );
     const [shown, ...rest] = await mine(viewer);
     assert.deepEqual(rest, []);
@@ -1136,7 +1151,7 @@ describe("machine feeds", () => {
       meaning: "condition",
       measures: "Bearing temperature",
       reading: { kind: "number", value: 70, unit: "°C" },
-      observed_at: "2026-12-03T14:05:00.000Z",
+      observed_at: happened(),
       sender_name: "Reading Bridge",
     });
     const stranger = await signedIn(
@@ -1268,11 +1283,10 @@ describe("machine feeds", () => {
     };
     for (const words of ["not-a-time", "2026-02-30T08:05:00Z", null])
       assert.deepEqual(await read("t-1", words), ["time_invalid", null, words]);
-    assert.deepEqual(await read("t-2", "2026-12-03T08:05:00-06:00"), [
-      null,
-      "2026-12-03T14:05:00.000Z",
-      "2026-12-03T08:05:00-06:00",
-    ]);
+    const local = new Date(HAPPENED - 6 * 3_600_000)
+      .toISOString()
+      .replace("Z", "-06:00");
+    assert.deepEqual(await read("t-2", local), [null, happened(), local]);
   });
 
   it("keeps tests apart, with any part of a feed set up", async () => {

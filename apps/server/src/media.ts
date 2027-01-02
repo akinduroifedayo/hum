@@ -30,7 +30,11 @@ import {
   rolesOnWorkOrder,
   siteVisibleTo,
 } from "./access.ts";
-import { closeIfAutomatic } from "./close-out.ts";
+import {
+  type CloseOutDrafting,
+  closeIfAutomatic,
+  NO_DRAFTING,
+} from "./close-out.ts";
 import type { PurchaseOrderRead } from "./purchasing.ts";
 
 /** The actor that clears recordings the site no longer keeps (AI rule 9). */
@@ -208,13 +212,18 @@ async function lockOrderOf(tx: ActorTx, row: MediaRow): Promise<void> {
  * A file that stops holding Close (verified, marked Missing or deleted) may
  * leave its Complete work order free to close automatically (WO rule 10).
  */
-async function closeWhenFree(tx: ActorTx, row: MediaRow): Promise<void> {
+async function closeWhenFree(
+  tx: ActorTx,
+  row: MediaRow,
+  drafting: CloseOutDrafting = NO_DRAFTING,
+): Promise<void> {
   if (row.work_order_id && !row.comment_id)
-    await closeIfAutomatic(tx, row.work_order_id);
+    await closeIfAutomatic(tx, row.work_order_id, drafting);
 }
 
 /** Close-out drafting (#165), told of each recording Hum verifies. */
 export interface RecordingDrafts {
+  drafting: CloseOutDrafting;
   /** In the verify transaction, before anything there may close the work order. */
   claim(tx: ActorTx, mediaId: string): Promise<void>;
   /** Once that transaction has committed. It must not throw. */
@@ -307,7 +316,7 @@ export function createMediaService({
             row.kind === "recording" && row.work_order_id !== null;
           // Its draft is there before anything may close the work order.
           if (recordingVerified) await drafts?.claim(tx, id);
-          await closeWhenFree(tx, row);
+          await closeWhenFree(tx, row, drafts?.drafting);
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         });
         if (recordingVerified) void drafts?.recordingVerified(id);
@@ -407,7 +416,7 @@ export function createMediaService({
               missing_at: new Date(),
               missing_reason: why,
             });
-            await closeWhenFree(tx, row);
+            await closeWhenFree(tx, row, drafts?.drafting);
           }
           const now = await tx.client.query(
             "SELECT * FROM media WHERE id = $1",
@@ -446,7 +455,7 @@ export function createMediaService({
             ? {}
             : { purged_at: new Date(), purge_reason: "deleted" },
         );
-        await closeWhenFree(tx, row);
+        await closeWhenFree(tx, row, drafts?.drafting);
         return { ok: true } as const;
       });
     },

@@ -25,7 +25,12 @@ import {
 import { parseReportDates } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles } from "./access.ts";
-import type { AiGateway, AiSendResult } from "./ai.ts";
+import {
+  type AiGateway,
+  type AiSendResult,
+  aiSwitchedOffSql,
+  stillUsable,
+} from "./ai.ts";
 import { pmShared } from "./pms.ts";
 import { shareReports } from "./report-access.ts";
 import {
@@ -64,16 +69,18 @@ const none = (reason: NoDraft["reason"]): NoDraft => ({
   reason,
 });
 
+const unsent = (answer: Exclude<AiSendResult, { sent: true }>) =>
+  none(
+    answer.reason === "site_off" || answer.reason === "feature_off"
+      ? "ai_off"
+      : "unavailable",
+  );
+
 function chosenFrom(
   answer: AiSendResult,
   run: ReportHandoverRun,
 ): ReportHandoverFigure[] | NoDraft {
-  if (!answer.sent)
-    return none(
-      answer.reason === "site_off" || answer.reason === "feature_off"
-        ? "ai_off"
-        : "unavailable",
-    );
+  if (!answer.sent) return unsent(answer);
   const chosen =
     answer.status >= 200 && answer.status < 300
       ? readHandoverAnswer(answer.body, run)
@@ -97,6 +104,8 @@ interface LineRow {
   figure: Omit<ReportHandoverFigure, "run">;
   decision: "drafted" | ReportHandoverDecision["decision"];
   note: string | null;
+  /** AI is switched off here, and nobody decided this line while it was on. */
+  hidden: boolean;
 }
 
 /** Whether the person may open this site's report now; one never saved is their own. */
@@ -148,6 +157,7 @@ function restoreMissingWholeFigureGrouping({
 async function linesOf(db: Db, handover: string): Promise<LineRow[]> {
   const { rows } = await db.query<LineWithDraftedGroup>(
     `SELECT l.id, l.place, l.run_id AS run, l.figure, l.decision, l.note,
+       l.decision = 'drafted' AND ${aiSwitchedOffSql("l.site_id", FEATURE)} AS hidden,
        (SELECT c.chart ->> 'group'
         FROM report_run r,
           jsonb_array_elements(r.definition -> 'charts') AS c(chart)
@@ -164,6 +174,10 @@ const statementsOf = (lines: readonly LineRow[]): ReportHandoverStatement[] =>
     decision === "rejected" ? [] : [{ id, ...figure, run, decision, note }],
   );
 
+/** The lines that show now: one only the AI chose waits, kept, while AI is off. */
+const shown = (lines: readonly LineRow[]) =>
+  lines.filter(({ hidden }) => !hidden);
+
 const savedOf = (
   row: Row,
   lines: readonly LineRow[],
@@ -175,7 +189,7 @@ const savedOf = (
     ...checkReportHandover(
       {
         report_id: row.report_id,
-        summary: statementsOf(lines),
+        summary: statementsOf(shown(lines)),
         withheld: [],
         commentary: row.commentary,
       },
@@ -347,9 +361,13 @@ export function createReportHandovers({
       held: HeldRoles,
       row: Row | null,
     ) => Promise<T | ReportHandoverRefusal>,
+    /** Asked before anything is locked: an answer here changes nothing. */
+    stop?: (client: PoolClient) => Promise<T | null>,
   ): Promise<T | ReportHandoverRefusal> =>
     withActor(pool, person, async (tx) => {
       const { client } = tx;
+      const stopped = await stop?.(client);
+      if (stopped) return stopped;
       const { rows } = await client.query<{ report_id: string | null }>(
         "SELECT report_id FROM report_handover WHERE id = $1 FOR UPDATE",
         [id],
@@ -539,7 +557,7 @@ export function createReportHandovers({
     ): Promise<ReportHandoverDraft | ReportHandoverRefusal> {
       const asked = await draftable(person, site, id, which);
       if ("error" in asked) return asked;
-      if (statementsOf(asked.lines).length > 0)
+      if (statementsOf(shown(asked.lines)).length > 0)
         return { handover: savedOf(asked.row, asked.lines, asked.run) };
       if (!(await gateway.ready(site, FEATURE))) return none("ai_off");
       const ask = askForHandover(asked.run.results ?? []);
@@ -589,6 +607,10 @@ export function createReportHandovers({
           return {
             handover: savedOf(row, await linesOf(tx.client, id), run),
           };
+        },
+        async (client) => {
+          const usable = await stillUsable(answer, client);
+          return usable.sent ? null : unsent(usable);
         },
       );
     },

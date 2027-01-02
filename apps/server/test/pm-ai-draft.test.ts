@@ -642,7 +642,7 @@ describe("drafting a PM (#525)", () => {
     assert.equal(sends.length, 0);
   });
 
-  it("answers that AI is off, calls nothing, and PMs are still built by hand", async () => {
+  it("answers that AI is off, calls nothing, hides the draft that waited, and PMs are still built by hand", async () => {
     const site = await freshSite();
     const draft = await draftOf(site);
     enabled = false;
@@ -658,7 +658,20 @@ describe("drafting a PM (#525)", () => {
       assert.equal(sends.length, 0);
       const list = await api("planner", "GET", site.drafts);
       assert.equal(list.available, false);
-      assert.equal(list.drafts.length, 1);
+      assert.deepEqual(list.drafts, []);
+      await api("planner", "GET", `${site.drafts}/${draft.id}`, undefined, 404);
+      await api(
+        "planner",
+        "POST",
+        `${site.drafts}/${draft.id}/fields`,
+        {
+          revision: draft.revision,
+          field: "lead_days",
+          decision: "edit",
+          value: 7,
+        },
+        404,
+      );
       await api(
         "planner",
         "POST",
@@ -672,16 +685,19 @@ describe("drafting a PM (#525)", () => {
         },
         201,
       );
-      await approve(
-        site,
-        await chooseFilter(
-          site,
-          await decide(site, draft, "lead_days", "edit", 7),
-        ),
-      );
     } finally {
       enabled = true;
     }
+    // Back on, it is as it was left.
+    const back = await api("planner", "GET", site.drafts);
+    assert.equal(back.drafts.length, 1);
+    await approve(
+      site,
+      await chooseFilter(
+        site,
+        await decide(site, draft, "lead_days", "edit", 7),
+      ),
+    );
   });
 });
 

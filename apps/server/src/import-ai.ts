@@ -151,6 +151,9 @@ export async function proposeImportMatches(
         return { outcome: "try_again", why: "unavailable" };
       case "unreachable":
         return { outcome: "try_again", why: stopped ?? "unreachable" };
+      // `unavailable` and `changed` say that nothing was sent.
+      case "withheld":
+        return { outcome: "try_again", why: "unreadable_reply" };
     }
   if (answer.status < 200 || answer.status > 299)
     return { outcome: "try_again", why: "bad_status" };

@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   approvePreview,
   bySuggestedUrgency,
+  decidedOn,
   type RequestSuggestion,
   rejectStarters,
   type SiteRequest,
@@ -359,10 +360,14 @@ export function RequestSheet({
     : null;
 
   const decide = (decision: TriageDecision) => {
-    requests.decide(request.id, {
-      ...decision,
-      ...(suggestion ? { suggestion_id: suggestion.id } : {}),
-    });
+    requests.decide(
+      request.id,
+      decidedOn(
+        decision,
+        suggestion,
+        decision.kind === "approve" ? ownUrgency : ownTarget,
+      ),
+    );
     onDone();
   };
   // The bar opens its fields at the end of the page, so the page goes to them.

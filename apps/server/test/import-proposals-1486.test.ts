@@ -748,21 +748,16 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       }
   });
 
-  it("keeps nothing of an answer that an Admin's Off was already waiting for", async () => {
+  it("keeps nothing of an answer that comes after an Admin's Off", async () => {
     const none = await stored();
-    let off: Promise<unknown> = Promise.resolve();
+    let off: Promise<unknown> | undefined;
+    // The request has gone, so Off is saved before the provider answers.
     t.reply(pumpReply, 200, async () => {
       off = t.ai.setFeature(t.sam, site, "import_matching", false);
-      let waiting = 0;
-      while (!waiting) {
-        await new Promise((done) => setTimeout(done, 20));
-        waiting = await count(
-          t.h.pool,
-          "SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
-        );
-      }
+      await off.catch(() => {});
     });
     const { body } = await t.ask(site, [await asked(pumps)]);
+    assert.ok(off, "the provider was asked");
     await off;
     assert.deepEqual([body.why, body.offer], ["ai_off", BY_HAND]);
     const now = await stored();

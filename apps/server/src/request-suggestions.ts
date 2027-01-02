@@ -13,7 +13,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, aiPeriod, stillUsable } from "./ai.ts";
 
 type Db = Pool | PoolClient;
 
@@ -202,21 +202,28 @@ export function createRequestSuggestions({
     string,
     Promise<{ suggestion: RequestSuggestion | null }>
   >();
+  /** Why this person gets no suggestion at the site now, or null. */
+  async function closed(person: string, site: string) {
+    const visible = await pool.query(
+      `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+      [person, site],
+    );
+    if (!visible.rowCount) return { error: "not_found" as const };
+    if (!mayDo(await rolesAt(pool, person, site), "triageRequests"))
+      return { error: "role_refused" as const };
+    return (await gateway.ready(site, feature)) ? null : { suggestion: null };
+  }
   return {
     async read(person: string, site: string, id: string) {
-      const visible = await pool.query(
-        `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
-        [person, site],
-      );
-      if (!visible.rowCount) return { error: "not_found" as const };
-      if (!mayDo(await rolesAt(pool, person, site), "triageRequests"))
-        return { error: "role_refused" as const };
-      if (!(await gateway.ready(site, feature))) return { suggestion: null };
+      const refused = await closed(person, site);
+      if (refused) return refused;
       const source = await sourceOf(pool, site, id);
       if (!source) return { error: "not_found" as const };
       const kept = await proposalOf(pool, site, source);
       if (kept) return kept;
-      const key = `${site}/${id}/${source.version}`;
+      // One from before AI was switched off comes to nothing: don't wait on it.
+      const period = await aiPeriod(pool, site, [feature]);
+      const key = `${site}/${id}/${source.version}/${period}`;
       let job = inFlight.get(key);
       if (!job) {
         // Look again inside the job: a read that checked before another
@@ -227,7 +234,9 @@ export function createRequestSuggestions({
           (await generate(site, source)))().finally(() => inFlight.delete(key));
         inFlight.set(key, job);
       }
-      return job;
+      const made = await job;
+      // This reader's access or the switch may have changed meanwhile.
+      return (await closed(person, site)) ?? made;
     },
   };
 
@@ -246,6 +255,8 @@ export function createRequestSuggestions({
       return { suggestion: null };
     const urgency = urgencySuggestionOf(answer.body);
     return withActor(pool, "system:ai", async (tx) => {
+      if (!(await stillUsable(answer, tx.client)).sent)
+        return { suggestion: null };
       const current = await sourceOf(tx.client, site, source.id);
       if (!isDeepStrictEqual(source, current)) return { suggestion: null };
       await tx.client.query(

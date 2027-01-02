@@ -30,6 +30,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles } from "./access.ts";
 import type { AccountMail } from "./account-mail.ts";
+import { aiPeriodSql } from "./ai.ts";
 import {
   enqueueMail,
   lockSiteMail,
@@ -227,8 +228,7 @@ const summaryAuthoritySql = (sender: string, recipient: string) =>
       AND hum_reads_site(r.site_id, ${sender})
       AND hum_reads_site(r.site_id, ${recipient})
     THEN jsonb_build_array(r.version,
-      (SELECT jsonb_build_array(a.id, a.version) FROM site_ai_setting a
-       WHERE a.site_id = r.site_id AND a.deleted_at IS NULL),
+      ${aiPeriodSql("r.site_id", ["ask_hum"])},
       (SELECT c.labour_cost_open FROM site_labour_setting c
        WHERE c.site_id = r.site_id AND c.deleted_at IS NULL),
       hum_person_roles_at(${sender}, r.site_id),
