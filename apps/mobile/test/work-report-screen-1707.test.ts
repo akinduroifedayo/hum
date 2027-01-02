@@ -1007,7 +1007,7 @@ describe("what the device review found", () => {
 
   for (const [words, steps, recorded] of [
     ["Next month", [DATES, "Next month"], null],
-    ["Previous month", [DATES], "2026-11-10"],
+    ["Previous month", [DATES], "2026-12-05"],
   ] as const)
     it(`says ${words} alone when there is none to go to`, async () => {
       const phone = phoneWork({
@@ -1038,5 +1038,57 @@ describe("what the device review found", () => {
       showAll: "Full height",
       showFewer: "Half height",
     });
+  });
+
+  it("opens with the chosen kind in view, and moves no focus for it", async () => {
+    const scrolls: unknown[] = [];
+    const rows: Record<string, unknown>[] = [];
+    const { drawn } = await page(
+      phoneWork(),
+      ["Cancelled"],
+      {},
+      {},
+      {
+        ScrollView: (props: Record<string, unknown>) => {
+          if (props.horizontal) {
+            rows.push(props);
+            if (props.ref)
+              (props.ref as { current: unknown }).current = {
+                scrollTo: (to: unknown) => scrolls.push(to),
+              };
+          }
+          return props.children ?? null;
+        },
+      },
+    );
+    const chip = drawn.parts.find(
+      ({ props }) => props.radio === true && props.chosen === true,
+    );
+    assert.equal(chip?.props.name, "Cancelled");
+    const spot = drawn.parts.findLast(
+      ({ path, props }) =>
+        props.onLayout &&
+        chip?.path.startsWith(path) &&
+        path !== chip.path &&
+        !props.horizontal,
+    );
+    assert.ok(spot, "the kinds say where they are");
+    const layOut = (x: number) =>
+      (spot.props.onLayout as (event: unknown) => void)({
+        nativeEvent: { layout: { x } },
+      });
+    focused.length = 0;
+    layOut(420);
+    assert.deepEqual(scrolls.at(-1), { x: 404, animated: false });
+    // Its figure comes with the answer, and makes those before it wider.
+    layOut(470);
+    assert.deepEqual(scrolls.at(-1), { x: 454, animated: false });
+    const row = rows.at(-1);
+    assert.ok(row);
+    (row.onScrollBeginDrag as () => void)();
+    scrolls.length = 0;
+    layOut(480);
+    assert.deepEqual(scrolls, [], "they have moved it since");
+    assert.deepEqual(focused, []);
   });
 });

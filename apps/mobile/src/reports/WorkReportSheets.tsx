@@ -301,23 +301,53 @@ export function WorkJobsSheet({
         row ? row.running : !report.ended,
       )
     : [];
+  /** The sideways kinds start where the chosen one is, until they are moved. */
+  const sideways = useRef<ScrollViewInstance>(null);
+  const first = useRef<typeof kind | undefined>(kind);
+  const spot = useRef<number | null>(null);
+  const showKind = () => {
+    if (spot.current === null) return;
+    const x = Math.max(0, spot.current - spacing.lg);
+    sideways.current?.scrollTo({ x, animated: false });
+  };
+  const leaveKinds = () => {
+    first.current = undefined;
+    spot.current = null;
+  };
   const kinds = kindChoices(report, row, jobs.totals, kind).map(
-    ({ kind: each, name, figure }) => (
-      <Chip
-        key={name}
-        label={figure === null ? name : `${name}, ${figure}`}
-        name={name}
-        detail={figure ?? undefined}
-        radio
-        wrap={large}
-        chosen={each === kind}
-        onPress={() => {
-          pressed.current = null;
-          moved.current = true;
-          store.chooseKind(each, answer);
-        }}
-      />
-    ),
+    ({ kind: each, name, figure }) => {
+      const chip = (
+        <Chip
+          key={name}
+          label={figure === null ? name : `${name}, ${figure}`}
+          name={name}
+          detail={figure ?? undefined}
+          radio
+          wrap={large}
+          chosen={each === kind}
+          onPress={() => {
+            pressed.current = null;
+            moved.current = true;
+            leaveKinds();
+            store.chooseKind(each, answer);
+          }}
+        />
+      );
+      return large ? (
+        chip
+      ) : (
+        <View
+          key={name}
+          onLayout={({ nativeEvent }) => {
+            if (each !== first.current) return;
+            spot.current = nativeEvent.layout.x;
+            showKind();
+          }}
+        >
+          {chip}
+        </View>
+      );
+    },
   );
   const changed = (
     <Told
@@ -389,7 +419,10 @@ export function WorkJobsSheet({
           </View>
         ) : (
           <ScrollView
+            ref={sideways}
             horizontal
+            onContentSizeChange={showKind}
+            onScrollBeginDrag={leaveKinds}
             showsHorizontalScrollIndicator={false}
             accessibilityRole="radiogroup"
             accessibilityLabel={spokenText(
