@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { inLocale, untranslatedWords } from "@hum/i18n";
 import {
   type AskAnswer,
   type AskOutcome,
   type AskRequest,
   type AskScope,
   askAnswerText,
+  askClearedScope,
   askConversation,
   askSelectionQuestions,
   type BacklogOrder,
@@ -127,6 +129,30 @@ describe("reading a question about the selection", () => {
       levels: null,
     });
   });
+
+  it("refuses non-English wordings and reads the suggested questions in the test locale", () => {
+    for (const question of [
+      "¿Qué está seleccionado?",
+      "Borrar los filtros",
+      "Quitar todos los filtros",
+    ])
+      assert.equal(readAskQuestion(question, filtered), null, question);
+
+    inLocale("pseudo", () => {
+      assert.deepEqual(
+        readAskQuestion(askSelectionQuestions.inspect, filtered),
+        { kind: "selection", clear: false },
+      );
+      assert.deepEqual(readAskQuestion(askSelectionQuestions.clear, filtered), {
+        kind: "selection",
+        clear: true,
+      });
+      assert.deepEqual(
+        askClearedScope(filtered, askSelectionQuestions.clear),
+        whole,
+      );
+    });
+  });
 });
 
 describe("what an answer about the selection says", () => {
@@ -180,6 +206,28 @@ describe("what an answer about the selection says", () => {
   it("leaves an answer about jobs as it was", () => {
     const { selection: _, ...plain } = answer();
     assert.doesNotMatch(askAnswerText(plain, NOW, ZONE), /\n|filter|estimate/i);
+  });
+
+  it("translates every selection line in the test locale while keeping line breaks", () => {
+    const base = answer().selection;
+    assert.ok(base);
+    const cases: Partial<Jobs>[] = [
+      { selection: { ...base, listed: "missing" } },
+      { selection: { ...base, dated: true } },
+      {
+        selection: { filters: [], total: 2, dated: false, cleared: true },
+      },
+      { orders: [], selection: base },
+    ];
+    for (const given of cases) {
+      const said = inLocale("pseudo", () => text(given));
+      assert.ok(said.includes("\n"), said);
+      const stripped = said
+        .replaceAll("Line 3", "")
+        .replaceAll("Sample Lead", "")
+        .replaceAll("Dec", "");
+      assert.deepEqual(untranslatedWords(stripped), [], said);
+    }
   });
 });
 
