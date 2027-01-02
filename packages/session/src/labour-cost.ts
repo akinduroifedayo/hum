@@ -393,6 +393,19 @@ export const seesMoreLabour = (a: LabourView, b: LabourView): boolean =>
 export const readLabourView = (value: string | null): LabourView | null =>
   LABOUR_VIEWS.find((view) => view === value) ?? null;
 
+/**
+ * What lets someone keep a Cost answer: that Hum gave it, how much labour it
+ * shows, and the access it was given under. `stamp` is the server's own mark
+ * of that access and means nothing by itself; null when Hum didn't say.
+ */
+export type CostAccess =
+  | "refused"
+  | { labour: LabourView; stamp: string | null };
+
+/** Whether `a` lets its reader see more than `b` does. */
+export const givesMoreCost = (a: CostAccess, b: CostAccess): boolean =>
+  a !== "refused" && (b === "refused" || seesMoreLabour(a.labour, b.labour));
+
 // Cost math, in whole cents with half up, so lines add up to the total.
 
 export type RateSource =

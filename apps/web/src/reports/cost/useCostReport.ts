@@ -1,3 +1,4 @@
+import { COST_ACCESS_HEADER } from "@hum/session";
 import {
   type CostPageAnswer,
   type CostPlace,
@@ -17,7 +18,7 @@ import { labourTick, onLabourHeard, watchLabour } from "../../labour-open.ts";
 import { parseReportError } from "../../pm-compliance-api.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import type { RecordPlace } from "../record-place.ts";
-import { costLabourOf, costLabourSeen } from "./cost-labour.ts";
+import { costAccessKnown, costLabourOf } from "./cost-labour.ts";
 import {
   type CostChosen,
   costChosen,
@@ -27,15 +28,25 @@ import {
 } from "./cost-place.ts";
 
 export function createCostReportApi(fetchImpl: Fetch = humFetch) {
-  const call = createCaller(fetchImpl, parseReportError);
   return {
-    read: (site: string, asked: string) =>
-      call(
+    /** The figures, and the stamp of the access Hum gave them under. */
+    async read(site: string, asked: string) {
+      let stamp: string | null = null;
+      const call = createCaller(async (input, init) => {
+        const headers = new Headers(init?.headers);
+        headers.set(COST_ACCESS_HEADER, "1");
+        const answer = await fetchImpl(input, { ...init, headers });
+        stamp = answer.headers.get(COST_ACCESS_HEADER);
+        return answer;
+      }, parseReportError);
+      const answer = await call(
         // i18n-ignore: an API path
         `/api/sites/${encodeURIComponent(site)}/cost-report?${asked}`,
         { method: "GET" },
         parseCostPageAnswer,
-      ),
+      );
+      return { answer, stamp };
+    },
   };
 }
 
@@ -43,7 +54,7 @@ const api = createCostReportApi();
 
 /** The figures on screen, and whose and where they are. */
 export interface CostShown {
-  /** The site, the reader's access and the labour it gave them, as read. */
+  /** The site, the reader, and the round of their access it was read in. */
   scope: string;
   asked: string;
   value: CostPageAnswer;
@@ -77,7 +88,7 @@ const rowAt = (
 const REFUSED = ["role_refused", "not_found"];
 /** How often one read or file asks again after an answer from before a change. */
 const TRIES = 3;
-const OUTDATED = { ok: false, error: { error: "labour_changed" } } as const;
+const OUTDATED = { ok: false, error: { error: "access_changed" } } as const;
 /** One return to the tab can be told twice. */
 const RETURN_MS = 1000;
 
@@ -110,14 +121,16 @@ export function useCostReport({
   const [chosen, setChosen] = useState<CostChosen | null>(opening);
   const place = placeAt(chosen, siteId);
   const asked = costPageQuery(place);
-  // A site's Admin can close labour cost while the reader's role stays.
+  // Access to the site, and labour in it, can change while this tab's own
+  // view of the reader stays.
   const reader = `${siteId}|${accessKey}`;
-  const [labour] = useState(costLabourSeen);
+  const [access] = useState(costAccessKnown);
   const [, redraw] = useState(0);
-  const scope = `${reader}|${labour.round(reader)}`;
+  const scope = `${reader}|${access.round(reader)}`;
   const hear = useCallback(
-    (...said: Parameters<typeof labour.hear>) => {
-      if (!labour.hear(...said)) return;
+    (...said: Parameters<typeof access.hear>) => {
+      const { changed, usable } = access.hear(...said);
+      if (!changed) return usable;
       redraw((n) => n + 1);
       // The choices came from figures that are gone now, all but the dates.
       setChosen((was) =>
@@ -130,37 +143,43 @@ export function useCostReport({
             })
           : was,
       );
+      return usable;
     },
-    [labour, siteId],
+    [access, siteId],
   );
-  /** Asks until an answer shows no more labour than the reader may see, a few times at most. */
+  /** Asks until an answer is one the reader may keep, a few times at most. */
   const ask = useCallback(
     async (wanted: () => boolean) => {
       for (let tries = 1; ; tries += 1) {
         const at = labourTick();
-        const answer = await api.read(siteId, asked);
-        if (!answer.ok) return answer;
-        const given = costLabourOf(answer.value);
-        hear(reader, given, at);
-        if (labour.allows(reader, given)) return answer;
-        // Labour closed while Hum was answering: this one came from before.
+        const { answer, stamp } = await api.read(siteId, asked);
+        if (!answer.ok) {
+          if (REFUSED.includes(answer.error.error)) hear(reader, "refused", at);
+          return answer;
+        }
+        const labour = costLabourOf(answer.value);
+        if (hear(reader, { labour, stamp }, at)) return answer;
+        // Access changed while Hum was answering: this one came from before.
         if (tries === TRIES || !wanted()) return OUTDATED;
       }
     },
-    [siteId, asked, reader, labour, hear],
+    [siteId, asked, reader, hear],
   );
   const load = useCallback(() => {
     // A change starts a read of its own.
-    const round = labour.round(reader);
-    return ask(() => labour.round(reader) === round);
-  }, [ask, labour, reader]);
+    const round = access.round(reader);
+    return ask(() => access.round(reader) === round);
+  }, [ask, access, reader]);
   useEffect(
     () =>
       onLabourHeard((heard) => {
-        if (heard.siteId === siteId && !seesLabour)
-          hear(reader, heard.open ? "cost" : "none", heard.asked);
+        // The setting says nothing of whether they may open Cost.
+        if (heard.siteId !== siteId || seesLabour || access.refused(reader))
+          return;
+        const labour = heard.open ? "cost" : "none";
+        hear(reader, { labour, stamp: null }, heard.asked);
       }),
-    [siteId, seesLabour, reader, hear],
+    [siteId, seesLabour, reader, access, hear],
   );
   const onScreen = may && active;
   useEffect(
@@ -168,7 +187,7 @@ export function useCostReport({
       onScreen
         ? watchLabour({
             siteId,
-            hear: (said, at) => hear(reader, said, at),
+            hear: (said, at) => void hear(reader, said, at),
           })
         : undefined,
     [onScreen, siteId, reader, hear],
@@ -204,16 +223,19 @@ export function useCostReport({
   }, [reader]);
   /**
    * The figures to save, as Hum gives them now: the ones on screen may be from
-   * before labour cost was closed. Null when Hum doesn't give any, or another
-   * site or reader has opened since.
+   * before a change. Null when Hum doesn't give any or refused meanwhile, or
+   * another site or reader has opened since.
    */
   const settle = useCallback(async () => {
-    const answer = await ask(() => here.current === reader);
+    const refusals = access.refusals(reader);
+    const answer = await ask(
+      () => here.current === reader && access.refusals(reader) === refusals,
+    );
     if (here.current !== reader) return null;
     if (answer.ok) return answer.value;
     reload();
     return null;
-  }, [ask, reader, reload]);
+  }, [ask, access, reader, reload]);
   const last = useRef<CostShown | null>(null);
   const shown = may
     ? costShown(read.saved, last.current, { scope, asked }, read.failed)
@@ -237,7 +259,7 @@ export function useCostReport({
     shown,
     /** The figures are for dates no longer chosen. */
     waiting: shown !== null && shown.asked !== asked,
-    may: may && !(read.failed !== null && REFUSED.includes(read.failed)),
+    may: may && !access.refused(reader),
     failed: read.failed,
     loading: read.busy,
     online,

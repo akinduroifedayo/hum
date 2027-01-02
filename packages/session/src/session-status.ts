@@ -1,5 +1,6 @@
 import { parseAuthError } from "./auth.ts";
 import type { GuestEndReason } from "./guests.ts";
+import { type CostAccess, readLabourView } from "./labour-cost.ts";
 
 export const SESSION_STATUS_PATH = "/api/session/status";
 /** Answers with the session's current roles, and like the status isn't activity. */
@@ -7,12 +8,26 @@ export const SESSION_ACCESS_PATH = `${SESSION_STATUS_PATH}?view=1`;
 /**
  * The session check naming the site whose Cost page is on screen. Its answer
  * then says in `SESSION_LABOUR_HEADER` how much of that site's labour the
- * reader sees now, as a `LabourView`: an Admin can change that while the
- * reader's role stays.
+ * reader sees now, as a `LabourView`, with their `COST_ACCESS_HEADER`; or
+ * `refused` alone where Hum would refuse them the Cost page.
  */
 export const sessionLabourPath = (siteId: string) =>
   `${SESSION_STATUS_PATH}?site=${encodeURIComponent(siteId)}`;
 export const SESSION_LABOUR_HEADER = "x-hum-labour";
+/**
+ * The mark of the access an answer was given under: the same while nothing
+ * that decides what the reader may see has changed, and never the same again.
+ * The web sends it as `1` with a Cost read to be told.
+ */
+export const COST_ACCESS_HEADER = "x-hum-cost-access";
+
+/** What a session check's answer says of Cost; null when it says nothing. */
+export function readCostAccess(headers: Headers): CostAccess | null {
+  const said = headers.get(SESSION_LABOUR_HEADER);
+  if (said === "refused") return said;
+  const labour = readLabourView(said);
+  return labour && { labour, stamp: headers.get(COST_ACCESS_HEADER) };
+}
 /** Sent as `1` on a read a screen's timer asked for, so it isn't activity either. */
 export const AUTOMATIC_READ_HEADER = "x-hum-automatic-read";
 export const SESSION_CHECK_MS = 5_000;

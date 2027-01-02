@@ -1,8 +1,10 @@
+import { createHmac } from "node:crypto";
 import { t } from "@hum/i18n/server";
 import { recordText } from "@hum/i18n/session";
 import {
   addDays,
   type BacklogPlace,
+  type CostAccess,
   dayIn,
   isReportCostChart,
   type LabourAccess,
@@ -37,7 +39,7 @@ import {
   resolveReportDates,
 } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
-import { heldList } from "./access.ts";
+import { type HeldRoles, heldList } from "./access.ts";
 import { withTitleBy } from "./agent-fields.ts";
 import { directPurchaseCostRows } from "./direct-purchases.ts";
 import {
@@ -50,6 +52,7 @@ import { otherCostRows } from "./other-cost.ts";
 import { siteStockPartRows } from "./part-cost.ts";
 import { pmShared } from "./pms.ts";
 import { siteHistory } from "./report-reliability.ts";
+import { installKey } from "./requests.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
 
 const { readablePmSite } = pmShared;
@@ -64,6 +67,7 @@ interface Reading {
   db: PoolClient;
   siteId: string;
   site: SiteRow & { cost_target: string | null };
+  held: HeldRoles;
   setting: LabourSetting;
   access: LabourAccess;
 }
@@ -458,14 +462,56 @@ async function accessNow(
   db: Pool | PoolClient,
   person: string,
   siteId: string,
-): Promise<Pick<Reading, "setting" | "access"> | null> {
+): Promise<Pick<Reading, "held" | "setting" | "access"> | null> {
   const held = await readablePmSite(db, person, siteId);
   if (!held) return null;
   const setting = await readLabourSetting(db, siteId);
   return {
+    held,
     setting,
     access: labourAccess({ roles: heldList(held) }, setting.labour_cost_open),
   };
+}
+
+/**
+ * The mark of the access someone reads a site's cost with. It is made of
+ * versions that only go up, so access taken away and given back between two
+ * questions still gives another mark. The site's labour setting counts only
+ * for someone it can change anything for. Sealed, so it tells nothing else.
+ */
+async function accessStamp(
+  db: PoolClient,
+  person: string,
+  siteId: string,
+  held: HeldRoles,
+): Promise<string> {
+  const roles = heldList(held);
+  const bySetting =
+    labourAccess({ roles }, true).cost !== labourAccess({ roles }, false).cost;
+  const { rows } = await db.query<{ made_of: string }>(
+    `SELECT jsonb_build_array(
+              p.id, s.id, p.access_generation,
+              p.field_versions -> 'company_role',
+              p.field_versions -> 'access_ended_at',
+              p.field_versions -> 'deleted_at',
+              s.field_versions -> 'deleted_at',
+              m.id, m.field_versions -> 'roles', m.field_versions -> 'deleted_at',
+              l.id, l.field_versions -> 'labour_cost_open')::text AS made_of
+     FROM person p CROSS JOIN site s
+     LEFT JOIN site_member m ON m.site_id = s.id AND m.person_id = p.id::text
+       AND m.deleted_at IS NULL
+     LEFT JOIN site_labour_setting l ON $3 AND l.site_id = s.id
+       AND l.deleted_at IS NULL
+     WHERE p.id = $1 AND s.id = $2`,
+    [person, siteId, bySetting],
+  );
+  return (
+    createHmac("sha256", await installKey(db))
+      // i18n-ignore: domain separator for the derived mark
+      .update(`cost-access:v1:${rows[0]?.made_of}`)
+      .digest("hex")
+      .slice(0, 32)
+  );
 }
 
 function seenWith(
@@ -581,16 +627,32 @@ export function createMaintenanceCostReader({
   pool: Pool;
   now?: () => number;
 }) {
-  async function reading<T>(
+  /** Does `work` for someone who may read the site's cost, all at one moment. */
+  async function allowed<T>(
     person: string,
     siteId: string,
-    work: (reading: Reading) => Promise<T>,
+    work: (
+      db: PoolClient,
+      may: NonNullable<Awaited<ReturnType<typeof accessNow>>>,
+    ) => Promise<T>,
   ): Promise<T | typeof NOT_FOUND> {
     const db = await pool.connect();
     try {
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const may = await accessNow(db, person, siteId);
-      if (!may) return NOT_FOUND;
+      return may ? await work(db, may) : NOT_FOUND;
+    } finally {
+      await db.query("ROLLBACK");
+      db.release();
+    }
+  }
+
+  const reading = <T>(
+    person: string,
+    siteId: string,
+    work: (reading: Reading) => Promise<T>,
+  ): Promise<T | typeof NOT_FOUND> =>
+    allowed(person, siteId, async (db, may) => {
       const found = await db.query<Reading["site"]>(
         `SELECT currency, time_zone, cost_target_monthly::text AS cost_target
          FROM site WHERE id = $1`,
@@ -598,12 +660,8 @@ export function createMaintenanceCostReader({
       );
       const site = found.rows[0];
       if (!site) return NOT_FOUND;
-      return await work({ db, siteId, site, ...may });
-    } finally {
-      await db.query("ROLLBACK");
-      db.release();
-    }
-  }
+      return work({ db, siteId, site, ...may });
+    });
 
   return {
     /** Refuses only a range that starts after the site's today. */
@@ -645,22 +703,26 @@ export function createMaintenanceCostReader({
         });
       }),
 
-    /** How much of the site's labour the person sees now: none where they can't read the site, or there is none. */
-    async labourView(person: string, siteId: string): Promise<LabourView> {
-      const may = await accessNow(pool, person, siteId);
-      return may ? labourViewOf(may.access) : "none";
+    /** What the Cost page would be given now, or that it would be refused. */
+    async costAccess(person: string, siteId: string): Promise<CostAccess> {
+      const may = await allowed(person, siteId, async (db, now) => ({
+        labour: labourViewOf(now.access),
+        stamp: await accessStamp(db, person, siteId, now.held),
+      }));
+      return "error" in may ? "refused" : may;
     },
 
     /**
      * The Cost page: a period and the one before it, in one reading with one
      * view of labour. What the reader may not see leaves before anything is
      * named or counted, and a reader without labour never gets the earlier
-     * period at all.
+     * period at all. `stamped` takes the mark of the access it was given under.
      */
     costPage: (
       person: string,
       siteId: string,
       { period, compare }: { period: ReportPeriod; compare: boolean },
+      stamped?: (stamp: string) => void,
     ): Promise<
       | CostPageAnswer
       | typeof NOT_FOUND
@@ -676,6 +738,7 @@ export function createMaintenanceCostReader({
           | { error: "bad_request"; field: "dates"; problem: "after_today" }
         > => {
           const { db, site, access } = found;
+          stamped?.(await accessStamp(db, person, siteId, found.held));
           const at = new Date(now());
           const dates = resolveReportDates(
             {

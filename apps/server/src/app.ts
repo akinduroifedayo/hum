@@ -25,6 +25,7 @@ import {
   auditPageAs,
   type Client,
   type CloseOutSettingError,
+  COST_ACCESS_HEADER,
   DOCUMENT_REFUSALS,
   type DocumentError,
   type DocumentRefusal,
@@ -453,6 +454,8 @@ const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_EMAIL = 320;
 const MAX_PASSWORD = 1024;
+/** The id of no site. */
+const NO_SITE = "00000000-0000-0000-0000-000000000000";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const TIME_SHEET_EXPORT_STATUS: Record<
@@ -1285,7 +1288,7 @@ export function createApp({
     reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
     repeatBreakdowns?: RepeatBreakdownsService;
-    costPage?: Pick<MaintenanceCostReader, "costPage" | "labourView">;
+    costPage?: Pick<MaintenanceCostReader, "costPage" | "costAccess">;
     reportRelationships?: ReportRelationshipsService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
@@ -1800,11 +1803,19 @@ export function createApp({
     if (c.req.query("view") === "1")
       return c.json(await auth.view(person, who.identity.client));
     const site = c.req.query("site");
-    if (site !== undefined && costPage)
+    if (site !== undefined && costPage) {
+      // A malformed id is looked up too, as one no site has.
+      const access = await costPage.costAccess(
+        person,
+        UUID.test(site) ? site : NO_SITE,
+      );
       c.header(
         SESSION_LABOUR_HEADER,
-        UUID.test(site) ? await costPage.labourView(person, site) : "none",
+        access === "refused" ? access : access.labour,
       );
+      if (access !== "refused" && access.stamp)
+        c.header(COST_ACCESS_HEADER, access.stamp);
+    }
     return c.body(null, 204);
   });
 

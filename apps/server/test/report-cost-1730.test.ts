@@ -1292,7 +1292,7 @@ test("a part with no price stays one after the site changes its currency, and ho
   }
 });
 
-test("the session check tells a guest nothing of labour, even where it is open", async (t) => {
+test("the session check refuses a guest Cost, as the page does, even where labour is open", async (t) => {
   const p = await pricedFourWays(t);
   const guest = await p.invite("Example Check Guest");
   const { setting } = await p.api<{
@@ -1316,7 +1316,7 @@ test("the session check tells a guest nothing of labour, even where it is open",
     return reply.headers.get("x-hum-labour");
   };
   assert.equal(await said("worker"), "cost");
-  assert.equal(await said(guest), "none");
+  assert.equal(await said(guest), "refused");
 });
 
 test("the Cost page, a Home pin and a saved report with its files all name that currency", async (t) => {

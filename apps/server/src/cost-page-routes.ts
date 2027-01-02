@@ -1,3 +1,4 @@
+import { COST_ACCESS_HEADER } from "@hum/session";
 import type { MaintenanceCostReader } from "./report-cost.ts";
 import type { RouteGate } from "./route-gate.ts";
 import { periodOf } from "./work-movement.ts";
@@ -19,10 +20,14 @@ export function mountCostPageRoutes(
         { error: "bad_request", field: "compare", problem: "not_allowed" },
         400,
       );
-    const result = await cost.costPage(auth.actor, auth.siteId, {
-      period,
-      compare: compare === "previous",
-    });
+    const result = await cost.costPage(
+      auth.actor,
+      auth.siteId,
+      { period, compare: compare === "previous" },
+      c.req.header(COST_ACCESS_HEADER) === "1"
+        ? (stamp) => c.header(COST_ACCESS_HEADER, stamp)
+        : undefined,
+    );
     return "error" in result
       ? c.json(result, STATUS[result.error])
       : c.json(result);

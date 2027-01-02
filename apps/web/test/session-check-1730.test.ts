@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { afterEach, beforeEach, it } from "node:test";
-import { SESSION_CHECK_MS } from "@hum/session";
+import { type CostAccess, SESSION_CHECK_MS } from "@hum/session";
 import { watchLabour } from "../src/labour-open.ts";
 import { mount, unmountAll } from "./drive-component.ts";
 
@@ -122,12 +122,18 @@ it("asks by itself about the site whose Cost page is on screen, and nowhere else
   );
   assert.deepEqual(await tick(), ["/api/session/status"]);
 
-  const heard: string[] = [];
+  const heard: CostAccess[] = [];
   const stop = watchLabour({ siteId: SITE, hear: (said) => heard.push(said) });
   assert.deepEqual(await tick(), [`/api/session/status?site=${SITE}`]);
   labour = "none";
   assert.deepEqual(await tick(), [`/api/session/status?site=${SITE}`]);
-  assert.deepEqual(heard, ["cost", "none"]);
+  assert.deepEqual(heard, [
+    { labour: "cost", stamp: null },
+    { labour: "none", stamp: null },
+  ]);
+  labour = "refused";
+  await tick();
+  assert.equal(heard.pop(), "refused", "and that they can't have Cost");
 
   page.hidden = true;
   assert.deepEqual(await tick(), [], "not from a hidden tab");
@@ -137,7 +143,7 @@ it("asks by itself about the site whose Cost page is on screen, and nowhere else
   online = true;
   labour = null;
   await tick();
-  assert.deepEqual(heard, ["cost", "none"], "an older server says nothing");
+  assert.equal(heard.length, 2, "an older server says nothing");
   stop();
   assert.deepEqual(await tick(), ["/api/session/status"]);
 });

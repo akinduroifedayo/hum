@@ -1,6 +1,5 @@
 import {
-  readLabourView,
-  SESSION_LABOUR_HEADER,
+  readCostAccess,
   SESSION_STATUS_PATH,
   sessionLabourPath,
 } from "@hum/session";
@@ -9,8 +8,8 @@ import { askLabourWatched } from "./labour-open.ts";
 
 /**
  * The check that the session is still open. While Cost is on screen it also
- * asks how much of labour its reader may see there. An answer that doesn't
- * say, from an older server or none at all, changes nothing.
+ * asks whether its reader may still have it, and with how much of labour. An
+ * answer that doesn't say, from an older server or none at all, changes nothing.
  */
 export async function askSessionStatus(signal: AbortSignal): Promise<Response> {
   const watched = askLabourWatched();
@@ -19,8 +18,8 @@ export async function askSessionStatus(signal: AbortSignal): Promise<Response> {
     { credentials: "same-origin", signal },
   );
   if (watched && answer.status === 204 && !signal.aborted) {
-    const labour = readLabourView(answer.headers.get(SESSION_LABOUR_HEADER));
-    if (labour) watched.hear(labour);
+    const access = readCostAccess(answer.headers);
+    if (access) watched.hear(access);
   }
   return answer;
 }

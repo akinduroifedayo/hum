@@ -25,9 +25,9 @@ const OTHER = "0c000000-0000-4000-8000-000000000002";
 type Asked = {
   url: string;
   init?: RequestInit;
-  answer: (body: object, status?: number) => void;
+  answer: (body: object, status?: number, stamp?: string) => void;
   /** Answers the session check, which has no body. */
-  check: (labour?: string, status?: number) => void;
+  check: (labour?: string, status?: number, stamp?: string) => void;
 };
 let asked: Asked[] = [];
 const fetched = globalThis.fetch;
@@ -44,15 +44,24 @@ beforeEach(() => {
       asked.push({
         url: String(url),
         init,
-        check: (labour, status = 204) =>
+        check: (labour, status = 204, stamp) =>
           resolve(
             new Response(null, {
               status,
-              headers: labour === undefined ? {} : { "x-hum-labour": labour },
+              headers: {
+                ...(labour !== undefined && { "x-hum-labour": labour }),
+                ...(stamp !== undefined && { "x-hum-cost-access": stamp }),
+              },
             }),
           ),
-        answer: (body, status = 200) =>
-          resolve(Response.json(body, { status })),
+        answer: (body, status = 200, stamp) =>
+          resolve(
+            Response.json(body, {
+              status,
+              headers:
+                stamp === undefined ? {} : { "x-hum-cost-access": stamp },
+            }),
+          ),
       });
     })) as typeof fetch;
   page = Object.assign(new EventTarget(), {
@@ -109,28 +118,28 @@ function opened(over: Record<string, unknown> = {}) {
       return now();
     },
     /** Answers the nth read Hum was asked for. */
-    async answers(n: number, body: object, status?: number) {
+    async answers(n: number, body: object, status?: number, stamp?: string) {
       now();
       const read = asked[n];
       assert.ok(read, `read ${n} was never asked`);
-      read.answer(body, status);
+      read.answer(body, status, stamp);
       for (let i = 0; i < 4; i++) await sleep(2);
       return now();
     },
     /** Answers the nth question, a session check. */
-    async checked(n: number, labour?: string, status?: number) {
+    async checked(n: number, labour?: string, status?: number, stamp?: string) {
       now();
       const check = asked[n];
       assert.ok(check && isCheck(check), `${n} is no session check`);
-      check.check(labour, status);
+      check.check(labour, status, stamp);
       for (let i = 0; i < 4; i++) await sleep(2);
       return now();
     },
     /** The next session check, answered at once. */
-    async check(labour?: string, status?: number) {
+    async check(labour?: string, status?: number, stamp?: string) {
       now();
       void checkNow();
-      return this.checked(asked.length - 1, labour, status);
+      return this.checked(asked.length - 1, labour, status, stamp);
     },
   };
 }
@@ -674,7 +683,7 @@ describe("the session check while Cost is on screen", () => {
     for (const [given, labour, refused] of [
       [open, "none", null],
       [all, "cost", null],
-      [open, "none", "not_found"],
+      [open, "refused", "not_found"],
     ] as const) {
       unmountAll();
       asked = [];
@@ -690,7 +699,7 @@ describe("the session check while Cost is on screen", () => {
       assert.equal(then.shown === null, refused !== null);
       assert.doesNotMatch(
         JSON.stringify(then.shown ?? null),
-        labour === "none" ? /Dana Reyes/ : /states_missing_rates|worked_ms/,
+        labour !== "cost" ? /Dana Reyes/ : /states_missing_rates|worked_ms/,
       );
     }
   });
@@ -780,6 +789,246 @@ describe("the session check while Cost is on screen", () => {
       for (let n = 0; n < 4; n++) await tab.check(labour);
       await tab.answers(4, answer());
       assert.equal((await tab.answers(5, answer())).waiting, false);
+      assert.equal(files.length, 1);
+      assert.equal(reads(), 3);
+    }
+  });
+});
+
+// Labour is one part of what lets someone keep a Cost answer. The other is
+// that Hum would still give it to them, so these hold whatever the labour is.
+describe("access to Cost itself", () => {
+  const GONE = "refused";
+  const reads = () => asked.filter((one) => !isCheck(one)).length;
+  const READERS = {
+    "an Admin": ["missing_rates", all, true],
+    "a Manager": ["cost", open, true],
+    "a Supervisor, labour closed": ["none", closed, false],
+    "a Supervisor, labour open": ["cost", open, false],
+    "a Technician, labour closed": ["none", closed, false],
+    "a Technician, labour open": ["cost", open, false],
+  } as const;
+  type Reader = (typeof READERS)[keyof typeof READERS];
+  type Tab = ReturnType<typeof opened>;
+  const LOST = ["the check", "a Cost read", "an export"] as const;
+
+  /** Cost with a chosen asset on screen, a read and a file on their way. */
+  async function busy([labour, answer, seesLabour]: Reader) {
+    unmountAll();
+    asked = [];
+    const tab = opened({ seesLabour, accessKey: labour });
+    await tab.answers(0, answer(), 200, "s1");
+    await tab.check(labour, 204, "s1");
+    tab.now().choose({ asset: PUMP.id, open: { by: "asset", key: PUMP.id } });
+    const files: unknown[] = [];
+    press(tab.now(), (file) => files.push(file)).onClick();
+    tab.now().retry();
+    tab.now();
+    return { tab, files, file: 2, read: 3 };
+  }
+  /** Hum refuses, and the page's own read after that is refused too. */
+  async function lose(tab: Tab, way: (typeof LOST)[number]) {
+    if (way === "the check") await tab.check(GONE);
+    else {
+      if (way === "an export") press(tab.now(), () => {}).onClick();
+      else tab.now().choose({ compare: !tab.now().place.compare });
+      tab.now();
+      await tab.answers(asked.length - 1, { error: "not_found" }, 404);
+    }
+    return tab.now();
+  }
+  /** The read the page is waiting for; an older one answers nobody. */
+  const latest = () => asked.findLastIndex((one) => !isCheck(one));
+  const settled = async (tab: Tab) => {
+    for (let n = 4; n < asked.length; n++)
+      if (!isCheck(asked[n] as Asked))
+        await tab.answers(n, { error: "not_found" }, 404);
+    return tab.now();
+  };
+  const nothing = (report: CostReportRead, files: unknown[]) => {
+    assert.equal(report.shown, null);
+    assert.deepEqual(files, []);
+  };
+
+  for (const [who, reader] of Object.entries(READERS))
+    for (const way of LOST)
+      it(`ends everything for ${who} once ${way} says it is gone`, async () => {
+        const { tab, files, file, read } = await busy(reader);
+        const told = await lose(tab, way);
+        nothing(told, files);
+        assert.equal(told.may, false, "the page says they can't see it");
+        assert.deepEqual([told.place.asset, told.place.open], [null, null]);
+        assert.doesNotMatch(told.address, new RegExp(PUMP.id));
+        nothing(await tab.answers(file, reader[1](), 200, "s1"), files);
+        nothing(await tab.answers(read, reader[1](), 200, "s1"), files);
+        await settled(tab);
+        const before = reads();
+        for (let n = 0; n < 3; n++) {
+          const again = await tab.check(GONE);
+          nothing(again, files);
+          assert.equal(again.may, false);
+        }
+        assert.equal(reads(), before, "saying it again asks for nothing");
+      });
+
+  for (const [who, reader] of Object.entries(READERS))
+    for (const way of LOST)
+      for (const late of ["before", "after"] as const)
+        for (const order of [
+          ["file", "read"],
+          ["read", "file"],
+        ] as const)
+          it(`starts afresh for ${who}: lost by ${way}, the old ${order.join(" and ")} ${late} it is given back`, async () => {
+            const { tab, files, ...old } = await busy(reader);
+            const [labour, answer] = reader;
+            await lose(tab, way);
+            await settled(tab);
+            const arrive = async () => {
+              // One from the access that ended, one from the access given back.
+              for (const [n, which] of order.entries()) {
+                await tab.answers(old[which], answer(), 200, n ? "s2" : "s1");
+                assert.equal(tab.now().shown, null);
+                assert.deepEqual(files, []);
+              }
+            };
+            if (late === "before") await arrive();
+            assert.equal(tab.now().may, false);
+            const told = await tab.check(labour, 204, "s2");
+            assert.equal(told.may, true, "by the next check");
+            assert.equal(told.shown, null);
+            if (late === "after") await arrive();
+            const back = await tab.answers(latest(), answer(), 200, "s2");
+            assert.ok(back.shown);
+            assert.equal(back.failed, null);
+            assert.deepEqual([back.place.asset, back.place.open], [null, null]);
+            assert.deepEqual(files, [], "a file from before stays unsaved");
+            press(back, (file) => (files as unknown[]).push(file)).onClick();
+            await tab.answers(asked.length - 1, answer(), 200, "s2");
+            assert.equal(files.length, 1, "and a new one saves");
+            const before = reads();
+            const { shown } = tab.now();
+            for (let n = 0; n < 3; n++)
+              assert.equal((await tab.check(labour, 204, "s2")).shown, shown);
+            assert.equal(reads(), before);
+          });
+
+  it("starts afresh when it was lost and given back between two checks", async () => {
+    for (const reader of Object.values(READERS)) {
+      const { tab, files, file, read } = await busy(reader);
+      const [labour, answer] = reader;
+      const told = await tab.check(labour, 204, "s2");
+      assert.equal(told.shown, null);
+      assert.equal(told.may, true);
+      assert.equal(told.place.asset, null);
+      const fresh = latest();
+      assert.equal((await tab.answers(read, answer(), 200, "s1")).shown, null);
+      await tab.answers(file, answer(), 200, "s1");
+      assert.deepEqual(files, [], "not from the access that ended");
+      const again = latest();
+      assert.ok((await tab.answers(fresh, answer(), 200, "s2")).shown);
+      await tab.answers(again, answer(), 200, "s2");
+      assert.equal(files.length, 1, "the file is made from a new answer");
+    }
+  });
+
+  it("goes by the role it is given back with", async () => {
+    for (const [from, labour, answer] of [
+      ["a Manager", "none", closed],
+      ["an Admin", "cost", open],
+      ["a Supervisor, labour closed", "cost", open],
+    ] as const) {
+      const { tab, files, file, read } = await busy(READERS[from]);
+      await lose(tab, "the check");
+      await settled(tab);
+      await tab.check(labour, 204, "s2");
+      await tab.answers(read, READERS[from][1](), 200, "s1");
+      await tab.answers(file, READERS[from][1](), 200, "s1");
+      nothing(tab.now(), files);
+      const back = await tab.answers(latest(), answer(), 200, "s2");
+      assert.equal(back.shown?.value.withheld === "labour", labour === "none");
+      assert.doesNotMatch(JSON.stringify(back.shown), /states_missing_rates/);
+    }
+  });
+
+  it("is not kept refused by an old read that failed", async () => {
+    const { tab, read } = await busy(READERS["a Supervisor, labour closed"]);
+    await lose(tab, "the check");
+    await settled(tab);
+    await tab.check("none", 204, "s2");
+    await tab.answers(asked.length - 1, closed(), 200, "s2");
+    assert.ok(tab.now().shown);
+    await tab.answers(read, { error: "not_found" }, 404);
+    await tab.check("none", 204, "s2");
+    const back = await tab.answers(latest(), closed(), 200, "s2");
+    assert.equal(back.may, true);
+    assert.ok(back.shown);
+  });
+
+  it("lets go of nothing at another site opened in between", async () => {
+    const { tab, files, file, read } = await busy(
+      READERS["a Supervisor, labour closed"],
+    );
+    void checkNow();
+    const check = asked.length - 1;
+    tab.set({ siteId: OTHER });
+    const there = await tab.answers(asked.length - 1, closed(), 200, "t1");
+    assert.ok(there.shown);
+    const heard = await tab.checked(check, GONE);
+    assert.equal(heard.shown?.value, there.shown?.value);
+    assert.equal(heard.may, true);
+    await tab.answers(file, closed(), 200, "s1");
+    await tab.answers(read, closed(), 200, "s1");
+    assert.deepEqual(files, []);
+    assert.equal(tab.now().shown?.value, there.shown?.value);
+    const home = tab.set({ siteId: SITE });
+    assert.equal(home.may, false);
+    assert.equal(home.shown, null);
+  });
+
+  it("is not lost to a check or a read that failed", async () => {
+    const tab = opened();
+    const { shown } = await tab.answers(0, closed(), 200, "s1");
+    await tab.check(GONE, 502);
+    await tab.check(undefined, 204);
+    assert.equal(tab.now().shown, shown);
+    tab.now().retry();
+    tab.now();
+    const failed = await tab.answers(asked.length - 1, { error: "no" }, 500);
+    assert.equal(failed.may, true);
+    assert.ok(failed.failed);
+    assert.equal(reads(), 2);
+  });
+
+  it("asks again only so often when access keeps changing", async () => {
+    const tab = opened();
+    await tab.answers(0, closed(), 200, "s1");
+    const files: unknown[] = [];
+    press(tab.now(), (file) => files.push(file)).onClick();
+    for (let n = 1; n <= 3; n++) {
+      const file = asked.length - 1;
+      await tab.check("none", 204, `n${n}`);
+      await tab.answers(asked.length - 1, closed(), 200, `n${n}`);
+      await tab.answers(file, closed(), 200, "s1");
+    }
+    assert.deepEqual(files, []);
+    assert.equal(tab.now().may, true);
+  });
+
+  it("lets slow reads and files through while access stays", async () => {
+    for (const [labour, answer, seesLabour] of Object.values(READERS)) {
+      unmountAll();
+      asked = [];
+      const tab = opened({ seesLabour });
+      const files: unknown[] = [];
+      for (let n = 0; n < 3; n++) await tab.check(labour, 204, "s1");
+      const first = await tab.answers(0, answer(), 200, "s1");
+      assert.ok(first.shown);
+      press(first, (file) => files.push(file)).onClick();
+      tab.now().choose({ compare: false });
+      tab.now();
+      for (let n = 0; n < 4; n++) await tab.check(labour, 204, "s1");
+      await tab.answers(4, answer(), 200, "s1");
+      assert.equal((await tab.answers(5, answer(), 200, "s1")).waiting, false);
       assert.equal(files.length, 1);
       assert.equal(reads(), 3);
     }

@@ -1,4 +1,4 @@
-import type { LabourView } from "@hum/session";
+import type { CostAccess } from "@hum/session";
 
 /**
  * Whether a site's labour cost is open, as this tab hears it. An Admin can
@@ -34,8 +34,8 @@ export function askLabourOpen(siteId: string) {
 
 interface LabourWatch {
   siteId: string;
-  /** Takes how much of labour the reader sees, and when Hum was asked. */
-  hear: (labour: LabourView, asked: number) => void;
+  /** Takes what Hum gives the reader of Cost there, and when it was asked. */
+  hear: (access: CostAccess, asked: number) => void;
 }
 let watch: LabourWatch | null = null;
 
@@ -52,5 +52,5 @@ export function askLabourWatched() {
   if (!watch) return null;
   const { siteId, hear } = watch;
   const asked = labourTick();
-  return { siteId, hear: (labour: LabourView) => hear(labour, asked) };
+  return { siteId, hear: (access: CostAccess) => hear(access, asked) };
 }
