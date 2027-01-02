@@ -344,7 +344,7 @@ export async function runLateFixes() {
       status: state,
       asset: on.asset,
       "Temporary fix": text,
-      "Fix made on": fix,
+      "Repair job": fix,
     })),
   );
 }

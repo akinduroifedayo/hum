@@ -647,7 +647,7 @@ export function wasNowOf(
                     : t("session.temporaryFix.unsure"),
       },
       {
-        field: t("session.temporaryFix.madeOn"),
+        field: t("session.temporaryFix.repairJob"),
         was: null,
         now:
           typeof fixCode !== "string"
@@ -662,11 +662,9 @@ export function wasNowOf(
       ...(typeof repair_round === "number" && repair_round > 0
         ? [
             {
-              field: t("session.temporaryFix.thisWork"),
+              field: t("session.temporaryFix.timesReopened"),
               was: null,
-              now: t("session.temporaryFix.thisWorkReopened", {
-                count: repair_round,
-              }),
+              now: String(repair_round),
             },
           ]
         : []),

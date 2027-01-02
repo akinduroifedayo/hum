@@ -1343,15 +1343,25 @@ describe("late evidence about a temporary fix on a phone (#1726)", () => {
     const yes = "Temporary fix: This work resolved it";
     const other = job(id(11), "WO-102", "closed", OLD);
     const jobs = [fixJob, other, repairJob];
-    assert.deepEqual(rows("answer", jobs), [yes, "Fix made on: WO-101"]);
+    assert.deepEqual(rows("answer", jobs), [yes, "Repair job: WO-101"]);
     assert.deepEqual(rows("answer", jobs, { work_order_id: id(11) }), [
       yes,
-      "Fix made on: WO-102",
+      "Repair job: WO-102",
     ]);
     assert.deepEqual(rows("answer", jobs, { round: 1 }), [
       yes,
-      "Fix made on: WO-101, after it was reopened",
+      "Repair job: WO-101, after it was reopened",
     ]);
+    for (const [repair_round, more] of [
+      [0, []],
+      [1, ["Times reopened: 1"]],
+      [2, ["Times reopened: 2"]],
+    ] as const)
+      assert.deepEqual(rows("answer", jobs, { repair_round }), [
+        yes,
+        "Repair job: WO-101",
+        ...more,
+      ]);
     for (const held of [
       [repairJob],
       [
@@ -1363,7 +1373,7 @@ describe("late evidence about a temporary fix on a phone (#1726)", () => {
     ])
       assert.deepEqual(rows("answer", held), [
         yes,
-        "Fix made on: A work order that isn’t available here",
+        "Repair job: A work order that isn’t available here",
       ]);
   });
 });

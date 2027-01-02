@@ -418,23 +418,37 @@ describe("a late entry about a temporary fix, in the review queue (#1726)", () =
 
   it("names the job the fix was made on, and the round once it was reopened", () => {
     const yes = ["Temporary fix", "This work resolved it"];
-    assert.deepEqual(rows({}, "WO-101"), [yes, ["Fix made on", "WO-101"]]);
-    assert.deepEqual(rows({}, "WO-102"), [yes, ["Fix made on", "WO-102"]]);
+    assert.deepEqual(rows({}, "WO-101"), [yes, ["Repair job", "WO-101"]]);
+    assert.deepEqual(rows({}, "WO-102"), [yes, ["Repair job", "WO-102"]]);
     assert.deepEqual(rows({ round: 1 }, "WO-101"), [
       yes,
-      ["Fix made on", "WO-101, after it was reopened"],
+      ["Repair job", "WO-101, after it was reopened"],
     ]);
     assert.deepEqual(rows({ round: 2, repair_round: 1 }, "WO-101"), [
       yes,
-      ["Fix made on", "WO-101, after it was reopened 2 times"],
-      ["This work", "After it was reopened"],
+      ["Repair job", "WO-101, after it was reopened 2 times"],
+      ["Times reopened", "1"],
+    ]);
+  });
+
+  it("counts how often the work itself was reopened, and only once it was", () => {
+    const counted = (repair_round: number) =>
+      rows({ repair_round }, "WO-101").slice(1);
+    assert.deepEqual(counted(0), [["Repair job", "WO-101"]]);
+    assert.deepEqual(counted(1), [
+      ["Repair job", "WO-101"],
+      ["Times reopened", "1"],
+    ]);
+    assert.deepEqual(counted(2), [
+      ["Repair job", "WO-101"],
+      ["Times reopened", "2"],
     ]);
   });
 
   it("says a job the reader can't open isn't available, without its id", () => {
     for (const code of [null, undefined])
       assert.deepEqual(rows({ round: 1 }, code)[1], [
-        "Fix made on",
+        "Repair job",
         "A work order that isn’t available here",
       ]);
   });

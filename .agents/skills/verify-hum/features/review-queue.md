@@ -23,7 +23,7 @@ No screen sends these yet, so a script does, through the public routes and the p
 
 Every job below is Closed and its asset In service. The original jobs of the first two entries are In progress on Drive Motor M-304 and Complete on Cooling Fan F-304: neither may show as the entry's job.
 
-| Author | Job shown, and opened | Asset on the opened job | `Temporary fix` | `Fix made on` |
+| Author | Job shown, and opened | Asset on the opened job | `Temporary fix` | `Repair job` |
 | --- | --- | --- | --- | --- |
 | Dana | Replace air line and belt | Palletizer PZ-1 | This work resolved it | the code of Clamp leaking air line |
 | Dana | Replace air line and belt | Palletizer PZ-1 | This work resolved it | the code of Tape torn infeed belt |

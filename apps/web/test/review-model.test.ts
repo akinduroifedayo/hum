@@ -536,7 +536,13 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
       held = true,
       code = "WO-101",
       round = 0,
-    }: { held?: boolean; code?: string | null; round?: number } = {},
+      reopened = 0,
+    }: {
+      held?: boolean;
+      code?: string | null;
+      round?: number;
+      reopened?: number;
+    } = {},
   ) => {
     const onRepair = kind === "link" || kind === "answer";
     const [item] = reviewQueueOf(
@@ -554,7 +560,10 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
                 work_order_id: FIX,
                 round,
                 ...(onRepair && { repair_id: REPAIR }),
-                ...(kind === "answer" && { repair_round: 0, answer: "yes" }),
+                ...(kind === "answer" && {
+                  repair_round: reopened,
+                  answer: "yes",
+                }),
                 ...(kind === "resolve" && { reason: "Line replaced" }),
               },
             }),
@@ -608,22 +617,32 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
 
   it("tells two fixes on one repair, and two rounds of one fix, apart", () => {
     const yes = "Temporary fix: This work resolved it";
-    assert.deepEqual(rows(late("answer")), [yes, "Fix made on: WO-101"]);
+    assert.deepEqual(rows(late("answer")), [yes, "Repair job: WO-101"]);
     assert.deepEqual(rows(late("answer", { code: "WO-102" })), [
       yes,
-      "Fix made on: WO-102",
+      "Repair job: WO-102",
     ]);
     assert.deepEqual(rows(late("answer", { round: 1 })), [
       yes,
-      "Fix made on: WO-101, after it was reopened",
+      "Repair job: WO-101, after it was reopened",
     ]);
+    for (const [reopened, more] of [
+      [0, []],
+      [1, ["Times reopened: 1"]],
+      [2, ["Times reopened: 2"]],
+    ] as const)
+      assert.deepEqual(rows(late("answer", { reopened })), [
+        yes,
+        "Repair job: WO-101",
+        ...more,
+      ]);
     for (const hidden of [
       late("answer", { code: null }),
       late("answer", { held: false }),
     ])
       assert.deepEqual(rows(hidden), [
         yes,
-        "Fix made on: A work order that isn’t available here",
+        "Repair job: A work order that isn’t available here",
       ]);
   });
 
