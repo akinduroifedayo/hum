@@ -182,6 +182,7 @@ const NOT_FOR_KEYS: Record<string, (answer: Answer) => void> = {
   },
   list_work_orders: withoutApprovals,
   list_asset_work_orders: withoutApprovals,
+  get_proposal: (answer) => delete answer.effective_grant_count,
   list_approval_rules: (answer) => delete answer.waiting,
   get_notification_defaults: (answer) => {
     answer.events = answer.events?.filter(
@@ -900,7 +901,9 @@ describe("every read a key is offered is open to it (#1467)", () => {
       [200, [args.proposal_id]],
     );
     const url = `/api/agent-proposals/${args.proposal_id}`;
-    assert.equal((await call(key, "GET", url)).body.proposal.may_decide, false);
+    const detail = await call(key, "GET", url);
+    assert.equal(detail.body.proposal.may_decide, false);
+    assert.equal(Object.hasOwn(detail.body, "effective_grant_count"), false);
   });
 
   it("answers not found to a key, its tool and a person alike for an id no record has", async () => {
