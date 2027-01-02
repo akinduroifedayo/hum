@@ -739,7 +739,9 @@ export function CloseOutEditor({
                   className="co-icon-button"
                   aria-label={words.removePart(part.name, i + 1)}
                   disabled={busy}
-                  onClick={() => edit(removePartRow(draft, part.id))}
+                  {...openRow.guard.button(() =>
+                    edit(removePartRow(draft, part.id)),
+                  )}
                 >
                   <Icon id="close" size={16} />
                 </button>

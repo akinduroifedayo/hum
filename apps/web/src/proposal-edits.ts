@@ -8,10 +8,10 @@ type OpenRow = {
   current: (() => boolean) | null;
 };
 
-function empty(key: string) {
-  const openRow: OpenRow = { current: null, guard: createProposalGuard() };
+function empty(key: string, visit: string, guard = createProposalGuard()) {
+  const openRow: OpenRow = { current: null, guard };
   const edits: DraftEdits = {};
-  return { key, openRow, edits };
+  return { key, visit, openRow, edits };
 }
 
 /**
@@ -26,9 +26,18 @@ export function useProposalEdits(
   orderId: string | null,
   draft: CloseOutDraft | null | undefined,
 ) {
-  const key = JSON.stringify([viewerId, siteId, orderId, draft]);
-  const [held, setHeld] = useState(() => empty(key));
-  const current = held.key === key ? held : empty(key);
+  const visit = JSON.stringify([viewerId, siteId, orderId]);
+  const key = JSON.stringify([visit, draft]);
+  const [held, setHeld] = useState(() => empty(key, visit));
+  // A new proposal resets its edits, but the manual form is still on screen.
+  const current =
+    held.key === key
+      ? held
+      : empty(
+          key,
+          visit,
+          held.visit === visit ? held.openRow.guard : undefined,
+        );
   if (current !== held) setHeld(current);
 
   // Each visit owns a fresh row handle, even on A → B → A. A late answer
@@ -37,7 +46,7 @@ export function useProposalEdits(
     setHeld((was) =>
       was.openRow === current.openRow ? { ...was, edits } : was,
     );
-  return { ...current, setEdits };
+  return { key, openRow: current.openRow, edits: current.edits, setEdits };
 }
 
 export type ProposalEdits = ReturnType<typeof useProposalEdits>;

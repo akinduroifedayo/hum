@@ -4935,6 +4935,119 @@ describe("two notices at once", () => {
   });
 });
 
+describe("manual part removal after validation", () => {
+  afterEach(unmountAll);
+  async function manual(valid = false) {
+    const server = hum();
+    const guest = await open(server);
+    if (valid) {
+      fill(guest);
+      guest.remedy("replaced_part");
+    }
+    guest.tap(words.addPart);
+    const find = async (label: string) =>
+      elements(await guest.settled()).find(
+        (e) => e.props["aria-label"] === label,
+      )?.props;
+    (await find(words.partNameLabel(1)))?.onChange({
+      target: { value: "Valve" },
+    });
+    (await find(words.quantityLabel(1)))?.onChange({ target: { value: "5" } });
+    const remove = async () => {
+      const props = await find(words.removePart("Valve", 1));
+      assert.ok(props);
+      return props;
+    };
+    const currentTarget = { ownerDocument: new EventTarget() };
+    const press = async (timeStamp: number, detail = 1, hold?: () => void) => {
+      const button = await remove();
+      let prevented = false;
+      if (detail)
+        button.onPointerDown?.({
+          currentTarget,
+          timeStamp,
+          pointerId: 1,
+          preventDefault: () => {
+            prevented = true;
+          },
+        });
+      hold?.();
+      button.onClick({ currentTarget, detail });
+      return prevented;
+    };
+    const value = async () => (await find(words.quantityLabel(1)))?.value;
+    return { server, guest, remove, press, value };
+  }
+  for (const change of ["none", "arrives", "changes"]) {
+    it(`guards manual Remove at 499ms and allows it at 500ms (proposal: ${change})`, async (t) => {
+      const { server, guest, press, value } = await manual();
+      const draft = (version: number) => ({
+        id: WO,
+        state: "ready",
+        version,
+        source_media_id: "rec",
+        transcript: "Changed seal",
+        proposal: {
+          problem: leaking,
+          cause: wear,
+          remedy: replaced,
+          parts_used: [{ name: "Seal", quantity: version }],
+          follow_up: null,
+        },
+      });
+      if (change === "changes") {
+        server.extra = { closeout_draft: draft(1) };
+        guest.ask();
+        await guest.settled();
+      }
+      const handle = () =>
+        one(guest.work(), "CloseOutEditor").props.proposalEdits.openRow;
+      const before = handle();
+      t.mock.method(performance, "now", () => 1000);
+      await guest.press(words.complete);
+      if (change !== "none") {
+        server.extra = { closeout_draft: draft(2) };
+        guest.ask();
+        await guest.settled();
+        assert.notEqual(handle(), before);
+      }
+      const prevented = await press(1499);
+      assert.equal(await value(), "5");
+      assert.ok(prevented);
+      assert.equal(server.patches.length, 0);
+      assert.equal(server.status, "in_progress");
+      assert.equal(await press(1500), false);
+      assert.equal(await value(), undefined);
+    });
+  }
+  it("keeps a manual row for a held press and accepts a keyboard click immediately", async (t) => {
+    const { guest, press, value } = await manual();
+    let time = 1000;
+    t.mock.method(performance, "now", () => time);
+    await guest.press(words.complete);
+    time = 1050;
+    await press(time, 1, () => {
+      time = 1800;
+    });
+    assert.equal(await value(), "5");
+    await guest.press(words.complete);
+    await press(1800, 0);
+    assert.equal(await value(), undefined);
+  });
+  it("keeps Remove disabled while saving without guarding an accepted Complete", async () => {
+    const { server, guest, remove, press, value } = await manual(true);
+    server.queue = true;
+    await guest.press(words.complete);
+    assert.equal(server.requests[0]?.call, "editCloseOut");
+    assert.equal((await remove()).disabled, true);
+    server.fail.edit = DOWN;
+    await server.requests[0]?.process();
+    assert.equal((await remove()).disabled, false);
+    assert.equal(await press(performance.now()), false);
+    assert.equal(await value(), undefined);
+  });
+});
+
 describe("a guest completes with a proposed part", () => {
   afterEach(unmountAll);
   const parts = (quantity: number) => [{ name: "Seal", quantity }];

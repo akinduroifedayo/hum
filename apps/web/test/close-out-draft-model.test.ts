@@ -645,6 +645,10 @@ describe("proposal edits belong to one visit", () => {
       page.update({ ...original, ...next });
       assert.deepEqual(read().edits, {});
       assert.notEqual(read().key, first.key);
+      assert.equal(
+        read().openRow.guard === first.openRow.guard,
+        "draft" in next,
+      );
       assert.equal(read().openRow.current, null);
       page.update(original);
       assert.deepEqual(read().edits, {});
