@@ -191,12 +191,23 @@ const made = async (trail: Trail, record: string) => {
   return entry;
 };
 
+/**
+ * A row also prints when Hum got its entry. Drawn as got at noon, in Berlin,
+ * a 23:59 in it can only be a due time, whenever the test runs.
+ */
+const NOON = "2026-01-12T11:00:00.000Z";
+const gotAtNoon = (entry: Entry): Entry => ({
+  ...entry,
+  madeAt: NOON,
+  receivedAt: NOON,
+});
+
 function onWeb(entry: Entry, timeZone: string) {
   const html: string = renderToStaticMarkup(
     createElement(ActivityEntry, {
-      entry,
+      entry: gotAtNoon(entry),
       timeZone,
-      now: new Date(),
+      now: new Date(NOON),
       related: false,
     }),
   );
@@ -234,9 +245,9 @@ function onPhone(platform: string, entry: Entry, timeZone: string) {
     [markFile],
   )
     .show(() => ({
-      entry,
+      entry: gotAtNoon(entry),
       timeZone,
-      now: new Date(),
+      now: new Date(NOON),
       showRecord: false,
       onPress: () => {},
     }))
@@ -282,11 +293,10 @@ test("Activity gives imported finished work the file's due day or none, on web, 
 
   const none = await made(trail, id("X3"));
   const dated = await made(trail, id("Y2"));
+  const open = await made(trail, id("O1"));
   assert.deepEqual(dues(none), []);
   assert.deepEqual(dues(dated), [[null, "Wed 1 May 2024"]]);
-  assert.deepEqual(dues(await made(trail, id("O1"))), [
-    [null, "Wed 5 Jun, 23:59"],
-  ]);
+  assert.deepEqual(dues(open), [[null, "Wed 5 Jun, 23:59"]]);
   assert.match(
     dues(await made(trail, id("O2")))[0]?.[1] ?? "",
     /^\w{3} \d+ \w{3}, \d\d:\d\d$/,
@@ -309,6 +319,8 @@ test("Activity gives imported finished work the file's due day or none, on web, 
   assert.match(onWeb(none, zone), /Priority/);
   assert.match(onWeb(dated, zone), /Finish by Now Wed 1 May 2024 /);
   assert.doesNotMatch(onWeb(dated, zone), /23:59/);
+  // The rows do show a due time where there is one, beside the entry's own.
+  assert.match(onWeb(open, zone), / 12:00 .*Finish by Now Wed 5 Jun, 23:59 /);
   for (const platform of ["ios", "android"]) {
     const without = onPhone(platform, none, zone);
     assert.doesNotMatch(without.spoken + without.shown, /Finish by|23:59/);
@@ -317,6 +329,8 @@ test("Activity gives imported finished work the file's due day or none, on web, 
     assert.match(day.spoken, /Finish by: Now Wed 1 May 2024(,|$)/);
     assert.match(day.shown, /Wed 1 May 2024/);
     assert.doesNotMatch(day.spoken + day.shown, /23:59/);
+    const timed = onPhone(platform, open, zone);
+    assert.match(timed.spoken, / 12:00,.*Finish by: Now Wed 5 Jun, 23:59(,|$)/);
   }
 
   // Every other way to the same entry: its asset, its location, the site and the file.
