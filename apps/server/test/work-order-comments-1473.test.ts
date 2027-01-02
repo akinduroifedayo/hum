@@ -3761,6 +3761,46 @@ describe("comments on work orders from a key (#1473)", () => {
           await grant(bot, GRANT, false);
         });
 
+        it("names proposed and completed withdrawals in Activity (#1803)", async () => {
+          const order = await makeOrder("Withdrawal shown in Activity");
+          const words = "The seal popped out of its track";
+          await grant(bot, GRANT);
+          try {
+            const comment = commentIn(await sent(bot, order.id, words).again());
+            reviewSite = north;
+            const id = parseAgentProposalAnswer(
+              (await sent(bot, order.id, null, comment).again()).body,
+            ).proposal.id;
+            assert.equal((await confirm(id)).status, 200);
+            await pastUndo();
+            const record = `record=${order.id}&table=work_order`;
+            const { entries } = await trail(record, "Sam");
+            const made = entries.find((e) =>
+              e.action.includes("proposal made"),
+            );
+            const saved = entries.find((e) =>
+              e.action.includes("proposal confirmed"),
+            );
+            const actions = JSON.stringify(
+              entries.map((entry) => entry.action),
+            );
+            assert.ok(made, actions);
+            assert.ok(saved, actions);
+            assert.equal(shown(made, "Comment"), "Withdraw comment");
+            assert.equal(shown(saved, "Comment"), "Comment withdrawn");
+            assert.equal(
+              auditDisplayFields(made).find((f) => f.name === "Comment")
+                ?.before,
+              words,
+            );
+            assert.ok(
+              !JSON.stringify(await trail(record, "Vic")).includes(words),
+            );
+          } finally {
+            await grant(bot, GRANT, false);
+          }
+        });
+
         it("a proposal stays that proposal, whatever grant comes later", async () => {
           const title = `Proposed over ${way}`;
           const order = await makeOrder(title);
