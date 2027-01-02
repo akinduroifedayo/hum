@@ -366,6 +366,7 @@ export function CloseOutEditor({
     setShowErrors(true);
     if (check.checklist?.gap === "blank_required") onChecklistBlocked();
     if (check.summary || check.checklist) {
+      openRow.guard.block();
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }

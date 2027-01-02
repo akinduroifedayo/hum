@@ -1,10 +1,15 @@
 import type { CloseOutDraft, DraftEdits } from "@hum/session";
 import { useState } from "react";
 
-type OpenRow = { current: (() => boolean) | null };
+import { createProposalGuard } from "./proposal-press.ts";
+
+type OpenRow = {
+  guard: ReturnType<typeof createProposalGuard>;
+  current: (() => boolean) | null;
+};
 
 function empty(key: string) {
-  const openRow: OpenRow = { current: null };
+  const openRow: OpenRow = { current: null, guard: createProposalGuard() };
   const edits: DraftEdits = {};
   return { key, openRow, edits };
 }

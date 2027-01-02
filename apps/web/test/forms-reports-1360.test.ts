@@ -17,6 +17,7 @@ import {
   readHandoverAnswer,
   reportBacklogResult,
 } from "@hum/session";
+import { createProposalGuard } from "../src/proposal-press.ts";
 import type { HandoverState } from "../src/reports/delivery/handover-session.ts";
 import {
   button,
@@ -963,7 +964,7 @@ describe("a close-out Hum didn't save", () => {
         key: "",
         edits: {},
         setEdits: () => {},
-        openRow: { current: null },
+        openRow: { current: null, guard: createProposalGuard() },
       },
       detail: shownDetail(undefined, work),
       setting: { kind: "loaded", setting: defaultCloseOutSetting },

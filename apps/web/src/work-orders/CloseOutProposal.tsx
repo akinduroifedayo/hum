@@ -32,6 +32,7 @@ import {
   valuesOfDraft,
 } from "../close-out-model.ts";
 import type { ProposalEdits } from "../proposal-edits.ts";
+import { focusProposalError } from "../proposal-press.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useUnsavedDraft } from "../unsaved-draft.ts";
 
@@ -212,7 +213,7 @@ export function CloseOutProposal({
               className="hum-btn hum-btn--secondary"
               disabled={!online || busy !== null}
               aria-busy={busy === "dismiss" ? true : undefined}
-              onClick={onDismiss}
+              {...openRow.guard.button(onDismiss)}
             >
               {busy === "dismiss" ? words.dismissing : words.dismiss}
             </button>
@@ -342,21 +343,29 @@ function RowEditor({
     requestAnimationFrame(() => {
       const message = listError.current;
       if (message) {
-        message.focus({ preventScroll: true });
-        message.scrollIntoView({ block: "center" });
+        focusProposalError(message);
         return;
       }
       const root = editor.current;
-      const input = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (!root) return;
+      const input = root.querySelector<HTMLElement>('[aria-invalid="true"]');
       if (!input) return;
-      input.focus({ preventScroll: true });
-      (faultyPart.current ?? root)?.scrollIntoView({ block: "center" });
-      input.scrollIntoView({ block: "nearest" });
+      const part = faultyPart.current;
+      const label = part
+        ? part.querySelector("input")
+        : root.querySelector("label");
+      focusProposalError(
+        input,
+        label ?? input,
+        root.querySelector<HTMLElement>(".co-error") ?? input,
+        part ?? root,
+      );
     });
   }, [attempt]);
 
   const done = () => {
     if (check().problem) {
+      openRow.guard.block();
       setAttempt((n) => n + 1);
       return false;
     }
@@ -495,7 +504,9 @@ function RowEditor({
                 type="button"
                 className="co-icon-button"
                 aria-label={closeOutCopy.removePart(part.name, i + 1)}
-                onClick={() => setWorking(removePartRow(working, part.id))}
+                {...openRow.guard.button(() =>
+                  setWorking(removePartRow(working, part.id)),
+                )}
               >
                 <Icon id="close" size={16} />
               </button>
@@ -535,14 +546,14 @@ function RowEditor({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          onClick={onLeaveOut}
+          {...openRow.guard.button(onLeaveOut)}
         >
           {words.leaveOut}
         </button>
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          onClick={onCancel}
+          {...openRow.guard.button(onCancel)}
         >
           {words.cancel}
         </button>

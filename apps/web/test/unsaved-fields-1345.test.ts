@@ -2,6 +2,7 @@
  * Which typing on an open job is held, so leaving the job asks first (#1345).
  * Each field is one a person can fill without opening a window over the page.
  */
+
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -15,6 +16,7 @@ import {
 import { createElement } from "react";
 import { EMPTY_TRAIL } from "../src/audit-model.ts";
 import { createSends } from "../src/comment-send.ts";
+import { createProposalGuard } from "../src/proposal-press.ts";
 import { shownDetail } from "../src/work-orders-model.ts";
 import { drawHeld, job, type Use } from "./work-orders-page.ts";
 
@@ -228,7 +230,7 @@ describe("confirming a close-out", () => {
           key: "",
           edits: {},
           setEdits: () => {},
-          openRow: { current: null },
+          openRow: { current: null, guard: createProposalGuard() },
         },
         detail: {
           ...shownDetail(undefined, order),

@@ -4943,10 +4943,12 @@ describe("a guest completes with a proposed part", () => {
     completed = false,
     field = "parts_used",
     offered = parts(2),
+    missingTime = false,
   ) {
     const server = hum();
     if (completed) server.become("complete");
     server.extra = {
+      ...(missingTime ? { time: [] } : {}),
       media: [
         {
           id: "rec",
@@ -4991,11 +4993,18 @@ describe("a guest completes with a proposed part", () => {
     const editor = one(list.tree(), "RowEditor");
     let focused = 0;
     let messageFocus = 0;
+    const visible = {
+      getBoundingClientRect: () => ({ left: 0, width: 10, top: 0, bottom: 10 }),
+      ownerDocument: { elementFromPoint: () => null },
+      contains: () => true,
+    };
     const row = mount(editor.type, editor.props, (element) => ({
+      ...visible,
       focus: () => {
         if (element.props.className === "co-error") messageFocus++;
       },
       querySelector: () => ({
+        ...visible,
         focus: () => focused++,
         scrollIntoView: () => {},
       }),
@@ -5008,7 +5017,10 @@ describe("a guest completes with a proposed part", () => {
     input()?.onChange({ target: { value: quantity } });
     row.tree();
     const finish = (text: string) => {
-      rowButton(row.tree(), text).props.onClick();
+      rowButton(row.tree(), text).props.onClick({
+        detail: 0,
+        currentTarget: {},
+      });
       row.unmount();
     };
     return {
@@ -5020,8 +5032,63 @@ describe("a guest completes with a proposed part", () => {
       finish,
       focused: () => focused,
       messageFocus: () => messageFocus,
+      list,
     };
   }
+
+  function guarded(button: Drawn) {
+    let prevented = false;
+    const currentTarget = {};
+    button.props.onPointerDown?.({
+      currentTarget,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    button.props.onClick({ currentTarget, detail: 1 });
+    return prevented;
+  }
+  for (const action of ["cancel", "leaveOut", "remove", "dismiss"] as const) {
+    it(`protects ${action} on blocked Done`, async () => {
+      const { row, list, input, server } = await edit("0");
+      rowButton(row.tree(), words.draft.done).props.onClick();
+      const button =
+        action === "remove"
+          ? elements(row.tree()).find(
+              (e) => e.props["aria-label"] === words.removePart("Seal", 1),
+            )
+          : rowButton(
+              action === "dismiss" ? list.tree() : row.tree(),
+              words.draft[action],
+            );
+      assert.ok(button);
+      assert.ok(guarded(button));
+      assert.equal(input()?.value, "0");
+      assert.ok(one(list.tree(), "RowEditor"));
+      assert.equal(server.decisions.length, 0);
+    });
+  }
+  for (const missing of [true, false])
+    it(`form validation protects Dismiss only when Complete is blocked (missing time ${missing})`, async () => {
+      const { guest, server, list } = await edit(
+        "5",
+        false,
+        "parts_used",
+        parts(2),
+        missing,
+      );
+      const dismiss = rowButton(list.tree(), words.draft.dismiss);
+      await guest.press(words.complete);
+      assert.equal(server.status, missing ? "in_progress" : "complete");
+      let prevented = false;
+      dismiss.props.onPointerDown?.({
+        currentTarget: {},
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      assert.equal(prevented, missing);
+    });
 
   function addPart(row: Mounted) {
     const add = elements(row.tree()).find((e) =>
@@ -5112,7 +5179,8 @@ describe("a guest completes with a proposed part", () => {
           (e) => e.props["aria-label"] === words.removePart("Extra seal", 101),
         );
         assert.ok(remove);
-        remove.props.onClick();
+        assert.ok(guarded(remove));
+        remove.props.onClick({ detail: 0, currentTarget: {} });
         assert.equal(error(), undefined);
       });
     }
