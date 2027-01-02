@@ -87,7 +87,7 @@ export type SuggestionAnswer =
   | { suggestion: RequestSuggestion | null };
 
 export interface SuggestionReader {
-  /** The waiting requests on screen. Each one's suggestion is read once. */
+  /** The waiting requests on screen. Saved suggestions are reused. */
   want(ids: readonly string[]): void;
   /** Hum may be asked, or not. Nothing is shown until it has said so again. */
   connect(online: boolean): void;
@@ -132,19 +132,23 @@ export function suggestionReader(
     const missing = wanted.filter((id) => !kept.has(id) && !reading.has(id));
     const read = async () => {
       for (let id = missing.shift(); id; id = missing.shift()) {
-        if (!online || (!given && held().length > 0)) return;
-        if (reading.has(id)) continue;
+        if (!online || checking || (!given && held().length > 0)) return;
+        if (!wanted.includes(id) || kept.has(id) || reading.has(id)) continue;
         const asked = checks;
         reading.add(id);
         const answer = await ask(id);
         reading.delete(id);
+        if (asked !== checks) {
+          // A newer check or connection superseded this read.
+          fill();
+          return;
+        }
         // Read again with the next check.
         if (answer === "failed") return;
         kept.set(id, answer.suggestion);
         if (!answer.suggestion) continue;
         if (given) changed();
-        else if (online && asked === checks) allow(true);
-        else check();
+        else allow(true);
       }
     };
     // A few at a time: Hum may have to ask its AI for each.
@@ -156,6 +160,9 @@ export function suggestionReader(
       due = true;
       return;
     }
+    // An empty read may mean suggestions were off. Retry it on a fresh
+    // check, while keeping positive answers and sharing any pending reads.
+    for (const [id, suggestion] of kept) if (!suggestion) kept.delete(id);
     if (held().length > 0) void look();
     else fill();
   };

@@ -9,6 +9,7 @@ import {
 import { subscribe } from "node:diagnostics_channel";
 import fs from "node:fs";
 import { isIP } from "node:net";
+import { setTimeout as pause } from "node:timers/promises";
 import {
   createRecord,
   type RecordFields,
@@ -687,8 +688,8 @@ export interface AiReceipt {
  * Node's fetch says when a request's last byte has gone to the network, which
  * comes before its headers do and is where the disclosure ends: from then on a
  * switch-off can't take it back. `leaving` runs the callback of the request
- * started inside it. Should Node ever stop saying so, a send holds the
- * settings until the headers, as it does for any other `fetch`.
+ * started inside it. Without that signal, headers confirm the send is done.
+ * A settings writer can also make an unfinished transport give up its lock.
  */
 const leaving = new AsyncLocalStorage<() => void>();
 const left = new WeakMap<object, () => void>();
@@ -854,7 +855,12 @@ export function createAiGateway({
       }
 
       const answered = await withActor<
-        | { response: Promise<Response>; receipt: AiReceipt; period: string }
+        | {
+            response: Promise<Response>;
+            receipt: AiReceipt;
+            period: string;
+            switching: boolean;
+          }
         | Unsent
       >(pool, "system:ai", async ({ client }) => {
         const now = await allowed(client);
@@ -887,16 +893,31 @@ export function createAiGateway({
               ]),
             }),
           );
-          // The settings are held until the whole request has gone, so nothing
-          // leaves after a switch-off, and never for the answer: a provider
-          // that says nothing must not keep an Admin waiting. Their roles,
-          // and what `still` locked, are held only until it has started.
-          await Promise.all([
-            Promise.race([response, gone]),
-            holds && client.query("ROLLBACK TO SAVEPOINT sender"),
-          ]);
+          // Keep the shared settings lock until the bytes have left or the
+          // transport is canceled. Release the sender locks after starting.
+          const watch = new AbortController();
+          const released = holds
+            ? client.query("ROLLBACK TO SAVEPOINT sender")
+            : Promise.resolve();
+          const writer = released.then(() =>
+            settingsWriterWaiting(client, siteId, watch.signal),
+          );
+          let switching: boolean;
+          try {
+            const [first] = await Promise.all([
+              Promise.race([response, gone, writer]),
+              released,
+            ]);
+            switching = first === true;
+            if (switching) given.abort();
+          } finally {
+            watch.abort();
+            // Drain any in-flight query before returning the connection.
+            await writer;
+          }
           return {
             response,
+            switching,
             period,
             receipt: {
               profile: view(policy.profile),
@@ -913,16 +934,8 @@ export function createAiGateway({
       });
       if ("sent" in answered) return answered;
       const { receipt, period } = answered;
-      const response = await answered.response.catch(() => null);
-      if (!response) return { sent: false, reason: "unreachable" };
-      const answer = {
-        sent: true as const,
-        status: response.status,
-        body: await response.json().catch(() => null),
-        receipt,
-      };
-      // The settings were held only until the request had gone. What may not be
-      // shown from here on is dropped, and nothing of it is logged.
+      // Recheck under the settings lock after the writer has had its turn.
+      // What may no longer be shown is dropped, and none of it is logged.
       const recheck = async (client: PoolClient): Promise<Unsent | null> => {
         const now = await allowed(client, true);
         if (!("sent" in now))
@@ -938,6 +951,16 @@ export function createAiGateway({
         client
           ? recheck(client)
           : withActor(pool, "system:ai", (tx) => recheck(tx.client));
+      if (answered.switching)
+        return (await ask()) ?? { sent: false, reason: "withheld" };
+      const response = await answered.response.catch(() => null);
+      if (!response) return { sent: false, reason: "unreachable" };
+      const answer = {
+        sent: true as const,
+        status: response.status,
+        body: await response.json().catch(() => null),
+        receipt,
+      };
       const withheld = await ask();
       if (withheld) return withheld;
       rechecks.set(answer, ask);
@@ -1016,6 +1039,34 @@ async function lockSite(
     `SELECT ${lock}(hashtextextended('ai_setting:' || $1, 0))`,
     [siteId],
   );
+}
+
+/** A queued exclusive lock is visible to senders in every worker, before
+ * the settings transaction can change any rows. Only watch until the send
+ * leaves. PostgreSQL queues later senders behind the writer. */
+async function settingsWriterWaiting(
+  client: PoolClient,
+  siteId: string,
+  stop: AbortSignal,
+): Promise<boolean> {
+  while (!stop.aborted) {
+    await pause(100, undefined, { signal: stop }).catch(() => {});
+    if (stop.aborted) break;
+    // pg_locks splits a bigint advisory lock key into two unsigned halves.
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM pg_locks,
+         hashtextextended('ai_setting:' || $1, 0) AS key
+       WHERE locktype = 'advisory' AND objsubid = 1
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+         AND classid::bigint = ((key >> 32) & 4294967295)
+         AND objid::bigint = (key & 4294967295)
+         AND mode = 'ExclusiveLock' AND NOT granted
+       LIMIT 1`,
+      [siteId],
+    );
+    if (rowCount) return true;
+  }
+  return false;
 }
 
 export function createAiService({

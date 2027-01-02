@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -142,6 +142,99 @@ describe("AI goes off before the request leaves", () => {
     }
     assert.deepEqual(ai.sent, []);
   });
+});
+
+describe("AI goes off while the transport is stalled", () => {
+  for (const reason of ["site_off", "feature_off"] as const) {
+    it(`cancels the transport on ${reason} from another pool`, async () => {
+      const transport = new EventEmitter();
+      const entered = once(transport, "entered");
+      const canceled = once(transport, "canceled");
+      const cleanup = new AbortController();
+      let calls = 0;
+      const fake: typeof fetch = async (_url, init) => {
+        calls += 1;
+        transport.emit("entered");
+        assert.ok(init?.signal);
+        init.signal.throwIfAborted();
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener(
+            "abort",
+            () => {
+              transport.emit("canceled");
+              reject(init.signal?.reason);
+            },
+            { once: true },
+          );
+        });
+      };
+      const worker = createAiGateway({
+        pool: h.appPool,
+        config: MANAGED,
+        fetch: fake,
+      });
+      const admin = createAiService({
+        pool: h.pool,
+        config: MANAGED,
+        fetch: async () => new Response(),
+      });
+      const view = await admin.view(h.admin, site);
+      assert.ok("version" in view);
+      const sending = worker.send(
+        site,
+        "ask_hum",
+        { question: "Why?" },
+        cleanup.signal,
+      );
+      await entered;
+      const saving =
+        reason === "site_off"
+          ? admin.setProvider(h.admin, site, true, {
+              mode: "off",
+              version: view.version,
+            })
+          : admin.setFeature(h.admin, site, "ask_hum", false);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let concurrent: ReturnType<typeof worker.send> | undefined;
+      let completed = false;
+      try {
+        const shutdown = async () => {
+          await queued();
+          const other = createAiGateway({
+            pool: h.pool,
+            config: MANAGED,
+            fetch: fake,
+          });
+          concurrent = other.send(
+            site,
+            "ask_hum",
+            { question: "Why?" },
+            cleanup.signal,
+          );
+          const [saved] = await Promise.all([saving, canceled]);
+          assert.ok("version" in saved);
+          assert.equal(reasonOf(await sending), reason);
+          assert.equal(reasonOf(await concurrent), reason);
+        };
+        await Promise.race([
+          shutdown(),
+          new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(
+              () =>
+                reject(new Error("shutdown waited for the stalled transport")),
+              2000,
+            );
+          }),
+        ]);
+        assert.equal(calls, 1);
+        completed = true;
+      } finally {
+        clearTimeout(timer);
+        if (!completed) cleanup.abort();
+        await Promise.allSettled([sending, saving, concurrent]);
+      }
+    });
+  }
 });
 
 describe("AI goes off after the headers", () => {

@@ -79,6 +79,42 @@ describe("suggestions an Admin may withdraw", () => {
     assert.deepEqual(on.seen, [], "nothing changed on screen");
   });
 
+  for (const refresh of ["check", "resume"] as const) {
+    it(`reads a previously empty suggestion again on ${refresh}`, async () => {
+      const on = screen();
+      on.reader.want(["a"]);
+      on.reader.connect(true);
+      await on.answer("off");
+      on.reader.want(["a"]);
+      assert.deepEqual(on.asked(), [], "rendering again does not retry");
+
+      on.reader[refresh]();
+      assert.deepEqual(on.asked(), ["a"]);
+      on.reader[refresh]();
+      assert.deepEqual(on.asked(), ["a"], "the pending read is shared");
+      await on.answer("on");
+      if (refresh === "resume") await on.answer("on");
+      assert.deepEqual(on.asked(), []);
+      assert.equal(on.shown(), "a");
+    });
+  }
+
+  it("discards a null from before resume and retries after it settles", async () => {
+    const on = screen();
+    on.reader.want(["a"]);
+    on.reader.connect(true);
+    on.reader.resume();
+    assert.deepEqual(on.asked(), ["a"], "one read per request at a time");
+    await on.answer("off");
+    assert.deepEqual(
+      on.asked(),
+      ["a"],
+      "the superseded null cannot block a fresh read",
+    );
+    await on.answer("on");
+    assert.equal(on.shown(), "a");
+  });
+
   it("takes them all away with one answer, and back with one", async () => {
     const on = await showing("a", "b", "c");
     on.reader.check();
