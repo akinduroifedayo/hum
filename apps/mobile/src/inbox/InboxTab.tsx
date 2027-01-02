@@ -24,7 +24,6 @@ import {
   rejectReasonProblem,
   spokenText,
   WORK_ORDER_ENTRY_TABLES,
-  wasNowOf,
 } from "@hum/session";
 import type { Change, Json } from "@hum/sync";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
@@ -114,6 +113,7 @@ import {
   acceptsAsNote,
   type Choice,
   type ChooseFrom,
+  comparisonOf,
   correctedChecklistValue,
   type Decision,
   decisionEffect,
@@ -664,8 +664,12 @@ function LateRow({
 }) {
   const { colors, type } = useShell();
   const { entry } = item;
-  const comparison = wasNowOf(entry);
-  const first = comparison.length === 1 ? comparison[0]?.field : undefined;
+  const comparison = comparisonOf(item);
+  // A temporary fix's first row says what it is, and the rest which one.
+  const first =
+    comparison.length === 1 || entry.table_name === "temporary_fix_record"
+      ? comparison[0]?.field
+      : undefined;
   const field = !first
     ? copy.editedFields
     : entry.op === "choice"
@@ -969,7 +973,7 @@ function LateSheet({
       : outcome === "noted"
         ? { label: copy.keptAsNote, icon: "note" as const }
         : { label: copy.accepted, icon: "check" as const };
-  const rows = stock ? [] : wasNowOf(entry);
+  const rows = stock ? [] : comparisonOf(item);
   const picked = entry.op === "choice" ? rows[0] : undefined;
   const field = Object.keys(entry.fields)[0];
   const current = item.now.fields;

@@ -749,14 +749,18 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       ) AS changed
     FROM audit_entry e
     LEFT JOIN LATERAL (
-      SELECT coalesce(c.repair_work_order_id::text, ch.payload -> 'fields' ->> 'work_order_id') AS order_id
+      -- One about a temporary fix is on the work order whose work it speaks of.
+      -- A phone may send an id in any case; a stored one is lower.
+      SELECT lower(coalesce(c.repair_work_order_id::text,
+        CASE WHEN ch.table_name = 'temporary_fix_record' THEN ch.payload -> 'fields' ->> 'repair_id' END,
+        ch.payload -> 'fields' ->> 'work_order_id')) AS order_id
       FROM sync_change ch
       LEFT JOIN serial_spare_repair_cycle c ON ch.table_name = 'serial_spare_action'
         AND c.id::text = lower(ch.payload -> 'fields' ->> 'cycle_id') AND c.site_id = ch.site_id
       WHERE e.table_name = 'sync_conflict'
         AND e.after_value ->> 'route' = 'review_queue'
         AND e.after_value ->> 'table_name' IN (
-          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'serial_spare_action')
+          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'temporary_fix_record', 'serial_spare_action')
         AND ch.change_id = e.after_value ->> 'change_id'
         AND ch.site_id = e.site_id
       UNION ALL

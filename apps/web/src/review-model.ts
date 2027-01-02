@@ -147,12 +147,33 @@ export function isLateCheckpoint(item: ReviewItem): boolean {
   return item.entry.table_name === "checkpoint_result";
 }
 
-/** The record an item opens: a checkpoint has no page of its own. */
+/**
+ * What a late entry changed, as its row, its sheet and its record show it. An
+ * answer about a temporary fix has the job it speaks of as its record.
+ */
+export function comparisonOf({
+  entry,
+  record,
+}: Pick<ReviewItem, "entry" | "record">): WasNow[] {
+  return wasNowOf(entry, {
+    fix: record?.current_fields?.temporary_fix_code,
+    answering: record?.code,
+  });
+}
+
+/** What has no page of its own, and opens its work order's. */
+const OPENS_WORK_ORDER: readonly string[] = [
+  "checkpoint_result",
+  "part_movement",
+  "temporary_fix_record",
+];
+
+/** The record an item opens. */
 export function openTarget(
   item: ReviewItem,
 ): { table: string; id: string } | null {
   if (!item.record || item.entry.table_name === "request") return null;
-  if (!isLateCheckpoint(item) && item.entry.table_name !== "part_movement")
+  if (!OPENS_WORK_ORDER.includes(item.entry.table_name))
     return { table: item.entry.table_name, id: item.entry.record_id };
   const id = item.record.work_order_id;
   return id ? { table: "work_order", id } : null;
@@ -275,7 +296,10 @@ function onRecord(item: ReviewEntry, table: string, id: string): boolean {
   );
 }
 
-function lateCard(entry: ReviewDetail): LateCard {
+function lateCard(
+  entry: ReviewDetail,
+  record: ReviewEntry["record"],
+): LateCard {
   const made = entry.client_made_at ?? entry.client_received_at;
   const madeAhead = Date.parse(made) > Date.parse(entry.client_received_at);
   return {
@@ -285,7 +309,7 @@ function lateCard(entry: ReviewDetail): LateCard {
     made: madeAhead ? entry.client_received_at : made,
     received: entry.client_received_at,
     madeAhead,
-    rows: wasNowOf(entry),
+    rows: comparisonOf({ entry, record }),
     approvalHold: isApprovalHold(entry),
   };
 }
@@ -327,11 +351,11 @@ export function lateOf(
           reason: rejected.reject_reason,
         }
       : null,
-    cards: open.flatMap(({ entry }) =>
+    cards: open.flatMap(({ entry, record }) =>
       entry.detail &&
       entry.status === "open" &&
       (view?.sees_all || entry.client_person_id === personId)
-        ? [lateCard(entry)]
+        ? [lateCard(entry, record)]
         : [],
     ),
     held: open.filter(({ entry }) => entry.detail && isApprovalHold(entry))
