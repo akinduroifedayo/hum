@@ -53,9 +53,11 @@ export interface BacklogViewSettings {
   readonly columns: readonly BacklogColumn[];
 }
 
+export type BacklogDrilldown = Priority | "missing";
+
 export interface BacklogView extends BacklogViewSettings {
   /** What the list is narrowed to: an open priority bar, or missing estimates. */
-  readonly listed: Priority | "missing" | null;
+  readonly listed: BacklogDrilldown | null;
 }
 
 export interface BacklogChoice {
@@ -113,7 +115,7 @@ const choicesOf: Record<
   assignee: ({ assigned }) => assigned,
 };
 
-const isFiltered = (filters: BacklogFilters) =>
+export const isBacklogFiltered = (filters: BacklogFilters) =>
   backlogFilterFields.some((field) => filters[field] !== null);
 
 const matches = (order: BacklogOrder, filters: BacklogFilters) =>
@@ -132,7 +134,7 @@ export function backlogReport(
   { filters, presentation, sort, listed }: BacklogView,
 ): BacklogReport {
   const whole: BacklogSelection = {
-    scope: isFiltered(filters) ? "subset" : "site",
+    scope: isBacklogFiltered(filters) ? "subset" : "site",
     orders: sortBacklog(
       all.filter((order) => matches(order, filters)),
       sort,

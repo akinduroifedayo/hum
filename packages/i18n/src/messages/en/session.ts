@@ -887,6 +887,31 @@ export const session = {
   "session.ask.before": "It was {count} on {at}.",
   "session.ask.noHistory":
     "Hum has no complete record for {at}, so it can’t compare.",
+  "session.ask.question.selection": "What is selected?",
+  "session.ask.question.clear": "Clear the filters",
+  "session.ask.selection.filter": "{field} “{name}”",
+  "session.ask.selection.filters":
+    "This conversation is filtered by {filters}.",
+  "session.ask.selection.whole":
+    "No filters are on in this conversation, so it covers the whole Backlog.",
+  "session.ask.selection.cleared":
+    "Clearing filters here doesn’t change the filters on the page.",
+  "session.ask.selection.live": "Hum reads Backlog as it is each time you ask.",
+  "session.ask.selection.dated":
+    "This conversation stays on that date and time. Later changes don’t show.",
+  "session.ask.selection.leftOut": {
+    one: "{count} more work order in Backlog doesn’t match the filters.",
+    other: "{count} more work orders in Backlog don’t match the filters.",
+  },
+  "session.ask.selection.estimated":
+    "Every matching work order has a complete estimate.",
+  "session.ask.selection.missing": {
+    one: "{count} of the matching work orders has no complete estimate. It is in the count but adds no labour hours.",
+    other:
+      "{count} of the matching work orders have no complete estimate. They are in the count but add no labour hours.",
+  },
+  "session.ask.selection.outside":
+    "Backlog itself leaves out work that is Requested, Scheduled with a day and shift, In progress, On hold, Complete, Closed or Cancelled.",
   "session.ask.draft":
     "You asked for a follow-up to {source}. Nothing is created until you review and save it.",
   "session.ask.draftHelp":
