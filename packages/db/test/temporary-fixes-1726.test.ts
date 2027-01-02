@@ -13,6 +13,8 @@ import { freshDatabase } from "../src/testing.ts";
 // from any writer, and an install that had work before it.
 
 const FIXES = "0265_temporary_fixes.sql";
+const FEED_GAPS = "0263_machine_feed_gaps.sql";
+const HEARTBEATS = "0270_machine_heartbeat_memory.sql";
 const WORK_TIME = "0267_work_under_way_lock.sql";
 const FIXED_READING = "0269_fixed_reading_approval.sql";
 const SETUP = "system:test-setup";
@@ -232,23 +234,29 @@ describe("the table of temporary fixes (#1726)", () => {
   });
 });
 
-// Main had 0267 (#1705) before 0265, so an install can have either.
-for (const [name, had] of [
-  ["from before 0265", []],
-  ["with 0267 and not 0265", [WORK_TIME]],
-] as const)
+// Main had 0267 (#1705) before 0265, so an install can have either. It had both
+// before 0263 and 0270 (#1737), so one can also lack those.
+for (const [name, had, lacks] of [
+  ["from before 0263 and 0265", [], [FEED_GAPS]],
+  ["with 0267 and not 0263 or 0265", [WORK_TIME], [FEED_GAPS]],
+  ["from before 0265", [], []],
+  ["with 0267 and not 0265", [WORK_TIME], []],
+] as [string, string[], string[]][])
   it(`an install ${name} keeps its work and its history, and can say it of old work`, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-fixes-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const file of fs.readdirSync(migrationsDir))
-      if (file < FIXES || (had as readonly string[]).includes(file))
+      if ((file < FIXES && !lacks.includes(file)) || had.includes(file))
         fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
     const { pool, close } = await freshDatabase(dir);
     t.after(close);
     const { rows: last } = await pool.query(
       "SELECT max(name) AS name FROM schema_migration",
     );
-    assert.equal(last[0].name, had[0] ?? "0261_pm_coverage_exceptions.sql");
+    assert.equal(
+      last[0].name,
+      had[0] ?? (lacks.length ? "0261_pm_coverage_exceptions.sql" : FEED_GAPS),
+    );
     const p = await plant(pool);
     const [order, repair] = [await p.order(), await p.order()];
     const held = async () =>
@@ -268,10 +276,13 @@ for (const [name, had] of [
       );
     const before = await held();
 
-    assert.deepEqual(
-      await migrate(pool),
-      had.length ? [FIXES, FIXED_READING] : [FIXES, WORK_TIME, FIXED_READING],
-    );
+    assert.deepEqual(await migrate(pool), [
+      ...lacks,
+      FIXES,
+      ...(had.length ? [] : [WORK_TIME]),
+      FIXED_READING,
+      HEARTBEATS,
+    ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);
     assert.equal(

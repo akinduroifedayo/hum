@@ -77,6 +77,8 @@ export const WRITES_ALLOWED = [
   "POST /api/sites/:siteId/machine-events/:feedId",
   // i18n-ignore: a route; an integration sends test events, which reach no record (#1735)
   "POST /api/sites/:siteId/machine-events/:feedId/test",
+  // i18n-ignore: a route; an integration shows its sender is there, once an Admin turned the feed on (#1737)
+  "POST /api/sites/:siteId/machine-events/:feedId/heartbeat",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
 ] as const;
@@ -180,6 +182,8 @@ const NO_REQUEST_ID: ReadonlySet<string> = new Set([
   "POST /api/sites/:siteId/machine-events/:feedId",
   // i18n-ignore: a route; a test is never saved as an event
   "POST /api/sites/:siteId/machine-events/:feedId/test",
+  // i18n-ignore: a route; a heartbeat sent again moves nothing, and each period carries its own ID (#1737)
+  "POST /api/sites/:siteId/machine-events/:feedId/heartbeat",
   // i18n-ignore: a route; each tool call inside it carries its own
   "POST /api/mcp",
 ]);

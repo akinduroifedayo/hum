@@ -43,6 +43,8 @@ import {
   before0257,
   editArchive,
   exported,
+  FEED_GAP_TABLES,
+  FIXED_READING_APPROVAL,
   FIXED_READING_TABLES,
   limits,
   MACHINE_TABLES,
@@ -2237,21 +2239,49 @@ for (const [made, before, missing, also] of [
     "0259_",
     [...MACHINE_TABLES, EXCEPTIONS, TEMPORARY_FIXES],
   ],
-  ["before the coverage exceptions", "0261_", [EXCEPTIONS, TEMPORARY_FIXES]],
+  [
+    "before the coverage exceptions",
+    "0261_",
+    [EXCEPTIONS, ...FEED_GAP_TABLES, TEMPORARY_FIXES],
+  ],
+  ["before the feed gaps", "0263_", [...FEED_GAP_TABLES, TEMPORARY_FIXES]],
   ["before the temporary fixes", "0265_", [TEMPORARY_FIXES]],
   // As main made them, which had 0267 (#1705) first.
   [
     "with the work time lock, before the temporary fixes",
     "0265_",
     [TEMPORARY_FIXES],
-    "0267_work_under_way_lock.sql",
+    ["0267_work_under_way_lock.sql"],
+  ],
+  [
+    "with the work time lock, before the feed gaps and the temporary fixes",
+    "0263_",
+    [...FEED_GAP_TABLES, TEMPORARY_FIXES],
+    ["0267_work_under_way_lock.sql"],
+  ],
+  // Then main had 0265 (#1726) as well, before 0263 (#1737).
+  [
+    "with the temporary fixes and the work time lock, before the feed gaps",
+    "0263_",
+    FEED_GAP_TABLES,
+    ["0265_temporary_fixes.sql", "0267_work_under_way_lock.sql"],
+  ],
+  [
+    "with fixed reading approvals before the feed gaps",
+    "0263_",
+    FEED_GAP_TABLES,
+    [
+      "0265_temporary_fixes.sql",
+      "0267_work_under_way_lock.sql",
+      FIXED_READING_APPROVAL,
+    ],
   ],
   ["today", "9999_", []],
-] as [string, string, string[], string?][])
+] as [string, string, string[], string[]?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "hum-component-zip-"));
     for (const name of migrationFiles())
-      if (name < before || name === also)
+      if (name < before || also?.includes(name))
         await copyFile(join(migrationsDir, name), join(dir, name));
     const source = await restoreDatabase(dir);
     t.after(() => source.close());
@@ -2328,7 +2358,8 @@ for (const [made, before, missing, also] of [
 
     const absent = [
       ...missing.map((name) => [EXPORT_RECORDS, name] as const),
-      ...(before < "0269_"
+      ...(before <= FIXED_READING_APPROVAL &&
+      !also?.includes(FIXED_READING_APPROVAL)
         ? FIXED_READING_TABLES.map((table) => [EXPORT_RECORDS, table] as const)
         : []),
       ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
