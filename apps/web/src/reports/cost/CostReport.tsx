@@ -357,7 +357,7 @@ function Statement({
       card.current
         ?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(to)}"]`)
         ?.focus();
-  }, [open]);
+  }, [open, earlier]);
 
   const toggle = (next: CostOpen) =>
     choose(
@@ -385,8 +385,8 @@ function Statement({
   const panel =
     charges && !inTable ? (
       <ChargePanel
-        // A new list starts at its first charges.
-        key={`${charges.title}`}
+        // The same row at other dates is the same panel, so focus stays in it.
+        key={open ? costOpenKey(open) : ""}
         id={panelId}
         charges={charges}
         heading={panelHead}
@@ -412,6 +412,7 @@ function Statement({
     </div>
   );
   const changed = place.view === "change";
+  const foot = changed && view.moves ? view.moves.foot : view.foot;
   const nothing = view.empty !== null && view.show === null;
   /** A chart stands beside the headline; otherwise it comes first, alone. */
   const drawn = fits && (changed ? view.moves !== null : !nothing);
@@ -498,7 +499,7 @@ function Statement({
         <SpendLists view={view} panel={inList} {...toggles} />
       )}
       <div className="crp-foot">
-        <p>{changed && view.moves ? view.moves.foot : view.foot}</p>
+        {foot || fits ? <p>{foot}</p> : null}
         {view.show ? (
           <button
             type="button"

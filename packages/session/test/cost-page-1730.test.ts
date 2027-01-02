@@ -563,16 +563,14 @@ describe("hours with no rate", () => {
 
   it("compares nothing, whichever period they are in", () => {
     const why = "Not compared with 3 to 30 Nov while hours have no rate.";
-    const earlier = costPage(
-      answerOf(december(), [
-        ...november(),
-        posting("2026-11-20", "labour", 0, "Dana Reyes", {
-          no_cost: true,
-          worked_ms: hours(2),
-        }),
-      ]),
-      place(),
-    );
+    const lately = answerOf(december(), [
+      ...november(),
+      posting("2026-11-20", "labour", 0, "Dana Reyes", {
+        no_cost: true,
+        worked_ms: hours(2),
+      }),
+    ]);
+    const earlier = costPage(lately, place());
     for (const each of [page, earlier]) {
       assert.deepEqual(
         [each.change, each.moves, each.columns.earlier, each.withheld],
@@ -580,6 +578,15 @@ describe("hours with no rate", () => {
       );
       assert.ok(each.foot.endsWith(why));
     }
+    // `What changed` says it where the change would be drawn, so never below.
+    for (const view of ["spend", "change"] as const)
+      for (const answer of [answerOf(unrated(), november()), lately]) {
+        const at = place({ view });
+        if (view === "change")
+          assert.doesNotMatch(costPage(answer, at).foot, /compared/i);
+        const file = costPageFile(answer, at).rows.flat().join("\n");
+        assert.equal(file.split(why).length, 2, `${view}: the file, once`);
+      }
     assert.equal(page.foot, why);
     assert.equal(earlier.title, "What maintenance cost");
     assert.equal(earlier.all.share, "100%");

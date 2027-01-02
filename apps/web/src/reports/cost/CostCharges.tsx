@@ -179,7 +179,6 @@ export function ChargePanel({
   heading?: Ref<HTMLHeadingElement>;
   by: CostOpen["by"];
 }) {
-  const { groups, more } = useFirstCharges(charges);
   const { other } = charges;
   return (
     <section className="crp-panel" id={id} aria-label={charges.title}>
@@ -208,6 +207,29 @@ export function ChargePanel({
           </button>
         ) : null}
       </div>
+      {/* A new list starts at its first charges. */}
+      <PanelCharges
+        key={charges.title}
+        charges={charges}
+        by={by}
+        onOpen={onOpen}
+      />
+    </section>
+  );
+}
+
+function PanelCharges({
+  charges,
+  by,
+  onOpen,
+}: {
+  charges: CostCharges;
+  by: CostOpen["by"];
+  onOpen: OpenRecord | undefined;
+}) {
+  const { groups, more } = useFirstCharges(charges);
+  return (
+    <>
       {groups.map((group) => (
         <div key={group.key} className="crp-panel-group">
           <div className="crp-panel-head" data-record={group.key}>
@@ -239,6 +261,6 @@ export function ChargePanel({
         </p>
       ) : null}
       {charges.none ? <p className="crp-panel-more">{charges.none}</p> : null}
-    </section>
+    </>
   );
 }

@@ -505,6 +505,7 @@ function Statement({
   const place = store.place();
   const view = useMemo(() => costPage(answer, place), [answer, place]);
   const changed = place.view === "change";
+  const foot = changed && view.moves ? view.moves.foot : view.foot;
   const openSet = (open: CostOpen) =>
     onFollow({ label: "", to: { open, earlier: false } });
   const nothing = view.empty !== null && view.show === null;
@@ -570,9 +571,11 @@ function Statement({
         </Panel>
       </View>
       <View style={pad}>
-        <HumText type="body" color={colors.textSecondary}>
-          {changed && view.moves ? view.moves.foot : view.foot}
-        </HumText>
+        {foot ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {foot}
+          </HumText>
+        ) : null}
         {onShare ? (
           <ActionButton
             tone="secondary"

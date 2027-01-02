@@ -1068,7 +1068,13 @@ export function costPage(read: CostPageAnswer, place: CostPlace): CostPageView {
       if (!shares && now.own.length > 0)
         words.push(t("session.cost-page.sharesWithheld"));
     }
-    if (comparable.state === "withheld" && !excludesLabour && !unsure)
+    // `What changed` says it where the change would be drawn.
+    if (
+      comparable.state === "withheld" &&
+      !excludesLabour &&
+      !unsure &&
+      place.view === "spend"
+    )
       words.push(comparable.why);
     return words.join(" ");
   }
@@ -1615,12 +1621,14 @@ export function costPageFile(
       t("session.cost-page.fileNote"),
       text,
     ]),
-    ...(view.withheld && view.compared && view.withheld !== view.change
+    // The foot may say it too.
+    ...(view.withheld &&
+    view.compared &&
+    view.withheld !== view.change &&
+    !view.foot.endsWith(view.withheld)
       ? [[t("session.cost-page.fileNote"), view.withheld]]
       : []),
-    ...(view.foot && view.foot !== view.withheld
-      ? [[t("session.cost-page.fileNote"), view.foot]]
-      : []),
+    ...(view.foot ? [[t("session.cost-page.fileNote"), view.foot]] : []),
     [],
   ];
   const { columns } = view;

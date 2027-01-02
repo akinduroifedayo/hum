@@ -154,7 +154,7 @@ web,reports/PmMachinesNow.tsx,start a coverage exception change,OP-387 OP-388 OP
 web,reports/PmMachinesNow.tsx,open a machine,OP-117,,OpenMachine,OpenMachine:onClick,readSiteRecords,web unverified
 web,reports/PmPageCards.tsx,show missed cycles,OP-390,,DueCard ShowLink,DueCard:onClick ShowLink:onClick,readSiteRecords,web unverified
 web,reports/PmPageCards.tsx,show machines with no PM,OP-386,,CoverCard ShowLink,CoverCard:onClick ShowLink:onClick,readSiteRecords,web unverified
-web,reports/cost/CostCharges.tsx,show every row or charge,OP-083,,ShowAll ChargeTableRows,ShowAll:onClick ChargeTableRows:onClick,readSiteRecords,web unverified
+web,reports/cost/CostCharges.tsx,show every row or charge,OP-083,,ShowAll ChargeTableRows PanelCharges,ShowAll:onClick ChargeTableRows:onClick PanelCharges:onClick,readSiteRecords,web unverified
 web,reports/cost/CostCharges.tsx,open a charge's record,OP-117 OP-140,,ChargeText,ChargeText:onClick,readSiteRecords,web unverified
 web,reports/cost/CostCharges.tsx,open its work order,OP-140,,GroupTitle,GroupTitle:onClick,readSiteRecords,web unverified
 web,reports/cost/CostCharges.tsx,show the other dates' charges or close them,OP-083 OP-099,,ChargePanel,ChargePanel:onClick,readSiteRecords,web unverified
