@@ -768,7 +768,7 @@ export function CloseOutEditor({
                 className="hum-btn hum-btn--secondary co-toggle"
                 aria-pressed={draft.noParts}
                 disabled={busy}
-                onClick={() => edit(toggleNoParts(draft))}
+                {...openRow.guard.button(() => edit(toggleNoParts(draft)))}
               >
                 {draft.noParts ? <Icon id="check" size={14} /> : null}
                 {words.noPartsUsed}

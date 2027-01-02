@@ -4935,6 +4935,39 @@ describe("two notices at once", () => {
   });
 });
 
+function noPartsButton(tree: unknown) {
+  const found = elements(tree).find(
+    (e) =>
+      e.type === "button" &&
+      Array.isArray(e.props.children) &&
+      e.props.children.includes(words.noPartsUsed),
+  );
+  assert.ok(found);
+  return found.props;
+}
+
+function pressPartButton(
+  button: Drawn["props"],
+  timeStamp: number,
+  detail = 1,
+  hold?: () => void,
+) {
+  const currentTarget = { ownerDocument: new EventTarget() };
+  let prevented = false;
+  if (detail)
+    button.onPointerDown?.({
+      currentTarget,
+      timeStamp,
+      pointerId: 1,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+  hold?.();
+  button.onClick({ currentTarget, detail });
+  return prevented;
+}
+
 describe("manual part removal after validation", () => {
   afterEach(unmountAll);
   async function manual(valid = false) {
@@ -4958,68 +4991,82 @@ describe("manual part removal after validation", () => {
       assert.ok(props);
       return props;
     };
-    const currentTarget = { ownerDocument: new EventTarget() };
-    const press = async (timeStamp: number, detail = 1, hold?: () => void) => {
-      const button = await remove();
-      let prevented = false;
-      if (detail)
-        button.onPointerDown?.({
-          currentTarget,
-          timeStamp,
-          pointerId: 1,
-          preventDefault: () => {
-            prevented = true;
+    const toggle = async () => noPartsButton(await guest.settled());
+    const press = async (timeStamp: number, detail = 1, hold?: () => void) =>
+      pressPartButton(await remove(), timeStamp, detail, hold);
+    const value = async () => (await find(words.quantityLabel(1)))?.value;
+    return { server, guest, remove, press, value, toggle };
+  }
+  for (const action of ["Remove", "No parts used"])
+    for (const change of ["none", "arrives", "changes"]) {
+      it(`guards manual ${action} at 499ms and allows it at 500ms (proposal: ${change})`, async (t) => {
+        const { server, guest, remove, toggle, value } = await manual();
+        const button = action === "Remove" ? remove : toggle;
+        const press = async (time: number) =>
+          pressPartButton(await button(), time);
+        const draft = (version: number) => ({
+          id: WO,
+          state: "ready",
+          version,
+          source_media_id: "rec",
+          transcript: "Changed seal",
+          proposal: {
+            problem: leaking,
+            cause: wear,
+            remedy: replaced,
+            parts_used: [{ name: "Seal", quantity: version }],
+            follow_up: null,
           },
         });
-      hold?.();
-      button.onClick({ currentTarget, detail });
-      return prevented;
-    };
-    const value = async () => (await find(words.quantityLabel(1)))?.value;
-    return { server, guest, remove, press, value };
-  }
-  for (const change of ["none", "arrives", "changes"]) {
-    it(`guards manual Remove at 499ms and allows it at 500ms (proposal: ${change})`, async (t) => {
-      const { server, guest, press, value } = await manual();
-      const draft = (version: number) => ({
-        id: WO,
-        state: "ready",
-        version,
-        source_media_id: "rec",
-        transcript: "Changed seal",
-        proposal: {
-          problem: leaking,
-          cause: wear,
-          remedy: replaced,
-          parts_used: [{ name: "Seal", quantity: version }],
-          follow_up: null,
-        },
+        if (change === "changes") {
+          server.extra = { closeout_draft: draft(1) };
+          guest.ask();
+          await guest.settled();
+        }
+        const handle = () =>
+          one(guest.work(), "CloseOutEditor").props.proposalEdits.openRow;
+        const before = handle();
+        t.mock.method(performance, "now", () => 1000);
+        await guest.press(words.complete);
+        if (change !== "none") {
+          server.extra = { closeout_draft: draft(2) };
+          guest.ask();
+          await guest.settled();
+          assert.notEqual(handle(), before);
+        }
+        const prevented = await press(1499);
+        assert.equal(await value(), "5");
+        assert.ok(prevented);
+        assert.equal((await toggle())["aria-pressed"], false);
+        assert.equal(server.patches.length, 0);
+        assert.equal(server.status, "in_progress");
+        assert.equal(await press(1500), false);
+        assert.equal(await value(), undefined);
       });
-      if (change === "changes") {
-        server.extra = { closeout_draft: draft(1) };
-        guest.ask();
-        await guest.settled();
-      }
-      const handle = () =>
-        one(guest.work(), "CloseOutEditor").props.proposalEdits.openRow;
-      const before = handle();
-      t.mock.method(performance, "now", () => 1000);
-      await guest.press(words.complete);
-      if (change !== "none") {
-        server.extra = { closeout_draft: draft(2) };
-        guest.ask();
-        await guest.settled();
-        assert.notEqual(handle(), before);
-      }
-      const prevented = await press(1499);
-      assert.equal(await value(), "5");
-      assert.ok(prevented);
-      assert.equal(server.patches.length, 0);
-      assert.equal(server.status, "in_progress");
-      assert.equal(await press(1500), false);
-      assert.equal(await value(), undefined);
+    }
+  it("keeps manual No parts used off for held presses and accepts a detail-zero click", async (t) => {
+    const { guest, toggle, value } = await manual();
+    let now = 1000;
+    t.mock.method(performance, "now", () => now);
+    await guest.press(words.complete);
+    pressPartButton(await toggle(), 1499, 1, () => {
+      now = 1700;
     });
-  }
+    assert.equal(await value(), "5");
+    await guest.press(words.complete);
+    pressPartButton(await toggle(), 1701, 0);
+    assert.equal((await toggle())["aria-pressed"], true);
+  });
+  it("leaves manual No parts used disabled while busy and unguarded after accepted validation", async () => {
+    const { server, guest, toggle } = await manual(true);
+    server.queue = true;
+    await guest.press(words.complete);
+    assert.equal((await toggle()).disabled, true);
+    server.fail.edit = DOWN;
+    await server.requests[0]?.process();
+    assert.equal(pressPartButton(await toggle(), performance.now()), false);
+    assert.equal((await toggle())["aria-pressed"], true);
+  });
   it("keeps a manual row for a held press and accepts a keyboard click immediately", async (t) => {
     const { guest, press, value } = await manual();
     let time = 1000;
@@ -5149,6 +5196,53 @@ describe("a guest completes with a proposed part", () => {
     };
   }
 
+  for (const detail of [0, 1])
+    it(`protects proposed No parts used until 500ms (click detail ${detail})`, async (t) => {
+      const { row, focused } = await edit("5", false, "parts_used", [
+        ...parts(2),
+        { name: "Cap", quantity: 2 },
+      ]);
+      const inputs = () =>
+        elements(row.tree())
+          .filter((e) => e.type === "input")
+          .map((e) => e.props.value);
+      elements(row.tree())
+        .find((e) => e.props["aria-label"] === words.quantityLabel(2))
+        ?.props.onChange({ target: { value: "0" } });
+      const toggle = () => noPartsButton(row.tree());
+      const done = () =>
+        rowButton(row.tree(), words.draft.done).props.onClick();
+      let now = 1000;
+      t.mock.method(performance, "now", () => now);
+      done();
+      const focus = focused();
+      assert.ok(
+        pressPartButton(toggle(), 1499, 1, () => {
+          now = 1600;
+        }),
+      );
+      assert.deepEqual(inputs(), ["Seal", "5", "Cap", "0"]);
+      assert.equal(focused(), focus);
+      assert.equal(toggle()["aria-pressed"], false);
+      done();
+      assert.ok(pressPartButton(toggle(), 2099));
+      assert.deepEqual(inputs(), ["Seal", "5", "Cap", "0"]);
+      assert.equal(
+        pressPartButton(toggle(), detail ? 2100 : 1601, detail),
+        false,
+      );
+      assert.equal(toggle()["aria-pressed"], true);
+      assert.deepEqual(inputs(), []);
+    });
+  it("accepted Done leaves proposed No parts used immediately available", async () => {
+    const { row } = await edit("5");
+    rowButton(row.tree(), words.draft.done).props.onClick();
+    assert.equal(
+      pressPartButton(noPartsButton(row.tree()), performance.now()),
+      false,
+    );
+    assert.equal(noPartsButton(row.tree())["aria-pressed"], true);
+  });
   function guarded(button: Drawn) {
     let prevented = false;
     const currentTarget = { ownerDocument: new EventTarget() };
