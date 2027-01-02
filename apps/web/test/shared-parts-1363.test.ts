@@ -192,7 +192,7 @@ describe("toasts", () => {
         assert.doesNotMatch(text, /["`]shell-toast-region/, file);
       if (/className="shell-toast"/.test(text))
         assert.match(text, /<InToastRegion\b/, file);
-      for (const _ of text.matchAll(/<ToastRegion \/>/g)) roots.push(file);
+      for (const _ of text.matchAll(/<ToastRegion\b/g)) roots.push(file);
     }
     assert.deepEqual(roots, [
       "guest/GuestShell.tsx",
