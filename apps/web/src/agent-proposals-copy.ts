@@ -96,7 +96,6 @@ export const proposalsCopy = {
   roleAt: (role: string, site: string) =>
     t("web.agent-proposals-copy.proposalsCopy.roleAt", { role, site }),
   canWrite: t("web.agent-proposals-copy.proposalsCopy.canWrite"),
-  proposalsOnly: t("web.agent-proposals-copy.proposalsCopy.proposalsOnly"),
   key: t("web.agent-proposals-copy.proposalsCopy.key"),
   keyEnding: (ending: string) =>
     t("web.agent-proposals-copy.proposalsCopy.keyEnding", { ending }),

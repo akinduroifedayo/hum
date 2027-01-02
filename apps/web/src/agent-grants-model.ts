@@ -7,12 +7,12 @@ import {
   agentActivityLine,
   agentActivityOutcome,
   agentGrantCopy,
-  agentGrantCount,
   agentGrantList,
   agentGrantOnLine,
   agentGrantReason,
   agentLastChangeLine,
   agentNotYetSummary,
+  effectiveAgentGrantCount,
   type GrantAction,
   isAgentGrantCode,
   keysOffFor,
@@ -45,6 +45,7 @@ export interface GrantSite {
   code: string;
   name: string;
   grants: AgentGrant[];
+  reviewedActions: readonly GrantAction[];
   list: AgentGrantList;
 }
 
@@ -56,6 +57,7 @@ export function grantSites(agent: AgentDetail): GrantSite[] {
       code: g.code,
       name: site?.name ?? g.code,
       grants: g.grants,
+      reviewedActions: g.reviewed_actions ?? [],
       list: agentGrantList({
         company: agent.company_role,
         site: site?.roles ?? [],
@@ -119,20 +121,22 @@ export function grantRows(
     const on = mine ? saving.on : given !== undefined;
     const line = paused
       ? agentGrantCopy.paused
-      : on
-        ? agentGrantOnLine(
-            action,
-            given ?? { given_by_name: null, given_by_you: true },
-            shortDay(
-              given?.given_at ?? now.toISOString(),
-              now,
-              "en-GB",
-              timeZone,
-            ),
-            agent.name,
-            site.list.moveRole,
-          )
-        : agentGrantCopy.proposalsOnly;
+      : !on
+        ? agentGrantCopy.proposalsOnly
+        : site.reviewedActions.includes(action)
+          ? agentGrantCopy.grantNeedsReview
+          : agentGrantOnLine(
+              action,
+              given ?? { given_by_name: null, given_by_you: true },
+              shortDay(
+                given?.given_at ?? now.toISOString(),
+                now,
+                "en-GB",
+                timeZone,
+              ),
+              agent.name,
+              site.list.moveRole,
+            );
     return { action, label, on, line, saving: mine };
   });
 }
@@ -168,11 +172,16 @@ export function neverRows(
 
 /** The roles row's count, only at a site whose grants the reader sees. */
 export function siteGrantCount(
-  agent: Pick<AgentDetail, "grants">,
+  agent: Pick<AgentDetail, "grants" | "read_only">,
   siteId: string,
 ): string | null {
   const site = agent.grants?.find((g) => g.site_id === siteId);
-  return site ? agentGrantCount(site.grants.length) : null;
+  if (!site) return null;
+  if (agent.read_only) return agentGrantCopy.readOnly;
+  const effective = site.grants.filter(
+    ({ action }) => !site.reviewed_actions?.includes(action),
+  ).length;
+  return effectiveAgentGrantCount(site.grants.length, effective);
 }
 
 /** Why Hum refused a grant, in the reader's words; null for any other failure. */
@@ -189,7 +198,10 @@ export type AgentRowMeta =
   | null;
 
 export function agentRowMeta(
-  row: Pick<AgentRow, "key_endings" | "read_only" | "grant_count"> &
+  row: Pick<
+    AgentRow,
+    "key_endings" | "read_only" | "grant_count" | "effective_grant_count"
+  > &
     Partial<Pick<AgentRow, "acts_for">>,
   keyRevoked: string,
 ): AgentRowMeta {
@@ -204,7 +216,10 @@ export function agentRowMeta(
   if (row.read_only)
     return { kind: "pill", icon: "hold", text: agentGrantCopy.readOnly };
   if (row.grant_count == null) return null;
-  return { kind: "text", text: agentGrantCount(row.grant_count) };
+  return {
+    kind: "text",
+    text: effectiveAgentGrantCount(row.grant_count, row.effective_grant_count),
+  };
 }
 
 export interface RecentRow {

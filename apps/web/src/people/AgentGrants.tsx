@@ -119,7 +119,10 @@ export function AgentGrants({
   const sites = grantSites(agent);
   const [picked, setPicked] = useState<string | null>(null);
   const site = pickedGrantSite(sites, picked);
-  const title = agentGrantCopy.title(agent.name);
+  const reviewsGrants = Boolean(site?.reviewedActions.length);
+  const title = reviewsGrants
+    ? agentGrantCopy.configuredTitle(agent.name)
+    : agentGrantCopy.title(agent.name);
   const paused = readOnlyOn(agent, saving);
   const rows = site ? grantRows(site, agent, saving, new Date(), timeZone) : [];
   const more = site ? notYetSummary(site, agent.kind) : null;
@@ -143,7 +146,9 @@ export function AgentGrants({
       </div>
       {site ? (
         <p className="access-row-help">
-          {agentGrantCopy.help(site.name)}
+          {reviewsGrants
+            ? agentGrantCopy.configuredHelp(site.name)
+            : agentGrantCopy.help(site.name)}
           {paused ? ` ${agentGrantCopy.pausedHelp(agent.name)}` : null}
         </p>
       ) : null}

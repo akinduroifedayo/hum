@@ -551,7 +551,6 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.role": "Role",
   "web.agent-proposals-copy.proposalsCopy.roleAt": "{role} at {site}",
   "web.agent-proposals-copy.proposalsCopy.canWrite": "Can write",
-  "web.agent-proposals-copy.proposalsCopy.proposalsOnly": "Proposals only",
   "web.agent-proposals-copy.proposalsCopy.key": "Key",
   "web.agent-proposals-copy.proposalsCopy.keyEnding": "…{ending}",
   "web.agent-proposals-copy.proposalsCopy.earlier": "Earlier from this agent",

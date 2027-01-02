@@ -3,6 +3,8 @@ import {
   type AgentProposalQueueRow,
   type AgentProposalSource,
   type AgentProposalView,
+  agentGrantCopy,
+  agentGrantCount,
   auditSourceName,
   isCreateProposal,
   type ProposalTarget,
@@ -879,10 +881,17 @@ function AgentRail({
           <dt>{copy.role}</dt>
           <dd>{roleText(proposal)}</dd>
         </div>
-        <div>
-          <dt>{copy.canWrite}</dt>
-          <dd>{copy.proposalsOnly}</dd>
-        </div>
+        {proposal.agent.read_only ||
+        detail.effective_grant_count !== undefined ? (
+          <div>
+            <dt>{copy.canWrite}</dt>
+            <dd>
+              {proposal.agent.read_only
+                ? agentGrantCopy.readOnly
+                : agentGrantCount(detail.effective_grant_count ?? 0)}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>{copy.key}</dt>
           <dd className="wo-mono">

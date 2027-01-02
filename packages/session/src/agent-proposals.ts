@@ -656,6 +656,7 @@ export interface AgentProposalEarlier {
 /** `GET /api/agent-proposals/:id`: the proposal and the rail. */
 export interface AgentProposalDetail {
   proposal: AgentProposalView;
+  effective_grant_count?: number;
   /** Its last 5 decided proposals, newest first. */
   earlier: AgentProposalEarlier[];
 }
@@ -2137,8 +2138,15 @@ export function parseAgentProposalQueue(value: unknown): AgentProposalQueue {
 /** Reads `GET /api/agent-proposals/:id`, or throws SessionViewError. */
 export function parseAgentProposalDetail(value: unknown): AgentProposalDetail {
   const body = object(value, "detail");
+  const count = body.effective_grant_count;
+  if (
+    count !== undefined &&
+    (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
+  )
+    throw new SessionViewError("detail.effective_grant_count is not a count");
   return {
     proposal: parseAgentProposalView(body.proposal),
+    ...(count === undefined ? {} : { effective_grant_count: count }),
     earlier: list(body.earlier, "earlier", (v, path) => {
       const e = object(v, path);
       return {

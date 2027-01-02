@@ -7,9 +7,9 @@ import {
   agentActivityLine,
   agentActivityOutcome,
   agentGrantCopy,
-  agentGrantCount,
   agentLastChangeLine,
   dayText,
+  effectiveAgentGrantCount,
   firstNameOf,
   keyOffNote,
   keysOffFor,
@@ -96,7 +96,10 @@ export function rowKey(row: Pick<AgentRow, "key_endings">): {
  * site.
  */
 export function rowMeta(
-  row: Pick<AgentRow, "key_endings" | "read_only" | "grant_count"> &
+  row: Pick<
+    AgentRow,
+    "key_endings" | "read_only" | "grant_count" | "effective_grant_count"
+  > &
     Partial<Pick<AgentRow, "acts_for">>,
 ):
   | { kind: "pill"; icon: "lock" | "people" | "hold"; label: string }
@@ -114,7 +117,13 @@ export function rowMeta(
     return { kind: "pill", icon: "hold", label: agentGrantCopy.readOnly };
   return row.grant_count == null
     ? null
-    : { kind: "text", label: agentGrantCount(row.grant_count) };
+    : {
+        kind: "text",
+        label: effectiveAgentGrantCount(
+          row.grant_count,
+          row.effective_grant_count,
+        ),
+      };
 }
 
 /** Its roles at the listed site: `Planner · Storekeeper`, `Planner · Viewer · Every site`. */

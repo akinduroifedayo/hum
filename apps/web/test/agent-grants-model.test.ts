@@ -221,38 +221,62 @@ describe("direct-write grants on the agent page (#573)", () => {
     );
   });
 
-  it("explains that request grants depend on site review rules", () => {
-    const site = "Dallas Plant 02";
-    for (const [action, direct, reviewed, grant] of [
+  it("distinguishes configured from effective grants and keeps reviewed switches on", () => {
+    const grants = [
+      { ...d02().grants[0]!, action: "sendAppRequest" as const },
+      { ...d02().grants[0]!, action: "triageRequests" as const },
+    ];
+    const legacy = { ...d02(), grants };
+    const reviewed = {
+      ...legacy,
+      reviewedActions: ["sendAppRequest", "triageRequests"] as const,
+    };
+    const withPolicy = (actions: (typeof grants)[number]["action"][]) => ({
+      ...copilot,
+      grants: [
+        { site_id: D02, code: "D02", grants, reviewed_actions: actions },
+      ],
+    });
+    const rows = (site: typeof legacy) =>
+      grantRows(site, copilot, null, NOW, TZ)
+        .filter((row) => grants.some((grant) => grant.action === row.action))
+        .map(({ on, line }) => [on, line]);
+
+    assert.deepEqual(rows(legacy), [
       [
-        "sendAppRequest",
-        "Sends requests straight to triage where site rules allow.",
-        "Sites that review outside writes require confirmation before triage.",
-        "Request creation",
+        true,
+        "Sends them straight to triage. A person still approves each one.",
       ],
       [
-        "triageRequests",
-        "Merges and rejects directly where site rules allow.",
-        "Sites that review outside writes require confirmation. Approval always needs a person to pick urgency.",
-        "Triage",
+        true,
+        "Merges and rejects directly. Approving a request is still a proposal.",
       ],
-    ] as const) {
-      const rows = grantRows(
-        d02(),
-        copilot,
-        { kind: "grant", site_id: D02, action, on: true },
-        NOW,
-        TZ,
-      );
-      assert.equal(
-        rows.find((row) => row.action === action)?.line,
-        `${direct} ${reviewed}`,
-      );
-      assert.equal(
-        agentGrantToast(copilot.name, action, site, true),
-        `${grant} grant enabled for Plant Copilot at Dallas Plant 02. Site review rules still apply.`,
-      );
-    }
+    ]);
+    assert.deepEqual(rows(reviewed), [
+      [true, "Grant saved. This change still needs a person to confirm it."],
+      [true, "Grant saved. This change still needs a person to confirm it."],
+    ]);
+    assert.deepEqual(rows({ ...reviewed, grants: [] }), [
+      [false, "Proposals only"],
+      [false, "Proposals only"],
+    ]);
+    assert.equal(siteGrantCount(withPolicy([]), D02), "2 direct-write grants");
+    assert.equal(
+      siteGrantCount(withPolicy(["sendAppRequest"]), D02),
+      "1 direct-write grant · 2 configured grants",
+    );
+    assert.equal(
+      siteGrantCount(withPolicy(["sendAppRequest", "triageRequests"]), D02),
+      "Proposals only · 2 configured grants",
+    );
+    assert.equal(
+      agentGrantToast(copilot.name, "sendAppRequest", "D02", true),
+      "Plant Copilot now sends requests straight to triage at D02.",
+    );
+    assert.equal(
+      agentGrantToast(copilot.name, "sendAppRequest", "D02", true, true),
+      "Grant saved for Plant Copilot at D02: Raise requests. A person still confirms each change.",
+    );
   });
 
   it("shows a running save in its new position on that row only", () => {

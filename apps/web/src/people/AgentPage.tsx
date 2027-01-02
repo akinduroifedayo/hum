@@ -454,12 +454,21 @@ export function AgentPage({
         : api.setReadOnly(id, { on: change.on });
     request.then((result) => {
       if (result.ok) {
-        const code =
-          change.kind === "grant"
-            ? shown.grants?.find((g) => g.site_id === change.site_id)?.code
-            : undefined;
-        if (change.kind === "grant" && code && result.value.agent)
-          notify(agentGrantToast(shown.name, change.action, code, change.on));
+        if (change.kind === "grant") {
+          const site = result.value.agent?.grants?.find(
+            (g) => g.site_id === change.site_id,
+          );
+          if (site)
+            notify(
+              agentGrantToast(
+                shown.name,
+                change.action,
+                site.code,
+                change.on,
+                site.reviewed_actions?.includes(change.action),
+              ),
+            );
+        }
         answered(result.value.agent);
         return;
       }
