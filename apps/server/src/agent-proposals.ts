@@ -42,7 +42,6 @@ import {
   closedLine,
   confirmedState,
   formatAssetValue,
-  GRANT_ACTIONS,
   type GrantAction,
   grantNeeds,
   isCommentProposal,
@@ -128,6 +127,7 @@ import {
   type StoredValues,
   wordsOfOrders,
 } from "./agent-fields.ts";
+import { GRANT_CHECKS, type GrantCheck } from "./agent-policy.ts";
 import {
   lockedReadingContext,
   type ProposedReading,
@@ -1879,14 +1879,16 @@ function readOnlyRefusal(): AgentProposeError {
 }
 
 /**
- * The live grants among `actions`, locked so a grant removed meanwhile is
- * either seen removed or waits for this write.
+ * The live grants that count at `check`, or those of them among `actions`,
+ * locked so a grant removed meanwhile is either seen removed or waits for
+ * this write.
  */
 async function liveGrants(
   db: Db,
   agentId: string,
   siteId: string,
-  actions: readonly (Action | GrantAction)[],
+  check: GrantCheck,
+  actions: readonly (Action | GrantAction)[] = GRANT_CHECKS[check],
 ): Promise<GrantAction[]> {
   const res = await db.query<{ action: string }>(
     `SELECT action FROM agent_grant
@@ -1896,7 +1898,7 @@ async function liveGrants(
     [agentId, siteId, actions],
   );
   const live = res.rows.map((r) => r.action);
-  return GRANT_ACTIONS.filter((a) => live.includes(a));
+  return GRANT_CHECKS[check].filter((a) => live.includes(a));
 }
 
 async function liveSafetyProcedure(db: Db, workOrderId: string) {
@@ -2304,7 +2306,13 @@ export function createAgentProposalsService({
       // a call that needs a grant it lacks is one whole proposal.
       const granted = fields.some((f) => agentTextFields.includes(f))
         ? []
-        : await liveGrants(tx.client, caller.agentId, order.site_id, actions);
+        : await liveGrants(
+            tx.client,
+            caller.agentId,
+            order.site_id,
+            "work_order_fields",
+            actions,
+          );
       if (
         actions.every((a) => granted.includes(a as GrantAction)) &&
         mayDoAll(held, actions)
@@ -2487,9 +2495,12 @@ export function createAgentProposalsService({
           call.sources,
         );
         if (source) return source;
-        const granted = await liveGrants(tx.client, caller.agentId, siteId, [
-          "editAssetsAndLocations",
-        ]);
+        const granted = await liveGrants(
+          tx.client,
+          caller.agentId,
+          siteId,
+          "new_asset_or_location",
+        );
         if (granted.includes("editAssetsAndLocations")) {
           const done = await underGrant(tx, granted, () => writeIt(tx));
           if ("error" in done) return done;
@@ -2592,9 +2603,12 @@ export function createAgentProposalsService({
       );
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, now.site_id);
-      const granted = await liveGrants(tx.client, caller.agentId, now.site_id, [
-        "editAssetsAndLocations",
-      ]);
+      const granted = await liveGrants(
+        tx.client,
+        caller.agentId,
+        now.site_id,
+        "asset_or_location_fields",
+      );
       if (
         granted.includes("editAssetsAndLocations") &&
         mayDo(held, "editAssetsAndLocations")
@@ -2700,9 +2714,12 @@ export function createAgentProposalsService({
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, siteId);
       if (t.decision !== "approve") {
-        const granted = await liveGrants(tx.client, caller.agentId, siteId, [
-          "triageRequests",
-        ]);
+        const granted = await liveGrants(
+          tx.client,
+          caller.agentId,
+          siteId,
+          "triage",
+        );
         if (
           granted.includes("triageRequests") &&
           mayDo(held, "triageRequests")
@@ -3503,7 +3520,7 @@ export function createAgentProposalsService({
         tx.client,
         caller.agentId,
         order.site_id,
-        ["moveWorkOrderStatus"],
+        "work_order_status",
       );
       if (granted.length) {
         const saved = await underGrant(tx, granted, run);
@@ -3618,9 +3635,12 @@ export function createAgentProposalsService({
       );
       if (source) return source;
       const values = readingValues(reading);
-      const granted = await liveGrants(tx.client, caller.agentId, siteId, [
-        "recordMeterReading",
-      ]);
+      const granted = await liveGrants(
+        tx.client,
+        caller.agentId,
+        siteId,
+        "meter_reading",
+      );
       if (granted.length > 0) {
         const done = await underGrant(tx, granted, () => record(tx));
         if ("error" in done) return done;
@@ -3829,9 +3849,12 @@ export function createAgentProposalsService({
         call.sources,
       );
       if (source) return source;
-      const granted = await liveGrants(tx.client, caller.agentId, siteId, [
-        "sendAppRequest",
-      ]);
+      const granted = await liveGrants(
+        tx.client,
+        caller.agentId,
+        siteId,
+        "new_request",
+      );
       if (granted.length > 0) {
         const done = await underGrant(tx, granted, () =>
           raiseRequest(tx, siteId, id, request, true),
@@ -3975,7 +3998,7 @@ export function createAgentProposalsService({
         tx.client,
         caller.agentId,
         order.site_id,
-        ["commentOnWorkOrders"],
+        "work_order_comment",
       );
       if (granted.length > 0) {
         const done = await underGrant(tx, granted, save);

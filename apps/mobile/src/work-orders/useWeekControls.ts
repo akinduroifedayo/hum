@@ -147,6 +147,10 @@ export function useWeekControls({
       dispatch({ type: "stop" });
       return;
     }
+    if (res.value.kind === "all_rejected") {
+      dispatch({ type: "allRejected", rejected: res.value.rejected });
+      return;
+    }
     setRecovery(null);
     dispatch({
       type: "received",
@@ -155,6 +159,7 @@ export function useWeekControls({
         placements: res.value.placements,
       }),
       held: res.value.held,
+      rejected: res.value.rejected,
     });
   };
 
