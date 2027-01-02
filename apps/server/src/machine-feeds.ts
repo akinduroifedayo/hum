@@ -58,7 +58,7 @@ import {
   signalsNamed,
   VALID,
 } from "./machine-ingest.ts";
-import { readingOf, readSent, timeOf } from "./machine-mapping.ts";
+import { AHEAD_MS, readingOf, readSent, timeOf } from "./machine-mapping.ts";
 import { setupOf } from "./machine-setup.ts";
 import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
 
@@ -425,7 +425,9 @@ async function coverageAt(
      WHERE feed_id = $1 AND until_at > $2 AND from_at < $3`,
     span,
   );
-  // An event whose time can't be used counts where it arrived.
+  // A rejection such as unknown_signal can mask a bad clock. Keep the
+  // two indexed ranges disjoint even when both times fall in the window.
+  const latest = "received_at + $4 * interval '1 millisecond'";
   const counted = await db.query<{
     evidence: keyof MachineCoverage["events"];
     n: string;
@@ -434,18 +436,25 @@ async function coverageAt(
             count(*) AS n
      FROM (SELECT result, evidence FROM machine_event
            WHERE feed_id = $1 AND observed_at >= $2 AND observed_at < $3
-             AND coalesce(evidence_reason, reason) IS DISTINCT FROM 'time_ahead'
+             AND observed_at <= ${latest}
            UNION ALL
            SELECT result, evidence FROM machine_event
            WHERE feed_id = $1 AND received_at >= $2 AND received_at < $3
-             AND (observed_at IS NULL OR coalesce(evidence_reason, reason) = 'time_ahead')) e
+             AND (observed_at IS NULL OR observed_at > ${latest})) e
      GROUP BY 1`,
-    span,
+    [...span, AHEAD_MS],
   );
+  // Scope lastGood to the machine assigned just before the exclusive end.
+  // Settings and the asset page use the signal's current machine.
   const goods = await db.query<{ id: string; good: LastGood | null }>(
-    `SELECT s.id, last.good FROM machine_signal s
-     ${lastGood("true", "e.evidence IS NOT NULL AND e.observed_at < $2")}
-     WHERE s.feed_id = $1 AND s.deleted_at IS NULL`,
+    `SELECT s.id, last.good FROM (
+       SELECT signal.id, (SELECT m.asset_id FROM machine_mapping m
+                          WHERE m.signal_id = signal.id AND m.created_at < $2
+                          ORDER BY m.number DESC LIMIT 1) AS asset_id
+       FROM machine_signal signal
+       WHERE signal.feed_id = $1 AND signal.deleted_at IS NULL
+     ) s
+     ${lastGood("true", "e.evidence IS NOT NULL AND e.observed_at < $2")}`,
     [feedId, window.until],
   );
   const facts = await db.query<{

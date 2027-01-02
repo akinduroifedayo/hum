@@ -28,6 +28,7 @@ describe("the evidence a machine event is", () => {
     p = await startPlant();
   });
   afterEach(() => {
+    p.clock.at = null;
     p.clock.ahead = 0;
   });
   after(() => p?.h.close());
@@ -36,13 +37,64 @@ describe("the evidence a machine event is", () => {
     Object.fromEntries(
       (await p.listed(feed)).map((e) => [e.event_id, e.evidence]),
     );
-  const coverage = (feed: string, from: number) =>
+  const coverage = (feed: string, from: number, until?: number) =>
     p.ok<MachineCoverage>(
       "GET",
-      p.at(`/${feed}/coverage?from=${encodeURIComponent(iso(from))}`),
+      p.at(
+        `/${feed}/coverage?${new URLSearchParams({
+          from: iso(from),
+          ...(until !== undefined && { until: iso(until) }),
+        })}`,
+      ),
     );
   const detail = (feed: string) =>
     p.ok<MachineFeedView>("GET", p.at(`/${feed}`));
+
+  it("uses the machine at window end when a signal moves", async () => {
+    const { feed, first, second } = await p.changed({ asset_id: p.spare });
+    p.clock.ahead = HOUR;
+    await p.send(feed.id, [event("before", first), event("after", second)]);
+    const then = await coverage(feed.id, first - MINUTE, first + 1);
+    assert.deepEqual(then.signals[0]?.last_valid, {
+      reading: { kind: "number", value: 71.5, unit: "°C" },
+      observed_at: iso(first),
+      evidence: "late",
+      mapping: 1,
+    });
+    assert.equal(then.last_valid_at, iso(first));
+    assert.equal((await coverage(feed.id, first, second)).last_valid_at, null);
+    assert.equal((await coverage(feed.id, first)).last_valid_at, iso(second));
+  });
+
+  it("counts unusable times once at receipt even for unknown signals", async () => {
+    const feed = await p.feedOn();
+    const received = p.now();
+    p.clock.at = received;
+    const limit = received + 5 * MINUTE;
+    const unknown = { signal: "unknown" };
+    const receipts = await p.send(feed.id, [
+      event("edge", limit, unknown),
+      event("masked", limit + 1, unknown),
+      event("ahead", limit + 1),
+      event("invalid", received, { observed_at: "invalid" }),
+    ]);
+    assert.deepEqual(
+      receipts.map((r) => r.reason),
+      ["unknown_signal", "unknown_signal", "time_ahead", "time_invalid"],
+    );
+    p.clock.at = limit + MINUTE;
+    const count = async (from: number, until: number) =>
+      (await coverage(feed.id, from, until)).events.rejected;
+    assert.deepEqual(
+      [
+        await count(received, limit),
+        await count(limit, limit + 1),
+        await count(limit + 1, limit + 2),
+        await count(received, limit + 2),
+      ],
+      [3, 1, 0, 4],
+    );
+  });
 
   describe("in one delivery", () => {
     /** A feed that has been on for a minute. */
