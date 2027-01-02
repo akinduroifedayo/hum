@@ -278,7 +278,11 @@ export function services(
     audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),
     agents: createAgentsService({ pool }),
-    agentProposals: createAgentProposalsService({ pool, now }),
+    agentProposals: createAgentProposalsService({
+      pool,
+      now,
+      drafting: closeOutDrafts.drafting,
+    }),
     outsideWritePreview: createOutsideWritePreview({ pool, now }),
     machineFeeds: createMachineFeeds({
       pool,
@@ -444,6 +448,7 @@ export async function startSyncHarness(
         pool: db.appPool,
         now: options.now,
         reviewOutsideWrites: options.reviewOutsideWrites,
+        drafting: rest.closeOutDrafts.drafting,
       })
     : rest.agentProposals;
   const app = createApp({

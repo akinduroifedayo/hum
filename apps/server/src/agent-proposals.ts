@@ -168,6 +168,7 @@ import {
   writeNewAsset,
 } from "./assets.ts";
 import { workOrderCreateAction } from "./checklists.ts";
+import { type CloseOutDrafting, NO_DRAFTING } from "./close-out.ts";
 import { holdUndo, releaseUndo, undoLeft, undoWindow } from "./conflicts.ts";
 import { canOpenDocument } from "./documents.ts";
 import { emitEvent } from "./events.ts";
@@ -1212,6 +1213,7 @@ async function proposalView(
   personId: string,
   stored: ProposalRow,
   access: Access,
+  drafting: CloseOutDrafting,
 ): Promise<AgentProposalView> {
   const row = asShown(stored);
   const fields = fieldsOf(row);
@@ -1338,7 +1340,7 @@ async function proposalView(
       ? await commentView(db, row, access, mine)
       : {}),
     ...(row.kind === "status_move"
-      ? { move: await moveView(db, row, personId, access) }
+      ? { move: await moveView(db, row, personId, access, drafting) }
       : row.returned_as
         ? { returned_as: row.returned_as }
         : {}),
@@ -1350,6 +1352,7 @@ async function moveView(
   row: ProposalRow,
   person: string,
   access: Access,
+  drafting: CloseOutDrafting,
 ) {
   const id = row.work_order_id as string;
   const { targets, reasons } = await moveOptions(
@@ -1370,6 +1373,7 @@ async function moveView(
           id,
           storedMove(row.proposed),
           Date.now,
+          drafting,
           undefined,
           row.agent_id,
         ),
@@ -1993,11 +1997,13 @@ function savedAnswer(
 export function createAgentProposalsService({
   pool,
   now = Date.now,
+  drafting = NO_DRAFTING,
   reviewOutsideWrites = false,
 }: {
   pool: Pool;
   /** The server's clock, for Undo. */
   now?: () => number;
+  drafting?: CloseOutDrafting;
   /** Sends each write in `REVIEWED_CHECKS` to a person, whatever its grant. Only tests turn it on until #1807. */
   reviewOutsideWrites?: boolean | ((siteId: string) => boolean);
 }): AgentProposalsService {
@@ -2075,7 +2081,7 @@ export function createAgentProposalsService({
     row: ProposalRow,
     access: Access,
   ): Promise<AgentProposalView> {
-    const view = await proposalView(db, personId, row, access);
+    const view = await proposalView(db, personId, row, access, drafting);
     if (view.undo_until && !view.final && row.pending) {
       // Sample after rendering. Include transit, but never add the paused interval.
       view.undo_remaining_ms = undoLeft(
@@ -3591,7 +3597,7 @@ export function createAgentProposalsService({
     const { workOrderId: id, move } = call;
     const result = await writeOnce(caller, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
-      const run = () => runMove(tx, id, move, now);
+      const run = () => runMove(tx, id, move, now, drafting);
       const tried = await dryRun(tx, run);
       if ("error" in tried) return tried;
       if (readOnly) return readOnlyRefusal();
@@ -3676,7 +3682,7 @@ export function createAgentProposalsService({
         proposal: await viewOf(tx.client, tx.actor, row, access),
       });
     const tried = await dryRun(tx, () =>
-      runMove(tx, id, move, now, versions.status, row.agent_id),
+      runMove(tx, id, move, now, drafting, versions.status, row.agent_id),
     );
     if ("error" in tried) throw new Refused(tried);
     const values = moveValues(move, tried.row.status);
@@ -4643,6 +4649,7 @@ export function createAgentProposalsService({
                 row.work_order_id as string,
                 storedMove(decision.values),
                 now,
+                drafting,
                 decision.versions.status,
                 row.agent_id,
               );
