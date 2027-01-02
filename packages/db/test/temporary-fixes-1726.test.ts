@@ -22,7 +22,7 @@ const FIXED_READING = "0269_fixed_reading_approval.sql";
 const RECHECKS = [
   "0264_checklist_recheck.sql",
   "0266_checklist_recheck_chronology.sql",
-  "0274_checklist_recheck_later_repair.sql",
+  "0276_checklist_recheck_later_repair.sql",
 ];
 const SETUP = "system:test-setup";
 

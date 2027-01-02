@@ -490,7 +490,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0268_hidden_draft_lets_go.sql",
     "0269_fixed_reading_approval.sql",
     "0270_machine_heartbeat_memory.sql",
-    "0274_checklist_recheck_later_repair.sql",
+    "0276_checklist_recheck_later_repair.sql",
   ]);
 });
 

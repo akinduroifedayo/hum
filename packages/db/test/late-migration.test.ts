@@ -162,7 +162,7 @@ const RECHECKS = "0264_checklist_recheck.sql";
 // Replaces functions of RECHECKS's, so it never lands before it.
 const CHRONOLOGY = "0266_checklist_recheck_chronology.sql";
 // Replaces functions of CHRONOLOGY's and RECHECKS's.
-const LATER_REPAIR = "0274_checklist_recheck_later_repair.sql";
+const LATER_REPAIR = "0276_checklist_recheck_later_repair.sql";
 // Reads what ORDERS_UNDO adds to a work order (#1701).
 const FINDINGS = [
   "0257_checklist_findings.sql",

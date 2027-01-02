@@ -2285,7 +2285,7 @@ for (const [made, before, missing, also] of [
     [
       "0266_checklist_recheck_chronology.sql",
       "0267_work_under_way_lock.sql",
-      "0274_checklist_recheck_later_repair.sql",
+      "0276_checklist_recheck_later_repair.sql",
     ],
   ],
   [
@@ -2318,7 +2318,7 @@ for (const [made, before, missing, also] of [
     ],
   ],
   ["before the rechecks were judged by when they were made", "0266_", []],
-  ["before a later repair opened a finding again", "0274_", []],
+  ["before a later repair opened a finding again", "0276_", []],
   ["today", "9999_", []],
 ] as [string, string, string[], string[]?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
