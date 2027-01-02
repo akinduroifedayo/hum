@@ -546,9 +546,10 @@ describe("the API reference (#1468)", () => {
       ].sort(),
     );
     assert.deepEqual(refs(withdraw, 200), ["written: AgentWritten"]);
-    assert.equal(withdraw.responses[202], undefined);
+    assert.deepEqual(refs(withdraw, 202), ["proposal: AgentOwnProposal"]);
     assert.deepEqual(codes(withdraw), [
       "agent_read_only",
+      "comment_edit_window",
       "comment_not_author",
       "comment_withdrawn",
     ]);

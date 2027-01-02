@@ -315,7 +315,7 @@ describe("comments on work orders from a key (#1473)", () => {
     proposals = createAgentProposalsService({
       pool: h.appPool,
       now,
-      reviewOutsideComments: (siteId: string) => siteId === reviewSite,
+      reviewOutsideWrites: (siteId) => siteId === reviewSite,
     });
     const { relay: _, ...rest } = svc;
     app = createApp({
