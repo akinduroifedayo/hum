@@ -66,13 +66,6 @@ const order = {
   location_id: "l1",
 } as unknown as WorkOrder;
 
-class Input {
-  type = "radio";
-  value: string;
-  constructor(value: string) {
-    this.value = value;
-  }
-}
 const words = (tree: unknown) =>
   renderToStaticMarkup(tree as ReactElement).replace(/<[^>]+>/g, " ");
 
@@ -86,7 +79,6 @@ describe("request triage while suggestions are withdrawn", () => {
   });
   const names = {
     document: page,
-    HTMLInputElement: Input,
     requestAnimationFrame: () => 0,
   };
   const was = Object.keys(names).map(
@@ -217,8 +209,7 @@ describe("request triage while suggestions are withdrawn", () => {
       async pick(value: string) {
         const radio = part("Radio").find((r) => r.props.value === value);
         assert.ok(radio, `no radio ${value}`);
-        radio.props.onClick?.({ target: {} });
-        radio.props.onClick?.({ target: new Input(value) });
+        radio.props.onPress?.();
         const group = part("RadioGroup")[0]?.props;
         if (group?.value !== value) group?.onChange(value);
         await draw();

@@ -26,7 +26,6 @@ import {
   createElement,
   type FormEvent,
   Fragment,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -1004,16 +1003,6 @@ function toFirstProblem(form: HTMLFormElement) {
   });
 }
 
-/**
- * Chooses the radio a person picks, already chosen or not: one that Hum's
- * suggestion filled in tells nobody of a change, and picking it is a choice.
- * Space on it arrives as a click too.
- */
-const chosen = (choose: (value: string) => void) => (e: MouseEvent) => {
-  if (e.target instanceof HTMLInputElement && e.target.type === "radio")
-    choose(e.target.value);
-};
-
 function RequestSheet({
   asker,
   request,
@@ -1352,7 +1341,8 @@ function RequestSheet({
                   key={u}
                   className="wo-urgency-row"
                   value={u}
-                  onClick={chosen(chooseUrgency)}
+                  // Also when Hum chose it already: that tells nobody of a change.
+                  onPress={() => chooseUrgency(u)}
                 >
                   <span className="wo-urgency-text">
                     <span className="wo-urgency-name">
@@ -1503,7 +1493,7 @@ function RequestSheet({
                         key={w.id}
                         className="wo-urgency-row"
                         value={w.id}
-                        onClick={chosen(setTarget)}
+                        onPress={() => setTarget(w.id)}
                       >
                         <span className="wo-urgency-text">
                           <span className="wo-urgency-name">
