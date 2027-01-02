@@ -82,6 +82,15 @@ const page = async (
 const text = async (...asks: Parameters<typeof page>) =>
   heard((await page(...asks)).drawn).join("\n");
 
+/** The kind in the open list, which has the name of a total behind it. */
+const pressKind = (drawn: Parameters<typeof press>[0], name: string) => {
+  const kind = drawn.parts.find(
+    ({ props }) => props.radio === true && props.name === name,
+  );
+  assert.ok(kind, name);
+  (kind.props.onPress as () => void)();
+};
+
 describe("the Work report on a phone", () => {
   for (const platform of platforms)
     for (const scheme of schemes)
@@ -465,6 +474,91 @@ describe("the jobs sheet", () => {
         assert.equal(focused.length, moved, "focus stays where it was put");
       });
 
+  for (const [how, left, scrollsTo, early, expected] of [
+    ["the row after it, once", 149, null, false, 100],
+    ["the title when none is left", 0, null, false, "title"],
+    ["nothing once the person scrolled", 149, 5000, false, null],
+    ["the row after it, when it is there first", 149, null, true, 100],
+    ["nothing more when a kind is pressed", 149, "kind", false, null],
+  ] as const)
+    it(`moves focus from a row that has gone to ${how}`, async () => {
+      const held = later<void>();
+      let away = false;
+      const phone = phoneWork({
+        report: (query) =>
+          ok(
+            sent(
+              reportOf(
+                asked(query),
+                away ? { asOf: "2026-12-29T13:20:00.000Z" } : undefined,
+              ),
+            ),
+          ),
+        moves: async (query) => {
+          const read = movesOf(query, away && !left ? 0 : 150);
+          if (!away) return ok(read);
+          await held.answer;
+          const moves = read.moves.filter(({ id }) => id !== jobId(99));
+          return ok({ ...read, moves });
+        },
+      });
+      const lists: Record<string, unknown>[] = [];
+      const { props, show } = await page(
+        phone,
+        ["21 to 27 Dec"],
+        { openable: new Set([jobId(99), jobId(100)]) },
+        {},
+        {
+          SheetScrollView: ({
+            children,
+            ...props
+          }: Record<string, unknown> & { children?: unknown }) => {
+            lists.push(props);
+            return children ?? null;
+          },
+        },
+      );
+      const rowAt = (drawn: Awaited<ReturnType<typeof show>>, n: number) =>
+        drawn.parts.find(({ props }) => props.key === `${jobId(n)}:0`);
+      const inside = [rowAt(await show(), 99)?.props.children].flat() as {
+        props: { onPress: () => void };
+      }[];
+      inside[0]?.props.onPress();
+      props.covered = true;
+      await show();
+      away = true;
+      focused.length = 0;
+      props.covered = false;
+      const back = await show();
+      if (early) held.come();
+      else {
+        await after(450);
+        assert.equal(focused.length, 1, "the row, as the list opens");
+        focused.length = 0;
+      }
+      if (scrollsTo === "kind") pressKind(back, "New");
+      else if (scrollsTo !== null) {
+        const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
+        onScroll({ nativeEvent: { contentOffset: { x: 0, y: scrollsTo } } });
+      }
+      held.come();
+      await show();
+      const last = await show();
+      await after(early ? 450 : 0);
+      const went = focused.map((node) => {
+        const { host } = node as { host: string };
+        const row = last.parts.find(
+          ({ path, props }) =>
+            /^[0-9a-f-]{36}:0$/.test(String(props.key)) &&
+            host.startsWith(path),
+        );
+        return row ? row.props.key : "title";
+      });
+      const wanted =
+        typeof expected === "number" ? `${jobId(expected)}:0` : expected;
+      assert.deepEqual(went, wanted === null ? [] : [wanted]);
+    });
+
   it("offers Refresh list when work changed while loading", async () => {
     const phone = phoneWork({
       moves: (query, ask) =>
@@ -758,7 +852,8 @@ describe("a press on figures that are no longer the chosen dates’", () => {
       phone.store.reload();
       await show();
       const { length } = phone.lists;
-      press(drawn, pressed);
+      if (kind) pressKind(drawn, pressed);
+      else press(drawn, pressed);
       await show();
       assert.equal(phone.lists.length, length, "it asks nothing");
       assert.equal(phone.store.jobs()?.kind, kind);

@@ -155,12 +155,23 @@ export function WorkJobsSheet({
     scroll.current?.scrollTo({ y: own.current, animated: false });
   }, []);
   const up = useRef(false);
+  /**
+   * The person scrolled the list or pressed a button in it, so focus is
+   * theirs. Nothing tells the app of a screen reader's move with no scroll.
+   */
+  const moved = useRef(false);
+  /** The row focus was put on as the list opened; null for the title. */
+  const focused = useRef<string | null>(null);
+  const latest = useRef(back);
+  useEffect(() => {
+    latest.current = back;
+  });
   useEffect(() => {
     left.current = null;
-    // Once the sheet is up: its window coming up moves the focus first. It
-    // moves only this once, as the person may have moved it since.
+    // Once the sheet is up: its window coming up moves the focus first.
     const timer = setTimeout(() => {
       up.current = true;
+      focused.current = backRow.current && latest.current;
       moveFocus(backRow.current ?? title.current);
     }, 400);
     return () => clearTimeout(timer);
@@ -189,6 +200,13 @@ export function WorkJobsSheet({
   });
   const rows = list?.rows;
   useEffect(() => {
+    // An answer after that first move can put another row in its place.
+    if (!up.current || moved.current || !rows || back === focused.current)
+      return;
+    focused.current = back;
+    moveFocus(backRow.current ?? title.current);
+  }, [back, rows]);
+  useEffect(() => {
     const was = pressed.current;
     if (!was || busy) return;
     if (was.what === "more" && !notice) {
@@ -208,6 +226,7 @@ export function WorkJobsSheet({
   }, [busy, notice, from, list, rows]);
   /** The person moved the list, so it keeps what they look at from here. */
   const look = () => {
+    moved.current = true;
     if (!busy) {
       held.current = null;
       return;
@@ -290,6 +309,7 @@ export function WorkJobsSheet({
         chosen={each === kind}
         onPress={() => {
           pressed.current = null;
+          moved.current = true;
           store.chooseKind(each, answer);
         }}
       />
@@ -301,6 +321,7 @@ export function WorkJobsSheet({
       action={sessionText("session.work-report.refreshList")}
       buttonRef={noticeButton}
       onPress={() => {
+        moved.current = true;
         store.refreshJobs();
         // The button goes with the notice, and the list starts again.
         held.current = null;
@@ -405,6 +426,7 @@ export function WorkJobsSheet({
             buttonRef={noticeButton}
             busy={busy}
             onPress={() => {
+              moved.current = true;
               pressed.current = { what: "again", y: y.current };
               store.retryJobs();
             }}
@@ -420,6 +442,7 @@ export function WorkJobsSheet({
                 busy
                   ? undefined
                   : () => {
+                      moved.current = true;
                       pressed.current = {
                         what: "more",
                         y: y.current,
