@@ -49824,7 +49824,7 @@
       "$ref": "#/components/schemas/AgentProposalView"
      },
      "effective_grant_count": {
-      "description": "Effective direct-write grant count for this proposal’s author at its site. Zero while read-only.",
+      "description": "Effective direct-write grants at this site, visible only to people who may decide the proposal.",
       "type": "number"
      },
      "earlier": {
@@ -50890,7 +50890,7 @@
       ]
      },
      "effective_grant_count": {
-      "description": "Grants that permit direct writes under site policy. Omitted when site policy leaves every grant effective.",
+      "description": "Grants that permit direct writes now. Omitted when the agent is available and site policy leaves every grant effective.",
       "type": "number"
      }
     },

@@ -881,14 +881,13 @@ function AgentRail({
           <dt>{copy.role}</dt>
           <dd>{roleText(proposal)}</dd>
         </div>
-        {proposal.agent.read_only ||
-        detail.effective_grant_count !== undefined ? (
+        {detail.effective_grant_count !== undefined ? (
           <div>
             <dt>{copy.canWrite}</dt>
             <dd>
               {proposal.agent.read_only
                 ? agentGrantCopy.readOnly
-                : agentGrantCount(detail.effective_grant_count ?? 0)}
+                : agentGrantCount(detail.effective_grant_count)}
             </dd>
           </div>
         ) : null}

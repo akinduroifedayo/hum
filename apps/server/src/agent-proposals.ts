@@ -2070,7 +2070,8 @@ export function createAgentProposalsService({
     row: ProposalRow,
     reads: readonly LaterWrite[],
   ) {
-    if (row.read_only_at) return 0;
+    if (row.read_only_at || row.live_keys === 0 || row.acts_for_ended_at)
+      return 0;
     const reviewedActions = reviewedGrantActions(row.site_id);
     const eligible = GRANT_ACTIONS.filter(
       (action) =>
@@ -5099,9 +5100,15 @@ export function createAgentProposalsService({
       }
       const [proposal, effectiveGrantCount] = await Promise.all([
         viewOf(pool, personId, row, access),
-        directGrantCount(row, reads),
+        access.mayDecide ? directGrantCount(row, reads) : undefined,
       ]);
-      return { proposal, earlier, effective_grant_count: effectiveGrantCount };
+      return {
+        proposal,
+        earlier,
+        ...(effectiveGrantCount === undefined
+          ? {}
+          : { effective_grant_count: effectiveGrantCount }),
+      };
     },
 
     async onRecord(personId, target, id, reads = []) {

@@ -183,7 +183,7 @@ function RevokeConfirm({
 /** The #51 role list: a company-level role first, then each site's roles. */
 function AgentRoles({
   agent,
-  offByRestore,
+  hideGrantCount,
   online,
   editing,
   busy,
@@ -192,7 +192,7 @@ function AgentRoles({
   onCancel,
 }: {
   agent: AgentDetail;
-  offByRestore: boolean;
+  hideGrantCount: boolean;
   online: boolean;
   editing: RoleEdit | null;
   busy: boolean;
@@ -215,7 +215,7 @@ function AgentRoles({
     online && !editing && mayMakeRoleEdit(holder, edit) ? edit : null;
   const companyEdit = open(openRoleEdit(holder, { scope: "company" }));
   const count = (siteId: string) => {
-    const text = offByRestore ? null : siteGrantCount(agent, siteId);
+    const text = hideGrantCount ? null : siteGrantCount(agent, siteId);
     return text ? <span className="agent-grant-count">{text}</span> : null;
   };
   const addEdit = agent.addable_sites[0]
@@ -590,7 +590,7 @@ export function AgentPage({
 
       <AgentRoles
         agent={agent}
-        offByRestore={byRestore}
+        hideGrantCount={byRestore || agent.keys.length === 0 || keyOff !== null}
         online={online}
         editing={page.editing}
         busy={page.busy === "roles"}

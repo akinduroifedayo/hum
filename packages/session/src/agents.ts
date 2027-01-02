@@ -89,7 +89,7 @@ export interface AgentRow {
   read_only?: boolean;
   /** Configured grants at the listed site; null unless the signed-in person is Admin there. */
   grant_count?: number | null;
-  /** Grants that permit direct writes under site policy. Omitted when site policy leaves every grant effective. */
+  /** Grants that permit direct writes now. Omitted when the agent is available and site policy leaves every grant effective. */
   effective_grant_count?: number;
 }
 

@@ -582,6 +582,7 @@ export function createAgentsService({
                 a.acts_for_id, f.name AS acts_for_name, f.access_ended_at AS acts_for_ended_at,
                 ARRAY(SELECT k.last_four FROM agent_key k
                       WHERE k.agent_id = a.id AND k.revoked_at IS NULL
+                        AND k.deleted_at IS NULL
                       ORDER BY k.created_at, k.id) AS key_endings,
                 a.read_only_at IS NOT NULL AS read_only,
                 ARRAY(SELECT g.action FROM agent_grant g
@@ -619,6 +620,10 @@ export function createAgentsService({
                       agentHolds(heldAt(target, siteId), grantNeeds(action)),
                   )
                 : null;
+            const unavailable =
+              row.read_only ||
+              row.key_endings.length === 0 ||
+              row.acts_for_ended_at !== null;
             return {
               roleless: !row.site_roles?.length && row.company_role === null,
               id: row.id,
@@ -631,11 +636,13 @@ export function createAgentsService({
               may_act: target !== undefined && mayActOn(actor, target),
               read_only: row.read_only,
               grant_count: grants?.length ?? null,
-              ...(grants && reviewedActions.length > 0
+              ...(grants && (unavailable || reviewedActions.length > 0)
                 ? {
-                    effective_grant_count: grants.filter(
-                      (action) => !reviewedActions.includes(action),
-                    ).length,
+                    effective_grant_count: unavailable
+                      ? 0
+                      : grants.filter(
+                          (action) => !reviewedActions.includes(action),
+                        ).length,
                   }
                 : {}),
             };
