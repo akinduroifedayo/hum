@@ -491,8 +491,8 @@ function formatError(
   }
 }
 
-/** The first bad part in display order, including quantities whose blank
- * name would otherwise make valuesOfDraft omit the row. */
+/** Field errors take priority over the list limit. Check even quantities
+ * whose blank name would otherwise make valuesOfDraft omit the row. */
 export function faultyParts(draft: CloseOutDraft, lists: PickLists) {
   for (const row of draft.parts) {
     const single = { ...draft, parts: [row], noParts: false };
@@ -501,11 +501,17 @@ export function faultyParts(draft: CloseOutDraft, lists: PickLists) {
       : formatError(valuesOfDraft(single), "parts_used", lists);
     if (message)
       return {
+        kind: "field" as const,
         id: row.id,
         field: message === words.quantity ? "quantity" : "name",
         message,
       };
   }
+  const { parts_used } = valuesOfDraft(draft);
+  if (
+    closeOutChangesProblem({ parts_used }, lists)?.problem === "too_many_parts"
+  )
+    return { kind: "limit" as const, message: words.tooManyParts };
   return null;
 }
 

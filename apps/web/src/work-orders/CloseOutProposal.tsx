@@ -303,6 +303,7 @@ function RowEditor({
     ),
   );
   const editor = useRef<HTMLDivElement>(null);
+  const listError = useRef<HTMLParagraphElement>(null);
   const faultyPart = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const id = `${base}-value`;
@@ -322,14 +323,16 @@ function RowEditor({
   );
 
   const check = () => {
-    const fault =
+    const issue =
       field === "parts_used" && lists ? faultyParts(working, lists) : null;
     return {
-      fault,
-      problem: fault?.message ?? rowEditProblem(field, value(), lists),
+      issue,
+      problem: issue?.message ?? rowEditProblem(field, value(), lists),
     };
   };
-  const { fault, problem } = attempt ? check() : { fault: null, problem: null };
+  const { issue, problem } = attempt ? check() : { issue: null, problem: null };
+  const fault = issue?.kind === "field" ? issue : null;
+  const overLimit = issue?.kind === "limit";
   if (attempt && !problem) setAttempt(0);
 
   // Every blocked press, even with unchanged typing, gets focus after the
@@ -337,6 +340,12 @@ function RowEditor({
   useLayoutEffect(() => {
     if (!attempt) return;
     requestAnimationFrame(() => {
+      const message = listError.current;
+      if (message) {
+        message.focus({ preventScroll: true });
+        message.scrollIntoView({ block: "center" });
+        return;
+      }
       const root = editor.current;
       const input = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
       if (!input) return;
@@ -367,11 +376,16 @@ function RowEditor({
   const which = field as PickList;
   const other = isPick && working[which]?.key === OTHER_KEY;
   const faulty = (is: boolean) =>
-    problem && is
+    problem && !overLimit && is
       ? { "aria-invalid": true, "aria-describedby": errorId }
       : undefined;
   const error = problem ? (
-    <p id={errorId} className="co-error">
+    <p
+      id={errorId}
+      className="co-error"
+      ref={overLimit ? listError : null}
+      tabIndex={overLimit ? -1 : undefined}
+    >
       {problem}
     </p>
   ) : null;

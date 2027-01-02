@@ -4942,6 +4942,7 @@ describe("a guest completes with a proposed part", () => {
     quantity: string,
     completed = false,
     field = "parts_used",
+    offered = parts(2),
   ) {
     const server = hum();
     if (completed) server.become("complete");
@@ -4964,7 +4965,7 @@ describe("a guest completes with a proposed part", () => {
           problem: leaking,
           cause: wear,
           remedy: replaced,
-          parts_used: parts(2),
+          parts_used: offered,
           follow_up: { title: "Check seal" },
         },
       },
@@ -4989,7 +4990,11 @@ describe("a guest completes with a proposed part", () => {
     line.props.onEdit();
     const editor = one(list.tree(), "RowEditor");
     let focused = 0;
-    const row = mount(editor.type, editor.props, () => ({
+    let messageFocus = 0;
+    const row = mount(editor.type, editor.props, (element) => ({
+      focus: () => {
+        if (element.props.className === "co-error") messageFocus++;
+      },
       querySelector: () => ({
         focus: () => focused++,
         scrollIntoView: () => {},
@@ -5014,6 +5019,7 @@ describe("a guest completes with a proposed part", () => {
       input,
       finish,
       focused: () => focused,
+      messageFocus: () => messageFocus,
     };
   }
 
@@ -5024,6 +5030,117 @@ describe("a guest completes with a proposed part", () => {
     assert.ok(add);
     add.props.onClick();
   }
+
+  describe("the proposal parts limit", () => {
+    async function full(blankEdges = false) {
+      const seed = Array.from({ length: 100 }, (_, i) => ({
+        name: `Seal ${i + 1}`,
+        quantity: 2,
+      }));
+      const page = await edit("5", false, "parts_used", seed);
+      const { row } = page;
+      const inputs = () =>
+        elements(row.tree()).filter((e) => e.type === "input");
+      const type = (label: string, value: string) => {
+        const input = inputs().find((e) => e.props["aria-label"] === label);
+        assert.ok(input);
+        input.props.onChange({ target: { value } });
+        row.tree();
+      };
+      const append = (name: string) => {
+        addPart(row);
+        type(words.partNameLabel(inputs().length / 2), name);
+      };
+      if (blankEdges) {
+        type(words.quantityLabel(1), "1");
+        type(words.partNameLabel(1), "");
+        append("Seal 101");
+        addPart(row);
+        row.tree();
+      }
+      const error = () =>
+        elements(row.tree()).find((e) => e.props.className === "co-error");
+      const press = async (done: boolean) => {
+        if (done) rowButton(row.tree(), words.draft.done).props.onClick();
+        else await page.guest.press(words.complete);
+        row.tree();
+        await land();
+      };
+      return { ...page, inputs, type, append, error, press };
+    }
+
+    for (const blanks of [false, true]) {
+      it(`accepts 100 named parts${blanks ? " with blank first and last rows" : ""}`, async () => {
+        const { guest, server, proposal, finish } = await full(blanks);
+        if (blanks) finish(words.draft.done);
+        await guest.press(words.complete);
+        assert.equal(server.status, "complete");
+        assert.equal((await proposal()).edits.parts_used.length, 100);
+      });
+
+      it(`targets only the list on repeated Done and Complete at 101${blanks ? " with ignored blanks" : ""}`, async () => {
+        const { server, row, inputs, error, press, append, messageFocus } =
+          await full(blanks);
+        append("Extra seal");
+        if (blanks) {
+          addPart(row);
+          row.tree();
+        }
+        const typed = inputs().map((e) => e.props.value);
+        for (const done of [true, true, false, false]) {
+          await press(done);
+          assert.equal(error()?.props.children, words.tooManyParts);
+          assert.deepEqual(
+            inputs()
+              .filter(
+                (e) => e.props["aria-invalid"] || e.props["aria-describedby"],
+              )
+              .map((e) => e.props["aria-label"]),
+            [],
+          );
+          assert.equal(error()?.props.tabIndex, -1);
+          assert.deepEqual(
+            inputs().map((e) => e.props.value),
+            typed,
+          );
+        }
+        assert.equal(messageFocus(), 4);
+        assert.equal(server.status, "in_progress");
+        assert.deepEqual(server.patches, []);
+        assert.deepEqual(server.decisions, []);
+        const remove = elements(row.tree()).find(
+          (e) => e.props["aria-label"] === words.removePart("Extra seal", 101),
+        );
+        assert.ok(remove);
+        remove.props.onClick();
+        assert.equal(error(), undefined);
+      });
+    }
+    for (const name of [false, true]) {
+      it(`prioritises a later invalid ${name ? "name" : "quantity"} over the list limit`, async () => {
+        const { type, append, press, inputs, error, row } = await full();
+        append("Extra seal");
+        const label = name ? words.partNameLabel(76) : words.quantityLabel(76);
+        type(label, name ? "X".repeat(201) : "0");
+        await press(false);
+        assert.deepEqual(
+          inputs()
+            .filter((e) => e.props["aria-invalid"])
+            .map((e) => e.props["aria-label"]),
+          [label],
+        );
+        const part = elements(row.tree()).filter(
+          (e) => e.props.className === "co-part-row",
+        )[75];
+        const message = error();
+        assert.ok(message && elements(part).includes(message));
+        type(label, name ? "Seal 76" : "5");
+        await press(false);
+        assert.equal(error()?.props.children, words.tooManyParts);
+        assert.equal(inputs().filter((e) => e.props["aria-invalid"]).length, 0);
+      });
+    }
+  });
 
   for (const done of [true, false]) {
     it(`drops an untouched blank part on ${done ? "Done" : "Complete"}`, async () => {
