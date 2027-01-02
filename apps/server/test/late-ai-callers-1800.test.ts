@@ -752,4 +752,29 @@ describe("a draft week", () => {
       await setRoles(planner, "Planner");
     }
   });
+
+  it("says AI is off, and not that its placements were rejected, when it is withheld (#1799)", async () => {
+    // Rows that Hum can't use: one names no work order here.
+    ai.reply = () => ({
+      placements: [
+        { work_order_id: id("Planner"), day: WEEK, reason: "Fits the shift." },
+      ],
+    });
+    await set({ mode: "on", features: { week_drafts: true } });
+    const weeks = createWeekDrafts({ pool: h.appPool, gateway: ai.gateway });
+    const ask = () => weeks.draft(id("Planner"), site, WEEK);
+    const used = await ask();
+    assert.ok("rejected_placements" in used && used.proposal === null);
+    assert.equal(used.reason, "all_rejected");
+    assert.equal(used.rejected_placements.total, 1);
+    for (const moment of ["afterHeaders", "afterAnswer"] as const)
+      for (const off of [
+        { mode: "off" },
+        { features: { week_drafts: false } },
+      ] as const) {
+        ai.at(moment, () => set(off));
+        assert.deepEqual(await ask(), { proposal: null, reason: "ai_off" });
+        await set({ mode: "on", features: { week_drafts: true } });
+      }
+  });
 });
