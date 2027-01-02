@@ -13,6 +13,7 @@ import {
   parseAgentProposalAnswer,
   parseAgentProposalDetail,
   parseAgentProposalQueue,
+  parseAgentProposalView,
   parseAgentWithKey,
   parseAgentWrittenAnswer,
   parseRecordProposals,
@@ -24,6 +25,7 @@ import { createApp } from "../src/app.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
   callHeaders,
+  closeOutRuleAt,
   noCloseOutRequired,
   readyToSchedule,
   type SyncHarness,
@@ -904,6 +906,151 @@ describe("work order status from a key (#1474)", () => {
           [id],
         )
       ).rowCount;
+
+    it(`#1804 ${via}: refreshes an automatic-close proposal and checks its outcome across both policy switches`, async (t) => {
+      const settings = await h.pool.query(
+        "SELECT 1 FROM site_closeout_setting WHERE site_id=$1",
+        [north],
+      );
+      if (!settings.rowCount) await noCloseOutRequired(h.pool, north);
+      const automatic = (close: boolean) =>
+        closeOutRuleAt(h.pool, north, "corrective", {
+          required: [],
+          close_automatically: close,
+        });
+      await automatic(true);
+      t.after(async () => {
+        review = false;
+        await automatic(false);
+      });
+      const working = async () => {
+        const id = await order();
+        const command = (kind: string, from: string) =>
+          call(as("Priya"), "POST", `/api/work-orders/${id}/${kind}`, { from });
+        assert.equal((await command("plan", "approved")).status, 200);
+        await readyToSchedule(h.pool, h.admin, id);
+        assert.equal((await command("schedule", "planned")).status, 200);
+        assert.equal((await command("start", "scheduled")).status, 200);
+        return id;
+      };
+      await grant("Shift Log", grantMove, false);
+      const oldDecision = await working();
+      const oldAnswer = await sendMove(oldDecision, "complete", {
+        ...why,
+        from: "in_progress",
+      });
+      const oldProposal = parseAgentProposalAnswer(oldAnswer.body).proposal.id;
+      assert.equal((await confirm(oldProposal, {}, "Priya")).status, 200);
+      review = true;
+      await pastUndo();
+      assert.equal(await status(oldDecision), "in_progress");
+      assert.equal(
+        (await view(oldProposal, "Priya")).move?.expected_status,
+        "closed",
+      );
+      review = false;
+
+      const legacy = await working();
+      const asked = await sendMove(legacy, "complete", {
+        ...why,
+        from: "in_progress",
+      });
+      const pending = parseAgentProposalAnswer(asked.body).proposal.id;
+      const destination = (proposal: Awaited<ReturnType<typeof view>>) =>
+        proposal.rows.find((field) => field.field === "status")?.proposed.value;
+      assert.equal(destination(await view(pending, "Priya")), "complete");
+
+      review = true;
+      const changes = (await audit(legacy)).length;
+      const stale = await confirm(pending, {}, "Priya");
+      assert.equal(stale.status, 409);
+      assert.equal(stale.body?.error, "proposal_changed");
+      const refreshed = parseAgentProposalView(stale.body?.proposal);
+      assert.equal(destination(refreshed), "closed");
+      assert.equal(refreshed.move?.expected_status, "closed");
+      assert.ok(refreshed.move?.targets.includes("closed"));
+      assert.ok(!refreshed.move?.targets.includes("complete"));
+
+      assert.equal(
+        (
+          await confirm(
+            pending,
+            { expected_status: refreshed.move?.expected_status },
+            "Priya",
+          )
+        ).status,
+        200,
+      );
+      review = false;
+      await automatic(false);
+      await pastUndo();
+      assert.equal(await status(legacy), "in_progress");
+      assert.equal((await audit(legacy)).length, changes);
+      assert.equal((await view(pending, "Priya")).state, "waiting");
+
+      review = true;
+      assert.equal(destination(await view(pending, "Priya")), "complete");
+      await automatic(true);
+      // Stale Complete would now close. The conflict gives a usable fresh card.
+      const drift = await confirm(
+        pending,
+        { expected_status: "complete" },
+        "Priya",
+      );
+      assert.equal(drift.body?.error, "proposal_changed");
+      assert.equal(await status(legacy), "in_progress");
+      const current = parseAgentProposalView(drift.body?.proposal);
+      assert.equal(
+        (
+          await confirm(
+            pending,
+            { expected_status: current.move?.expected_status },
+            "Priya",
+          )
+        ).status,
+        200,
+      );
+      await pastUndo();
+      assert.equal(await status(legacy), "closed");
+      assert.equal((await audit(legacy)).length, changes + 2);
+
+      const revised = await working();
+      const hold = await sendMove(revised, "hold", {
+        ...compatible,
+        from: "in_progress",
+        reason_key: "parts",
+      });
+      const revise = parseAgentProposalAnswer(hold.body).proposal.id;
+      const editor = await view(revise, "Priya");
+      assert.ok(editor.move?.targets.includes("closed"));
+      assert.ok(!editor.move?.targets.includes("complete"));
+      assert.equal(
+        (await confirm(revise, { edits: { status: "complete" } }, "Priya")).body
+          ?.error,
+        "proposal_changed",
+      );
+      review = false;
+      assert.equal(
+        (
+          await confirm(
+            revise,
+            {
+              edits: { status: "closed" },
+              expected_status: "closed",
+            },
+            "Priya",
+          )
+        ).status,
+        200,
+      );
+      await pastUndo();
+      assert.equal(await status(revised), "closed");
+      const done = await view(revise, "Priya");
+      assert.equal(
+        done.rows.find((field) => field.field === "status")?.saved?.value,
+        "closed",
+      );
+    });
 
     it(`#1804 ${via}: reviews all ten moves once despite the existing status grant`, async (t) => {
       review = true;

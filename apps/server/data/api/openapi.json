@@ -50430,6 +50430,23 @@
        "blocked_code": {
         "type": "string"
        },
+       "exact": {
+        "type": "boolean"
+       },
+       "expected_status": {
+        "type": "string",
+        "enum": [
+         "cancelled",
+         "closed",
+         "complete",
+         "in_progress",
+         "on_hold",
+         "planned",
+         "requested",
+         "scheduled",
+         "to_plan"
+        ]
+       },
        "returned": {
         "type": [
          "null",

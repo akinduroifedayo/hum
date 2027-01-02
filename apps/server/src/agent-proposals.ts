@@ -58,6 +58,7 @@ import {
   locationNameProblem,
   locationProposalFields,
   type MeterFlag,
+  moveFrom,
   type NewAsset,
   type NewLocation,
   optionalText,
@@ -1206,14 +1207,27 @@ export async function proposalReadable(
   return "error" in reader ? reader.error : "readable";
 }
 
+/** Reviewed proposals keep their exact outcome even if the site turns review off. */
+function hasExactMove(values: StoredValues): boolean {
+  return (
+    values.exact_move !== undefined ||
+    (values.move === "complete" && values.status === "closed")
+  );
+}
+
 /** One proposal as the person reads it; they may read the record (or, for a create, decide it). */
 async function proposalView(
   db: Db,
   personId: string,
   stored: ProposalRow,
   access: Access,
+  exactMove: boolean,
 ): Promise<AgentProposalView> {
   const row = asShown(stored);
+  const move =
+    row.kind === "status_move"
+      ? await moveView(db, row, personId, access, exactMove)
+      : null;
   const fields = fieldsOf(row);
   const current = await currentOf(db, row);
   const decision = row.decision;
@@ -1257,7 +1271,12 @@ async function proposalView(
       base,
       now:
         current && !written ? await show(current.values[field], "now") : base,
-      proposed: await show(row.proposed[field], "proposed"),
+      proposed: await show(
+        field === "status"
+          ? (move?.expected_status ?? row.proposed[field])
+          : row.proposed[field],
+        "proposed",
+      ),
       changed_since: changed,
       saved: shown ? await show(decision.values[field], "saved") : null,
       outcome: shown ? (decision.outcomes[field] ?? null) : null,
@@ -1337,8 +1356,8 @@ async function proposalView(
     ...(isCommentProposal(row.kind)
       ? await commentView(db, row, access, mine)
       : {}),
-    ...(row.kind === "status_move"
-      ? { move: await moveView(db, row, personId, access) }
+    ...(move
+      ? { move }
       : row.returned_as
         ? { returned_as: row.returned_as }
         : {}),
@@ -1350,9 +1369,10 @@ async function moveView(
   row: ProposalRow,
   person: string,
   access: Access,
-) {
+  exact: boolean,
+): Promise<NonNullable<AgentProposalView["move"]>> {
   const id = row.work_order_id as string;
-  const { targets, reasons } = await moveOptions(
+  const { targets, reasons, from } = await moveOptions(
     db,
     id,
     person,
@@ -1361,27 +1381,36 @@ async function moveView(
   );
   const message = (error: string) =>
     String(shapeKeyError(409, { error }).message);
-  let blockedCode: string | null = null;
-  if (row.status === "waiting" && !row.pending && access.mayDecide) {
+  const preview = (move: StatusMove) => {
     const check = (tx: ActorTx) =>
       dryRun(tx, () =>
-        runMove(
-          tx,
-          id,
-          storedMove(row.proposed),
-          Date.now,
-          undefined,
-          row.agent_id,
-        ),
+        runMove(tx, id, move, Date.now, undefined, row.agent_id),
       );
-    const tried =
-      "release" in db
-        ? await check({ client: db, actor: person })
-        : await withActor(db, person, check);
+    return "release" in db
+      ? check({ client: db, actor: person })
+      : withActor(db, person, check);
+  };
+  let blockedCode: string | null = null;
+  let expected: WorkOrderStatus | undefined;
+  let completeTo: WorkOrderStatus | undefined;
+  if (row.status === "waiting" && !row.pending && access.mayDecide) {
+    const move = storedMove(row.proposed);
+    const tried = await preview(move);
     if ("error" in tried) blockedCode = tried.error;
+    else if (exact) expected = tried.row.status;
+    // The editor lists outcomes. The command behind Closed from In progress
+    // is still Complete, and therefore uses Complete's role and gates.
+    if (exact && targets.includes("complete")) {
+      const complete = moveFrom(from, "complete", "");
+      if (complete) {
+        const tested =
+          move.kind === "complete" ? tried : await preview(complete);
+        if (!("error" in tested)) completeTo = tested.row.status;
+      }
+    }
   }
   return {
-    targets,
+    targets: targets.map((to) => (to === "complete" ? (completeTo ?? to) : to)),
     reasons: reasons.map((r) => ({
       key: r.key,
       name: r.name,
@@ -1389,6 +1418,8 @@ async function moveView(
     })),
     blocked: blockedCode ? message(blockedCode) : null,
     ...(blockedCode ? { blocked_code: blockedCode } : {}),
+    ...(exact ? { exact: true } : {}),
+    ...(expected !== undefined ? { expected_status: expected } : {}),
     returned: row.returned_as ? message(row.returned_as) : null,
   };
 }
@@ -2082,7 +2113,11 @@ export function createAgentProposalsService({
     row: ProposalRow,
     access: Access,
   ): Promise<AgentProposalView> {
-    const view = await proposalView(db, personId, row, access);
+    const exact =
+      row.kind === "status_move" &&
+      (reviewed("work_order_status", row.site_id) ||
+        hasExactMove(row.proposed));
+    const view = await proposalView(db, personId, row, access, exact);
     if (view.undo_until && !view.final && row.pending) {
       // Sample after rendering. Include transit, but never add the paused interval.
       view.undo_remaining_ms = undoLeft(
@@ -3633,8 +3668,7 @@ export function createAgentProposalsService({
         review ? order.site_id : null,
       );
       if (source) return source;
-      const proposed = moveValues(move, tried.row.status);
-      if (review) proposed.status = tried.row.status;
+      const proposed = moveValues(move, tried.row.status, review);
       const action = proposed.action;
       if (order.status !== proposed.from)
         return { error: "work_order_status_changed" } as const;
@@ -3684,9 +3718,21 @@ export function createAgentProposalsService({
     access: Access,
     body: AgentProposalConfirm,
   ) {
-    if (body.choices || body.urgency || body.priority)
+    if (
+      body.choices ||
+      body.urgency ||
+      body.priority ||
+      body.mentions ||
+      (body.edits &&
+        body.expected_status !== undefined &&
+        body.edits.status !== body.expected_status)
+    )
       throw new Refused({ error: "bad_request" });
     const id = row.work_order_id as string;
+    const exact =
+      reviewed("work_order_status", row.site_id) ||
+      hasExactMove(row.proposed) ||
+      body.expected_status !== undefined;
     const move = body.edits
       ? await editedMove(
           tx.client,
@@ -3695,6 +3741,7 @@ export function createAgentProposalsService({
           access.held,
           row.agent_id,
           body.edits,
+          exact,
         )
       : storedMove(row.proposed);
     if (!move) throw new Refused({ error: "bad_request" });
@@ -3706,17 +3753,20 @@ export function createAgentProposalsService({
         error: "proposal_changed",
         proposal: await viewOf(tx.client, tx.actor, row, access),
       });
-    const review = reviewed("work_order_status", row.site_id);
     const tried = await dryRun(tx, () =>
       runMove(tx, id, move, now, versions.status, row.agent_id),
     );
     if ("error" in tried) throw new Refused(tried);
-    const values = moveValues(move, tried.row.status);
-    if (review) {
-      if (!body.edits && tried.row.status !== row.proposed.status)
-        throw new Refused({ error: "work_order_status_changed" });
-      values.status = tried.row.status;
-    }
+    const values = moveValues(move, tried.row.status, exact);
+    if (
+      exact &&
+      values.status !==
+        (body.edits?.status ?? body.expected_status ?? row.proposed.status)
+    )
+      throw new Refused({
+        error: "proposal_changed",
+        proposal: await viewOf(tx.client, tx.actor, row, access),
+      });
     await actAs(tx, access.held, values.action);
     const decision: Decision = {
       values,
@@ -4673,7 +4723,9 @@ export function createAgentProposalsService({
       if (row.kind === "status_move") {
         const decision = row.decision as Decision;
         let reason = "role_refused";
-        const review = reviewed("work_order_status", row.site_id);
+        const exact =
+          reviewed("work_order_status", row.site_id) ||
+          hasExactMove(decision.values);
         const done = holds
           ? await attempt<{ row: WorkOrderRow }>(tx, async () => {
               const saved = await runMove(
@@ -4685,7 +4737,7 @@ export function createAgentProposalsService({
                 row.agent_id,
               );
               if ("error" in saved) reason = saved.error;
-              else if (review && saved.row.status !== decision.values.status) {
+              else if (exact && saved.row.status !== decision.values.status) {
                 reason = "work_order_status_changed";
                 return { error: reason };
               }
@@ -5018,6 +5070,8 @@ export function createAgentProposalsService({
         const { row, access } = await lockFor(tx, personId, id, reads);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
+        if (row.kind !== "status_move" && body.expected_status !== undefined)
+          throw new Refused({ error: "bad_request" });
         switch (row.kind) {
           case "create":
             return confirmCreate(tx, personId, row, access, body);

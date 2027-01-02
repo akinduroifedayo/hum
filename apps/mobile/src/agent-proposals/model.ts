@@ -1336,6 +1336,10 @@ export function confirmBody(
   // Hum reads an edited move whole, and takes no field's choice for one.
   if (view.move) {
     if (Object.keys(pick.edits).length > 0) body.edits = pick.edits;
+    if (view.move.exact)
+      body.expected_status = isWorkOrderStatus(pick.edits.status)
+        ? pick.edits.status
+        : view.move.expected_status;
     return body;
   }
   const edits = changedEdits(view, pick.edits);

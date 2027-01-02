@@ -2,7 +2,7 @@ import {
   type AgentProposalField,
   type AgentProposalView,
   proposalFieldLabel,
-  workOrderStatusLabels,
+  proposalMoveTargetLabel,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -58,7 +58,7 @@ export function MoveEdit({
         placeholder={blockCopy.chooseStatus}
         options={(view.move?.targets ?? []).map((to) => ({
           value: to,
-          label: workOrderStatusLabels[to],
+          label: proposalMoveTargetLabel(view, to),
         }))}
         disabled={busy}
         onChange={(status) => {

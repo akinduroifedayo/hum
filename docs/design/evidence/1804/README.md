@@ -43,3 +43,11 @@ iOS was not captured because this Cloud machine runs Linux and has no iOS Simula
 ## Sync model
 
 `node .agents/skills/verify-sync-model/scripts/check.mjs --touches origin/main` reported no covered source changes. The reviewed path calls the existing work-order commands and applies the review decision before those commands run. Offline sync, media and PM state transitions remain as modelled.
+
+## Automatic-close correction
+
+In the reviewed editor, **Complete and close** means Hum runs the ordinary Complete command and its automatic-close checks. The Planner saw this outcome before choosing **Save and confirm** on corrective order WO-0007. The order remained In progress during Undo. A read-only database readback after finalization found the order Closed and the proposal confirmed with Closed recorded as the outcome. [Web preview](Automatic-close-revision.png) · [accessibility tree](Automatic-close-revision.txt) · [readback](automatic-close.json)
+
+For reviewer replay, enable automatic close for corrective work in the scratch site's close-out settings and set the required fields list to empty. As the Planner, start a corrective work order and open an outside agent's Hold proposal on it. Edit the status to **Complete and close**. Confirm, then verify In progress during Undo and Closed after the decision is applied. For a pending legacy Complete proposal, enable outside-write review and reload the same card to see Closed as the expected outcome. A change in that outcome before Confirm requires a fresh look. A change during Undo returns the decision to review without applying the transition.
+
+The new capture shows the revised outcome on Web. The original matched images show the planning flow. The equivalent editor label on iOS and Android still needs native captures and independent visual receipts.

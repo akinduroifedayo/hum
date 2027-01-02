@@ -585,6 +585,14 @@ export function confirmBody(
   if (view.move)
     return {
       seen: view.seen,
+      ...(view.move.exact
+        ? {
+            expected_status:
+              pick.drafts && isWorkOrderStatus(pick.drafts.status)
+                ? pick.drafts.status
+                : view.move.expected_status,
+          }
+        : {}),
       ...(pick.drafts ? { edits: moveEdits(view, pick.drafts) } : {}),
     };
   const edits = pick.drafts ? editsOf(view, pick.drafts) : {};

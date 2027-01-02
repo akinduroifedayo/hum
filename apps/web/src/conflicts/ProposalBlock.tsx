@@ -15,6 +15,7 @@ import {
   pausedLine,
   priorities,
   proposalFieldLabel,
+  proposalMoveTargetLabel,
   proposalNeedsUrgency,
   proposedLine,
   siteClock,
@@ -25,7 +26,6 @@ import {
   urgencyLabels,
   type WorkOrder,
   type WorkOrdersView,
-  workOrderStatusLabels,
   workTypeLabels,
   workTypes,
 } from "@hum/session";
@@ -687,7 +687,7 @@ export function ProposalBlock({
               <option value="">{t("web.statusMove.choose")}</option>
               {view.move.targets.map((to) => (
                 <option key={to} value={to}>
-                  {workOrderStatusLabels[to]}
+                  {proposalMoveTargetLabel(view, to)}
                 </option>
               ))}
             </Select>

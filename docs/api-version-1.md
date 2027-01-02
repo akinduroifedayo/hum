@@ -182,6 +182,7 @@ On a status proposal, `move.blocked` gives the current reason Confirm is unavail
 | `agent_read_only` | This agent is read-only, so it makes no new changes or proposals. Reads still work. |
 | `role_refused` | This agent’s role can’t make this change at this site. |
 | `reason_required` | Every proposal must say why. Send a reason. |
+| `proposal_client_required` | HTTP 406. After a site opts into outside work-order review, send `accept_proposal: true` only if your client can handle a pending proposal. A client that omits this signal or sends false gets this refusal without a write. |
 | `override_not_allowed` | A new work order can’t carry a priority override. Propose the override on the work order once it exists. |
 | `source_refused` | A source isn’t a record you can read. |
 | `bad_request` | Hum couldn’t read this request. Check its fields and send it again. |

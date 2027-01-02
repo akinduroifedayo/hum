@@ -31,6 +31,7 @@ import {
   type ReasonProblem,
   type WorkOrderStatus,
   workOrderStatuses,
+  workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
 import {
   isPriority,
@@ -569,6 +570,8 @@ export interface AgentProposalView {
     reasons: { key: string; name: string; active: boolean }[];
     blocked: string | null;
     blocked_code?: string;
+    exact?: boolean;
+    expected_status?: WorkOrderStatus;
     returned: string | null;
   };
   id: string;
@@ -714,7 +717,20 @@ export interface AgentProposalAnswer {
 }
 
 /** The body of a confirm. */
+export function proposalMoveTargetLabel(
+  view: AgentProposalView,
+  target: WorkOrderStatus,
+): string {
+  return view.move?.exact &&
+    view.record?.status === "in_progress" &&
+    target === "closed"
+    ? t("session.agentProposals.completeAndClose")
+    : workOrderStatusLabels[target];
+}
+
 export interface AgentProposalConfirm {
+  /** The outcome shown for a reviewed status move. */
+  expected_status?: WorkOrderStatus;
   /** The `seen` of the view the person decided on. */
   seen: Record<string, number>;
   /** Values the person changed, by field. */
@@ -1531,6 +1547,7 @@ export function parseConfirmRequest(
   if (!isObject(body)) return null;
   const allowed = [
     "seen",
+    "expected_status",
     "edits",
     "choices",
     "urgency",
@@ -1541,6 +1558,10 @@ export function parseConfirmRequest(
   const seen = versions(body.seen);
   if (!seen) return null;
   const out: AgentProposalConfirm = { seen };
+  if (body.expected_status !== undefined) {
+    if (!isWorkOrderStatus(body.expected_status)) return null;
+    out.expected_status = body.expected_status;
+  }
   if (body.edits !== undefined) {
     if (!isObject(body.edits)) return null;
     const edits: AgentProposalConfirm["edits"] = {};
@@ -1958,6 +1979,10 @@ function readMove(value: unknown, path: string) {
     ...(m.blocked_code === undefined
       ? {}
       : { blocked_code: str(m.blocked_code, path) }),
+    ...(m.exact === undefined ? {} : { exact: bool(m.exact, path) }),
+    ...(m.expected_status === undefined
+      ? {}
+      : { expected_status: oneOf(m.expected_status, workOrderStatuses, path) }),
     returned: nullable(m.returned, (v) => str(v, path)),
   };
 }

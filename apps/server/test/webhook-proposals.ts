@@ -101,6 +101,7 @@ export async function everyKindOfProposal(
   return {
     create: await ask(null, null, "POST", `${at}/work-orders`, {
       ...work,
+      accept_proposal: true,
       title: "Replace the gearbox",
       urgency: "normal",
     }),
@@ -110,6 +111,7 @@ export async function everyKindOfProposal(
       "PATCH",
       `/api/work-orders/${order}`,
       {
+        accept_proposal: true,
         estimated_hours: 7,
       },
     ),
@@ -118,7 +120,7 @@ export async function everyKindOfProposal(
       order,
       "POST",
       `/api/work-orders/${order}/priority`,
-      { from: priority, to: priority === 2 ? 3 : 2 },
+      { accept_proposal: true, from: priority, to: priority === 2 ? 3 : 2 },
     ),
     asset_create: await ask(null, null, "POST", `${at}/assets`, {
       id: randomUUID(),
@@ -180,7 +182,7 @@ export async function everyKindOfProposal(
       order,
       "POST",
       `/api/work-orders/${order}/plan`,
-      { from: "to_plan" },
+      { accept_proposal: true, from: "to_plan" },
     ),
     request_create: await ask(null, null, "POST", `${at}/requests`, {
       asset_id: asset,

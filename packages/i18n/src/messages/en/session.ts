@@ -2831,6 +2831,7 @@ export const session = {
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":
     "Your report file couldn't be made",
+  "session.agentProposals.completeAndClose": "Complete and close",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",
