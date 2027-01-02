@@ -85,6 +85,7 @@ import {
   createOrganisationLogos,
   type OrganisationLogos,
 } from "./organisation-logos.ts";
+import { createOutsideWritePreview } from "./outside-write-preview.ts";
 import { createPartMovementsService } from "./part-movements.ts";
 import { createPartTransfersService } from "./part-transfers.ts";
 import { createPartsService } from "./parts.ts";
@@ -627,6 +628,7 @@ const services = databaseUrl
       machineFeeds: createMachineFeeds({ pool }),
       machineIngest: createMachineIngest({ pool }),
       push,
+      outsideWritePreview: createOutsideWritePreview({ pool }),
       agents: createAgentsService({
         pool,
         callsPerMinute: agentCallsPerMinute,

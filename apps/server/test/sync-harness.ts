@@ -68,6 +68,7 @@ import { createNameplateService } from "../src/nameplate.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
 import { createOpeningBalancesService } from "../src/opening-balances.ts";
+import { createOutsideWritePreview } from "../src/outside-write-preview.ts";
 import { createPartMovementsService } from "../src/part-movements.ts";
 import { createPartTransfersService } from "../src/part-transfers.ts";
 import { createPartsService } from "../src/parts.ts";
@@ -279,6 +280,7 @@ export function services(
     people: createPeopleService({ pool, auth }),
     agents: createAgentsService({ pool }),
     agentProposals: createAgentProposalsService({ pool, now }),
+    outsideWritePreview: createOutsideWritePreview({ pool, now }),
     machineFeeds: createMachineFeeds({ pool }),
     machineIngest: createMachineIngest({ pool }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),

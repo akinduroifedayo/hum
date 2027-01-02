@@ -1983,4 +1983,30 @@ export const server = {
     "Similar work took {time} and cost {cost}.",
   "server.approvalBrief.took": "Similar work took {time}.",
   "server.approvalBrief.cost": "Similar work cost {cost}.",
+  "server.outsideWrites.about":
+    "What would change at this site if every write by an outside program waited for a person. This is a preview: it changed nothing, and nothing has been switched. Agents and keys are shown by their Hum IDs. An Admin of this site can look one up with GET /api/agents/ and the agent’s ID.",
+  "server.outsideWrites.notice":
+    "Hum has not given the 90 days’ notice for this change, and the 90 days have not started.",
+  "server.outsideWrites.keys":
+    "Every key counts as uncertain origin, an integration’s too, because Hum can’t verify a fixed integration yet.",
+  "server.outsideWrites.destinations":
+    "Hum doesn’t record where an outside program runs or where it sends what it reads. This preview sends nothing anywhere.",
+  "server.outsideWrites.usage":
+    "Hum doesn’t estimate future writes, review time or which clients understand a waiting proposal. Recorded writes are those in this site’s audit trail.",
+  "server.outsideWrites.restrictions":
+    "Roles, approval rules, read-only and safety rules keep applying as they do today. A grant without effect stays without effect.",
+  "server.outsideWrites.note.granted":
+    "With every grant the change needs, it is saved at once today. After the move it waits for a person. A client that can’t handle a waiting proposal gets an error and nothing is written; that error isn’t designed yet.",
+  "server.outsideWrites.note.alwaysWaits":
+    "Nothing changes: this always waits for a person today, under any grant.",
+  "server.outsideWrites.note.withdrawal":
+    "Needs no grant, so it also affects agents that have none. Today an agent’s own comment is withdrawn at once. After the move the comment stays visible until a person approves. A read-only agent is already refused.",
+  "server.outsideWrites.note.trustedAction":
+    "Not settled: the plan asks for a trusted action by a person, but not what a key will be answered.",
+  "server.outsideWrites.note.machine":
+    "Not settled: it depends on how Hum will verify fixed integrations.",
+  "server.outsideWrites.note.syncPull":
+    "Nothing changes: it sends records the key’s roles may read.",
+  "server.outsideWrites.note.mcp":
+    "Nothing changes here: each tool call inside it is judged as its own call in this list.",
 } as const satisfies Catalog;

@@ -19,6 +19,7 @@
     "build": "pnpm --filter @hum/server --filter @hum/web run build",
     "eval:site": "node --no-warnings apps/server/test/evaluation/cli.ts",
     "eval:held-out": "node --no-warnings apps/server/test/evaluation/held-out/cli.ts",
+    "eval:costs": "node --no-warnings apps/server/test/cost-simulation/cli.ts",
     "test:apps": "pnpm --workspace-concurrency=1 --filter \"./apps/*\" --filter \"./packages/*\" run test",
     "db:migrate": "pnpm --filter @hum/db run migrate",
     "db:check": "pnpm --filter @hum/db run check:schema",

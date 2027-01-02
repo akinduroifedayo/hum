@@ -10,10 +10,13 @@ import {
   type HeldPm,
   liveCrews,
   liveShifts,
+  NONE_REJECTED,
   type Proposal,
   placementProblem,
   previewPlacement,
   proposeWeekDraft,
+  type RejectedPlacements,
+  rejectedLeftReason,
   type SiteCrew,
   type SiteShift,
   unmetChecks,
@@ -48,12 +51,16 @@ export type DraftState =
   | { kind: "preparing" }
   | { kind: "nothing" }
   | { kind: "failed" }
+  /** Hum answered, but no placement in it could be used (#1799). */
+  | { kind: "rejected"; rejected: RejectedPlacements }
   | {
       kind: "open";
       proposal: Proposal;
       left: readonly string[];
       /** PMs Hum left in the backlog, and why (#533). */
       held: readonly HeldPm[];
+      /** Rows of the draft Hum couldn't use, and why (#1799). */
+      rejected: RejectedPlacements;
       /** The Planner changed a placement, so Cancel asks first. */
       edited: boolean;
       editor: DraftEditor | null;
@@ -73,8 +80,10 @@ export type DraftAction =
       type: "drafted";
       placements: DraftPlacement[];
       held: readonly HeldPm[];
+      rejected?: RejectedPlacements;
       ctx: WeekDraftContext;
     }
+  | { type: "allRejected"; rejected: RejectedPlacements }
   | { type: "failed" }
   /** Stop drafting, dismiss a row, discard the draft, or finish after confirm. */
   | { type: "close" }
@@ -113,7 +122,9 @@ export function draftReducer(
         ...action.ctx,
         placements: action.placements,
       });
+      const rejected = action.rejected ?? NONE_REJECTED;
       if (
+        rejected.total === 0 &&
         proposal.rows.length === 0 &&
         !proposal.leftInBacklog.some((order) => order.status === "planned")
       )
@@ -122,6 +133,7 @@ export function draftReducer(
         kind: "open",
         proposal,
         held: action.held,
+        rejected,
         left: [],
         edited: false,
         editor: null,
@@ -135,6 +147,10 @@ export function draftReducer(
     }
     case "failed":
       return state.kind === "preparing" ? { kind: "failed" } : state;
+    case "allRejected":
+      return state.kind === "preparing"
+        ? { kind: "rejected", rejected: action.rejected }
+        : state;
     case "close":
       return idleDraft;
   }
@@ -344,6 +360,8 @@ export function draftSheetOf(
             held.reason.kind === "no_forecast" ? "no-forecast" : "pm-schedule",
           reason: weekPmHoldText(held.reason),
         };
+      const rejected = rejectedLeftReason(state.rejected, order.id);
+      if (rejected) return { order, icon: "warning", reason: rejected };
       const unmet = unmetChecks(order.readiness);
       return unmet.length > 0
         ? {

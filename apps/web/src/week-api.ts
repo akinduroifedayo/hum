@@ -1,5 +1,6 @@
 import {
   type DraftPlacement,
+  draftPlacementOf,
   type HeldPm,
   heldPmsOf,
   isClock,
@@ -8,6 +9,8 @@ import {
   type PmRecoverySuggestion,
   parsePmRecoverySuggestion,
   plannerWeekLockOf,
+  type RejectedPlacements,
+  rejectedPlacementsOf,
   SessionViewError,
   type WeekBaseline,
   type WeekConflicts,
@@ -17,7 +20,6 @@ import {
   type WeekScheduleChange,
   weekBaselineOf,
   weekConflictsAnswerOf,
-  weekDraftOf,
   weekLockEventOf,
   weekPmsAnswerOf,
   weekScheduleChangeOf,
@@ -64,8 +66,18 @@ export type WeekResult<T> = api.Result<T, WeekError>;
 
 /** Hum's draft: the placements it proposed and the PMs it held, or why there is none. */
 export type DraftAnswer =
-  | { placements: DraftPlacement[]; held_pms: HeldPm[] }
-  | { placements: null; reason: "ai_off" | "unavailable" };
+  | {
+      placements: DraftPlacement[];
+      held_pms: HeldPm[];
+      /** Rows of the provider's answer Hum couldn't use (#1799). */
+      rejected: RejectedPlacements;
+    }
+  | { placements: null; reason: "ai_off" | "unavailable" }
+  | {
+      placements: null;
+      reason: "all_rejected";
+      rejected: RejectedPlacements;
+    };
 
 export interface WeekApi {
   week(siteId: string, weekStart: string): Promise<WeekResult<WeekView>>;
@@ -221,6 +233,10 @@ function weekViewOf(body: unknown): WeekView {
 /** The proposal's rows as placements: the page previews them again on its own week. */
 function draftAnswerOf(body: unknown): DraftAnswer {
   if (!isObject(body)) throw new SessionViewError("answer is not a draft");
+  const rejected = rejectedPlacementsOf(body.rejected_placements);
+  if (!rejected) throw new SessionViewError("answer is not a draft");
+  if (body.proposal === null && body.reason === "all_rejected")
+    return { placements: null, reason: "all_rejected", rejected };
   if (body.proposal === null)
     return {
       placements: null,
@@ -232,17 +248,13 @@ function draftAnswerOf(body: unknown): DraftAnswer {
   const placements = proposal.rows.map((row) => {
     if (!isObject(row) || !isObject(row.order))
       throw new SessionViewError("answer is not a draft row");
-    const placement = weekDraftOf({
-      placements: [
-        {
-          work_order_id: row.order.id,
-          day: row.day,
-          shift_id: row.shift_id,
-          crew_id: row.crew_id,
-          reason: row.reason,
-        },
-      ],
-    })?.[0];
+    const placement = draftPlacementOf({
+      work_order_id: row.order.id,
+      day: row.day,
+      shift_id: row.shift_id,
+      crew_id: row.crew_id,
+      reason: row.reason,
+    });
     const { lead_id, start_time } = row;
     if (
       !placement ||
@@ -254,7 +266,7 @@ function draftAnswerOf(body: unknown): DraftAnswer {
   });
   const held_pms = heldPmsOf(body.held_pms);
   if (!held_pms) throw new SessionViewError("answer is not a draft");
-  return { placements, held_pms };
+  return { placements, held_pms, rejected };
 }
 
 function confirmedOf(body: unknown): DraftConfirmed {

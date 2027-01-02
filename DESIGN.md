@@ -5699,6 +5699,9 @@ States:
   - On iOS it sits above the tab bar. On Android it is a Snackbar.
   - It is announced politely to screen readers. The backlog count updates.
 - **Failure (D5):** the Proposal row shows `Draft failed` in redline with its icon, `Nothing changed on the week, and planning by hand still works.`, `Try again` and `Dismiss`.
+- **Rows Hum can't use (#1799):** each rejected row of the draft is named by its work order, or by `Row 3 of Hum’s draft` when its ID matches none at the site, with one reason.
+  - Some usable: the sheet opens with `Placements not used · 2` above `Placements`, in the rows of `Left in the backlog` with the warning triangle. It lists 10, then `4 more couldn’t be used.` The same work under `Left in the backlog` reads `Placement not used · Day outside this week`.
+  - None usable: the failure row, with `Draft couldn’t be used` and `None of the 3 placements Hum drafted could be used. Nothing changed on the week, and planning by hand still works.` It is never `Nothing to draft`.
 - **Cancel:** discards the draft. If the planner edited a placement, first ask `Discard your edits to this draft?` (`Keep editing` / `Discard`).
 - **AI off (D6):** no button and no Proposal row.
 

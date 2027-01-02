@@ -112,6 +112,7 @@ const everyService: Record<keyof Services, never> = {
   firstWeekSuggestions: unused,
   imports: unused,
   agentProposals: unused,
+  outsideWritePreview: unused,
   restoreSetup: unused,
 };
 
@@ -205,6 +206,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /^\/api\/sites\/:siteId\/off-since-restore$/,
     "what an Admin has to switch on again after a restore",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/outside-write-preview$/,
+    "which outside programs' writes would move to review, for the Admin who decides it",
   ],
   [
     /^\/api\/assets\/:id\/downtime$/,
