@@ -755,8 +755,8 @@ const gapKeys: Record<PmDraftPlanKey, () => [manual: string, words: string]> = {
     t("session.pm-draft-review.gap.words.mode"),
   ],
   interval_days: () => [
-    t("session.pm-draft-review.gap.manual.interval_days"),
-    t("session.pm-draft-review.gap.words.interval_days"),
+    t("session.pm-draft-review.gap.manual.interval_unverified"),
+    t("session.pm-draft-review.gap.words.interval_unverified"),
   ],
   lead_days: () => [
     t("session.pm-draft-review.gap.manual.lead_days"),

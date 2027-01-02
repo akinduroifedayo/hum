@@ -12,6 +12,8 @@ import {
   isPmCarriesRefusal,
   readPlannedParts,
 } from "./pm-carries.ts";
+import { intervalSupported } from "./pm-interval-support.ts";
+import { plainQuoteText, quoteStands } from "./quoted-text.ts";
 import { isUrgency } from "./work-order-priority.ts";
 import { workOrderFieldsProblem } from "./work-orders.ts";
 
@@ -68,7 +70,6 @@ export const MAX_PM_DESCRIPTION = 4000;
 const MAX_WHY = 500;
 const MAX_HEADING = 200;
 const MAX_QUOTE = 1000;
-const MIN_QUOTE = 3;
 const MAX_INTERVAL_DAYS = 36_500;
 
 const chars = (text: string) => [...text].length;
@@ -117,41 +118,7 @@ const SAFETY_WORDS = new RegExp(
 export const readsAsSafety = (text: string) =>
   SAFETY_WORDS.test(text.normalize("NFC"));
 
-/** Text with its spacing and typographic marks made plain, in its own case. */
-export const plainQuoteText = (text: string) =>
-  text
-    .normalize("NFKC")
-    .replace(/­/g, "")
-    .replace(/(\p{L})-\s*\n\s*(\p{L})/gu, "$1$2")
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[‐-―−]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim();
-
-/** Text as a quote is compared: case, spacing and typographic marks don't count. */
-const comparable = (text: string) => plainQuoteText(text).toLowerCase();
-
-const WORD = /[\p{L}\p{N}]/u;
-
-/** Whether the quote stands in the text, whole words only. */
-export function quoteStands(quote: string, text: string): boolean {
-  const wanted = comparable(quote);
-  const within = comparable(text);
-  if (chars(wanted) < MIN_QUOTE) return false;
-  const cuts = (a: string | undefined, b: string | undefined) =>
-    a !== undefined && b !== undefined && WORD.test(a) && WORD.test(b);
-  for (
-    let at = within.indexOf(wanted);
-    at !== -1;
-    at = within.indexOf(wanted, at + 1)
-  ) {
-    const end = at + wanted.length;
-    if (!cuts(within[at - 1], wanted[0]) && !cuts(wanted.at(-1), within[end]))
-      return true;
-  }
-  return false;
-}
+export { plainQuoteText, quoteStands };
 
 /** The field's value as it would be saved, or undefined when it can't be. */
 export function pmDraftValue(key: PmDraftKey, value: unknown): unknown {
@@ -241,6 +208,15 @@ function citedOf(
   };
 }
 
+/** The whole text an answer cites: its page, or the planner's description. */
+const citedText = (
+  answer: Record<string, unknown>,
+  evidence: PmDraftEvidence,
+): string =>
+  evidence.kind === "description"
+    ? evidence.text
+    : (evidence.pages.find((p) => p.page === answer.page)?.text ?? "");
+
 const nothing = (key: PmDraftKey): PmDraftProposalField => ({
   key,
   value: null,
@@ -251,9 +227,10 @@ const nothing = (key: PmDraftKey): PmDraftProposalField => ({
 /**
  * The provider's answer (README, "Connect AI") held against what Hum sent, or
  * null when it isn't in that shape. A value Hum can't save, or whose quoted
- * words aren't where it says, becomes a field with no support; a step or part
- * like that is left out, since there is nothing to show for it. A safety step
- * is never kept, whoever marked it.
+ * words aren't where it says, becomes a field with no support, and so does an
+ * interval those words don't say; a step or part like that is left out, since
+ * there is nothing to show for it. A safety step is never kept, whoever marked
+ * it.
  */
 export function parsePmDraftAnswer(
   body: unknown,
@@ -269,6 +246,12 @@ export function parsePmDraftAnswer(
     return null;
   const answers = body.fields;
   const safety = new Set<number>();
+  const title = isObject(answers.title) ? answers.title : {};
+  // The interval has to be this job's, whether or not its title is kept.
+  const job = {
+    title: shortText(title.value, MAX_QUOTE) ?? "",
+    quote: citedOf(title, evidence)?.source.quote ?? "",
+  };
   const fields = pmDraftPlanKeys.map((key): PmDraftProposalField => {
     const answer = answers[key];
     if (!isObject(answer)) return nothing(key);
@@ -276,6 +259,16 @@ export function parsePmDraftAnswer(
     const cited = citedOf(answer, evidence);
     if (value === undefined || !cited) return nothing(key);
     if (key === "title" && readsAsSafety(String(value))) return nothing(key);
+    if (
+      key === "interval_days" &&
+      !intervalSupported(
+        Number(value),
+        cited.source.quote,
+        citedText(answer, evidence),
+        job,
+      )
+    )
+      return nothing(key);
     return { key, value, ...cited };
   });
   const value = (key: PmDraftPlanKey) =>
