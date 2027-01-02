@@ -265,8 +265,7 @@ export type NoEffect =
   | "off_since_restore"
   | "person_access_ended"
   | "agent_access_ended"
-  | "webhook_account"
-  | "signed_reading_required";
+  | "webhook_account";
 
 /** What Hum holds about one program at the site. */
 export interface ProgramFacts {
@@ -280,7 +279,6 @@ export interface ProgramFacts {
   /** A restore switched it off and no new key has been issued since. */
   off_since_restore: boolean;
   grants: readonly GrantAction[];
-  fixed_reading_enrolled?: boolean;
   keys: readonly {
     id: string;
     live: boolean;
@@ -383,8 +381,6 @@ export function outsideWritePreview(
   const grants = programs.flatMap((p) =>
     p.grants.map((action) => {
       const reasons = noEffect(p, agentHolds(p.held, grantNeeds(action)));
-      if (action === "recordMeterReading" && p.fixed_reading_enrolled)
-        reasons.push("signed_reading_required");
       const used = p.written.filter((w) => w.actions.includes(action));
       const counted = checks.filter((c) =>
         (c.grants as readonly GrantAction[]).includes(action),
@@ -585,8 +581,6 @@ async function programsAt(
             a.read_only_at IS NOT NULL AS read_only,
             EXISTS (SELECT 1 FROM restore_off o WHERE o.kind = 'agent'
                     AND o.record_id = a.id AND o.settled_at IS NULL) AS off_since_restore,
-            EXISTS (SELECT 1 FROM fixed_reading_approval v WHERE v.agent_id = a.id AND v.site_id = s.id)
-              AS fixed_reading_enrolled,
             ARRAY(SELECT g.action FROM agent_grant g
                   WHERE g.agent_id = a.id AND g.site_id = s.id AND g.deleted_at IS NULL) AS grants,
             EXISTS (SELECT 1 FROM machine_feed m WHERE m.sender_id = a.id

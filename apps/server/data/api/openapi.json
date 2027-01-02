@@ -14956,7 +14956,7 @@
      "Assets"
     ],
     "summary": "Record a meter reading.",
-    "description": "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. With a fixed reading credential, send `approval_id`, `event_id`, `value`, `recorded_at` and `signature` as documented in the fixed meter reading protocol. On any other path, an extra field, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
+    "description": "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. A fixed reading credential requires `approval_id`, `event_id`, `value`, `recorded_at` and `signature`. Set `X-Hum-Request-Id` to `event_id`. Ordinary credentials keep their existing grant and proposal behavior and require `reason`. Extra fields such as a `source`, an author or a work order are refused. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
     "parameters": [
      {
       "name": "siteId",
@@ -14995,57 +14995,97 @@
      "content": {
       "application/json": {
        "schema": {
-        "type": "object",
-        "properties": {
-         "value": {
-          "type": "number",
-          "description": "What the meter showed, in the meter's own unit."
-         },
-         "recorded_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "When it was read, with its time zone."
-         },
-         "reason": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 500,
-          "description": "Why you want this, for the people who read or decide it. Every write needs one."
-         },
-         "sources": {
-          "type": "array",
-          "maxItems": 20,
-          "description": "Optional records you based this on.",
-          "items": {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "type": "string",
-             "enum": [
-              "work_order",
-              "asset",
-              "location",
-              "document",
-              "request"
-             ]
-            },
-            "id": {
-             "type": "string",
-             "format": "uuid"
-            }
+        "oneOf": [
+         {
+          "type": "object",
+          "properties": {
+           "value": {
+            "type": "number",
+            "description": "What the meter showed, in the meter's own unit."
            },
-           "required": [
-            "kind",
-            "id"
-           ],
-           "additionalProperties": false
-          }
+           "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was read, with its time zone."
+           },
+           "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why you want this, for the people who read or decide it. Every write needs one."
+           },
+           "sources": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Optional records you based this on.",
+            "items": {
+             "type": "object",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "work_order",
+                "asset",
+                "location",
+                "document",
+                "request"
+               ]
+              },
+              "id": {
+               "type": "string",
+               "format": "uuid"
+              }
+             },
+             "required": [
+              "kind",
+              "id"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "value",
+           "recorded_at",
+           "reason"
+          ],
+          "title": "Ordinary program reading",
+          "additionalProperties": false
+         },
+         {
+          "title": "Signed fixed integration reading",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "approval_id": {
+            "type": "string",
+            "format": "uuid"
+           },
+           "event_id": {
+            "type": "string",
+            "format": "uuid"
+           },
+           "value": {
+            "type": "number"
+           },
+           "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "signature": {
+            "type": "string",
+            "minLength": 86,
+            "maxLength": 86
+           }
+          },
+          "required": [
+           "approval_id",
+           "event_id",
+           "value",
+           "recorded_at",
+           "signature"
+          ]
          }
-        },
-        "required": [
-         "value",
-         "recorded_at",
-         "reason"
         ]
        }
       }

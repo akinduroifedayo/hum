@@ -163,13 +163,26 @@ test("a site Admin approves a signed reading over HTTP and MCP with AI off", asy
       action: "recordMeterReading",
     }),
   );
-  const prior = await call("POST", path(meterId), legacy, {
-    value: 15,
-    recorded_at: new Date(Date.now() - 60_000).toISOString(),
-    reason: "Shift log",
-  });
-  assert.equal(prior.status, 200);
-  assert.ok(prior.body.written);
+  function ordinaryReading(value: number) {
+    return {
+      value,
+      recorded_at: new Date().toISOString(),
+      reason: "Shift log",
+    };
+  }
+  async function assertLegacyGrant(phase: string, value: number) {
+    for (const target of [spareId, meterId]) {
+      const written = await call(
+        "POST",
+        path(target),
+        legacy,
+        ordinaryReading(value),
+      );
+      assert.equal(written.status, 200, `${phase}: ${target}`);
+      assert.equal(written.body.written.reading.meter_id, target);
+    }
+  }
+  await assertLegacyGrant("before approval", 15);
 
   const siteAdmin = await h.person("Test Site Admin");
   await withActor(h.pool, h.admin, (tx) =>
@@ -228,7 +241,31 @@ test("a site Admin approves a signed reading over HTTP and MCP with AI off", asy
       body,
     );
   }
+  await assertLegacyGrant("during approval", 17);
   assert.equal((await call("GET", "/api/sites", dedicated)).status, 403);
+  assert.equal(
+    (await call("POST", path(meterId), dedicated, ordinaryReading(18))).status,
+    400,
+  );
+  assert.equal(
+    (
+      await submit(
+        { ...signed(18), ...{ reason: "Relabelled reading" } },
+        meterId,
+        legacy,
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call("POST", path(meterId), legacy, {
+        ...ordinaryReading(18),
+        source: "ai",
+      })
+    ).status,
+    400,
+  );
   assert.equal((await submit(signed(18), meterId, legacy)).status, 400);
   assert.equal((await submit(signed(18), spareId)).status, 403);
   assert.ok(
@@ -274,36 +311,38 @@ test("a site Admin approves a signed reading over HTTP and MCP with AI off", asy
   );
   assert.deepEqual(approvalAudit.rows, [{ actor: siteAdmin }]);
 
-  const next = signed(23);
-  const mcp = await call(
-    "POST",
-    "/api/mcp",
-    {
-      ...dedicated,
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2026-07-28",
-      "mcp-method": "tools/call",
-      "mcp-name": "submit_fixed_meter_reading",
-    },
-    {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name: "submit_fixed_meter_reading",
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientCapabilities": {},
-        },
-        arguments: {
-          ...next,
-          site_id: site,
-          meter_id: meterId,
-          call_id: next.event_id,
+  const submitMcp = (event: ReturnType<typeof signed>) =>
+    call(
+      "POST",
+      "/api/mcp",
+      {
+        ...dedicated,
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/call",
+        "mcp-name": "submit_fixed_meter_reading",
+      },
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "submit_fixed_meter_reading",
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+          arguments: {
+            ...event,
+            site_id: site,
+            meter_id: meterId,
+            call_id: event.event_id,
+          },
         },
       },
-    },
-  );
+    );
+  const next = signed(23);
+  const mcp = await submitMcp(next);
   assert.equal(mcp.status, 200);
   assert.equal(mcp.body.result.isError, false, JSON.stringify(mcp.body));
   const throughApi = await submit(next);
@@ -311,6 +350,17 @@ test("a site Admin approves a signed reading over HTTP and MCP with AI off", asy
   assert.deepEqual(
     JSON.parse(mcp.body.result.content[0].text),
     throughApi.body,
+  );
+
+  const tampered = { ...signed(23), value: 24 };
+  const refusedApi = await submit(tampered);
+  const refusedMcp = await submitMcp(tampered);
+  assert.equal(refusedApi.status, 403);
+  assert.equal(refusedMcp.status, 200);
+  assert.equal(refusedMcp.body.result.isError, true);
+  assert.deepEqual(
+    JSON.parse(refusedMcp.body.result.content[0].text),
+    refusedApi.body,
   );
 
   const manual = await call("POST", path(meterId), tech, {
@@ -345,15 +395,13 @@ test("a site Admin approves a signed reading over HTTP and MCP with AI off", asy
   await ok("DELETE", revokePath, siteAdminHeaders);
   assert.equal((await submit(sample)).status, 403);
   assert.equal((await submit(signed(25))).status, 403);
-  const noFallback = await call("POST", path(meterId), legacy, {
-    value: 25,
-    recorded_at: new Date().toISOString(),
-    reason: "Needs review",
-  });
-  assert.equal(noFallback.status, 202, JSON.stringify(noFallback.body));
-  assert.ok(noFallback.body.proposal);
+  await assertLegacyGrant("after revocation", 25);
+  assert.equal(
+    (await call("POST", path(meterId), dedicated, ordinaryReading(25))).status,
+    400,
+  );
   t.diagnostic(
-    `Before enrollment: ordinary grant HTTP ${prior.status}, written. After enrollment: signed HTTP ${first.status}, signed MCP ${mcp.status}, ordinary reading HTTP ${noFallback.status}, proposal. Manual with AI off HTTP ${manual.status}.`,
+    "Before, during and after approval: existing grants wrote both meters (HTTP 200). Signed API/MCP paths wrote and replayed independently. Manual reading with AI off returned HTTP 200.",
   );
 
   const replacement = await ok("POST", approvals, admin, approvalInput);

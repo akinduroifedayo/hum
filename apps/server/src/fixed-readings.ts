@@ -78,18 +78,6 @@ async function holdAdmin(db: PoolClient, actor: string, siteId: string) {
   );
 }
 
-export async function hasFixedReadingApproval(
-  db: PoolClient,
-  agentId: string,
-  siteId: string,
-) {
-  const found = await db.query(
-    "SELECT 1 FROM fixed_reading_approval WHERE agent_id = $1 AND site_id = $2 LIMIT 1",
-    [agentId, siteId],
-  );
-  return Boolean(found.rowCount);
-}
-
 type Approval = {
   id: string;
   source_revision: string;

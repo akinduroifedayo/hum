@@ -57,7 +57,7 @@ The device must stop signing with an old configuration when it changes.
 After restoring Hum, use its existing integration controls to take the account
 out of read-only mode before creating a fresh approval.
 
-Once an integration has a fixed reading approval at the site, its ordinary
-reading submissions go to human review, including after revocation. Other
-integrations retain their existing contracts until the outside-write migration
-in #1807. Manual readings still work with site AI disabled.
+Ordinary credentials retain their existing grant and proposal behavior until
+the outside-write migration in #1807. An approval applies only to its
+dedicated credential. A failed signed submission is refused. Manual readings
+still work with site AI disabled.
