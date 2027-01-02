@@ -35,6 +35,8 @@ const LATER = [
   "0268_hidden_draft_lets_go.sql",
   "0269_fixed_reading_approval.sql",
   "0270_machine_heartbeat_memory.sql",
+  "0274_review_outside_comment_withdrawals.sql",
+  "0275_withdrawal_confirmation_clock.sql",
   "0276_checklist_recheck_later_repair.sql",
 ];
 const EDITED = fileURLToPath(

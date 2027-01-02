@@ -334,6 +334,8 @@ export const WEBHOOK_MIGRATIONS = [
   "0267_work_under_way_lock.sql",
   "0268_hidden_draft_lets_go.sql",
   FIXED_READING_APPROVAL,
+  "0274_review_outside_comment_withdrawals.sql",
+  "0275_withdrawal_confirmation_clock.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {

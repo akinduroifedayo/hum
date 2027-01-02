@@ -273,7 +273,12 @@ for (const [name, latest, missing] of [
   it(`an install ${name} keeps its work and its history, and can say it of old work`, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-fixes-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    const pending = [...missing, ...RECHECKS].sort();
+    const pending = [
+      ...missing,
+      ...RECHECKS,
+      "0274_review_outside_comment_withdrawals.sql",
+      "0275_withdrawal_confirmation_clock.sql",
+    ].sort();
     for (const file of fs.readdirSync(migrationsDir))
       if (file.endsWith(".sql") && file <= latest && !pending.includes(file))
         fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));

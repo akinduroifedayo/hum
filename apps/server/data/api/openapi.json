@@ -20472,7 +20472,7 @@
      "Comments"
     ],
     "summary": "Withdraw this agent's own comment.",
-    "description": "It is done at once, at any time, and can't be undone. Send `{}` as the body. Any edit of the comment that still waits for a person closes.",
+    "description": "Send `{}` as the body. Under V1 the withdrawal happens at once, at any time. The server's dormant review path returns a `comment_withdraw` proposal within the 15-minute window. The original stays visible through review and Undo. Once a withdrawal is saved, waiting edits close.",
     "parameters": [
      {
       "name": "id",
@@ -20530,6 +20530,29 @@
          },
          "required": [
           "written"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
          ]
         }
        }
@@ -20619,7 +20642,7 @@
       ]
      },
      "409": {
-      "description": "`comment_withdrawn`: This comment was withdrawn, so it can’t change.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "description": "`comment_edit_window`: A comment can be edited for 15 minutes after it was posted. You can still withdraw it.\n\n`comment_withdrawn`: This comment was withdrawn, so it can’t change.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
        "application/json": {
         "schema": {
@@ -20633,6 +20656,12 @@
        }
       },
       "x-hum-errors": [
+       {
+        "code": "comment_edit_window",
+        "fields": [
+         "reason"
+        ]
+       },
        {
         "code": "comment_withdrawn"
        },
@@ -48958,6 +48987,7 @@
        "change",
        "comment",
        "comment_edit",
+       "comment_withdraw",
        "create",
        "location_change",
        "location_create",
@@ -49413,6 +49443,7 @@
        "change",
        "comment",
        "comment_edit",
+       "comment_withdraw",
        "create",
        "location_change",
        "location_create",
@@ -50070,6 +50101,7 @@
        "change",
        "comment",
        "comment_edit",
+       "comment_withdraw",
        "create",
        "location_change",
        "location_create",
