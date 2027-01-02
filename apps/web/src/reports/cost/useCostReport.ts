@@ -129,8 +129,11 @@ export function useCostReport({
   const scope = `${reader}|${access.round(reader)}`;
   const hear = useCallback(
     (...said: Parameters<typeof access.hear>) => {
-      const { changed, usable } = access.hear(...said);
-      if (!changed) return usable;
+      const [reader] = said;
+      const was = [access.round(reader), access.unsure(reader)];
+      const usable = access.hear(...said);
+      if (was[1] !== access.unsure(reader)) redraw((n) => n + 1);
+      if (was[0] === access.round(reader)) return usable;
       redraw((n) => n + 1);
       // The choices came from figures that are gone now, all but the dates.
       setChosen((was) =>
@@ -173,13 +176,11 @@ export function useCostReport({
   useEffect(
     () =>
       onLabourHeard((heard) => {
-        // The setting says nothing of whether they may open Cost.
-        if (heard.siteId !== siteId || seesLabour || access.refused(reader))
-          return;
+        if (heard.siteId !== siteId || seesLabour) return;
         const labour = heard.open ? "cost" : "none";
-        hear(reader, { labour, stamp: null }, heard.asked);
+        hear(reader, { labour, stamp: null }, heard.asked, false);
       }),
-    [siteId, seesLabour, reader, access, hear],
+    [siteId, seesLabour, reader, hear],
   );
   const onScreen = may && active;
   useEffect(
@@ -201,6 +202,11 @@ export function useCostReport({
   );
   const reading = onScreen && online;
   const { reload } = read;
+  // Every try was void, and a later answer has settled what they may see.
+  const voided = read.failed === OUTDATED.error.error && !access.unsure(reader);
+  useEffect(() => {
+    if (voided) reload();
+  }, [voided, reload]);
   useEffect(() => {
     if (!reading) return;
     let returned = Number.NEGATIVE_INFINITY;

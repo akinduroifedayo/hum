@@ -318,14 +318,14 @@ describe("Cost's file on web", () => {
 
   it("asks once more when labour closed while Hum was answering", async () => {
     const tab = opened();
-    await tab.answers(0, open());
+    await tab.answers(0, open(), 200, "s1");
     const files: unknown[] = [];
     press(tab.now(), (file) => files.push(file)).onClick();
     tab.now().choose({ compare: false });
-    await tab.answers(2, closed());
-    await tab.answers(1, open());
+    await tab.answers(2, closed(), 200, "s2");
+    await tab.answers(1, open(), 200, "s1");
     assert.deepEqual(files, []);
-    await tab.answers(asked.length - 1, closed());
+    await tab.answers(asked.length - 1, closed(), 200, "s2");
     assert.equal(files.length, 1);
     assert.doesNotMatch(await textOf(files), /Dana Reyes|5,400/);
   });
@@ -402,9 +402,13 @@ describe("an old answer that arrives last", () => {
         const before = asked.length;
         await tab.answers(old, open());
         assert.deepEqual(files, [], "not from the old answer");
-        assert.equal(asked.length, before + 1, "it asks once more");
-        assert.ok(tab.now().shown, "the page keeps its figures");
+        // Nothing says which came last, so the page doubts its figures too.
+        assert.equal(tab.now().shown, null);
+        assert.equal(asked.length, before + 2, "each asks once more");
         await tab.answers(before, closed());
+        await tab.answers(before + 1, closed());
+        assert.ok(tab.now().shown);
+        assert.equal(asked.length, before + 2);
         assert.equal(files.length, 1);
         assert.match(await textOf(files), /Excluding labour/);
         assert.doesNotMatch(await textOf(files), /Dana Reyes|5,400/);
@@ -427,7 +431,7 @@ describe("an old answer that arrives last", () => {
         const before = asked.length;
         const told = await tab.answers(old, open());
         assert.equal(hasLabour(told), false);
-        assert.ok(told.shown, "the figures it may see stay");
+        assert.equal(told.shown, null, "nothing says which came last");
         assert.equal(asked.length, before + 1, "it asks once more");
         const then = await tab.answers(before, closed());
         assert.equal(then.shown?.value.withheld, "labour");
@@ -444,25 +448,27 @@ describe("an old answer that arrives last", () => {
       unmountAll();
       asked = [];
       const tab = opened({ accessKey: "admin", seesLabour: true });
-      await tab.answers(0, was());
+      await tab.answers(0, was(), 200, "s1");
       press(tab.now(), () => {}).onClick();
-      await tab.answers(1, now());
-      await tab.answers(2, now());
+      await tab.answers(1, now(), 200, "s2");
+      await tab.answers(2, now(), 200, "s2");
       // Given back while Hum answers these two, and taken away again.
       const files: unknown[] = [];
       press(tab.now(), (file) => files.push(file)).onClick();
       tab.now().retry();
       tab.now();
       press(tab.now(), () => {}).onClick();
-      await tab.answers(5, now());
+      await tab.answers(5, now(), 200, "s2");
       assert.equal(asked.length, 6);
-      const told = await tab.answers(4, was());
-      assert.ok(told.shown);
-      assert.doesNotMatch(JSON.stringify(told.shown.value), seen);
-      await tab.answers(3, was());
+      const told = await tab.answers(4, was(), 200, "s3");
+      assert.equal(told.shown, null, "what it may see changed again");
+      await tab.answers(3, was(), 200, "s3");
       assert.deepEqual(files, []);
-      await tab.answers(6, now());
-      const then = await tab.answers(7, now());
+      for (let n = 6; n < asked.length; n++)
+        await tab.answers(n, now(), 200, "s4");
+      const then = tab.now();
+      assert.equal(asked.length, 10, "two reads for each of the two changes");
+      assert.ok(then.shown);
       assert.equal(files.length, 1);
       assert.doesNotMatch(JSON.stringify(then.shown?.value), seen);
     }
@@ -536,23 +542,30 @@ describe("an old answer that arrives last", () => {
     await tab.answers(asked.length - 1, closed());
     assert.deepEqual(files, []);
     assert.equal(tab.now().shown?.value.withheld, "labour");
-    assert.equal(asked.length, 1 + 3 + 3 + 1);
+    // And the page's own fresh read, after the first.
+    assert.equal(asked.length, 1 + 3 + 3 + 1 + 1);
   });
 
   it("says the page didn't load when every try came from before", async () => {
     const tab = await knownClosed();
     tab.now().choose({ compare: false });
     tab.now();
-    for (let n = 0; n < 3; n++) {
+    // The first leaves the tab unsure, which starts the read that is tried.
+    for (let n = 0; n < 4; n++) {
       const old = asked.length - 1;
       void createWorkOrdersApi().timeCategories(SITE);
       await tab.answers(old + 1, setting(false));
       await tab.answers(old, open());
     }
     const end = tab.now();
-    assert.equal(asked.length, 1 + 3 + 3);
+    assert.equal(asked.length, 1 + 4 + 4);
     assert.ok(end.failed);
-    assert.equal(hasLabour(end), false);
+    assert.equal(end.shown, null);
+    // The next check says what they may see, and the page reads by itself.
+    await tab.check("none");
+    const then = await tab.answers(asked.length - 1, closed());
+    assert.equal(then.failed, null);
+    assert.equal(then.shown?.value.withheld, "labour");
   });
 
   it("touches nothing for another site or reader opened in between", async () => {
@@ -627,32 +640,32 @@ describe("the session check while Cost is on screen", () => {
 
   it("can't give labour back with an answer from before the change", async () => {
     const tab = opened();
-    await tab.answers(0, open());
+    await tab.answers(0, open(), 200, "s1");
     void checkNow();
     tab.now().retry();
-    await tab.answers(2, closed());
-    await tab.answers(3, closed());
-    const late = await tab.checked(1, "cost");
+    await tab.answers(2, closed(), 200, "s2");
+    await tab.answers(3, closed(), 200, "s2");
+    const late = await tab.checked(1, "cost", 204, "s1");
     assert.equal(late.shown?.value.withheld, "labour");
     assert.equal(reads(), 3);
   });
 
   it("stops a Cost read and a file that were on their way", async () => {
     const tab = opened();
-    await tab.answers(0, open());
+    await tab.answers(0, open(), 200, "s1");
     const files: unknown[] = [];
     press(tab.now(), (file) => files.push(file)).onClick();
     tab.now().retry();
     tab.now();
-    await tab.check("none");
+    await tab.check("none", 204, "s2");
     assert.equal(asked.length, 5, "the page reads again");
-    await tab.answers(1, open());
-    assert.equal(hasLabour(await tab.answers(2, open())), false);
+    await tab.answers(1, open(), 200, "s1");
+    assert.equal(hasLabour(await tab.answers(2, open(), 200, "s1")), false);
     assert.deepEqual(files, []);
-    await tab.answers(5, closed());
+    await tab.answers(5, closed(), 200, "s2");
     assert.match(await textOf(files), /Excluding labour/);
     assert.doesNotMatch(await textOf(files), /Dana Reyes|5,400/);
-    await tab.answers(4, closed());
+    await tab.answers(4, closed(), 200, "s2");
     assert.equal(tab.now().shown?.value.withheld, "labour");
   });
 
@@ -1032,5 +1045,158 @@ describe("access to Cost itself", () => {
       assert.equal(files.length, 1);
       assert.equal(reads(), 3);
     }
+  });
+});
+
+// Two questions on their way at once can be answered in either order. Every
+// order is tried in cost-orders-1730.test.ts; these are the ones with a name.
+describe("answers that disagree", () => {
+  const reads = () => asked.filter((one) => !isCheck(one)).length;
+  const latest = () => asked.findLastIndex((one) => !isCheck(one));
+  const CHANGES = {
+    "access lost and given back": ["none", closed, "none", closed],
+    "labour closed": ["cost", open, "none", closed],
+    "labour opened": ["none", closed, "cost", open],
+    "a role changed": ["cost", open, "cost", open],
+  } as const;
+  const stamped = ({ shown }: CostReportRead, n: number) =>
+    shown?.value.current.definition === `answer ${n}`;
+  /** An answer that says which question it was for. */
+  const numbered = (answer: () => CostPageAnswer, n: number) => {
+    const body = answer();
+    body.current.definition = `answer ${n}`;
+    return body;
+  };
+  /** Cost under the first access, with a file (1), a refresh (2) and a check (3) asked. */
+  async function held(answer: () => CostPageAnswer) {
+    unmountAll();
+    asked = [];
+    const tab = opened();
+    await tab.answers(0, answer(), 200, "s1");
+    const files: unknown[] = [];
+    press(tab.now(), (file) => files.push(file)).onClick();
+    tab.now().retry();
+    tab.now();
+    void checkNow();
+    return { tab, files };
+  }
+
+  for (const [what, [, was, labour, is]] of Object.entries(CHANGES)) {
+    it(`takes a check that answers after an older read arrived: ${what}`, async () => {
+      const { tab, files } = await held(was);
+      await tab.answers(2, was(), 200, "s1");
+      assert.ok(tab.now().shown);
+      const told = await tab.checked(3, labour, 204, "s2");
+      assert.equal(told.shown, null);
+      const fresh = latest();
+      assert.equal(fresh, 4);
+      await tab.answers(1, was(), 200, "s1");
+      assert.deepEqual(files, [], "the old file isn't saved");
+      const again = latest();
+      assert.equal(again, 5, "it is asked for again");
+      await tab.answers(fresh, numbered(is, fresh), 200, "s2");
+      assert.ok(stamped(tab.now(), fresh));
+      await tab.answers(again, is(), 200, "s2");
+      assert.equal(files.length, 1);
+      assert.equal(reads(), 5);
+    });
+
+    it(`trusts neither when an older check arrives after a newer read: ${what}`, async () => {
+      const { tab, files } = await held(is);
+      // Changed twice: the check was answered between, and arrives last.
+      await tab.answers(2, was(), 200, "s3");
+      await tab.answers(latest(), was(), 200, "s3");
+      assert.ok(tab.now().shown);
+      const before = reads();
+      const told = await tab.checked(3, labour, 204, "s2");
+      assert.equal(told.shown, null);
+      assert.equal(told.may, true);
+      assert.equal(reads(), before + 1, "one fresh read");
+      const fresh = latest();
+      await tab.answers(1, is(), 200, "s1");
+      assert.deepEqual(files, []);
+      await tab.answers(fresh, numbered(was, fresh), 200, "s3");
+      assert.ok(stamped(tab.now(), fresh));
+      await tab.answers(latest(), was(), 200, "s3");
+      assert.equal(files.length, 1);
+    });
+  }
+
+  it("ends files at a refusal it can't date, and recovers by itself", async () => {
+    for (const first of ["refusal", "read"] as const) {
+      const { tab, files } = await held(closed);
+      if (first === "read") await tab.answers(2, closed(), 200, "s1");
+      const told = await tab.checked(3, "refused");
+      assert.equal(told.may, false);
+      assert.equal(told.shown, null);
+      const fresh = latest();
+      await tab.answers(1, closed(), 200, "s1");
+      if (first === "refusal") await tab.answers(2, closed(), 200, "s1");
+      assert.equal(tab.now().may, false, "an older answer changes nothing");
+      await tab.answers(latest(), closed(), 200, "s2");
+      const back = await tab.answers(latest(), closed(), 200, "s2");
+      assert.ok(latest() >= fresh);
+      assert.equal(back.may, true);
+      assert.ok(back.shown);
+      assert.deepEqual(files, []);
+    }
+  });
+
+  it("asks again for each of two files at once", async () => {
+    const { tab, files } = await held(closed);
+    press(tab.now(), (file) => files.push(file)).onClick();
+    await tab.answers(2, closed(), 200, "s1");
+    await tab.checked(3, "none", 204, "s2");
+    await tab.answers(1, closed(), 200, "s1");
+    await tab.answers(4, closed(), 200, "s1");
+    assert.deepEqual(files, []);
+    for (const n of [7, 6, 5]) await tab.answers(n, closed(), 200, "s2");
+    assert.equal(files.length, 2);
+    assert.equal(reads(), 7);
+    assert.ok(tab.now().shown);
+  });
+
+  it("gives up on a file after a conflict in each of three tries", async () => {
+    const { tab, files } = await held(closed);
+    await tab.answers(2, closed(), 200, "s1");
+    await tab.checked(3, "none", 204, "n0");
+    for (let n = 1, file = 1; n <= 3; n++) {
+      await tab.answers(file, closed(), 200, `n${n - 1}`);
+      file = latest();
+      await tab.check("none", 204, `n${n}`);
+    }
+    assert.deepEqual(files, []);
+    await tab.answers(latest(), closed(), 200, "n3");
+    assert.ok(tab.now().shown);
+    assert.deepEqual(files, []);
+  });
+
+  it("takes several checks in any order without going back", async () => {
+    const { tab } = await held(closed);
+    void checkNow();
+    void checkNow();
+    await tab.checked(5, "none", 204, "s2");
+    const told = await tab.checked(3, "none", 204, "s1");
+    assert.equal(told.shown, null);
+    await tab.answers(latest(), closed(), 200, "s2");
+    const { shown } = tab.now();
+    assert.ok(shown);
+    const before = reads();
+    await tab.checked(4, "none", 204, "s2");
+    assert.equal(tab.now().shown, shown);
+    assert.equal(reads(), before);
+  });
+
+  it("shows that it didn't load when the fresh read fails, never the old figures", async () => {
+    const { tab } = await held(closed);
+    await tab.answers(2, closed(), 200, "s3");
+    await tab.answers(latest(), closed(), 200, "s3");
+    await tab.checked(3, "none", 204, "s2");
+    const failed = await tab.answers(latest(), { error: "no" }, 500);
+    assert.ok(failed.failed);
+    assert.equal(failed.may, true);
+    assert.equal(failed.shown, null);
+    await tab.checked(asked.push(asked[3] as Asked) - 1, "none", 204, "s3");
+    assert.equal(tab.now().shown, null);
   });
 });

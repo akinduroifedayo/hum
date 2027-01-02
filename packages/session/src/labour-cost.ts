@@ -402,10 +402,6 @@ export type CostAccess =
   | "refused"
   | { labour: LabourView; stamp: string | null };
 
-/** Whether `a` lets its reader see more than `b` does. */
-export const givesMoreCost = (a: CostAccess, b: CostAccess): boolean =>
-  a !== "refused" && (b === "refused" || seesMoreLabour(a.labour, b.labour));
-
 // Cost math, in whole cents with half up, so lines add up to the total.
 
 export type RateSource =
