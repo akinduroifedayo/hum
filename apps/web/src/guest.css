@@ -11,6 +11,34 @@
 .guest-sheet {
   overflow-y: auto;
 }
+.guest-page,
+.guest-window {
+  display: contents;
+}
+/* Give the reconnect notice its own row before the browser can scroll.
+   Clip the sheet at that row, keeping its scroll range unchanged so even
+   at the end of the page retiring the notice cannot move a button. */
+.guest-page.has-recovery {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  container-type: size;
+  background: var(--bg-ground);
+}
+.guest-page.has-recovery .guest-window {
+  display: block;
+  overflow: clip;
+}
+.guest-page.has-recovery .guest-sheet {
+  height: 100cqh;
+}
+.guest-page.has-recovery > .shell-toast-region {
+  position: static;
+  margin: 0 var(--space-lg) var(--space-2xl);
+}
+.shell.is-narrow .guest-page.has-recovery > .shell-toast-region {
+  margin-bottom: var(--space-lg);
+}
+.shell.is-narrow .guest-page.has-recovery,
 .shell.is-narrow .guest-sheet {
   grid-row: 2;
 }

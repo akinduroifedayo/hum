@@ -464,6 +464,7 @@ export function GuestShell({
     () => leaving?.scope.status() ?? null,
   );
 
+  const recovery = !!notice?.recoveryAction && leaving?.owner !== given.saves;
   const statusBar = (
     <StatusBar
       sync={{ kind: "synced" }}
@@ -492,42 +493,47 @@ export function GuestShell({
           setRequestLink(false);
         }}
       />
-      <main className="shell-sheet is-washed guest-sheet">
-        <div className="guest-main">
-          {page === "account" ? (
-            <Account session={session} onSignOut={onSignOut} />
-          ) : requestLink ? (
-            <RequestRefused
-              onBack={() => setRequestLink(false)}
-              onOpenMySite={() => setRequestLink(false)}
-            />
-          ) : open ? (
-            <Fragment key={`${site.id}:${personId}`}>
-              <Work
-                key={open}
-                id={open}
-                photos={unsent.filter((photo) => photo.job === open)}
-                session={session}
-                personId={personId}
-                guests={guests}
-                works={works}
-                online={online}
-                reader={reader}
-                now={tick}
-                {...given}
-              />
-            </Fragment>
-          ) : (
-            <Today
-              session={session}
-              guests={guests}
-              online={online}
-              notices={notices}
-              onOpen={setOpen}
-            />
-          )}
+      <div className={recovery ? "guest-page has-recovery" : "guest-page"}>
+        <div className="guest-window">
+          <main className="shell-sheet is-washed guest-sheet">
+            <div className="guest-main">
+              {page === "account" ? (
+                <Account session={session} onSignOut={onSignOut} />
+              ) : requestLink ? (
+                <RequestRefused
+                  onBack={() => setRequestLink(false)}
+                  onOpenMySite={() => setRequestLink(false)}
+                />
+              ) : open ? (
+                <Fragment key={`${site.id}:${personId}`}>
+                  <Work
+                    key={open}
+                    id={open}
+                    photos={unsent.filter((photo) => photo.job === open)}
+                    session={session}
+                    personId={personId}
+                    guests={guests}
+                    works={works}
+                    online={online}
+                    reader={reader}
+                    now={tick}
+                    {...given}
+                  />
+                </Fragment>
+              ) : (
+                <Today
+                  session={session}
+                  guests={guests}
+                  online={online}
+                  notices={notices}
+                  onOpen={setOpen}
+                />
+              )}
+            </div>
+          </main>
         </div>
-      </main>
+        <ToastRegion inFlow={recovery} />
+      </div>
       {nav === "bar" ? null : statusBar}
       {leaving?.owner === given.saves ? (
         <LeaveDialog
@@ -547,7 +553,6 @@ export function GuestShell({
           onLeave={leaving.go}
         />
       ) : null}
-      <ToastRegion />
       <Toast
         // The compact sheet owns the bottom edge until the guest decides.
         message={leaving?.owner === given.saves ? null : notice}

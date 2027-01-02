@@ -115,12 +115,7 @@ import {
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
-import {
-  cutOff,
-  reveal,
-  roomFor,
-  watchCheckResult,
-} from "../guest/check-result.ts";
+import { cutOff, reveal, roomFor } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
@@ -438,6 +433,7 @@ export function CloseOutEditor({
         : undefined,
     );
   }, [memory, pendingSave, form, saving, dirty, edits, proposalKey]);
+  const holdPlace = useRef<HoldPlace>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const saveTop = useRef<number | undefined>(undefined);
   const [localResult, setLocalResult] = useState<{
@@ -645,7 +641,7 @@ export function CloseOutEditor({
     const status = document.getElementById?.(`${base}-result`);
     if (!status) return;
     status.focus({ preventScroll: true });
-    return watchCheckResult(status, saveButton.current);
+    return holdPlace.current?.follow(status);
   }, [finalMove, result, resultText, base, place, onRecoveryNotice]);
   const checkChoices = async (automatic = false) => {
     if (!review?.check) return;
@@ -1860,6 +1856,7 @@ export function CloseOutEditor({
       <div ref={checkRegion} className="co-check-region">
         {guest ? (
           <HoldPlace
+            ref={holdPlace}
             holding={checking || !!receipt || unresolvedCheck || paused}
             edits={ownEdits}
             action={saveButton}

@@ -44,6 +44,56 @@ export class HoldPlace extends Component<Props> {
   /** Places a change couldn't keep yet: the next one finishes the job. */
   private owed: Places | undefined;
 
+  /** The same owner that holds the buttons also follows a manual result
+   * through late layout. Scrolling the pane ourselves (or browser anchoring)
+   * says nothing about intent. Hand it back on input, even with focus intact. */
+  follow(result: HTMLElement) {
+    if (typeof ResizeObserver === "undefined") return;
+    const pane = scrollParent(result);
+    const target = pane === document.scrollingElement ? document : pane;
+    const keys = [
+      "ArrowUp",
+      "ArrowDown",
+      "PageUp",
+      "PageDown",
+      "Home",
+      "End",
+      " ",
+    ];
+    const key = (event: Event) => {
+      if (keys.includes((event as KeyboardEvent).key)) stop();
+    };
+    const inputs = ["wheel", "touchmove", "pointerdown"];
+    const stop = () => {
+      observer.disconnect();
+      for (const event of inputs) target.removeEventListener(event, stop, true);
+      target.removeEventListener("keydown", key, true);
+      result.removeEventListener("blur", stop);
+    };
+    const reveal = () => {
+      if (document.activeElement !== result) return stop();
+      const action = this.props.action.current;
+      if (action && inView(action, pane)) return;
+      const top = pane === document.scrollingElement ? 0 : topOf(pane);
+      const box = result.getBoundingClientRect();
+      if (box.top < top + 4 || box.bottom > top + pane.clientHeight - 4)
+        result.scrollIntoView({ block: "nearest" });
+    };
+    const observer = new ResizeObserver(reveal);
+    for (
+      let node: Element | null = result;
+      node && node !== pane;
+      node = node.parentElement
+    )
+      observer.observe(node);
+    for (const event of inputs)
+      target.addEventListener(event, stop, { capture: true, passive: true });
+    target.addEventListener("keydown", key, true);
+    result.addEventListener("blur", stop);
+    reveal();
+    return stop;
+  }
+
   override getSnapshotBeforeUpdate(last: Props): Places | null {
     const { owed } = this;
     this.owed = undefined;

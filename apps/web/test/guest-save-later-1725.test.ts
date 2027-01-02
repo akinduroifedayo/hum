@@ -30,8 +30,9 @@ const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
 const { RowEditor } = await import("../src/work-orders/CloseOutProposal.tsx");
-const { reveal, roomFor, watchCheckResult, watchRecoveryActions } =
-  await import("../src/guest/check-result.ts");
+const { reveal, roomFor, watchRecoveryActions } = await import(
+  "../src/guest/check-result.ts"
+);
 const { authCopy } = await import("../src/auth-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
@@ -8483,24 +8484,24 @@ describe("guest recovery across visits", () => {
         const at = { ...start, length: start.length ?? 9000 };
         const style = { minHeight: "" };
         const reserved = () => Number.parseFloat(style.minHeight) || 0;
-        const pane = {
-          clientHeight: VIEW.height,
+        const pane = new (class extends EventTarget {
+          clientHeight = VIEW.height;
           get scrollHeight() {
             return (
               at.length +
               reserved() +
               (Number.parseFloat(row.style.paddingBottom) || 0)
             );
-          },
+          }
           get scrollTop() {
             return at.scroll;
-          },
+          }
           set scrollTop(to: number) {
             const end = Math.max(0, this.scrollHeight - VIEW.height);
             at.scroll = Math.max(0, Math.min(to, end));
-          },
-          getBoundingClientRect: () => ({ top: VIEW.top }),
-        };
+          }
+          getBoundingClientRect = () => ({ top: VIEW.top });
+        })();
         const box = (y: () => number) => ({
           parentElement: pane as unknown,
           getBoundingClientRect: () => ({
@@ -8513,7 +8514,15 @@ describe("guest recovery across visits", () => {
           ...box(() => at.action + reserved()),
           parentElement: row,
         };
-        const spot = box(() => at.check ?? 0);
+        const spot = Object.assign(
+          new EventTarget(),
+          box(() => at.check ?? 0),
+          {
+            scrollIntoView: () => {
+              pane.scrollTop = at.check ?? 0;
+            },
+          },
+        );
         const region = {
           style,
           dataset: {},
@@ -8542,6 +8551,9 @@ describe("guest recovery across visits", () => {
         return {
           at,
           reserved,
+          hold,
+          pane,
+          result: spot as unknown as HTMLElement,
           row,
           scrollTo: (y: number) => {
             pane.scrollTop = y;
@@ -8907,58 +8919,69 @@ describe("guest recovery across visits", () => {
         assert.equal(where([-90, 300], [170, 220, 270]), "above");
       });
 
-      it("moves no action on screen to reveal a result", () => {
-        const p = page({ check: 900, action: 2000, scroll: 1500 });
-        const pane = { top: VIEW.top, scroll: 1500 };
-        const seen: (() => void)[] = [];
+      function follow(p: ReturnType<typeof page>) {
+        Object.assign(document, { activeElement: p.result });
+        let resize = () => {};
         Object.assign(globalThis, {
           ResizeObserver: class {
             constructor(run: () => void) {
-              seen.push(run);
+              resize = run;
             }
             observe() {}
-            disconnect() {}
+            disconnect() {
+              resize = () => {};
+            }
           },
         });
-        const scroller = {
-          clientHeight: VIEW.height,
-          scrollHeight: 9000,
-          scrollTop: 1500,
-          getBoundingClientRect: () => ({ top: pane.top }),
-        };
-        const result = {
-          parentElement: scroller,
-          scrollIntoView: () => {
-            scroller.scrollTop = 900;
-          },
-          getBoundingClientRect: () => ({
-            top: -550,
-            bottom: -500,
-            height: 50,
-          }),
-        } as unknown as HTMLElement;
-        Object.assign(document, { activeElement: result });
-        const action = (top: number) =>
-          ({
-            getBoundingClientRect: () => ({ top, bottom: top + 44 }),
-          }) as unknown as HTMLElement;
         try {
-          watchCheckResult(result, action(p.action()));
-          for (const run of seen) run();
-          assert.equal(scroller.scrollTop, 1500);
-          seen.length = 0;
-          watchCheckResult(result, action(4000));
-          for (const run of seen) run();
-          assert.equal(scroller.scrollTop, 900);
-          // The guest scrolls away without moving keyboard focus. A later
-          // resize must respect that scroll even before its event arrives.
-          scroller.scrollTop = 0;
-          for (const run of seen) run();
-          assert.equal(document.activeElement, result);
-          assert.equal(scroller.scrollTop, 0);
+          p.hold.follow(p.result);
+          return () => resize();
         } finally {
           Reflect.deleteProperty(globalThis, "ResizeObserver");
         }
+      }
+
+      it("keeps the focused result after Hum holds actions during reconnect and earlier content loads", () => {
+        const p = page({ check: 1750, action: 1910, scroll: 1500 });
+        p.step(() => {}, { shown: true, holding: false });
+        const resize = follow(p);
+        const before = p.action();
+        for (const change of [251, -243]) {
+          p.step(grow(p, change));
+          resize();
+          assert.equal(p.action(), before);
+        }
+        grow(p, 750)();
+        resize();
+        assert.ok(
+          p.check() >= VIEW.top && p.check() + 44 <= VIEW.top + VIEW.height,
+        );
+      });
+
+      for (const input of ["wheel", "touchmove", "pointerdown", "PageUp"])
+        it(`respects ${input} before the first scroll event even with result focus`, () => {
+          const p = page({ check: 1750, action: 1910, scroll: 1500 });
+          const resize = follow(p);
+          p.pane.dispatchEvent(
+            input === "PageUp"
+              ? Object.assign(new Event("keydown"), { key: input })
+              : new Event(input),
+          );
+          p.scrollTo(0);
+          grow(p, 750)();
+          resize();
+          assert.equal(document.activeElement, p.result);
+          assert.equal(p.at.scroll, 0);
+        });
+
+      it("moves no action on screen to reveal a result", () => {
+        const p = page({ check: 900, action: 2000, scroll: 1500 });
+        const resize = follow(p);
+        assert.equal(p.at.scroll, 1500);
+        resize();
+        p.at.action = 4000;
+        resize();
+        assert.equal(p.at.scroll, 900);
       });
     });
 

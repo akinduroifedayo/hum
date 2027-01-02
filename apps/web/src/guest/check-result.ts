@@ -1,4 +1,3 @@
-import { flushSync } from "react-dom";
 import { scrollParent } from "../activity-return-dom.ts";
 
 /** The part of the page on screen, from top to bottom. */
@@ -53,45 +52,6 @@ export function roomFor(
     : "below";
 }
 
-/** Earlier sections (including Similar past fixes) may finish loading after
- * the check. Reveal only a clipped result, only while it owns focus, and
- * never by moving an action that is on screen. */
-export function watchCheckResult(
-  result: HTMLElement,
-  action: HTMLElement | null,
-) {
-  if (typeof ResizeObserver === "undefined") return;
-  const pane = scrollParent(result);
-  // Wheel and touch scrolling leave keyboard focus on the result. Only
-  // follow layout changes from the position our own reveal left behind.
-  let owned = pane.scrollTop;
-  const reveal = () => {
-    if (document.activeElement !== result || pane.scrollTop !== owned) {
-      observer.disconnect();
-      return;
-    }
-    const area = pane.getBoundingClientRect();
-    const top = pane === document.scrollingElement ? 0 : area.top;
-    const bottom = top + pane.clientHeight;
-    const at = action?.getBoundingClientRect();
-    if (at && at.bottom > top && at.top < bottom) return;
-    const box = result.getBoundingClientRect();
-    if (box.top < top + 4 || box.bottom > bottom - 4) {
-      result.scrollIntoView({ block: "nearest" });
-      owned = pane.scrollTop;
-    }
-  };
-  const observer = new ResizeObserver(reveal);
-  for (
-    let node: Element | null = result;
-    node && node !== pane;
-    node = node.parentElement
-  )
-    observer.observe(node);
-  reveal();
-  return () => observer.disconnect();
-}
-
 /** A reconnect can finish far away. Once any action returns, leave only
  * the inline result. Check during scroll as well as after layout changes. */
 export function watchRecoveryActions(row: Element, dismiss: () => void) {
@@ -101,13 +61,13 @@ export function watchRecoveryActions(row: Element, dismiss: () => void) {
     const box = row.getBoundingClientRect();
     return box.bottom > top && box.top < bottom;
   };
-  // React can defer the notice removal past the first frame of a fast
-  // scroll. Tab can also focus an action before the pane scrolls to it.
+  // The notice has its own space. Dismissal retires redundant feedback,
+  // even if the browser has already painted the scroll.
   const onScroll = () => {
-    if (visible()) flushSync(dismiss);
+    if (visible()) dismiss();
   };
   const onFocus = (event: Event) => {
-    if (row.contains(event.target as Node)) flushSync(dismiss);
+    if (row.contains(event.target as Node)) dismiss();
   };
   const observer =
     typeof IntersectionObserver === "undefined"
