@@ -16,6 +16,7 @@ import {
 } from "../../mobile/src/work-orders/checklist.ts";
 import { workOrdersOf } from "../../mobile/src/work-orders/store.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
 import {
   callHeaders,
   closeOutRuleAt,
@@ -263,6 +264,7 @@ async function walked(high: { made_at?: string; recorded_at?: string } = {}) {
   const w = {
     order,
     route: pm.id as string,
+    pumpName: `${name} pump`,
     line,
     guard: randomUUID() as string,
     high: randomUUID() as string,
@@ -1356,6 +1358,88 @@ describe("an abnormal reading no repair was ever linked to (#1703)", () => {
     await recorded("Technician", w, reading(7));
     assert.equal((await answer()).status, 201);
     assert.deepEqual(await agreed(w), ["linked", true, null]);
+  });
+
+  it("blocks undo of an imported repair until cancellation, then agrees on both phones", async () => {
+    const w = await walked();
+    const admin = people.get("Admin");
+    assert.ok(admin);
+    const imports = importRunner(h, admin.token, site);
+    const report = await imports.load(
+      upload(
+        csv("repairs.csv", [
+          ["ID", "Title", "Asset", "Status", "Priority", "Type"],
+          ["R1", "Replace valve", w.pumpName, "Open", "Red", "Fix"],
+        ]),
+        {
+          kind: "work_order",
+          heads: {
+            Title: "name",
+            Asset: "asset",
+            Status: "status",
+            Priority: "priority",
+            Type: "work_type",
+          },
+          words: {
+            Status: { Open: "approved" },
+            Priority: { Red: "high" },
+            Type: { Fix: "corrective" },
+          },
+        },
+      ),
+    );
+    const job = onlyId(report, "work_order");
+    const before = await imports.look(report.id);
+    assert.ok(before.state === "ready");
+    await link(w, job);
+    const blocked = await imports.look(report.id);
+    assert.ok(blocked.state === "blocked", JSON.stringify(blocked));
+    assert.deepEqual(
+      blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id)]),
+      [["work_order_use", [job]]],
+    );
+    const refused = await imports.undoWith(report.id, before.digest);
+    assert.equal(refused.status, 409);
+    assert.deepEqual(refused.body, { error: "undo_changed", undo: blocked });
+
+    const held = await lookingPhone();
+    const summary = (f: ChecklistFinding) => [
+      f.status,
+      f.open,
+      f.work_order_id,
+      f.settled_by,
+    ];
+    assert.deepEqual(summary(await onPhone(w, held)), [
+      "linked",
+      true,
+      job,
+      null,
+    ]);
+    await api("Planner", "POST", `/api/work-orders/${job}/cancel`, {
+      from: "approved",
+      reason: "Wrong valve",
+    });
+    await imports.undo(report.id);
+    // The first phone missed cancellation. The second has never seen the order.
+    const phones = [held, await lookingPhone()];
+    const expectAll = async (expected: unknown[]) => {
+      assert.deepEqual(summary(await high(w)), expected);
+      for (const phone of phones)
+        assert.deepEqual(summary(await onPhone(w, phone)), expected);
+    };
+    await expectAll(["needs_action", true, null, null]);
+    for (const phone of phones) {
+      const row = phone.store
+        .records("work_order")
+        .find((r) => r.id === job)?.data;
+      assert.equal(row?.status, "cancelled");
+      assert.ok(row.deleted_at);
+    }
+    const replacement = await repaired(w);
+    await expectAll(["work_done", true, replacement, null]);
+    const id = randomUUID();
+    await recorded("Technician", w, { ...reading(4), id });
+    await expectAll(["verified", false, replacement, id]);
   });
 
   it("still needs new finished work or a waiver when its repair was cancelled, removed or undone", async () => {
