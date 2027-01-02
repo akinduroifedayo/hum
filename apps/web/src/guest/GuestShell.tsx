@@ -79,7 +79,6 @@ import {
   windowLeft,
   windowMayAct,
 } from "./assigned-count.ts";
-import { watchRecoveryActions } from "./check-result.ts";
 import {
   type GuestSaves,
   guestSaves,
@@ -382,11 +381,6 @@ export function GuestShell({
     notices.signIn();
     return () => notices.signOut();
   }, [notices]);
-  useLayoutEffect(() => {
-    if (!notice?.recoveryAction) return;
-    const row = document.getElementById?.(notice.recoveryAction)?.parentElement;
-    if (row) return watchRecoveryActions(row, () => notices.dismiss(notice.id));
-  }, [notice, notices]);
   const layout = useLayout();
   const nav = useNav();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
@@ -464,7 +458,6 @@ export function GuestShell({
     () => leaving?.scope.status() ?? null,
   );
 
-  const recovery = !!notice?.recoveryAction && leaving?.owner !== given.saves;
   const statusBar = (
     <StatusBar
       sync={{ kind: "synced" }}
@@ -493,45 +486,42 @@ export function GuestShell({
           setRequestLink(false);
         }}
       />
-      <div className={recovery ? "guest-page has-recovery" : "guest-page"}>
-        <main className="shell-sheet is-washed guest-sheet">
-          <div className="guest-main">
-            {page === "account" ? (
-              <Account session={session} onSignOut={onSignOut} />
-            ) : requestLink ? (
-              <RequestRefused
-                onBack={() => setRequestLink(false)}
-                onOpenMySite={() => setRequestLink(false)}
-              />
-            ) : open ? (
-              <Fragment key={`${site.id}:${personId}`}>
-                <Work
-                  key={open}
-                  id={open}
-                  photos={unsent.filter((photo) => photo.job === open)}
-                  session={session}
-                  personId={personId}
-                  guests={guests}
-                  works={works}
-                  online={online}
-                  reader={reader}
-                  now={tick}
-                  {...given}
-                />
-              </Fragment>
-            ) : (
-              <Today
+      <main className="shell-sheet is-washed guest-sheet">
+        <div className="guest-main">
+          {page === "account" ? (
+            <Account session={session} onSignOut={onSignOut} />
+          ) : requestLink ? (
+            <RequestRefused
+              onBack={() => setRequestLink(false)}
+              onOpenMySite={() => setRequestLink(false)}
+            />
+          ) : open ? (
+            <Fragment key={`${site.id}:${personId}`}>
+              <Work
+                key={open}
+                id={open}
+                photos={unsent.filter((photo) => photo.job === open)}
                 session={session}
+                personId={personId}
                 guests={guests}
+                works={works}
                 online={online}
-                notices={notices}
-                onOpen={setOpen}
+                reader={reader}
+                now={tick}
+                {...given}
               />
-            )}
-          </div>
-        </main>
-        <ToastRegion inFlow={recovery} />
-      </div>
+            </Fragment>
+          ) : (
+            <Today
+              session={session}
+              guests={guests}
+              online={online}
+              notices={notices}
+              onOpen={setOpen}
+            />
+          )}
+        </div>
+      </main>
       {nav === "bar" ? null : statusBar}
       {leaving?.owner === given.saves ? (
         <LeaveDialog
@@ -551,6 +541,7 @@ export function GuestShell({
           onLeave={leaving.go}
         />
       ) : null}
+      <ToastRegion />
       <Toast
         // The compact sheet owns the bottom edge until the guest decides.
         message={leaving?.owner === given.saves ? null : notice}
@@ -839,23 +830,13 @@ function Work({
   const heard = useRef<Act | null>(null);
   /** Says what may name the job, so only once it is known to be theirs. */
   const tell = useCallback(
-    (text: string, done?: boolean, recoveryAction?: string) => {
+    (text: string, done?: boolean) => {
       const act = heard.current ?? { at: sentAt() };
       if (closing.current === act) closing.current = null;
       const { access, held } = now.current.page;
-      if (access === "open" || held)
-        notify(
-          text,
-          done,
-          id,
-          recoveryAction ? { ...act, recoveryAction } : act,
-        );
+      if (access === "open" || held) notify(text, done, id, act);
     },
     [notify, sentAt, id],
-  );
-  const tellRecovery = useCallback(
-    (text: string, actionId: string) => tell(text, false, actionId),
-    [tell],
   );
   /** Puts the job out of sight, with its notice, while Hum is asked again. */
   const conceal = useCallback(() => {
@@ -1428,7 +1409,6 @@ function Work({
       {...shared}
       memory={order.status === "in_progress" ? saves : undefined}
       readAfterPatch={page.readAfterPatch}
-      onRecoveryNotice={tellRecovery}
       onCheck={async () => {
         const got = await load();
         const current = now.current.page;

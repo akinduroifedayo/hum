@@ -23,7 +23,7 @@ export function reveal(element: Element | null | undefined) {
 }
 
 /** Whether any of `element` is off screen. */
-export function cutOff(element: Element): boolean {
+function cutOff(element: Element): boolean {
   if (!element.parentElement) return false;
   const [, top, bottom] = viewOf(element);
   const box = element.getBoundingClientRect();
@@ -50,37 +50,4 @@ export function roomFor(
   return first - top >= box.height + gap || first - top >= bottom - last
     ? "above"
     : "below";
-}
-
-/** A reconnect can finish far away. Once any action returns, leave only
- * the inline result. Check during scroll as well as after layout changes. */
-export function watchRecoveryActions(row: Element, dismiss: () => void) {
-  const pane = scrollParent(row);
-  const visible = () => {
-    const [, top, bottom] = viewOf(row);
-    const box = row.getBoundingClientRect();
-    return box.bottom > top && box.top < bottom;
-  };
-  // The notice has its own space. Dismissal retires redundant feedback,
-  // even if the browser has already painted the scroll.
-  const onScroll = () => {
-    if (visible()) dismiss();
-  };
-  const onFocus = (event: Event) => {
-    if (row.contains(event.target as Node)) dismiss();
-  };
-  const observer =
-    typeof IntersectionObserver === "undefined"
-      ? null
-      : new IntersectionObserver(onScroll);
-  observer?.observe(row);
-  const target = pane === document.scrollingElement ? document : pane;
-  target.addEventListener("scroll", onScroll);
-  target.addEventListener("focusin", onFocus);
-  if (visible()) dismiss();
-  return () => {
-    target.removeEventListener("scroll", onScroll);
-    target.removeEventListener("focusin", onFocus);
-    observer?.disconnect();
-  };
 }

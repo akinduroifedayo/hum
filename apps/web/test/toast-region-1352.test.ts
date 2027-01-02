@@ -160,14 +160,14 @@ describe("the toast region", () => {
   afterEach(() => act(async () => app.unmount()));
 
   /** `Undo` stands before `Saved` in the page, and appears after it. */
-  const show = async (inFlow = false) => {
+  const show = async () => {
     dialogs = [];
     root.appendChild(dialog);
     app = createRoot(root as unknown as Element);
     const draw = (undo: boolean) =>
       act(async () =>
         app.render([
-          createElement(ToastRegion, { key: "region", inFlow }),
+          createElement(ToastRegion, { key: "region" }),
           undo
             ? createElement(
                 InToastRegion,
@@ -188,13 +188,6 @@ describe("the toast region", () => {
     const inPage = root.children.find((c) => c !== dialog);
     return inPage as Box;
   };
-  it("keeps recovery feedback in the page layout, outside the popover layer", async () => {
-    const region = await show(true);
-    assert.deepEqual(words(region), ["Saved", "Undo"]);
-    assert.equal(region.lifts, 0);
-    assert.equal(region.attributes.popover, undefined);
-    assert.equal(region.attributes["aria-live"], "polite");
-  });
   const setDialog = async (open: boolean) => {
     dialogs = open ? [dialog] : [];
     await act(async () => watch([{ type: "attributes" }]));

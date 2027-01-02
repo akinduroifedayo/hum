@@ -11,27 +11,7 @@
 .guest-sheet {
   overflow-y: auto;
 }
-.guest-page {
-  display: contents;
-}
-/* The reconnect notice takes a separate grid row. Even a compositor
-   scroll before any JS runs ends at the sheet's own bottom edge. */
-.guest-page.has-recovery {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  min-height: 0;
-  min-width: 0;
-  background: var(--bg-ground);
-}
-.guest-page.has-recovery > .shell-toast-region {
-  position: static;
-  margin: var(--space-lg) var(--space-lg) var(--space-2xl);
-}
-.shell.is-narrow .guest-page.has-recovery > .shell-toast-region {
-  margin-bottom: var(--space-lg);
-}
-.shell.is-narrow .guest-page.has-recovery,
-.shell.is-narrow .guest-page:not(.has-recovery) > .guest-sheet {
+.shell.is-narrow .guest-sheet {
   grid-row: 2;
 }
 .guest-main {

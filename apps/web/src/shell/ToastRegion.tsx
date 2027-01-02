@@ -95,22 +95,18 @@ function show(element: HTMLElement) {
  * itself inert, so the dialog gets a region of its own while it is open. React
  * Aria's dialogs leave `data-react-aria-top-layer` alone.
  */
-export function ToastRegion({ inFlow = false }: { inFlow?: boolean }) {
+export function ToastRegion() {
   const dialog = useOpenDialog();
   const inPage = useRef<HTMLDivElement>(null);
   const inDialog = useRef<HTMLDivElement>(null);
-  // A guest reconnect notice has its own row outside the scrolling sheet.
-  // Keep the same live region and message clock when switching placement.
-  useEffect(() => {
-    const element = (dialog ? inDialog : inPage).current;
-    if (element && (dialog || !inFlow)) return show(element);
-  }, [dialog, inFlow]);
   useEffect(() => {
     const element = (dialog ? inDialog : inPage).current;
     if (!element) return;
+    const stop = show(element);
     const known = setTimeout(() => takeToasts(element, dialog), knownMs);
     return () => {
       clearTimeout(known);
+      stop();
       takeToasts(null);
     };
   }, [dialog]);
@@ -125,7 +121,7 @@ export function ToastRegion({ inFlow = false }: { inFlow?: boolean }) {
   } as const;
   return (
     <>
-      <div ref={inPage} {...place} popover={inFlow ? undefined : "manual"} />
+      <div ref={inPage} {...place} />
       {dialog ? createPortal(<div ref={inDialog} {...place} />, dialog) : null}
     </>
   );

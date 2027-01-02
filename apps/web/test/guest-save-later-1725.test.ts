@@ -30,9 +30,7 @@ const { HoldPlace } = await import("../src/guest/HoldPlace.tsx");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
 const { RowEditor } = await import("../src/work-orders/CloseOutProposal.tsx");
-const { reveal, roomFor, watchRecoveryActions } = await import(
-  "../src/guest/check-result.ts"
-);
+const { reveal, roomFor } = await import("../src/guest/check-result.ts");
 const { authCopy } = await import("../src/auth-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
@@ -5471,6 +5469,7 @@ describe("guest recovery across visits", () => {
       .rows()
       .find((e) => e.props.className === "co-recovery-result");
     assert.equal(status?.props.role, "status");
+    assert.equal(status?.props["aria-live"], "polite");
     return status?.props.children?.props?.children;
   }
 
@@ -8256,10 +8255,12 @@ describe("guest recovery across visits", () => {
     // check, and a scroll position the page's end can cut. It proves the
     // correction, not the layout: only a browser shows where a tap lands.
     for (const press of [words.saveForLater, words.complete])
-      for (const [place, rest, fromEnd] of [
+      for (const [place, rest, fromEnd, reconnect] of [
         ["at the end of the page", 1600, 0],
         ["65px from the end", 1600, 65],
         ["far from the end", 1600, 500],
+        ["off screen on reconnect", 1600, 1500, true],
+        ["visible on reconnect", 1600, 0, true],
         ["on a page too short to scroll back", 300, 65],
       ] as const)
         it(`keeps the actions in place when a check after ${press} closes the comparison, ${place}`, async () => {
@@ -8370,9 +8371,21 @@ describe("guest recovery across visits", () => {
             pane.scrollTop = furthest() - fromEnd;
             const before = actions();
             const sent = supplied.length;
-            await guest.press("Check again");
+            const scrollBefore = pane.scrollTop;
+            const focusBefore = document.activeElement;
+            if (reconnect) {
+              for (const value of [false, true]) {
+                Object.defineProperty(navigator, "onLine", {
+                  value,
+                  configurable: true,
+                });
+                guest.renderShell();
+                await guest.settled();
+              }
+              assert.equal(document.activeElement, focusBefore);
+            } else await guest.press("Check again");
             guest.rows();
-            // Rerendering cannot turn a manual check into a reconnect notice.
+            // The inline live region is the only recovery feedback.
             guest.renderShell();
             await guest.settled();
             assert.ok(checkedResult(guest));
@@ -8386,7 +8399,8 @@ describe("guest recovery across visits", () => {
               result?.props["data-near"],
               before < view ? true : undefined,
             );
-            assert.equal(actions(), before);
+            if (!reconnect || before < view) assert.equal(actions(), before);
+            else assert.equal(pane.scrollTop, scrollBefore);
             assert.equal(supplied.length, sent);
             // A later press on Complete still works at once.
             assert.equal(guest.control(words.complete).disabled, false);
@@ -8848,60 +8862,6 @@ describe("guest recovery across visits", () => {
         });
         assert.equal(p.action(), before);
         assert.equal(p.row.style.paddingBottom, "100px");
-      });
-
-      it("retires the reconnect notice as soon as the actions scroll back", () => {
-        page({ check: null, action: 500, scroll: 0 });
-        const pane = Object.assign(new EventTarget(), {
-          clientHeight: 463,
-          scrollHeight: 9000,
-          getBoundingClientRect: () => ({ top: 58 }),
-        });
-        let top = 900;
-        let dismissed = 0;
-        const stop = watchRecoveryActions(
-          {
-            parentElement: pane,
-            getBoundingClientRect: () => ({ top, bottom: top + 160 }),
-          } as unknown as Element,
-          () => dismissed++,
-        );
-        top = 521;
-        pane.dispatchEvent(new Event("scroll"));
-        assert.equal(dismissed, 0);
-        top--;
-        pane.dispatchEvent(new Event("scroll"));
-        assert.equal(dismissed, 1);
-        stop();
-        pane.dispatchEvent(new Event("scroll"));
-        assert.equal(dismissed, 1);
-      });
-
-      it("retires the reconnect notice on Tab into an action before the scroll", () => {
-        page({ check: null, action: 500, scroll: 0 });
-        const pane = Object.assign(new EventTarget(), {
-          clientHeight: 463,
-          scrollHeight: 9000,
-          getBoundingClientRect: () => ({ top: 58 }),
-        });
-        let inRow = false;
-        let dismissed = 0;
-        const stop = watchRecoveryActions(
-          {
-            parentElement: pane,
-            contains: () => inRow,
-            getBoundingClientRect: () => ({ top: 900, bottom: 1060 }),
-          } as unknown as Element,
-          () => dismissed++,
-        );
-        pane.dispatchEvent(new Event("focusin"));
-        assert.equal(dismissed, 0);
-        inRow = true;
-        pane.dispatchEvent(new Event("focusin"));
-        assert.equal(dismissed, 1);
-        stop();
-        pane.dispatchEvent(new Event("focusin"));
-        assert.equal(dismissed, 1);
       });
 
       it("puts a result with no room to show on the side of the actions that has it", () => {

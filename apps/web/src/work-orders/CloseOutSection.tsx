@@ -115,7 +115,7 @@ import {
   dismissHelp,
   plainChoice,
 } from "../guest/CloseOutChoices.tsx";
-import { cutOff, reveal, roomFor } from "../guest/check-result.ts";
+import { reveal, roomFor } from "../guest/check-result.ts";
 import {
   type Attempt,
   checkedChoices,
@@ -227,7 +227,6 @@ export function CloseOutEditor({
   onPress,
   readAfterPatch,
   onCheck,
-  onRecoveryNotice,
   ...shared
 }: Shared & {
   /**
@@ -253,7 +252,6 @@ export function CloseOutEditor({
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
   readAfterPatch?: CloseOutValues | undefined;
-  onRecoveryNotice?: (text: string, actionId: string) => void;
   onCheck?: () => Promise<WorkOrderDetail | null>;
   /** A press is about to send its first step: all three can save first. */
   onPress?: (
@@ -614,7 +612,6 @@ export function CloseOutEditor({
     if (latest) missedReconnect.current = false;
     return latest;
   };
-  const handled = useRef<object | null>(null);
   const resultText = result?.lostDraft
     ? draftSays(result.lostDraft, detail, viewer.id)
     : (result?.text ?? "");
@@ -623,26 +620,16 @@ export function CloseOutEditor({
     const shown = document.getElementById?.(`${base}-result`);
     const room = !place && shown && roomFor(shown, saveButton.current);
     if (room) return setPlaced({ result, at: room });
-    if (handled.current === result) return;
-    // Consuming the focus request must not turn this same result into
-    // an automatic reconnect notice when the page renders again.
-    handled.current = result;
-    if (!asked.current) {
-      // Nobody pressed, so the guest can be far from it. The page stays put.
-      if (!place && shown && cutOff(shown)) {
-        onRecoveryNotice?.(resultText, `${base}-complete`);
-      }
-      return;
-    }
+    // Automatic checks only update the inline live region, wherever the guest is.
+    if (!asked.current) return;
     asked.current = false;
     // Focus can already be on another input by the time the read lands.
     // Never send a repeated activation to a write action.
     if (document.activeElement !== document.body) return;
-    const status = document.getElementById?.(`${base}-result`);
-    if (!status) return;
-    status.focus({ preventScroll: true });
-    return holdPlace.current?.follow(status);
-  }, [finalMove, result, resultText, base, place, onRecoveryNotice]);
+    if (!shown) return;
+    shown.focus({ preventScroll: true });
+    return holdPlace.current?.follow(shown);
+  }, [finalMove, result, resultText, base, place]);
   const checkChoices = async (automatic = false) => {
     if (!review?.check) return;
     const latest = await checkAgain(automatic);
@@ -1511,6 +1498,7 @@ export function CloseOutEditor({
       <div
         className="co-recovery-result"
         role="status"
+        aria-live="polite"
         id={here ? `${base}-result` : undefined}
         tabIndex={here && result?.checked ? -1 : undefined}
         data-near={place === "above" || undefined}
