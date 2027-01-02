@@ -1424,6 +1424,68 @@ describe("who decides, and what they race (#1726)", () => {
   });
 });
 
+describe("late evidence sent with its ids in another case (#1726)", () => {
+  /** Every other letter in upper case, so it is neither way a uuid is stored. */
+  const mixed = (id: string) => {
+    let letters = 0;
+    const sent = id.replace(/[a-f]/g, (c) =>
+      letters++ % 2 ? c : c.toUpperCase(),
+    );
+    assert.notEqual(sent, id);
+    return sent;
+  };
+  /** The entries about a review that a work order's history holds, with their link. */
+  const inHistory = async (review: string, order: string) => {
+    const { rows } = await p.h.pool.query(
+      `SELECT id::text FROM audit_entry
+       WHERE table_name = 'sync_conflict' AND record_id = $1 ORDER BY id`,
+      [review],
+    );
+    const written = rows.map((r) => r.id as string);
+    assert.ok(written.length > 0);
+    const { entries } = (await p.api(
+      "Priya",
+      "GET",
+      `/api/sites/${p.site}/audit?record=${order}&table=work_order`,
+    )) as { entries: AuditEntryView[] };
+    return {
+      written: written.length,
+      links: entries
+        .filter((e) => written.includes(String(e.id)))
+        .map((e) => [e.table, e.recordId, e.codeTable, e.code]),
+    };
+  };
+  const codeOf = async (order: string) =>
+    (await p.h.pool.query("SELECT code FROM work_order WHERE id = $1", [order]))
+      .rows[0].code;
+
+  for (const kind of ["answer", "mark", "resolve"] as const)
+    it(`of ${kind} is in the history of the work order it is about, and of no other`, async () => {
+      const { fix, order, repair } = await unanswered();
+      const again = { work_order_id: mixed(repair), round: 0 };
+      // A resolution is late only while the mark it rests on waits.
+      if (kind === "resolve") late(await phone("Luis", mark(again)));
+      const review = late(
+        kind === "answer"
+          ? await phone(
+              "Luis",
+              answer({ ...fix, work_order_id: mixed(order) }, mixed(repair)),
+            )
+          : kind === "mark"
+            ? await phone("Luis", mark(again))
+            : await phone("Priya", resolve(again)),
+      );
+      if (kind !== "resolve") await rejected(review);
+      const about = await inHistory(review, repair);
+      const link = ["work_order", repair, "work_order", await codeOf(repair)];
+      assert.deepEqual(
+        about.links,
+        Array.from({ length: about.written }, () => link),
+      );
+      assert.deepEqual((await inHistory(review, order)).links, []);
+    });
+});
+
 describe("late evidence on work a person can't open (#1726)", () => {
   const hide = (order: string, where = p.otherSite) =>
     p.directly(

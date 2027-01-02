@@ -750,9 +750,10 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
     FROM audit_entry e
     LEFT JOIN LATERAL (
       -- One about a temporary fix is on the work order whose work it speaks of.
-      SELECT coalesce(c.repair_work_order_id::text,
+      -- A phone may send an id in any case; a stored one is lower.
+      SELECT lower(coalesce(c.repair_work_order_id::text,
         CASE WHEN ch.table_name = 'temporary_fix_record' THEN ch.payload -> 'fields' ->> 'repair_id' END,
-        ch.payload -> 'fields' ->> 'work_order_id') AS order_id
+        ch.payload -> 'fields' ->> 'work_order_id')) AS order_id
       FROM sync_change ch
       LEFT JOIN serial_spare_repair_cycle c ON ch.table_name = 'serial_spare_action'
         AND c.id::text = lower(ch.payload -> 'fields' ->> 'cycle_id') AND c.site_id = ch.site_id

@@ -1439,4 +1439,72 @@ describe("late evidence about a temporary fix on a phone (#1726)", () => {
         );
       }
   });
+
+  it("reads, opens and shows the same whichever case its ids were sent in, as the web does", () => {
+    // The codes the web gets: its server finds the jobs in any case.
+    const shown = (held: [string, ServerRow][], fields: object) => {
+      const { store, item } = late("answer", held, {
+        repair_round: 2,
+        ...fields,
+      });
+      const inbox = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone");
+      const on = lateOf(store, inbox, "work_order", REPAIR);
+      const web = webComparisonOf({
+        entry: item.entry,
+        record: {
+          code: "WO-202",
+          name: "Job WO-202",
+          state: "closed",
+          version: 0,
+          current_fields: { temporary_fix_code: "WO-101" },
+        },
+      });
+      return {
+        rows: comparisonOf(item),
+        record: item.record,
+        now: item.now,
+        open: on?.open,
+        card: on?.cards[0]?.rows,
+        web,
+      };
+    };
+    const cases = [
+      (given: string) => given.toUpperCase(),
+      (given: string) => given.replace("a", "A"),
+    ];
+    const gone = (row: [string, ServerRow]): [string, ServerRow] => [
+      row[0],
+      { ...row[1], ...removed } as ServerRow,
+    ];
+    const held = [
+      [fixJob, repairJob],
+      [repairJob],
+      [fixJob],
+      [gone(fixJob), repairJob],
+      [fixJob, gone(repairJob)],
+    ];
+    const missing = "A work order that isn’t available here";
+    for (const [at, jobs] of held.entries()) {
+      const sent = { work_order_id: FIX, repair_id: REPAIR };
+      const lower = shown(jobs, sent);
+      assert.deepEqual(
+        lower.rows.slice(1).map(({ now }) => now),
+        [
+          at === 1 || at === 3 ? missing : "WO-101",
+          `${at === 2 || at === 4 ? missing : "WO-202"} · 2`,
+        ],
+      );
+      assert.deepEqual(lower.card, lower.rows);
+      if (at === 0) assert.deepEqual(lower.rows, lower.web);
+      for (const as of cases)
+        for (const over of [
+          { work_order_id: as(FIX) },
+          { repair_id: as(REPAIR) },
+          { work_order_id: as(FIX), repair_id: as(REPAIR) },
+        ]) {
+          assert.notDeepEqual({ ...sent, ...over }, sent);
+          assert.deepEqual(shown(jobs, { ...sent, ...over }), lower);
+        }
+    }
+  });
 });

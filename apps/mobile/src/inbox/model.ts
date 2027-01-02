@@ -368,9 +368,12 @@ function entryOrderId(
     : null;
 }
 
-/** A work order this phone holds that wasn't removed since. */
+/** A work order this phone holds that wasn't removed since, by its id as sent. */
 function openJob(store: Pick<InboxStore, "record">, id: unknown) {
-  const job = typeof id === "string" ? store.record("work_order", id) : null;
+  const job =
+    typeof id === "string"
+      ? store.record("work_order", id.toLowerCase())
+      : null;
   return job && !job.data.deleted_at ? job : undefined;
 }
 
