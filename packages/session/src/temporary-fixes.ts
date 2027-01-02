@@ -23,7 +23,7 @@ import {
 // repair needs no write here. The web, the phone and the server read it alike.
 // What reaches Hum too late waits in the review queue and is no record until a
 // supervisor accepts it, which never reopens the work order. While it waits it
-// resolves nothing, and can only put a resolution in doubt (`waitsAgainst`).
+// resolves nothing, and can only put a resolution in doubt (`saidAgainst`).
 // An inspection's recheck (`findings.ts`) is another question: neither one
 // reads or answers the other.
 
@@ -281,21 +281,11 @@ function answersOn(
 }
 
 /**
- * Whether a waiting statement speaks against a repair's Yes for a fix: the
- * repair was itself temporary in that round, or it didn't resolve this fix.
- * Counting a waiting No or "unsure" is the cautious reading, until the product
- * owner rules on it (#1726): keep only "mark" to let the Yes stand.
+ * What a statement says against a repair's Yes for a fix, or null when it says
+ * nothing: the repair was itself temporary in that round, it didn't resolve
+ * this fix, or nobody is sure it did. While any of these waits, the Yes
+ * resolves nothing.
  */
-const waitsAgainst = (
-  said: TemporaryFixCommand,
-  fix: FixRef,
-  repair: FixRef,
-): boolean => {
-  const against = saidAgainst(said, fix, repair);
-  return against === "mark" || against === "no" || against === "unsure";
-};
-
-/** What a statement says against a repair's Yes, or null when it says nothing. */
 function saidAgainst(
   said: TemporaryFixCommand,
   fix: FixRef,
@@ -393,8 +383,10 @@ export function temporaryFixes({
               "temporary" &&
             answers.every((r) => r.answer === "yes");
           if (!resolves || answers.length === 0) return [];
-          const against = waiting.filter(({ command }) =>
-            waitsAgainst(command, fix, { work_order_id: repair, round }),
+          const against = waiting.filter(
+            ({ command }) =>
+              saidAgainst(command, fix, { work_order_id: repair, round }) !==
+              null,
           );
           doubts.push(
             ...against.map(({ review_id }) => ({

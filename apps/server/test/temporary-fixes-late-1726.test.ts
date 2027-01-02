@@ -953,6 +953,77 @@ describe("a late answer (#1726)", () => {
     }
   });
 
+  for (const said of ["no", "unsure"] as const)
+    it(`of ${said} moves nothing on the Closed job, and keeps the Yes readable, waiting, dismissed and accepted`, async () => {
+      const { fix, repair } = await resolvedFix();
+      const before = await jobOf(repair);
+      const yesCounts = async (counts: boolean, why: string) => {
+        assert.deepEqual(await jobOf(repair), before, why);
+        const [first] = (await fixOf(fix)).history;
+        assert.deepEqual(
+          [first?.answer.answer, first?.counts],
+          ["yes", counts],
+        );
+      };
+      const send = () => phone("Luis", answer(fix, repair, { answer: said }));
+      const dismissed = late(await send());
+      assert.deepEqual(await stateOf(fix), [true, [dismissed]]);
+      await yesCounts(false, "waiting");
+      await rejected(dismissed);
+      assert.deepEqual(await stateOf(fix), [false, []]);
+      await yesCounts(true, "dismissed");
+      const taken = late(await send());
+      await accepted(taken);
+      assert.deepEqual(await stateOf(fix), [true, []]);
+      await yesCounts(false, "accepted");
+      // It spoke of that round only: the next one's Yes resolves the fix.
+      await p.reopen(repair);
+      kept(await p.send("Luis", answer(fix, repair, { repair_round: 1 })));
+      await p.complete(repair, "Luis");
+      await p.close(repair);
+      assert.deepEqual(await stateOf(fix), [false, []]);
+      const earlier = late(
+        await phone("Luis", answer(fix, repair, { answer: said })),
+      );
+      assert.deepEqual(await stateOf(fix), [false, []]);
+      await rejected(earlier);
+    });
+
+  for (const said of ["no", "unsure"] as const)
+    it(`of ${said} beside other doubts: the Yes counts again only once the last is dismissed`, async () => {
+      const other = said === "no" ? "unsure" : "no";
+      const doubts = (fix: FixRef, repair: string) => ({
+        answer: answer(fix, repair, { answer: said }),
+        other: answer(fix, repair, { answer: other }),
+        mark: mark({ work_order_id: repair, round: 0 }),
+      });
+      for (const order of [
+        ["answer", "other", "mark"],
+        ["mark", "other", "answer"],
+      ] as const)
+        for (const accepts of [null, 0, 1, 2]) {
+          const { fix, repair } = await resolvedFix();
+          const before = await jobOf(repair);
+          const sent = doubts(fix, repair);
+          const waiting: string[] = [];
+          for (const which of order)
+            waiting.push(late(await phone("Luis", sent[which])));
+          assert.deepEqual(await stateOf(fix), [true, [...waiting].sort()]);
+          for (const [n, review] of waiting.entries()) {
+            await (n === accepts ? accepted(review) : rejected(review));
+            const left = waiting.slice(n + 1);
+            const stays = left.length > 0 || (accepts !== null && accepts <= n);
+            const why = `${order.join()} accepting ${accepts}, decided ${n + 1}`;
+            const found = await fixOf(fix);
+            assert.equal(found.outstanding, stays, why);
+            assert.equal(found.history[0]?.answer.answer, "yes", why);
+            assert.deepEqual(await jobOf(repair), before, why);
+          }
+          kept(await p.send("Priya", resolve(fix)));
+          assert.equal((await fixOf(fix)).outstanding, false);
+        }
+    });
+
   it("of Yes that changes a No leaves the No standing until accepted", async () => {
     const { fix, repair } = await p.linked();
     const no = kept(

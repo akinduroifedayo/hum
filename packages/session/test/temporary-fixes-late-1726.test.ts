@@ -110,6 +110,39 @@ describe("what a waiting statement does (#1726)", () => {
     }
   });
 
+  it("keeps the doubt until the last of several is dismissed, or for good once one is accepted", () => {
+    const against = [
+      mark(repaired, 201),
+      answer("no", 204),
+      answer("unsure", 205),
+    ];
+    for (const first of against)
+      for (const second of against.filter((s) => s !== first)) {
+        const [last] = against.filter((s) => s !== first && s !== second);
+        assert.ok(last);
+        const doubted = (waiting: TemporaryFixCommand[]) => {
+          const fix = read(...waiting);
+          assert.equal(fix.doubts.length, waiting.length);
+          assert.equal(fix.history[0]?.answer.answer, "yes");
+          return fix.outstanding;
+        };
+        assert.equal(doubted([first, second, last]), true);
+        assert.equal(doubted([second, last]), true);
+        assert.equal(doubted([last]), true);
+        assert.equal(doubted([]), false);
+        // One accepted, whatever becomes of the others.
+        for (const waiting of [[second, last], [last], []])
+          assert.equal(
+            temporaryFixes({
+              records: [...records, keep(first)],
+              events: FINISHED,
+              waiting: waits(...waiting),
+            })[0]?.outstanding,
+            true,
+          );
+      }
+  });
+
   it("never lists a job only a waiting mark calls temporary, nor counts a waiting Yes", () => {
     assert.deepEqual(
       temporaryFixes({
