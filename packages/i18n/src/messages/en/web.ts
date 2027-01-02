@@ -4945,6 +4945,7 @@ export const web = {
   "web.week-copy.weekCopy.draftFailed": "Draft failed",
   "web.week-copy.weekCopy.draftFailedBody":
     "Nothing changed on the week, and planning by hand still works.",
+  "web.week-copy.weekCopy.draftRejected": "Draft couldn’t be used",
   "web.week-copy.weekCopy.draftNote.summary":
     "Confirm to schedule. Hum rechecks each placement.",
   "web.week-copy.weekCopy.draftSummary": "placement",

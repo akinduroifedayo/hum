@@ -1127,6 +1127,13 @@ export function WorkOrdersPage({
       document.querySelector<HTMLElement>(".wo-record-sheet .wo-title"),
     );
   }, [landed]);
+  const failed = state?.kind === "failed";
+  // With no title to land on, the first stop is the way back, as on a request.
+  useEffect(() => {
+    if (selected === null) return;
+    if (!failed || selected !== entering.current) return;
+    restoreFocus(null, document, () => wayBack.current);
+  }, [failed, selected]);
   // A menu row hands focus back to its trigger before it runs (the menu
   // part), so what has focus here is the button the dialog returns to.
   const openDialog = (next: WorkOrderDialog) => {
@@ -2083,12 +2090,6 @@ export function WorkOrdersPage({
         })
       : { kind: "none" as const };
   const loading = state === undefined || state.kind === "loading";
-  const failed = state?.kind === "failed";
-  // With no title to land on, the first stop is the way back, as on a request.
-  useEffect(() => {
-    if (!failed || selected !== entering.current) return;
-    restoreFocus(null, document, () => wayBack.current);
-  }, [failed, selected]);
   const block = leadBlockOf(lead, {
     myTimer,
     closing: closing || panelOpen,

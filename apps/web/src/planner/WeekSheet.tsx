@@ -1,7 +1,8 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { weekCopy as words } from "../week-copy.ts";
+import { holdSheetOpen } from "./hold-sheet-open.ts";
 
 /**
  * A 440px right side sheet with a scrim (Schedule changes, Draft week). It
@@ -13,6 +14,7 @@ export function WeekSheet({
   title,
   subtitle,
   onClose,
+  holdOpen = false,
   footer,
   children,
 }: {
@@ -22,11 +24,17 @@ export function WeekSheet({
   subtitle?: ReactNode;
   /** `from` is the control that asked to close: the × button, or the focused element on Esc. */
   onClose: (from: HTMLElement | null) => void;
+  /** `onClose` may refuse, so the browser never closes the sheet by itself. */
+  holdOpen?: boolean;
   footer?: ReactNode;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useModalDialog(ref);
+  const ask = useEffectEvent(onClose);
+  useEffect(() => {
+    if (holdOpen && ref.current) return holdSheetOpen(ref.current, ask);
+  }, [holdOpen]);
   return (
     <dialog
       ref={ref}

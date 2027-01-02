@@ -310,7 +310,8 @@ export function weekDraftPayload(
 const text = (v: unknown): v is string =>
   typeof v === "string" && v.trim() !== "";
 
-function placementOf(row: unknown): DraftPlacement | null {
+/** One placement as the provider or Hum's own draft answer writes it, or null. */
+export function draftPlacementOf(row: unknown): DraftPlacement | null {
   if (!isObject(row)) return null;
   const { work_order_id, day, shift_id, crew_id, reason } = row;
   if (!text(work_order_id) || !isDay(day) || !text(shift_id)) return null;
@@ -327,13 +328,235 @@ function placementOf(row: unknown): DraftPlacement | null {
   };
 }
 
-/** The provider's answer, `{ placements: [...] }`; malformed rows are dropped. */
-export function weekDraftOf(body: unknown): DraftPlacement[] | null {
+/** Why a row of the provider's answer isn't in the draft. */
+const REJECTED_REASONS = [
+  /** Not a placement: a field is missing or has the wrong shape. */
+  "unreadable",
+  /** Its ID is no work order at this site. */
+  "unknown_work",
+  /** The work order is here, but isn't Approved or Planned. */
+  "not_waiting",
+  "outside_week",
+  /** Its shift or crew ID is none at this site. */
+  "unknown_shift",
+  /** Another row already places the same work order. */
+  "repeated",
+] as const;
+
+export type RejectedReason = (typeof REJECTED_REASONS)[number];
+
+/**
+ * A row Hum couldn't use. It carries nothing the provider wrote: only where
+ * the row stood, and the work order when the ID is exactly one at this site.
+ */
+export interface RejectedPlacement {
+  /** Its position in the provider's answer, from 1. */
+  row: number;
+  work_order_id: string | null;
+  reason: RejectedReason;
+}
+
+export interface RejectedPlacements {
+  /** Every rejected row, listed or not. */
+  total: number;
+  /**
+   * The first `MAX_REJECTED_ROWS`, and past those the first for each work
+   * order the draft leaves waiting, so the backlog can say why.
+   */
+  rows: RejectedPlacement[];
+}
+
+export const MAX_REJECTED_ROWS = 10;
+
+export const NONE_REJECTED: RejectedPlacements = { total: 0, rows: [] };
+
+/**
+ * The provider's answer, `{ placements: [...] }`, sorted into the placements
+ * to draft, in its order, and the rows Hum can't use; null when it isn't an
+ * answer at all. Of several rows for one work order the best is kept: a PM's
+ * on-time one, then one that can be scheduled, then the first. A PM's day is
+ * left to `draftPmPlacements`, which holds the PM with its own reason.
+ */
+export function readWeekDraft({
+  body,
+  pms,
+  ...ctx
+}: WeekDraftContext & { body: unknown; pms: readonly WeekPm[] }): {
+  placements: DraftPlacement[];
+  rejected: RejectedPlacements;
+} | null {
   if (!isObject(body) || !Array.isArray(body.placements)) return null;
-  return body.placements.flatMap((row) => {
-    const placement = placementOf(row);
-    return placement ? [placement] : [];
+  const { weekStart, orders, shifts, crews } = ctx;
+  const days = new Set(weekDaysOf(weekStart));
+  const byId = new Map(orders.map((order) => [order.id, order]));
+  const shiftIds = new Set(shifts.map((shift) => shift.id));
+  const crewIds = new Set(crews.map((crew) => crew.id));
+  const plan = draftPmPlan(weekStart, orders, pms);
+
+  const rankOf = (order: WorkOrder, p: DraftPlacement) => {
+    const preview = previewPlacement({
+      order,
+      day: p.day,
+      shiftId: p.shift_id,
+      crewId: p.crew_id,
+      shifts,
+      crews,
+      orders: [],
+    });
+    const onTime = plan.onTime.get(order.id)?.includes(p.day) ?? true;
+    const fits = placementProblem(
+      { order, crew_id: p.crew_id },
+      preview,
+      crews,
+    );
+    return (onTime ? 2 : 0) + (fits === null ? 1 : 0);
+  };
+
+  const problemOf = (
+    placement: DraftPlacement | null,
+    order: WorkOrder | undefined,
+  ): RejectedReason | null => {
+    if (!placement) return "unreadable";
+    if (!order) return "unknown_work";
+    if (!draftable(order)) return "not_waiting";
+    const isPm = plan.onTime.has(order.id) || plan.holds.has(order.id);
+    if (!isPm && !days.has(placement.day)) return "outside_week";
+    const { shift_id, crew_id } = placement;
+    const known =
+      shiftIds.has(shift_id) && (crew_id === null || crewIds.has(crew_id));
+    return known ? null : "unknown_shift";
+  };
+
+  const rejected: RejectedPlacement[] = [];
+  const best = new Map<
+    string,
+    { row: number; rank: number; placement: DraftPlacement }
+  >();
+  for (const [i, raw] of (body.placements as unknown[]).entries()) {
+    const row = i + 1;
+    const id = isObject(raw) ? raw.work_order_id : null;
+    const order = typeof id === "string" ? byId.get(id) : undefined;
+    const placement = draftPlacementOf(raw);
+    const reason = problemOf(placement, order);
+    if (reason || !placement || !order) {
+      rejected.push({
+        row,
+        work_order_id: order?.id ?? null,
+        reason: reason ?? "unreadable",
+      });
+      continue;
+    }
+    const rank = rankOf(order, placement);
+    const kept = best.get(order.id);
+    const wins = !kept || rank > kept.rank;
+    if (kept)
+      rejected.push({
+        row: wins ? kept.row : row,
+        work_order_id: order.id,
+        reason: "repeated",
+      });
+    if (wins) best.set(order.id, { row, rank, placement });
+  }
+  rejected.sort((a, b) => a.row - b.row);
+
+  const explained = new Set<string>();
+  const rows = rejected.filter(({ work_order_id: id }, i) => {
+    const order = id === null ? undefined : byId.get(id);
+    const waits =
+      order !== undefined &&
+      draftable(order) &&
+      !best.has(order.id) &&
+      !explained.has(order.id);
+    if (waits) explained.add(order.id);
+    return waits || i < MAX_REJECTED_ROWS;
   });
+  return {
+    placements: [...best.values()]
+      .sort((a, b) => a.row - b.row)
+      .map((kept) => kept.placement),
+    rejected: { total: rejected.length, rows },
+  };
+}
+
+/**
+ * `rejected_placements` from Hum's draft answer, or null when it isn't that.
+ * A server from before #1799 sends none.
+ */
+export function rejectedPlacementsOf(v: unknown): RejectedPlacements | null {
+  if (v === undefined) return NONE_REJECTED;
+  if (!isObject(v) || !Array.isArray(v.rows)) return null;
+  const count = (n: unknown): n is number => Number.isInteger(n);
+  const rows = v.rows.map((row): RejectedPlacement | null => {
+    if (!isObject(row) || !count(row.row)) return null;
+    const { work_order_id: id } = row;
+    const reason = REJECTED_REASONS.find((known) => known === row.reason);
+    if (!reason || (id !== null && !text(id))) return null;
+    return { row: row.row, work_order_id: id, reason };
+  });
+  return count(v.total) && rows.every((row) => row !== null)
+    ? { total: v.total, rows }
+    : null;
+}
+
+const REJECTED_WORDS: Record<RejectedReason, () => string> = {
+  unreadable: () => t("session.week-draft.rejected.unreadable"),
+  unknown_work: () => t("session.week-draft.rejected.unknownWork"),
+  not_waiting: () => t("session.week-draft.rejected.notWaiting"),
+  outside_week: () => t("session.week-draft.rejected.outsideWeek"),
+  unknown_shift: () => t("session.week-draft.rejected.unknownShift"),
+  repeated: () => t("session.week-draft.rejected.repeated"),
+};
+
+export interface RejectedRowView {
+  row: number;
+  /** The work order, when the reader has it. */
+  order: WorkOrder | null;
+  /** Its title, or `Row 3 of Hum’s draft`. */
+  title: string;
+  reason: string;
+}
+
+/** The rejected rows to list before the plan, and how many more there are. */
+export function rejectedRowsView(
+  rejected: RejectedPlacements,
+  orders: readonly WorkOrder[],
+): { title: string; rows: RejectedRowView[]; more: string | null } | null {
+  if (rejected.total === 0) return null;
+  const rows = rejected.rows.slice(0, MAX_REJECTED_ROWS).map((r) => {
+    const order = orders.find((o) => o.id === r.work_order_id) ?? null;
+    return {
+      row: r.row,
+      order,
+      title:
+        order?.title ?? t("session.week-draft.rejected.row", { row: r.row }),
+      reason: REJECTED_WORDS[r.reason](),
+    };
+  });
+  const more = rejected.total - rows.length;
+  return {
+    title: t("session.week-draft.rejected.title", { count: rejected.total }),
+    rows,
+    more:
+      more > 0 ? t("session.week-draft.rejected.more", { count: more }) : null,
+  };
+}
+
+/** Why a work order is still in the backlog when its placement was rejected. */
+export function rejectedLeftReason(
+  rejected: RejectedPlacements,
+  workOrderId: string,
+): string | null {
+  const row = rejected.rows.find((r) => r.work_order_id === workOrderId);
+  return row
+    ? t("session.week-draft.rejected.left", {
+        reason: REJECTED_WORDS[row.reason](),
+      })
+    : null;
+}
+
+/** When no row could be used: how many, and that the week is as it was. */
+export function allRejectedText(rejected: RejectedPlacements): string {
+  return t("session.week-draft.rejected.all", { count: rejected.total });
 }
 
 /**
