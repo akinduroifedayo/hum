@@ -1381,6 +1381,14 @@ describe("an abnormal reading no repair was ever linked to (#1703)", () => {
              WHERE id = $1`,
             [job],
           );
+        for (const device of [held, await lookingPhone()]) {
+          const phone = await onPhone(w, device);
+          assert.deepEqual(
+            [phone.status, phone.open, phone.work_order_id],
+            ["needs_action", true, null],
+            `${what}: before any recheck`,
+          );
+        }
         await recorded("Technician", w, reading(4));
         const one = await high(w);
         assert.deepEqual(

@@ -45,7 +45,7 @@ const row = (table: string, data: Record<string, unknown>): SyncedRow =>
     },
   }) as unknown as SyncedRow;
 
-const job = (id: string, status: string) =>
+const job = (id: string, status: string, more: Record<string, unknown> = {}) =>
   row("work_order", {
     id,
     code: `WO-10${id.slice(-2)}`,
@@ -60,6 +60,7 @@ const job = (id: string, status: string) =>
     status_since: clock(10),
     lead_id: null,
     assignee_ids: [],
+    ...more,
   });
 
 /** The repair's moves as they reached Hum: Complete was made at 13:00 with no signal. */
@@ -289,6 +290,31 @@ it("counts a follow-up that was deleted or undone as a repair there was, and nam
     "verified",
     false,
   ]);
+});
+
+it("waits for a linked repair it doesn't hold, and not for one it knows is removed", () => {
+  const gone = (rows: SyncedRow[]) =>
+    withOrder(
+      job(repair, "in_progress", { version: 2, deleted_at: clock(12) }),
+      [link, ...rows],
+    );
+  assert.deepEqual(gone([]), ["needs_action", true]);
+  // A reading after it was removed still needs another repair, or a waiver.
+  assert.deepEqual(gone([recheck(81, 14, {})]), ["needs_action", true]);
+
+  // The same finding with that repair never sent: unknown, so it stays open.
+  const unknown = {
+    ...link,
+    row: { ...link.row, linked_work_order_id: uuid(99) },
+  };
+  for (const rows of [[], [recheck(81, 14, {})]]) {
+    const { store, finding } = phone([unknown as SyncedRow, ...rows]);
+    assert.deepEqual(
+      [finding?.status, finding?.open, finding?.work_order_id],
+      ["linked", true, uuid(99)],
+    );
+    store.close();
+  }
 });
 
 it("takes no other answer once a reading with no repair is verified", () => {

@@ -35,7 +35,7 @@ import {
   stepsHoldingComplete,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
-import type { DeviceStore, SyncState } from "@hum/sync/device";
+import type { DeviceStore, LocalRecord, SyncState } from "@hum/sync/device";
 import { checklistCopy as words } from "./copy.ts";
 import { routeRowsOf } from "./route-rows.ts";
 
@@ -101,7 +101,7 @@ export interface ChecklistOnPhone {
   rechecks: readonly FindingRecheck[];
   /** Of those, the ones Hum sent while it knew of no repair: a phone can't tell alone. */
   noRepair: ReadonlySet<string>;
-  /** Follow-ups from here that were deleted or undone (#1703): no list shows them. */
+  /** Work raised from here or linked that was deleted or undone (#1703): no list shows it. */
   removed: readonly ChecklistFindingWork[];
   /** Beside a recheck, each work order's moves, as Hum and then this phone made them. */
   moves: ReadonlyMap<string, NonNullable<ChecklistFindingWork["moves"]>>;
@@ -295,7 +295,15 @@ export function checklistOf(
     ),
     rechecks,
     noRepair,
-    removed: rechecks.length > 0 ? removedFollowUps(store, order.id) : [],
+    // A list skips removed work, so a job it is told of but lacks stays unknown.
+    removed: [
+      ...new Set(
+        answers.responses.flatMap((r) => r.linked_work_order_id ?? []),
+      ),
+    ]
+      .flatMap((id) => store.record("work_order", id) ?? [])
+      .concat(rechecks.length > 0 ? raisedFrom(store, order.id) : [])
+      .flatMap((r) => removedWork(r, order.id)),
     moves: rechecks.length > 0 ? movesOf(store) : new Map(),
     refusedAnswers: answers.refused,
     signoffIssue: failedSignoff
@@ -597,27 +605,34 @@ function answersOf(
   };
 }
 
-function removedFollowUps(
-  store: DeviceStore,
+const raisedFrom = (store: DeviceStore, workOrderId: string) =>
+  store
+    .records("work_order")
+    .filter(
+      ({ data }) =>
+        data.follow_up_of === workOrderId &&
+        typeof data.follow_up_step_id === "string",
+    );
+
+function removedWork(
+  { id, data }: LocalRecord,
   workOrderId: string,
 ): ChecklistFindingWork[] {
-  return store.records("work_order").flatMap(({ id, data }) =>
-    data.follow_up_of === workOrderId &&
-    typeof data.follow_up_step_id === "string" &&
-    data.deleted_at != null
-      ? [
-          {
-            id,
-            status: "cancelled" as const,
-            lead_id: null,
-            follow_up_step_id: data.follow_up_step_id,
-            created_at:
-              typeof data.created_at === "string" ? data.created_at : null,
-            removed: true,
-          },
-        ]
-      : [],
-  );
+  if (data.deleted_at == null) return [];
+  return [
+    {
+      id,
+      status: "cancelled",
+      lead_id: null,
+      follow_up_step_id:
+        data.follow_up_of === workOrderId &&
+        typeof data.follow_up_step_id === "string"
+          ? data.follow_up_step_id
+          : null,
+      created_at: typeof data.created_at === "string" ? data.created_at : null,
+      removed: true,
+    },
+  ];
 }
 
 /** Each work order's moves (#1703), and a Complete made here that Hum hasn't answered. */
