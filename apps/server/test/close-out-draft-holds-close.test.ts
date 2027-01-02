@@ -11,6 +11,7 @@ import {
   parseAgentProposalAnswer,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
+  parseAgentProposalError,
   parseAgentWithKey,
 } from "@hum/session";
 import { type Change, mediaDigest, sha256 } from "@hum/sync";
@@ -264,10 +265,12 @@ describe("an open AI draft holds Close (#165)", () => {
     assert.equal((await f.draftOf(wo))?.state, "ready");
 
     const another = await readyOrder();
-    const revision = await proposeMove(another, "hold", {
+    await f.feature(false);
+    const revision = await proposeMove(another, "complete", {
       from: "in_progress",
-      reason_key: "parts",
     });
+    assert.equal((await revision.view()).move?.expected_status, "closed");
+    await f.feature(true);
     const initial = await revision.saved();
     const edit = { edits: { status: "closed" }, expected_status: "closed" };
     const enabled = (await revision.view()).move?.targets;
@@ -289,11 +292,29 @@ describe("an open AI draft holds Close (#165)", () => {
     });
     await f.feature(true);
     await finalize();
+    const changed =
+      "The proposed result changed. Review it again before confirming.";
+    const returned = await revision.view();
+    assert.equal(returned.move?.returned, changed);
+    assert.equal(returned.state, "waiting");
+    assert.equal(returned.decided, null);
+    assert.equal(returned.move?.expected_status, "complete");
+    assert.equal(
+      returned.rows.find((r) => r.field === "status")?.proposed.value,
+      "complete",
+    );
+    assert.equal(returned.record?.status, "in_progress");
     assert.deepEqual(await revision.saved(), {
       ...initial,
-      returned_as: "work_order_status_changed",
+      returned_as: "move_outcome_changed",
     });
-    assert.ok((await revision.view()).move?.returned);
+
+    const refusal = parseAgentProposalError(refused.body);
+    assert.equal(refusal?.error, "proposal_changed");
+    assert.equal(refusal.message, changed);
+    assert.equal(refusal.proposal.state, "waiting");
+    assert.equal(refusal.proposal.move?.expected_status, "complete");
+    assert.equal(refusal.proposal.move?.returned, null);
 
     await f.feature(false);
     assert.equal((await revision.confirm(edit)).status, 200);

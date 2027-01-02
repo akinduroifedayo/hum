@@ -1348,7 +1348,8 @@ it("names the unsaved status move and says why it returned after Undo (#1474)", 
   const proposal = statusProposal(true);
   assert.ok(proposal.move);
   assert.equal(returnedLine(proposal), null);
-  const reason = "The work order’s status changed. Read it again, then decide.";
+  const reason =
+    "The proposed result changed. Review it again before confirming.";
   proposal.move.returned = reason;
   assert.equal(
     await undoOutcome(

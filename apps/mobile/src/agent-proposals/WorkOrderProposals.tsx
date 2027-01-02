@@ -534,12 +534,12 @@ export function RecordProposals({
     sent: number,
     reveal?: RevealUndo,
   ) => {
+    const line =
+      outcome.kind === "refused" || outcome.kind === "changed"
+        ? outcome.line
+        : undefined;
     setRefused((was) =>
-      outcome.kind === "refused"
-        ? { id: view.id, line: outcome.line }
-        : was?.id === view.id
-          ? null
-          : was,
+      line ? { id: view.id, line } : was?.id === view.id ? null : was,
     );
     switch (outcome.kind) {
       case "done": {

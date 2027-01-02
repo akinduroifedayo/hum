@@ -243,6 +243,8 @@ type Links = Partial<
   >
 >;
 
+const MOVE_OUTCOME_CHANGED = "move_outcome_changed";
+
 interface ProposalRow {
   id: string;
   site_id: string;
@@ -271,7 +273,7 @@ interface ProposalRow {
   closed_as: AgentProposalClosedAs | null;
   undo_until: Date | null;
   undo_held_until: Date | null;
-  returned_as: AgentProposalReturnedAs | null;
+  returned_as: AgentProposalReturnedAs | typeof MOVE_OUTCOME_CHANGED | null;
   saved_versions: Record<string, number> | null;
   field_versions: Record<string, number>;
   created_at: Date;
@@ -1360,7 +1362,7 @@ async function proposalView(
       : {}),
     ...(move
       ? { move }
-      : row.returned_as
+      : row.returned_as && row.returned_as !== MOVE_OUTCOME_CHANGED
         ? { returned_as: row.returned_as }
         : {}),
   };
@@ -1423,7 +1425,12 @@ async function moveView(
     ...(blockedCode ? { blocked_code: blockedCode } : {}),
     ...(exact ? { exact: true } : {}),
     ...(expected !== undefined ? { expected_status: expected } : {}),
-    returned: row.returned_as ? message(row.returned_as) : null,
+    returned:
+      row.returned_as === MOVE_OUTCOME_CHANGED
+        ? t("server.agentProposals.moveOutcomeChanged")
+        : row.returned_as
+          ? message(row.returned_as)
+          : null,
   };
 }
 
@@ -3770,6 +3777,7 @@ export function createAgentProposalsService({
     )
       throw new Refused({
         error: "proposal_changed",
+        message: t("server.agentProposals.moveOutcomeChanged"),
         proposal: await viewOf(tx.client, tx.actor, row, access),
       });
     await actAs(tx, access.held, values.action);
@@ -4744,7 +4752,7 @@ export function createAgentProposalsService({
               );
               if ("error" in saved) reason = saved.error;
               else if (exact && saved.row.status !== decision.values.status) {
-                reason = "work_order_status_changed";
+                reason = MOVE_OUTCOME_CHANGED;
                 return { error: reason };
               }
               return saved;

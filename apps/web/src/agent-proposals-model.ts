@@ -673,7 +673,10 @@ export function lateLine(
   const refusal = refusalOf(failure);
   if (refusal.kind === "barred") return refusal.text;
   if ("toast" in refusal && refusal.toast) {
-    if (failure.error === "work_order_closeout_unconfirmed")
+    if (
+      failure.error === "work_order_closeout_unconfirmed" ||
+      failure.error === "proposal_changed"
+    )
       return `${copy.lateNotSaved(recordName(view), view.agent.name)} ${refusal.toast}`;
     return refusal.toast;
   }
@@ -824,7 +827,7 @@ export function refusalOf(
                 recordName(failure.proposal),
                 failure.proposal.agent.name,
               )
-            : null,
+            : (failure.message ?? null),
       };
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };

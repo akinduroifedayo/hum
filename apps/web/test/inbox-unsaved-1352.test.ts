@@ -955,6 +955,42 @@ describe("an agent proposal answered late", () => {
       assert.equal(reads.length, before);
     });
 
+  it("shows an outcome mismatch and refreshes the preview on confirm", async () => {
+    const { toasts, props, land } = await confirmFirst();
+    const fresh = {
+      ...proposal,
+      kind: "status_move",
+      move: {
+        targets: ["complete"],
+        reasons: [],
+        blocked: null,
+        returned: null,
+        exact: true,
+        expected_status: "complete",
+      },
+    };
+    const message =
+      "The proposed result changed. Review it again before confirming.";
+    await land({
+      ok: false,
+      error: { error: "proposal_changed", proposal: fresh, message },
+    });
+    assert.deepEqual(toasts, [message]);
+    assert.equal(props().view.move.expected_status, "complete");
+  });
+
+  it("names the proposal when the outcome mismatch arrives late", async () => {
+    const { toasts, openOther, land } = await confirmFirst();
+    await openOther();
+    const message =
+      "The proposed result changed. Review it again before confirming.";
+    await land({
+      ok: false,
+      error: { error: "proposal_changed", proposal, message },
+    });
+    assert.deepEqual(toasts, [`${notSaved} ${message}`]);
+  });
+
   it("still silently refreshes a changed schedule on confirm", async () => {
     const { toasts, land } = await confirmFirst();
     await land(stale);

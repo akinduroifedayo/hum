@@ -825,7 +825,7 @@ export type AgentProposalError =
       /** Why it closed, when it did. */
       closed_as?: AgentProposalClosedAs;
     }
-  | { error: "proposal_changed"; proposal: AgentProposalView }
+  | { error: "proposal_changed"; proposal: AgentProposalView; message?: string }
   | { error: "priority_changed"; proposal: AgentProposalView }
   | { error: "work_order_locked"; proposal: AgentProposalView }
   /** The asset was retired while the proposal waited: it closed. */
@@ -2326,6 +2326,13 @@ export function parseAgentProposalError(
               }),
         };
       case "proposal_changed":
+        return {
+          error: body.error,
+          proposal: parseAgentProposalView(body.proposal),
+          ...(typeof body.message === "string"
+            ? { message: body.message }
+            : {}),
+        };
       case "priority_changed":
       case "work_order_locked":
         return {
