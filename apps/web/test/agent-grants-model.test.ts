@@ -4,6 +4,7 @@ import {
   type AgentActivityItem,
   type AgentDetail,
   agentGrantCopy,
+  agentGrantToast,
   grantGroups,
 } from "@hum/session";
 import {
@@ -218,6 +219,40 @@ describe("direct-write grants on the agent page (#573)", () => {
       rows.find((r) => r.action === "commentOnWorkOrders")?.line,
       "Posts directly, marked as written by Plant Copilot. People it mentions are told.",
     );
+  });
+
+  it("explains that request grants depend on site review rules", () => {
+    const site = "Dallas Plant 02";
+    for (const [action, direct, reviewed, grant] of [
+      [
+        "sendAppRequest",
+        "Sends requests straight to triage where site rules allow.",
+        "Sites that review outside writes require confirmation before triage.",
+        "Request creation",
+      ],
+      [
+        "triageRequests",
+        "Merges and rejects directly where site rules allow.",
+        "Sites that review outside writes require confirmation. Approval always needs a person to pick urgency.",
+        "Triage",
+      ],
+    ] as const) {
+      const rows = grantRows(
+        d02(),
+        copilot,
+        { kind: "grant", site_id: D02, action, on: true },
+        NOW,
+        TZ,
+      );
+      assert.equal(
+        rows.find((row) => row.action === action)?.line,
+        `${direct} ${reviewed}`,
+      );
+      assert.equal(
+        agentGrantToast(copilot.name, action, site, true),
+        `${grant} grant enabled for Plant Copilot at Dallas Plant 02. Site review rules still apply.`,
+      );
+    }
   });
 
   it("shows a running save in its new position on that row only", () => {

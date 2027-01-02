@@ -476,6 +476,14 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     assert.equal(hello.body.result.protocolVersion, LEGACY);
     assert.equal(hello.body.result.serverInfo.name, "hum");
     assert.match(hello.body.result.instructions, /proposal/);
+    assert.match(
+      hello.body.result.instructions,
+      /direct-write grant saves a change immediately only when the site policy allows it/,
+    );
+    assert.match(
+      hello.body.result.instructions,
+      /sites that review outside writes, set `accept_proposal: true` on propose_request and propose_triage to acknowledge that the result is a pending proposal/,
+    );
     assert.match(hello.body.result.instructions, /not yet for agents/);
     const ready = await legacy(bot, "notifications/initialized", {}, true);
     assert.equal(ready.status, 202);

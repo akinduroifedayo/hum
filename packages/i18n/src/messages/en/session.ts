@@ -3126,26 +3126,26 @@ export const session = {
     "Writes directly. Recorded with {name}’s name, {date}.",
   "session.agentGrants.on.assets":
     "Writes directly. The main photo is always set by a person.",
-  "session.agentGrants.on.triage":
-    "Merges and rejects directly. Approving a request is still a proposal.",
-  "session.agentGrants.on.raiseRequests":
-    "Sends them straight to triage. A person still approves each one.",
+  "session.agentGrants.on.triageBySitePolicy":
+    "Merges and rejects directly where site rules allow. Sites that review outside writes require confirmation. Approval always needs a person to pick urgency.",
+  "session.agentGrants.on.raiseRequestsBySitePolicy":
+    "Sends requests straight to triage where site rules allow. Sites that review outside writes require confirmation before triage.",
   "session.agentGrants.on.readings":
     "Records them directly. A reading that looks wrong is still flagged for a person.",
   "session.agentGrants.on.comments":
     "Posts directly, marked as written by {agent}. People it mentions are told.",
   "session.agentGrants.toast.comments":
     "{agent} now comments on work orders directly at {site}.",
-  "session.agentGrants.toast.raiseRequests":
-    "{agent} now sends requests straight to triage at {site}.",
+  "session.agentGrants.toast.raiseRequestsBySitePolicy":
+    "Request creation grant enabled for {agent} at {site}. Site review rules still apply.",
   "session.agentGrants.toast.readings":
     "{agent} now records meter readings directly at {site}.",
   "session.agentGrants.toast.plan":
     "{agent} now assigns and schedules work orders directly at {site}. New work orders are still proposals.",
   "session.agentGrants.toast.edit":
     "{agent} now writes work type, sub-type and estimate directly at {site}. Titles and descriptions are still proposals.",
-  "session.agentGrants.toast.triage":
-    "{agent} now merges and rejects requests directly at {site}. Approving a request is still a proposal.",
+  "session.agentGrants.toast.triageBySitePolicy":
+    "Triage grant enabled for {agent} at {site}. Site review rules still apply.",
   "session.agentGrants.toast.on":
     "{agent} now writes directly: {row} at {site}.",
   "session.agentGrants.toast.off": "{agent} now proposes: {row} at {site}.",

@@ -662,9 +662,9 @@ export function agentGrantOnLine(
     case "editAssetsAndLocations":
       return t("session.agentGrants.on.assets");
     case "sendAppRequest":
-      return t("session.agentGrants.on.raiseRequests");
+      return t("session.agentGrants.on.raiseRequestsBySitePolicy");
     case "triageRequests":
-      return t("session.agentGrants.on.triage");
+      return t("session.agentGrants.on.triageBySitePolicy");
     case "recordMeterReading":
       return t("session.agentGrants.on.readings");
     case "commentOnWorkOrders":
@@ -705,9 +705,12 @@ export function agentGrantToast(
     case "editWorkOrders":
       return t("session.agentGrants.toast.edit", { agent, site });
     case "sendAppRequest":
-      return t("session.agentGrants.toast.raiseRequests", { agent, site });
+      return t("session.agentGrants.toast.raiseRequestsBySitePolicy", {
+        agent,
+        site,
+      });
     case "triageRequests":
-      return t("session.agentGrants.toast.triage", { agent, site });
+      return t("session.agentGrants.toast.triageBySitePolicy", { agent, site });
     case "recordMeterReading":
       return t("session.agentGrants.toast.readings", { agent, site });
     case "commentOnWorkOrders":
