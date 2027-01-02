@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { createRecord, type RecordFields, withActor } from "@hum/db";
+import {
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import { pseudo } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
 import {
@@ -15,8 +20,16 @@ import {
   wasNowOf,
 } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
+import { createAiGateway, parseAiConfig } from "../src/ai.ts";
+import { createApp } from "../src/app.ts";
 import { createRequestSuggestions } from "../src/request-suggestions.ts";
-import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import { gatedAi, setAi } from "./late-ai-race.ts";
+import {
+  count,
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 // Triage (#168, WO rules 3, 6 and 21): a Planner approves a waiting request
 // into a new work order, merges it into an open one, or rejects it with a
@@ -64,13 +77,14 @@ const decide = (who: string, id: string, body: unknown) =>
 async function sent(
   text = "Squealing from the drive end. Housing is hot.",
   token: string = randomUUID(),
+  asset: string | null = motor,
 ) {
   const id = randomUUID();
   await withActor(h.pool, `request:${id}`, (tx) =>
     createRecord(tx, "request", {
       id,
       site_id: site,
-      asset_id: motor,
+      asset_id: asset,
       location_id: line,
       description: text,
       token_hash: createHash("sha256").update(token).digest("hex"),
@@ -770,5 +784,198 @@ describe("triage from a phone (#168, WO rule 21)", () => {
           row.work_order_id === decision.work_order_id,
       ),
     );
+  });
+});
+
+describe("self-hosted urgency compatibility (#1809)", () => {
+  const endpoint = "http://127.0.0.1:4888";
+  const config = parseAiConfig(
+    {
+      install: "self_host",
+      local_servers: [
+        {
+          id: "sample-local",
+          label: "Sample local",
+          base_url: endpoint,
+          request_path: "/run",
+          check_path: "/check",
+          no_training: true,
+        },
+      ],
+    },
+    { HUM_AI_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") },
+  );
+  const settings = (change: Parameters<typeof setAi>[3]) =>
+    setAi(h.appPool, h.admin, site, change);
+
+  before(async () => {
+    await settings({ mode: "off", features: { triage_suggestions: true } });
+    await withActor(h.appPool, h.admin, async (tx) => {
+      const { rows } = await tx.client.query<{ id: string }>(
+        "SELECT id FROM site_ai_setting WHERE site_id = $1",
+        [site],
+      );
+      await updateRecord(tx, "site_ai_setting", rows[0]?.id ?? "", {
+        slot_mode: "local",
+        profile_id: "sample-local",
+        profile_label: "Sample local",
+      });
+    });
+  });
+
+  const route = (
+    gateway: Parameters<typeof createRequestSuggestions>[0]["gateway"],
+  ) => {
+    const app = createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: {
+        ...services(h.appPool),
+        requestSuggestions: createRequestSuggestions({
+          pool: h.appPool,
+          gateway,
+        }),
+      },
+    });
+    return async (id: string, who = "planner") => {
+      const response = await app.request(
+        `http://hum.test/api/sites/${site}/requests/${id}/suggestion`,
+        {
+          method: "POST",
+          headers: {
+            ...h.bearer(tokens[who] as string),
+            "content-type": "application/json",
+          },
+        },
+      );
+      return { status: response.status, body: (await response.json()) as Body };
+    };
+  };
+  const none = { status: 200, body: { suggestion: null } };
+  const reply = { value: "high", reason: "The motor is shaking." };
+
+  it("replays the legacy envelope, refuses other roles and leaves decisions to the Planner", async () => {
+    const order = await openOrder();
+    const text = "Bearing check, motor shaking again.";
+    const id = await sent(text);
+    const placeOnly = await sent(text, randomUUID(), null);
+    const sends: string[] = [];
+    const suggest = route(
+      createAiGateway({
+        pool: h.appPool,
+        config,
+        fetch: async (url, init) => {
+          assert.equal(String(url), `${endpoint}/run`);
+          assert.equal(init?.method, "POST");
+          assert.deepEqual(init?.headers, {
+            "content-type": "application/json",
+          });
+          sends.push(String(init?.body));
+          return Response.json(reply);
+        },
+      }),
+    );
+    await settings({ mode: "off" });
+    assert.deepEqual(await suggest(id), none);
+    await settings({ mode: "local", features: { triage_suggestions: false } });
+    assert.deepEqual(await suggest(id), none);
+    await settings({ features: { triage_suggestions: true } });
+    for (const role of ["tech", "viewer", "supervisor"]) {
+      assert.deepEqual(await suggest(id, role), {
+        status: 403,
+        body: { error: "role_refused" },
+      });
+    }
+    assert.deepEqual(await suggest(id, "outsider"), {
+      status: 404,
+      body: { error: "not_found" },
+    });
+    assert.deepEqual(sends, []);
+    const matched = await suggest(id);
+    assert.equal(matched.status, 200);
+    assert.deepEqual(matched.body.suggestion.urgency, reply);
+    assert.equal(matched.body.suggestion.duplicate?.work_order_id, order);
+    const unmatched = await suggest(placeOnly);
+    assert.deepEqual(unmatched.body.suggestion.urgency, reply);
+    assert.equal(unmatched.body.suggestion.duplicate, null);
+    assert.deepEqual(await suggest(id), matched);
+    assert.deepEqual(sends, [
+      '{"feature":"triage_suggestions","data":{"request_text":"Bearing check, motor shaking again.","place":["Drive Motor M-304","Line 3"]}}',
+      '{"feature":"triage_suggestions","data":{"request_text":"Bearing check, motor shaking again.","place":["Line 3"]}}',
+    ]);
+
+    const state = await h.pool.query(
+      "SELECT state FROM request WHERE id = $1",
+      [id],
+    );
+    assert.equal(state.rows[0]?.state, "sent");
+    await settings({ mode: "off" });
+    assert.deepEqual(await suggest(id), none);
+    assert.equal(
+      (await decide("planner", id, approve({ urgency: "low" }))).status,
+      200,
+    );
+    assert.equal(sends.length, 2);
+  });
+
+  it("rejects nested urgency fields and a redirect without taking provider duplicate data", async () => {
+    await settings({ mode: "local" });
+    const redirects: (string | undefined)[] = [];
+    let response: Response;
+    const suggest = route(
+      createAiGateway({
+        pool: h.appPool,
+        config,
+        fetch: async (_url, init) => {
+          redirects.push(init?.redirect);
+          return response;
+        },
+      }),
+    );
+    for (const invalid of [
+      { value: { choice: "high" }, reason: reply.reason },
+      { value: "high", reason: { text: reply.reason } },
+      { urgency: reply },
+    ]) {
+      response = Response.json({
+        ...invalid,
+        duplicate: { work_order_id: randomUUID(), reason: "Fabricated match" },
+      });
+      assert.deepEqual(
+        await suggest(await sent(undefined, randomUUID(), null)),
+        none,
+      );
+    }
+    response = Response.json(reply, {
+      status: 307,
+      headers: { location: "http://127.0.0.1:4888/elsewhere" },
+    });
+    assert.deepEqual(await suggest(await sent()), none);
+    assert.deepEqual(redirects, Array(4).fill("error"));
+  });
+
+  it("withholds a valid reply if triage is switched off before it is saved", async () => {
+    await settings({ mode: "local", features: { triage_suggestions: true } });
+    const ai = gatedAi(h.appPool, config);
+    ai.reply = () => reply;
+    const suggest = route(ai.gateway);
+    for (const moment of ["afterHeaders", "afterAnswer"] as const) {
+      const id = await sent();
+      ai.at(moment, async () => {
+        await settings({ features: { triage_suggestions: false } });
+        await settings({ features: { triage_suggestions: true } });
+      });
+      assert.deepEqual(await suggest(id), none, moment);
+      assert.equal(
+        (
+          await h.pool.query(
+            "SELECT 1 FROM request_suggestion WHERE request_id = $1",
+            [id],
+          )
+        ).rowCount,
+        0,
+        moment,
+      );
+    }
+    assert.equal(ai.sent.length, 2);
   });
 });
