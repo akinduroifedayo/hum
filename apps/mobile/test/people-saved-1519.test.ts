@@ -21,6 +21,7 @@ import {
 } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import ts from "typescript";
+import { labourSeen } from "../src/approvals/labour.ts";
 import { trackWholeSites } from "../src/approvals/whole-sites.ts";
 import type { Answer, PhoneSignIn } from "../src/auth/api.ts";
 import * as authCopy from "../src/auth/copy.ts";
@@ -1553,7 +1554,7 @@ type SessionProps = {
 
 /** A hook's function in SignedIn.tsx, as it ships: the one that calls `inside`. */
 function signedInHook(
-  hook: "useEffect" | "useMemo" | "useState",
+  hook: "useEffect" | "useLayoutEffect" | "useMemo" | "useState",
   inside: string,
   names: Record<string, unknown>,
 ) {
@@ -2121,6 +2122,38 @@ it("starts Cost afresh at each site, with none of the last one's choices", async
     readFileSync(new URL("../src/SignedIn.tsx", import.meta.url), "utf8"),
     /cost: costStore\(\{[\s\S]{0,400}?\n {2}\}, \[[^\]]*\bsiteId\b[^\]]*\]\);/,
   );
+});
+
+it("tells Cost what this phone last synced about labour cost, as it changes", () => {
+  const rows: object[] = [];
+  const look = (held: string[], over: object = {}) => {
+    const labour = signedInHook("useMemo", "labourSeen", {
+      labourSeen,
+      revision: 0,
+      ready: true,
+      siteId: dallas,
+      store: { current: { confirmedRecords: () => rows } },
+      held,
+      wholeSites: [dallas],
+      ...over,
+    })();
+    let told: unknown = "nothing";
+    signedInHook("useLayoutEffect", "setLabour", {
+      reportsOverview: {
+        cost: { setLabour: (seen: unknown) => (told = seen) },
+      },
+      labour,
+    })();
+    return told;
+  };
+  const supervisor = ["Supervisor"];
+  assert.equal(look(supervisor, { wholeSites: [] }), null);
+  assert.equal(look(supervisor, { ready: false }), null);
+  rows.push({ site_id: dallas, version: 4, data: { labour_cost_open: true } });
+  assert.deepEqual(look(supervisor), { cost: true, version: 4 });
+  rows[0] = { site_id: dallas, version: 5, data: { labour_cost_open: false } };
+  assert.deepEqual(look(supervisor), { cost: false, version: 5 });
+  assert.deepEqual(look(["Manager"]), { cost: true, version: 0 });
 });
 
 for (const [hook, made] of [

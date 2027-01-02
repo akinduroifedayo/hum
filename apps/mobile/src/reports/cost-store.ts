@@ -4,6 +4,7 @@ import {
   costPageQuery,
   openingCostPlace,
 } from "@hum/session/cost-page";
+import type { LabourSeen } from "../approvals/labour.ts";
 import { readStatus } from "../pms/contents.ts";
 import type { CostApi } from "./cost-api.ts";
 
@@ -39,6 +40,11 @@ export interface CostStore {
   choose(next: Partial<CostPlace>): void;
   state(): CostState;
   load(): Promise<void>;
+  /**
+   * What this phone last synced about labour cost here. Once it closes, or
+   * opens again, nothing read before stays and the page reads again.
+   */
+  setLabour(seen: LabourSeen): void;
   readonly scroll: CostScroll;
   /** Closes what is open, so the page opens at its top next time. */
   leave(): void;
@@ -65,6 +71,7 @@ export function costStore({
   let turn = 0;
   let version = 0;
   let closed = false;
+  let labour: LabourSeen = null;
   const changed = () => {
     version += 1;
     for (const listener of listeners) listener();
@@ -100,6 +107,11 @@ export function costStore({
     }
     changed();
   };
+  const close = () => {
+    place = { ...place, open: null, earlier: false };
+    scroll.page.current = 0;
+    scroll.charges.current = 0;
+  };
   return {
     scroll,
     place: () => place,
@@ -116,10 +128,26 @@ export function costStore({
       waiting: shown !== null && shown.asked !== costPageQuery(place),
     }),
     load,
+    setLabour: (seen) => {
+      const before = labour;
+      if (!seen || closed) return;
+      labour = seen;
+      // The version tells of a setting that opened and closed between two syncs.
+      const same = seen.cost
+        ? before?.cost !== false
+        : before?.cost === false && before.version === seen.version;
+      if (same) return;
+      // Whatever is still being read began before this, so it never lands.
+      turn += 1;
+      running = null;
+      shown = null;
+      status = "idle";
+      close();
+      place = { ...place, asset: null, location: null };
+      changed();
+    },
     leave: () => {
-      place = { ...place, open: null, earlier: false };
-      scroll.page.current = 0;
-      scroll.charges.current = 0;
+      close();
       changed();
     },
     subscribe: (listener) => {

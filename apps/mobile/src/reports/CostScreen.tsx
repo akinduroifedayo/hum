@@ -130,6 +130,11 @@ export function CostScreen({
   useEffect(() => {
     if (online && !covered) void store.load();
   }, [store, online, covered]);
+  // A change to who sees labour cost took the figures away.
+  const dropped = status === "idle";
+  useEffect(() => {
+    if (dropped && online && !covered) void store.load();
+  }, [store, dropped, online, covered]);
   const failed = online && status === "failed";
   // Dates Hum couldn't read must not stand over another period's figures.
   const figures = waiting && (failed || !online) ? null : shown;
@@ -339,9 +344,10 @@ function Controls({
   const { colors } = useShell();
   const pad = usePad();
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const nothing = answer === null;
   useEffect(() => {
-    if (!online) setSheet(null);
-  }, [online]);
+    if (!online || nothing) setSheet(null);
+  }, [online, nothing]);
   const place = store.place();
   const asked = answer && costPage(answer, place).asked;
   const choices = costChoices(answer, place);

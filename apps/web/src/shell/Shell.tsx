@@ -25,6 +25,7 @@ import {
   inRoleOrder,
   type LabelKind,
   type LabelRecord,
+  labourAccess,
   mayHere,
   openingBacklogView,
   openingPmComplianceView,
@@ -1664,6 +1665,15 @@ export function Shell({
     may: pms.may.read && !costRefused,
     siteId: site.id,
     accessKey: visitKey,
+    seesLabour: labourAccess(
+      {
+        roles: [
+          ...(session.rolesAt[site.code] ?? []),
+          ...(session.companyRole ? [session.companyRole] : []),
+        ],
+      },
+      false,
+    ).cost,
     active: showsCost && !landingElsewhere,
     online: sites.online,
     opening: costLink,

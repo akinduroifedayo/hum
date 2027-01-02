@@ -32,6 +32,7 @@ function shellAt(
         may: true,
         siteId: at.siteId,
         accessKey: "reader",
+        seesLabour: true,
         active: false,
         online: false,
         opening,

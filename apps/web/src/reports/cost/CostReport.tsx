@@ -88,6 +88,7 @@ export function CostReport({
   const heading = useRef<HTMLHeadingElement>(null);
   const page = useRef<HTMLElement>(null);
   const { shown, place, choose, back, online } = report;
+  const [saving, setSaving] = useState(false);
   useRecordReturn(page, heading, back);
 
   if (!report.may)
@@ -137,8 +138,13 @@ export function CostReport({
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
-            disabled={!figures || report.waiting}
-            onClick={() => figures && onExport(costFile(figures.value, place))}
+            disabled={!figures || report.waiting || !online || saving}
+            onClick={async () => {
+              setSaving(true);
+              const answer = await report.settle();
+              setSaving(false);
+              if (answer) onExport(costFile(answer, place));
+            }}
           >
             <Icon id="download" size={16} />
             {web("web.reports-overview.export")}

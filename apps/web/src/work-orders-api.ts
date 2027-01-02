@@ -61,6 +61,7 @@ import {
   parseTemplate,
   parseTemplates,
 } from "./checklist-model.ts";
+import { askLabourOpen } from "./labour-open.ts";
 
 export type WorkOrdersFailure = api.Failure<WorkOrderError>;
 export type WorkOrdersResult<T> = api.Result<T, WorkOrderError>;
@@ -679,19 +680,22 @@ export function createWorkOrdersApi(
         { method: "POST", body: entry },
         timeDetail,
       ),
-    timeCategories: (siteId, signal) =>
-      call(
+    timeCategories: (siteId, signal) => {
+      const heard = askLabourOpen(siteId);
+      return call(
         `/api/sites/${encodeURIComponent(siteId)}/time-categories`,
         { method: "GET", signal },
         parsed((body) => {
           const setting = parseLabourSetting(body);
           if (!setting) return null;
+          heard(setting.labour_cost_open);
           const categories = liveTimeCategories(setting.categories);
           return categories.some((category) => category.key === NORMAL_CATEGORY)
             ? categories
             : null;
         }),
-      ),
+      );
+    },
     holdReasons: (siteId) =>
       callHoldReasons(
         holdReasonsPath(siteId),

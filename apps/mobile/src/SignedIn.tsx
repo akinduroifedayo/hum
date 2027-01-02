@@ -58,6 +58,7 @@ import type { PhoneProposals } from "./agent-proposals/phone.ts";
 import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
+import { labourSeen } from "./approvals/labour.ts";
 import { useApprovals } from "./approvals/useApprovals.ts";
 import { trackWholeSites } from "./approvals/whole-sites.ts";
 import { useAskHum } from "./ask/AskHum";
@@ -1240,6 +1241,23 @@ export function SignedIn({
     resetApprovals.current = workApprovals?.store.refusedCursors;
   }, [workApprovals?.store]);
   useLayoutEffect(() => () => approvals?.close(), [approvals]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks a write or sync the store ref can't show
+  const labour = useMemo(
+    () =>
+      ready && siteId && store.current
+        ? labourSeen(
+            store.current,
+            siteId,
+            { roles: held },
+            wholeSites.includes(siteId),
+          )
+        : null,
+    [ready, siteId, held, wholeSites, revision],
+  );
+  useLayoutEffect(
+    () => reportsOverview?.cost.setLabour(labour),
+    [reportsOverview, labour],
+  );
   // Approvals aren't in sync, so each finished sync reads them again.
   useEffect(() => {
     void profile.syncedAt;

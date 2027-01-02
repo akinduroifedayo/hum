@@ -210,6 +210,96 @@ describe("the phone's cost figures", () => {
   });
 });
 
+const closed = (version = 2) => ({ cost: false, version });
+const opened = (version = 1) => ({ cost: true, version });
+/** Anything only labour brings: its person, its money, or a total with it. */
+const LABOUR = /Dana Reyes|1,900|5,400|38 h/;
+
+describe("the phone's cost once labour cost is closed or opened here", () => {
+  it("drops every figure, charge, filter and place, and reads again", async () => {
+    const { store, asked, reply } = await loaded();
+    store.setLabour(opened());
+    assert.ok(store.state().shown, "the setting it was read under");
+    store.choose({
+      asset: PUMP.id,
+      location: "l-1",
+      view: "change",
+      compare: false,
+      open: { by: "asset", key: PUMP.id },
+      earlier: true,
+    });
+    await reply(1, ok(answerOf()));
+    store.scroll.page.current = 400;
+    store.setLabour(closed());
+    assert.equal(store.state().shown, null);
+    assert.equal(store.state().waiting, false);
+    const { period, ...place } = store.place();
+    assert.deepEqual(
+      [place.asset, place.location, place.open, place.earlier],
+      [null, null, null, false],
+    );
+    // The dates and the view say nothing about labour.
+    assert.deepEqual([place.compare, place.view], [false, "change"]);
+    assert.ok(period);
+    assert.equal(store.scroll.page.current, 0);
+    void store.load();
+    assert.equal(asked.length, 3);
+    await reply(2, ok(withoutLabour()));
+    assert.equal(store.state().shown?.value.current.excludes_labour, true);
+  });
+
+  it("never takes labour from a read that began before it", async () => {
+    const { store, asked, reply } = await loaded();
+    store.setLabour(opened());
+    void store.load();
+    store.setLabour(closed());
+    // The same dates, asked again although the first answer is still out.
+    void store.load();
+    assert.equal(asked.length, 3);
+    await reply(1, ok(answerOf()));
+    assert.equal(store.state().shown, null);
+    await reply(2, ok(withoutLabour()));
+    await reply(1, ok(answerOf()));
+    assert.equal(store.state().shown?.value.current.excludes_labour, true);
+  });
+
+  it("reads again when it is opened, rather than bring an old answer back", async () => {
+    const { store, reply } = await loaded(withoutLabour());
+    store.setLabour(closed());
+    void store.load();
+    await reply(1, ok(withoutLabour()));
+    store.setLabour(opened(3));
+    assert.equal(store.state().shown, null);
+    void store.load();
+    await reply(2, ok(answerOf()));
+    assert.equal(store.state().shown?.value.current.excludes_labour, false);
+  });
+
+  it("drops what it read when it opened and closed again between two syncs", async () => {
+    const { store } = await loaded();
+    store.setLabour(closed(2));
+    const again = await loaded();
+    again.store.setLabour(opened(1));
+    again.store.setLabour(opened(5));
+    assert.ok(again.store.state().shown, "another change to the setting");
+    again.store.setLabour(closed(6));
+    void again.store.load();
+    await again.reply(1, ok(answerOf()));
+    again.store.setLabour(closed(8));
+    assert.equal(again.store.state().shown, null);
+    assert.equal(store.state().shown, null);
+  });
+
+  it("takes nothing away while the phone doesn't know, or for a Manager", async () => {
+    const { store } = await loaded();
+    store.setLabour(null);
+    store.setLabour({ cost: true, version: 0 });
+    store.setLabour({ cost: true, version: 0 });
+    store.setLabour(null);
+    assert.ok(store.state().shown);
+  });
+});
+
 for (const platform of platforms)
   describe(`the Cost page on ${platform}`, () => {
     const look: Look = { platform };
@@ -508,6 +598,62 @@ for (const platform of platforms)
         const { name, rows } = costPageFile(answer, store.place());
         assert.deepEqual(page.shared, [{ name, csv: csvText(rows) }]);
       }
+    });
+
+    it("leaves no labour on screen once it is closed here, with or without a connection", async () => {
+      const net = await loaded();
+      net.store.setLabour(opened());
+      const page = show(net.store, look);
+      page.drawn();
+      await settle();
+      await net.reply(1, ok(answerOf()));
+      await page.press("GP-401");
+      assert.match(text(page), /Dana Reyes/);
+      net.store.setLabour(closed());
+      assert.doesNotMatch(text(page), /\$|Dana Reyes|38 h|GP-401/);
+      await settle();
+      page.drawn();
+      assert.equal(net.asked.length, 3, "the page asks again by itself");
+      await net.reply(2, ok(withoutLabour()));
+      assert.match(text(page), /Excluding labour/);
+      assert.doesNotMatch(text(page), LABOUR);
+
+      const away = await loaded();
+      away.store.setLabour(opened());
+      const offline = show(away.store, look, { online: false });
+      assert.match(text(offline), /\$5,400/);
+      away.store.setLabour(closed());
+      assert.match(text(offline), /Cost didn’t load/);
+      assert.doesNotMatch(text(offline), /\$|Dana Reyes|GP-401/);
+      assert.equal(away.asked.length, 1);
+      offline.set({ online: true });
+      offline.drawn();
+      await settle();
+      await away.reply(1, ok(withoutLabour()));
+      assert.match(text(offline), /Excluding labour/);
+      assert.doesNotMatch(text(offline), LABOUR);
+    });
+
+    it("stops a file on its way to the share sheet when labour closes", async () => {
+      const net = await loaded();
+      net.store.setLabour(opened());
+      const ready = Promise.withResolvers<void>();
+      const sent: string[] = [];
+      const page = show(net.store, look, {
+        // As `shareReportCsv` does: it asks once more before it hands over.
+        share: async (csv: string, _: string, current: () => boolean) => {
+          await ready.promise;
+          if (current()) sent.push(csv);
+        },
+      });
+      page.drawn();
+      await settle();
+      await net.reply(1, ok(answerOf()));
+      await page.press("Export CSV");
+      net.store.setLabour(closed());
+      ready.resolve();
+      await settle();
+      assert.deepEqual(sent, []);
     });
 
     it("narrows by asset without asking Hum again", async () => {

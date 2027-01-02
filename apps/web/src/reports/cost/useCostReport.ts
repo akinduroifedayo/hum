@@ -4,11 +4,20 @@ import {
   costPageQuery,
   parseCostPageAnswer,
 } from "@hum/session/cost-page";
-import { type RefObject, useCallback, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createCaller, type Fetch, humFetch } from "../../api-call.ts";
+import { labourTick, onLabourHeard } from "../../labour-open.ts";
 import { parseReportError } from "../../pm-compliance-api.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import type { RecordPlace } from "../record-place.ts";
+import { costLabourOf, costLabourSeen } from "./cost-labour.ts";
 import {
   type CostChosen,
   costChosen,
@@ -34,7 +43,7 @@ const api = createCostReportApi();
 
 /** The figures on screen, and whose and where they are. */
 export interface CostShown {
-  /** The site and the reader's access they were read with. */
+  /** The site, the reader's access and the labour it gave them, as read. */
   scope: string;
   asked: string;
   value: CostPageAnswer;
@@ -66,6 +75,8 @@ const rowAt = (
   }));
 
 const REFUSED = ["role_refused", "not_found"];
+/** One return to the tab can be told twice. */
+const RETURN_MS = 1000;
 
 /**
  * The Cost page's choices and figures. It lives in the shell, so they survive
@@ -75,6 +86,7 @@ export function useCostReport({
   may,
   siteId,
   accessKey,
+  seesLabour,
   active,
   online,
   opening,
@@ -83,6 +95,8 @@ export function useCostReport({
   may: boolean;
   siteId: string;
   accessKey: string;
+  /** Their role shows them labour, whatever the site's setting says. */
+  seesLabour: boolean;
   active: boolean;
   online: boolean;
   /** What the address named when the page loaded. */
@@ -93,8 +107,43 @@ export function useCostReport({
   const [chosen, setChosen] = useState<CostChosen | null>(opening);
   const place = placeAt(chosen, siteId);
   const asked = costPageQuery(place);
-  const scope = `${siteId}|${accessKey}`;
-  const load = useCallback(() => api.read(siteId, asked), [siteId, asked]);
+  // A site's Admin can close labour cost while the reader's role stays.
+  const reader = `${siteId}|${accessKey}`;
+  const [labour] = useState(costLabourSeen);
+  const [, redraw] = useState(0);
+  const scope = `${reader}|${labour.round(reader)}`;
+  const hear = useCallback(
+    (...said: Parameters<typeof labour.hear>) => {
+      if (!labour.hear(...said)) return;
+      redraw((n) => n + 1);
+      // The choices came from figures that are gone now, all but the dates.
+      setChosen((was) =>
+        was?.siteId === siteId
+          ? costChosen(was, siteId, {
+              asset: null,
+              location: null,
+              open: null,
+              earlier: false,
+            })
+          : was,
+      );
+    },
+    [labour, siteId],
+  );
+  const load = useCallback(async () => {
+    const at = labourTick();
+    const answer = await api.read(siteId, asked);
+    if (answer.ok) hear(reader, costLabourOf(answer.value), at);
+    return answer;
+  }, [siteId, asked, reader, hear]);
+  useEffect(
+    () =>
+      onLabourHeard((heard) => {
+        if (heard.siteId === siteId && !seesLabour)
+          hear(reader, heard.open ? "cost" : "none", heard.asked);
+      }),
+    [siteId, seesLabour, reader, hear],
+  );
   const read = usePmRead(
     `${scope}|${asked}`,
     may && active,
@@ -102,6 +151,46 @@ export function useCostReport({
     load,
     onSignedOut,
   );
+  const reading = may && active && online;
+  const { reload } = read;
+  useEffect(() => {
+    if (!reading) return;
+    let returned = Number.NEGATIVE_INFINITY;
+    const back = () => {
+      if (document.visibilityState === "hidden") return;
+      if (performance.now() - returned < RETURN_MS) return;
+      returned = performance.now();
+      reload();
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [reading, reload]);
+  const here = useRef(reader);
+  useLayoutEffect(() => {
+    here.current = reader;
+  }, [reader]);
+  /**
+   * The figures to save, as Hum gives them now: the ones on screen may be from
+   * before labour cost was closed. Null when Hum doesn't give any, or another
+   * site or reader has opened since.
+   */
+  const settle = useCallback(async () => {
+    for (;;) {
+      const answer = await load();
+      if (here.current !== reader) return null;
+      if (!answer.ok) {
+        reload();
+        return null;
+      }
+      // Labour closed while Hum was answering: this one came from before.
+      if (labour.now(reader) === costLabourOf(answer.value))
+        return answer.value;
+    }
+  }, [load, labour, reader, reload]);
   const last = useRef<CostShown | null>(null);
   const shown = may
     ? costShown(read.saved, last.current, { scope, asked }, read.failed)
@@ -129,7 +218,8 @@ export function useCostReport({
     failed: read.failed,
     loading: read.busy,
     online,
-    retry: read.reload,
+    retry: reload,
+    settle,
     /** The row a record opened from, for the way back. */
     back,
     /**

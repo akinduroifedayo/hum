@@ -4065,6 +4065,8 @@ What maintenance cost for a site over chosen dates, on web and phones. Ife appro
 
 `Export CSV` holds what the page shows, for the same reader: the same totals, words, left-out money and withheld comparisons.
 
+**When an Admin closes or opens labour cost.** The reader's role stays, so the page goes by the site's setting too. As soon as the phone or the tab hears of it, every figure, open charge and filter goes and the page reads again. Nothing read before comes back, and a file on its way stops. A phone hears by sync. A web tab hears from any answer that says so, and asks again when it is opened, looked at or back online. On web `Export CSV` needs a connection, because it saves what Hum answers then, not what is on screen.
+
 ### PM compliance (#523)
 
 The PM compliance page on web and phone, the cycles behind its numbers, and the number on `Home`. Ife approved the page on 2026-12-31 ([#1709](https://github.com/akinduroifedayo/hum/issues/1709)). Web and phone `Home` both show the number (*Home*). Sources: [PM rules 1, 5, 7, 8 and 9](specs/hum-v1.md#preventive-maintenance-rules), [Metric target rules 3 to 9, 13 and 18](specs/hum-v1.md#metric-target-rules) and `PM compliance` in `GLOSSARY.md`. Figures here are invented.
