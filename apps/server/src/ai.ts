@@ -730,7 +730,8 @@ export interface AiGateway {
     sessionId?: string,
     /**
      * Asked last, while the site's AI settings can't change: false sends
-     * nothing, because what `input` was made from has changed.
+     * nothing, because what `input` was made from has changed. What it locks
+     * is held until the request has started to leave, never for the answer.
      */
     still?: (db: PoolClient) => Promise<boolean>,
   ): Promise<AiSendResult>;
@@ -860,8 +861,11 @@ export function createAiGateway({
         if ("sent" in now) return now;
         const { policy, period } = now;
         const sent = JSON.stringify({ feature, data: now.data });
-        if (still && !(await still(client)))
-          return { sent: false, reason: "changed" };
+        const holds = guarded.length > 0 || still !== undefined;
+        if (still) {
+          if (guarded.length === 0) await client.query("SAVEPOINT sender");
+          if (!(await still(client))) return { sent: false, reason: "changed" };
+        }
         try {
           let went = () => {};
           const gone = new Promise<void>((resolve) => {
@@ -885,11 +889,11 @@ export function createAiGateway({
           );
           // The settings are held until the whole request has gone, so nothing
           // leaves after a switch-off, and never for the answer: a provider
-          // that says nothing must not keep an Admin waiting. Their roles are
-          // held only until it has started.
+          // that says nothing must not keep an Admin waiting. Their roles,
+          // and what `still` locked, are held only until it has started.
           await Promise.all([
             Promise.race([response, gone]),
-            guarded.length > 0 && client.query("ROLLBACK TO SAVEPOINT sender"),
+            holds && client.query("ROLLBACK TO SAVEPOINT sender"),
           ]);
           return {
             response,

@@ -227,6 +227,29 @@ async function setDrafting(
   };
 }
 
+/**
+ * Whether the draft is still the one this job was claimed for, on work nobody
+ * has finished without it. Asked as the recording is about to leave, with the
+ * AI settings held: work can be closed by hand and reopened since the claim,
+ * while AI was off. The work order is locked before its draft, as every other
+ * writer locks them, so a Close is saved before this or after.
+ */
+async function stillWanted(db: Db, job: Job): Promise<boolean> {
+  const order = await db.query<{ status: string }>(
+    "SELECT status FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+    [job.workOrderId],
+  );
+  const status = order.rows[0]?.status;
+  if (!status || status === "closed" || status === "cancelled") return false;
+  const draft = await db.query(
+    `SELECT 1 FROM closeout_draft d
+     WHERE d.id = $1 AND d.state = 'drafting' AND d.version = $2
+       AND NOT ${outlivedSql("d")}`,
+    [job.workOrderId, job.version],
+  );
+  return (draft.rowCount ?? 0) > 0;
+}
+
 /** The newest live, verified recording on the work order. */
 async function newestRecording(db: Db, workOrderId: string) {
   const res = await db.query<{ id: string; digest: string }>(
@@ -422,7 +445,19 @@ export function createCloseOutDrafts({
         state: "failed",
         failed_reason: "recording_unavailable",
       });
-    const sent = await gateway?.send(job.siteId, FEATURE, payload);
+    const sent = await gateway?.send(
+      job.siteId,
+      FEATURE,
+      payload,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (db) => stillWanted(db, job),
+    );
+    // Nobody wants it any more, and nothing was sent: the draft stays as it is.
+    if (sent && !sent.sent && sent.reason === "changed") return;
     if (!sent?.sent) {
       if (sent?.reason === "refused_field")
         console.error(`close-out draft refused ${sent.field}`);
