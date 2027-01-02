@@ -598,9 +598,14 @@ export async function buildReference({
           if (proposal?.move && !moveCanRefuse(proposal.move, code)) continue;
           if (
             code === "proposal_client_required" &&
-            !["create", "change", "priority", "status_move"].includes(
-              proposal?.kind,
-            )
+            ![
+              "create",
+              "change",
+              "priority",
+              "status_move",
+              "request_create",
+              "triage",
+            ].includes(proposal?.kind)
           )
             continue;
           const fields = refusals

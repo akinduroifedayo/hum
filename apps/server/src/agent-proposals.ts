@@ -2833,6 +2833,8 @@ export function createAgentProposalsService({
         [call.requestId],
       );
       const siteId = request.rows[0]?.site_id as string;
+      const review = reviewed("triage", siteId);
+      if (review && !call.acceptsProposal) return needsProposalClient();
       const proposed: Record<string, ProposalFieldValue> =
         t.decision === "approve"
           ? {
@@ -2858,12 +2860,16 @@ export function createAgentProposalsService({
           under_grants: grants,
         },
       });
-      if (tried.repeated) return written(["triageRequests"]);
+      if (tried.repeated)
+        return review
+          ? ({ error: "request_decided" } as const)
+          : written(["triageRequests"]);
       if (readOnly) return readOnlyRefusal();
       const source = await checkSources(
         tx.client,
         caller.agentId,
         call.sources,
+        review ? siteId : null,
       );
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, siteId);
@@ -4034,11 +4040,14 @@ export function createAgentProposalsService({
         return tried.error === "role_refused" && !heldList(held).length
           ? ({ error: "not_found" } as const)
           : tried;
+      const review = reviewed("new_request", siteId);
+      if (review && !call.acceptsProposal) return needsProposalClient();
       if (readOnly) return readOnlyRefusal();
       const source = await checkSources(
         tx.client,
         caller.agentId,
         call.sources,
+        review ? siteId : null,
       );
       if (source) return source;
       const granted = await liveGrants(

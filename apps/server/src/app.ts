@@ -2267,7 +2267,7 @@ export function createApp({
       rest: Record<string, unknown>,
       why: Pick<ProposeCall, "reason" | "sources">,
     ) => ProposeCall | ProposeRefusal,
-    workOrder = false,
+    proposalAware = false,
   ) => {
     if (!agentProposals)
       return proposeError(c, {
@@ -2277,8 +2277,8 @@ export function createApp({
     const split = parseAgentProposalBody(await readBody(c));
     if ("error" in split) return proposeError(c, split);
     const rest = split.rest;
-    const acceptsProposal = workOrder && rest.accept_proposal === true;
-    if (workOrder && "accept_proposal" in rest) {
+    const acceptsProposal = proposalAware && rest.accept_proposal === true;
+    if (proposalAware && "accept_proposal" in rest) {
       if (typeof rest.accept_proposal !== "boolean")
         return proposeError(c, { error: "bad_request" });
       delete rest.accept_proposal;
@@ -5296,18 +5296,23 @@ export function createApp({
       const caller = agentCallers.get(c.req.raw);
       if (!caller) return c.json({ error: "not_found" }, 404);
       const siteId = c.req.param("siteId");
-      return propose(c, caller, (rest, why) => {
-        if (!UUID.test(siteId)) return { error: "not_found" };
-        const request = readProposedRequest(rest);
-        return "error" in request
-          ? request
-          : {
-              kind: "request_create",
-              siteId: siteId.toLowerCase(),
-              request,
-              ...why,
-            };
-      });
+      return propose(
+        c,
+        caller,
+        (rest, why) => {
+          if (!UUID.test(siteId)) return { error: "not_found" };
+          const request = readProposedRequest(rest);
+          return "error" in request
+            ? request
+            : {
+                kind: "request_create",
+                siteId: siteId.toLowerCase(),
+                request,
+                ...why,
+              };
+        },
+        true,
+      );
     });
 
     app.get("/api/sites/:siteId/my-requests", async (c) => {
@@ -5376,16 +5381,21 @@ export function createApp({
       if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
       const caller = agentCallers.get(c.req.raw);
       if (caller)
-        return propose(c, caller, (rest, why) => {
-          const triage = parseAgentTriageBody(rest);
-          if (!triage) return { error: "bad_request" };
-          return {
-            kind: "triage",
-            requestId: id.toLowerCase(),
-            triage,
-            ...why,
-          };
-        });
+        return propose(
+          c,
+          caller,
+          (rest, why) => {
+            const triage = parseAgentTriageBody(rest);
+            if (!triage) return { error: "bad_request" };
+            return {
+              kind: "triage",
+              requestId: id.toLowerCase(),
+              triage,
+              ...why,
+            };
+          },
+          true,
+        );
       const decision = parseTriageDecision(await readBody(c));
       if (!decision) return c.json({ error: "bad_request" }, 400);
       const result = await requests.decide(

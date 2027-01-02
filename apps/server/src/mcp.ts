@@ -229,6 +229,13 @@ const acceptProposal = {
     "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes.",
 };
 
+const acceptRequestProposal = {
+  ...acceptProposal,
+  // i18n-ignore: MCP tool schema description for program clients
+  description:
+    "Set true if your client handles a pending proposal. Required for request intake writes at sites that review outside changes.",
+};
+
 function bodyOf(args: Args, ...pathArgs: string[]) {
   return Object.fromEntries(
     Object.entries(args).filter(
@@ -525,7 +532,7 @@ const TOOLS: readonly Tool[] = [
     name: "propose_triage",
     title: "Propose a triage decision",
     description:
-      "Proposes a decision on a Sent request: approve it as a new work order, merge it into an open work order, or reject it. Nothing changes until a person confirms. An approve always waits for a person, who picks the urgency. A merge or reject is saved at once where an Admin granted this agent direct writes, and the answer is `written`. `reason` is yours; a reject's `requester_reason` is what the requester reads.",
+      "Propose an approval, merge or rejection for a Sent request. Approval always waits for a person who picks urgency. Legacy direct grants can save a merge or rejection immediately as `written`. At sites that review outside writes, set `accept_proposal: true` to receive a pending proposal. `reason` is yours; a reject’s `requester_reason` is what the requester reads.",
     input: object(
       {
         request_id: {
@@ -558,6 +565,7 @@ const TOOLS: readonly Tool[] = [
           maxLength: MAX_TRIAGE_REASON_LENGTH,
           description: "Reject only: what the requester reads.",
         },
+        accept_proposal: acceptRequestProposal,
         ...why,
       },
       ["request_id", "kind", "reason"],
@@ -720,7 +728,7 @@ const TOOLS: readonly Tool[] = [
     name: "propose_request",
     title: "Propose a request",
     description:
-      "Proposes a request that reports a problem with an asset or at a location, for a planner to triage. It isn't sent until a person confirms it, except where an Admin granted this agent or integration direct writes: then it goes straight to triage and the answer is `written`. Either way a person decides at triage whether it becomes a work order. A person sets the urgency there, so send none. Photos can't be sent.",
+      "Report a problem with an asset or location for triage. The request waits for confirmation unless a legacy direct grant permits an immediate `written` result. At sites that review outside writes, set `accept_proposal: true` to receive a pending proposal. Leave urgency and photos out.",
     input: object(
       {
         site_id: siteId,
@@ -739,6 +747,7 @@ const TOOLS: readonly Tool[] = [
           description:
             "What's wrong, in plain words. The request shows it as this agent's or integration's.",
         },
+        accept_proposal: acceptRequestProposal,
         ...why,
       },
       ["site_id", "description", "reason"],

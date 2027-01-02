@@ -1382,7 +1382,7 @@ export function confirmedState(
 export function agentProposeReason(code: AgentProposeCode): string {
   switch (code) {
     case "proposal_client_required":
-      return t("session.agentProposals.refused.proposalClientRequired");
+      return t("session.agentProposals.refused.proposalClientRequiredForReview");
     case "person_only":
       return t("session.agents.call.personOnly");
     case "not_yet_for_agents":
