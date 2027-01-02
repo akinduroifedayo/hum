@@ -20,6 +20,7 @@ import {
   sumRows,
 } from "../src/reports/work-report-model.ts";
 import { workPlot } from "../src/reports/work-report-plot.ts";
+import type { WorkReportStore } from "../src/reports/work-report-store.ts";
 import {
   activeFilters,
   isNarrowed,
@@ -51,6 +52,12 @@ const dated = (...asks: Parameters<typeof reportOf>) => {
   const read = reportOf(...asks);
   assert.ok(read.report);
   return { read, report: read.report, at: workDaysAt(read) };
+};
+/** The report a press was drawn from: the one on screen. */
+const drawnBy = (store: WorkReportStore) => {
+  const answer = store.answer();
+  assert.ok(answer);
+  return answer;
 };
 const opened = async (...asks: Parameters<typeof phoneWork>) => {
   const phone = phoneWork(...asks);
@@ -179,8 +186,8 @@ describe("a late answer never replaces a newer choice", () => {
     const { store } = await opened({
       moves: (query, ask) => (ask === 1 ? slow.answer : ok(movesOf(query))),
     });
-    store.openJobs({ row: null, kind: null });
-    store.chooseKind("finished");
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
+    store.chooseKind("finished", drawnBy(store));
     await settle();
     slow.come(ok(movesOf("", 90)));
     await settle();
@@ -266,14 +273,14 @@ describe("the jobs behind a figure", () => {
     const { store, lists } = await opened({
       moves: (query) => ok(movesOf(query, 230)),
     });
-    store.openJobs({ row: null, kind: null });
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
     await settle();
     assert.equal(store.jobs()?.list?.rows.length, 100);
-    store.moreJobs();
-    store.moreJobs();
+    store.moreJobs(drawnBy(store));
+    store.moreJobs(drawnBy(store));
     await settle();
     assert.equal(store.jobs()?.list?.rows.length, 200, "one page a press");
-    store.moreJobs();
+    store.moreJobs(drawnBy(store));
     await settle();
     const list = store.jobs()?.list;
     assert.equal(list?.rows.length, 230);
@@ -286,9 +293,9 @@ describe("the jobs behind a figure", () => {
     const { store } = await opened({
       moves: (query, ask) => (ask === 2 ? down : ok(movesOf(query, 150))),
     });
-    store.openJobs({ row: null, kind: null });
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
     await settle();
-    store.moreJobs();
+    store.moreJobs(drawnBy(store));
     await settle();
     assert.equal(store.jobs()?.notice, "failed");
     assert.equal(store.jobs()?.list?.rows.length, 100);
@@ -303,9 +310,9 @@ describe("the jobs behind a figure", () => {
       moves: (query, ask) =>
         ask === 2 ? refused("records_changed") : ok(movesOf(query, 150)),
     });
-    store.openJobs({ row: null, kind: null });
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
     await settle();
-    store.moreJobs();
+    store.moreJobs(drawnBy(store));
     await settle();
     assert.equal(store.jobs()?.notice, "changed");
     assert.equal(store.jobs()?.list?.rows.length, 100);
@@ -327,10 +334,10 @@ describe("the jobs behind a figure", () => {
           ? refused("figures_changed")
           : ok(movesOf(query, 150)),
     });
-    store.openJobs({ row: null, kind: null });
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
     await settle();
     from = lists.length;
-    store.moreJobs();
+    store.moreJobs(drawnBy(store));
     for (let n = 0; n < 5; n += 1) await settle();
     assert.equal(reports.length, 2, "read again by itself once");
     assert.equal(lists.length, from + 2);
@@ -343,6 +350,93 @@ describe("the jobs behind a figure", () => {
     assert.equal(store.jobs()?.notice, null);
   });
 
+  describe("Try again reads what failed", () => {
+    /** Each request since the last look: a page of moves by its cursor. */
+    const requests = ({ reports, lists }: ReturnType<typeof phoneWork>) => {
+      const asks = [
+        ...reports.map(() => "report"),
+        ...lists.map(
+          ({ query }) =>
+            `moves ${new URLSearchParams(query).get("cursor") ?? "first"}`,
+        ),
+      ];
+      reports.length = 0;
+      lists.length = 0;
+      return asks;
+    };
+    for (const [what, size, failing, asks] of [
+      ["the refresh, with no more to come", 3, "moves", ["moves first"]],
+      ["the refresh, with more to come", 150, "moves", ["moves first"]],
+      ["Show more", 150, "more", ["moves 100"]],
+      ["the report", 3, "report", ["report", "moves first"]],
+      [
+        "the report, with more to come",
+        150,
+        "report",
+        ["report", "moves first"],
+      ],
+    ] as const)
+      it(what, async () => {
+        let broken = false;
+        const phone = await opened({
+          report: (query) =>
+            broken && failing === "report"
+              ? down
+              : ok(sent(reportOf(asked(query)))),
+          moves: (query) => (broken ? down : ok(movesOf(query, size))),
+        });
+        const { store } = phone;
+        store.openJobs({ row: null, kind: null }, drawnBy(store));
+        await settle();
+        broken = true;
+        if (failing === "more") store.moreJobs(drawnBy(store));
+        else store.refreshJobs();
+        await settle();
+        assert.equal(store.jobs()?.notice, "failed");
+        requests(phone);
+        broken = false;
+        store.retryJobs();
+        assert.equal(store.jobs()?.notice, "failed", "it stays meanwhile");
+        assert.equal(store.jobs()?.busy, true);
+        await settle();
+        assert.deepEqual(requests(phone), asks);
+        assert.equal(store.jobs()?.notice, null);
+        assert.equal(store.status(), "idle");
+      });
+
+    it("is over when it asks nothing, or loses its connection", async () => {
+      for (const [how, retried] of [
+        ["asks nothing", false],
+        ["goes offline", true],
+      ] as const) {
+        let broken = false;
+        const held = later<void>();
+        const { store } = await opened({
+          moves: async (query, ask) => {
+            if (ask > 2) await held.answer;
+            return broken ? down : ok(movesOf(query, 150));
+          },
+        });
+        store.openJobs({ row: null, kind: null }, drawnBy(store));
+        await settle();
+        broken = true;
+        store.moreJobs(drawnBy(store));
+        await settle();
+        if (retried) store.retryJobs();
+        store.follow(false);
+        if (!retried) store.retryJobs();
+        broken = false;
+        store.follow(true);
+        await settle();
+        // This read is Hum's own, so nothing of the retry is left on it.
+        assert.equal(store.jobs()?.busy, true, how);
+        assert.equal(store.jobs()?.notice, null, how);
+        held.come();
+        await settle();
+      }
+    });
+  });
+
   it("stay with Try again while it reads, and count each failure", async () => {
     const waits = [later<void>(), later<void>()];
     const { store } = await opened({
@@ -352,7 +446,7 @@ describe("the jobs behind a figure", () => {
         return ask === 2 ? down : ok(movesOf(query, 3));
       },
     });
-    store.openJobs({ row: null, kind: null });
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
     await settle();
     assert.equal(store.jobs()?.failures, 1);
     store.retryJobs();
@@ -388,7 +482,7 @@ describe("the jobs behind a figure", () => {
         return ok(movesOf(query, 3));
       },
     });
-    store.openJobs({ row: null, kind: null });
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
     await settle();
     assert.equal(store.jobs()?.list?.rows.length, 3);
     asOf = "2026-12-29T13:20:00.000Z";
@@ -411,9 +505,9 @@ describe("the jobs behind a figure", () => {
       moves: (query, ask) =>
         ask === 2 ? refused("access_ended") : ok(movesOf(query, 150)),
     });
-    store.openJobs({ row: null, kind: null });
+    store.openJobs({ row: null, kind: null }, drawnBy(store));
     await settle();
-    store.moreJobs();
+    store.moreJobs(drawnBy(store));
     await settle();
     assert.equal(reports.length, 2, "Hum is asked again");
     assert.equal(store.jobs()?.list, null);
@@ -425,16 +519,22 @@ describe("the jobs behind a figure", () => {
 
   it("mark the row they came from until the dates change", async () => {
     const { store } = await opened();
-    store.openJobs({ row: "2026-12-28", kind: null });
+    store.openJobs(
+      { row: { from: "2026-12-28", to: TODAY }, kind: null },
+      drawnBy(store),
+    );
     store.closeJobs();
-    assert.equal(store.row(), "2026-12-28");
+    assert.equal(store.row()?.from, "2026-12-28");
     store.shift("earlier");
     assert.equal(store.row(), null);
   });
 });
 
 describe("back from a job", () => {
-  const ROW = { row: "2026-12-21", kind: null } as const;
+  const ROW = {
+    row: { from: "2026-12-21", to: "2026-12-27" },
+    kind: null,
+  } as const;
   const LATER = "2026-12-29T13:20:00.000Z";
   const keyOf = (n: number) => `${jobId(n)}:0`;
   type Moves = (query: string) => ReturnType<typeof movesOf>;
@@ -447,7 +547,7 @@ describe("back from a job", () => {
       moves: (query) => ok(away ? then(query) : movesOf(query, had)),
     });
     const { store } = phone;
-    store.openJobs(ROW);
+    store.openJobs(ROW, drawnBy(store));
     await settle();
     store.leaveFor(keyOf(99));
     store.follow(false);
@@ -488,7 +588,7 @@ describe("back from a job", () => {
           ? refused("access_ended")
           : ok(movesOf(query, away ? 260 : 150, away ? 110 : 0)),
     });
-    store.openJobs(ROW);
+    store.openJobs(ROW, drawnBy(store));
     await settle();
     store.leaveFor(keyOf(99));
     store.follow(false);
@@ -561,7 +661,7 @@ describe("back from a job", () => {
               ? held.answer
               : ok(movesOf(query, 260, 110)),
       });
-      store.openJobs(ROW);
+      store.openJobs(ROW, drawnBy(store));
       await settle();
       store.leaveFor(keyOf(99));
       store.follow(false);
@@ -570,7 +670,7 @@ describe("back from a job", () => {
       await settle();
       const search = lists.at(-1);
       assert.match(search?.query ?? "", /cursor=100/, "it was looking");
-      if (stop === "kind") store.chooseKind("finished");
+      if (stop === "kind") store.chooseKind("finished", drawnBy(store));
       if (stop === "dates") store.shift("earlier");
       if (stop === "leave") store.leave();
       if (stop === "covered") store.follow(false);
@@ -593,7 +693,7 @@ describe("back from a job", () => {
         ok(sent(reportOf(asked(query), newer ? { asOf: LATER } : undefined))),
       moves: (query) => ok(movesOf(query, 150 + newer, newer)),
     });
-    store.openJobs(ROW);
+    store.openJobs(ROW, drawnBy(store));
     await settle();
     for (const row of [99, 99, 42, 99, 7]) {
       store.leaveFor(keyOf(row));
@@ -622,7 +722,7 @@ describe("back from a job", () => {
     store.choose({ dates: ahead });
     await settle();
     assert.equal(store.answer()?.read.report?.to, TODAY, "cut to today");
-    store.openJobs(ROW);
+    store.openJobs(ROW, drawnBy(store));
     await settle();
     for (const _ of [1, 2, 3]) {
       store.leaveFor(keyOf(99));

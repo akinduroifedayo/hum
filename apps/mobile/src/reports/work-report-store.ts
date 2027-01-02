@@ -49,9 +49,9 @@ export type WorkStatus = "idle" | "loading" | "failed" | "gone";
 export const moveKey = ({ id, index }: Pick<WorkMoveRead, "id" | "index">) =>
   `${id}:${index}`;
 
-/** The jobs a sheet is opened on: a row's first day, or all the dates. */
+/** The jobs a sheet is opened on: a row's own days, or all the dates. */
 export interface JobsChoice {
-  row: string | null;
+  row: ReportDays | null;
   kind: WorkMovementKind | null;
 }
 
@@ -113,7 +113,7 @@ export interface WorkReportStore {
   follow(on: boolean): void;
   reload(): void;
   /** The row whose jobs were opened last, marked in the table and the chart. */
-  row(): string | null;
+  row(): ReportDays | null;
   /** Null with no list open. */
   jobs(): JobsState | null;
   /** The list closes under a job of its own. It opens on that row again. */
@@ -123,10 +123,14 @@ export interface WorkReportStore {
    * back to this row instead, or, at its top, to none.
    */
   hold(key: string | null): void;
-  openJobs(choice: JobsChoice): void;
-  chooseKind(kind: WorkMovementKind | null): void;
+  /**
+   * `pressed` is the report the button was drawn from. Once the dates chosen
+   * are others, a press on it does nothing.
+   */
+  openJobs(choice: JobsChoice, pressed: WorkAnswer): void;
+  chooseKind(kind: WorkMovementKind | null, pressed: WorkAnswer): void;
   closeJobs(): void;
-  moreJobs(): void;
+  moreJobs(pressed: WorkAnswer): void;
   retryJobs(): void;
   /** Reads the figures and the jobs again, so they agree. */
   refreshJobs(): void;
@@ -174,12 +178,24 @@ function readChoice(value: unknown): WorkChoice {
   };
 }
 
-/** The row a list is open on, when the report still has it. */
+const sameDays = (a: ReportDays, b: ReportDays) =>
+  a.from === b.from && a.to === b.to;
+
+/**
+ * The row a list is open on, when the report still has it. By both its ends:
+ * a day, a week and a month can start together.
+ */
 export const chosenRow = (
   report: DatedWorkReport,
-  row: string | null,
+  row: ReportDays | null,
 ): WorkBucketRead | null =>
-  (row !== null && rowsOf(report).find(({ from }) => from === row)) || null;
+  (row && rowsOf(report).find((each) => sameDays(each, row))) ?? null;
+
+/** What a list is for. Null once its row has gone: never all the dates. */
+const stretchOf = (
+  report: DatedWorkReport,
+  row: ReportDays | null,
+): WorkStretch | null => (row ? chosenRow(report, row) : wholeStretch(report));
 
 /** Work that moved since the report was read, or a page that no longer fits. */
 const CHANGED = ["records_changed", "figures_changed", "cursor_invalid"];
@@ -228,7 +244,7 @@ export function workReportStore({
   let asking: AbortController | null = null;
   let listing: AbortController | null = null;
 
-  let row: string | null = null;
+  let row: ReportDays | null = null;
   let opened: JobsChoice | null = null;
   let totals: WorkMoveTotalsRead | null = null;
   let list: JobsList | null = null;
@@ -299,8 +315,8 @@ export function workReportStore({
   } | null => {
     const report = answer?.read.report;
     if (!opened || !answer || !report || !current()) return null;
-    const row = chosenRow(report, opened.row);
-    const stretch: WorkStretch = row ?? wholeStretch(report);
+    const stretch = stretchOf(report, opened.row);
+    if (!stretch) return null;
     return {
       key: JSON.stringify([
         stretch.from,
@@ -323,8 +339,20 @@ export function workReportStore({
   const listed = () => {
     const report = answer?.read.report;
     if (!opened || !report || list?.selection !== selection()) return null;
-    const { from, to } = chosenRow(report, opened.row) ?? wholeStretch(report);
-    return list.from === from && list.to === to ? list : null;
+    const stretch = stretchOf(report, opened.row);
+    return stretch && sameDays(list, stretch) ? list : null;
+  };
+
+  /** What was pressed is for the dates chosen now. */
+  const stands = ({ key, read }: WorkAnswer) => {
+    const report = answer?.read.report;
+    return (
+      current() &&
+      key === answer?.key &&
+      !!report &&
+      !!read.report &&
+      sameDays(report, read.report)
+    );
   };
 
   /** What a refused list does next. */
@@ -474,6 +502,9 @@ export function workReportStore({
       status = "idle";
       answer = { key: keyOf(chosen), read: result.value.read, savedAt: now() };
       cache.saveWork({ choice: chosen, sent: result.value.sent }, now());
+      const { report } = answer.read;
+      // A list goes with its row.
+      if (opened?.row && !(report && chosenRow(report, opened.row))) shut();
       // Hum's day can cut the dates up another way than this phone's clock.
       if (!again && workReportQuery(chosen, today()) !== query)
         return load(true);
@@ -561,7 +592,8 @@ export function workReportStore({
         back,
       };
     },
-    openJobs: (next) => {
+    openJobs: (next, pressed) => {
+      if (!stands(pressed)) return;
       stopList();
       shut();
       opened = next;
@@ -579,8 +611,8 @@ export function workReportStore({
       left = rowOf(key);
       back = left && key;
     },
-    chooseKind: (kind) => {
-      if (!opened || opened.kind === kind) return;
+    chooseKind: (kind, pressed) => {
+      if (!opened || opened.kind === kind || !stands(pressed)) return;
       left = null;
       back = null;
       returning = false;
@@ -597,7 +629,9 @@ export function workReportStore({
       shut();
       changed();
     },
-    moreJobs: () => void moreJobs(),
+    moreJobs: (pressed) => {
+      if (stands(pressed)) void moreJobs();
+    },
     retryJobs: () => {
       again = notice === "failed";
       if (!settled()) return void load();

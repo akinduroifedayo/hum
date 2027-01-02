@@ -663,3 +663,104 @@ describe("the dates sheet", () => {
     });
   });
 });
+
+describe("a press on figures that are no longer the chosen dates’", () => {
+  const closed = (phone: ReturnType<typeof phoneWork>) => {
+    assert.equal(phone.store.jobs(), null, "no list opens");
+    assert.deepEqual(
+      phone.lists.map(({ query }) => query),
+      [],
+      "and none is asked for",
+    );
+  };
+  for (const pressed of ["21 to 27 Dec", "New"])
+    for (const when of ["still load", "have come"])
+      it(`opens nothing from ${pressed} while new dates ${when}`, async () => {
+        const held = later<void>();
+        const phone = phoneWork({
+          report: async (query, ask) => {
+            if (ask > 1) await held.answer;
+            return ok(sent(reportOf(asked(query))));
+          },
+        });
+        const { drawn, show } = await page(phone);
+        press(drawn, "Earlier");
+        const old = await show();
+        if (when === "have come") {
+          held.come();
+          await show();
+        }
+        press(old, pressed);
+        await show();
+        closed(phone);
+        held.come();
+        await show();
+        closed(phone);
+      });
+
+  /** The report as the site's day moves on: one choice, other dates. */
+  const moving = (
+    before: { from: string; to: string },
+    after: { from: string; to: string },
+    size = 3,
+  ) => {
+    let now = before;
+    const phone = phoneWork({
+      report: () => ok(sent(reportOf(now))),
+      moves: (query) => ok(movesOf(query, size)),
+    });
+    return { phone, move: () => (now = after) };
+  };
+  const MONTH = { from: "2026-11-30", to: "2026-12-29" };
+
+  it("never shows the whole dates for a row that has gone", async () => {
+    const { phone, move } = moving(MONTH, { ...MONTH, from: "2026-12-01" });
+    const heading = { current: { heading: true } };
+    const { show } = await page(phone, ["30 Nov to 6 Dec"], { heading });
+    assert.equal(phone.store.jobs()?.list?.rows.length, 3);
+    phone.lists.length = 0;
+    move();
+    phone.store.reload();
+    await show();
+    closed(phone);
+    focused.length = 0;
+    await after(150);
+    assert.deepEqual(focused, [heading.current], "what opened it has gone too");
+  });
+
+  it("doesn’t take a week for the day it starts on", async () => {
+    const from = "2026-12-07";
+    const { phone, move } = moving(
+      { from, to: "2026-12-20" },
+      { from, to: "2026-12-21" },
+    );
+    const { show } = await page(phone, ["Show all", "Mon 7 Dec"]);
+    assert.match(phone.lists[0]?.query ?? "", /from=2026-12-07&to=2026-12-07/);
+    phone.lists.length = 0;
+    move();
+    phone.store.reload();
+    await show();
+    closed(phone);
+  });
+
+  for (const [pressed, steps, kind] of [
+    ["Finished", ["New"], "new"],
+    ["Show 50 more", ["New", "All"], null],
+  ] as const)
+    it(`does nothing from ${pressed} of other dates`, async () => {
+      const { phone, move } = moving(
+        MONTH,
+        { ...MONTH, from: "2026-12-01" },
+        150,
+      );
+      const { drawn, show } = await page(phone, [...steps]);
+      move();
+      phone.store.reload();
+      await show();
+      const { length } = phone.lists;
+      press(drawn, pressed);
+      await show();
+      assert.equal(phone.lists.length, length, "it asks nothing");
+      assert.equal(phone.store.jobs()?.kind, kind);
+    });
+});

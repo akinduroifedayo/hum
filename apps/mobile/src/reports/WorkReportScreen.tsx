@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import { type BacklogFilters, backlogCopy, spokenText } from "@hum/session";
+import type { ReportDays } from "@hum/session/report-period";
 import type { WorkMovementKind } from "@hum/session/work-movement";
 import {
   type DatedWorkReport,
@@ -179,16 +180,23 @@ export function WorkReportBody({
       if (heading?.current && at === (scrollY?.current ?? 0))
         AccessibilityInfo.sendAccessibilityEvent(heading.current, "focus");
   }, [trying, answer, status, elsewhere, heading, scrollY]);
+  const closed = jobs === null && !covered;
+  useEffect(() => {
+    // The list went with its row, and so did what had opened it.
+    if (!closed || !opener.current) return;
+    opener.current = null;
+    if (answer) focus(heading?.current ?? null);
+  }, [closed, answer, heading]);
   const figures = useMemo(() => {
-    if (!read || !report) return null;
+    if (!shown || !read || !report) return null;
     const row = chosenRow(report, from);
     const open = (
-      day: string | null,
+      days: ReportDays | null,
       kind: WorkMovementKind | null,
       node: HostInstance | null,
     ) => {
       opener.current = node;
-      store.openJobs({ row: day, kind });
+      store.openJobs({ row: days, kind }, shown);
     };
     return (
       <>
@@ -200,7 +208,7 @@ export function WorkReportBody({
             report={report}
             at={at}
             chosen={row?.from ?? null}
-            onOpen={(day, node) => open(day, null, node)}
+            onOpen={(days, node) => open(days, null, node)}
           />
         </Card>
         <Sum
@@ -210,7 +218,7 @@ export function WorkReportBody({
         />
       </>
     );
-  }, [read, report, at, from, store]);
+  }, [shown, read, report, at, from, store]);
 
   if (status === "gone")
     return (
@@ -283,9 +291,10 @@ export function WorkReportBody({
           }}
         />
       ) : null}
-      {jobs && report && !covered ? (
+      {jobs && shown && report && !covered ? (
         <WorkJobsSheet
           store={store}
+          answer={shown}
           jobs={jobs}
           report={report}
           row={chosenRow(report, jobs.row)}
@@ -298,6 +307,7 @@ export function WorkReportBody({
           onClose={() => {
             store.closeJobs();
             focus(opener.current);
+            opener.current = null;
           }}
         />
       ) : null}
@@ -683,7 +693,7 @@ function Periods({
   report: DatedWorkReport;
   at: WorkDaysAt;
   chosen: string | null;
-  onOpen: (from: string, node: HostInstance | null) => void;
+  onOpen: (days: ReportDays, node: HostInstance | null) => void;
 }) {
   const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
@@ -724,7 +734,7 @@ function Periods({
           label={row.spoken}
           chosen={row.key === chosen}
           rule={n === 0 ? colors.headerRule : colors.hairline}
-          onOpen={(node) => onOpen(row.key, node)}
+          onOpen={(node) => onOpen(row.days, node)}
           style={large ? styles.largeRow : styles.periodRow}
         >
           <View style={styles.fill}>

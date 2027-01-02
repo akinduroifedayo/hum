@@ -95,6 +95,7 @@ export function splitText(bucket: WorkBucketRead): string {
 
 export interface PeriodRow {
   key: string;
+  days: ReportDays;
   period: string;
   split: string;
   /** Unfinished at the end, as the row shows it. */
@@ -123,6 +124,7 @@ export function periodRows(
           : t("mobile.workReport.atEnd", { n: figure });
       return {
         key: bucket.from,
+        days: { from: bucket.from, to: bucket.to },
         period,
         split,
         figure,

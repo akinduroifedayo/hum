@@ -72,6 +72,7 @@ import {
 import {
   type JobsState,
   moveKey,
+  type WorkAnswer,
   type WorkReportStore,
 } from "./work-report-store.ts";
 
@@ -104,6 +105,7 @@ export interface JobsPlace {
 /** The jobs behind a figure: one row for each move, newest first. */
 export function WorkJobsSheet({
   store,
+  answer,
   jobs,
   report,
   row,
@@ -116,6 +118,8 @@ export function WorkJobsSheet({
   onClose,
 }: {
   store: WorkReportStore;
+  /** What is drawn here, for a press to say what it was on. */
+  answer: WorkAnswer;
   jobs: JobsState;
   report: DatedWorkReport;
   row: WorkBucketRead | null;
@@ -286,7 +290,7 @@ export function WorkJobsSheet({
         chosen={each === kind}
         onPress={() => {
           pressed.current = null;
-          store.chooseKind(each);
+          store.chooseKind(each, answer);
         }}
       />
     ),
@@ -421,7 +425,7 @@ export function WorkJobsSheet({
                         y: y.current,
                         rows: list.rows.length,
                       };
-                      store.moreJobs();
+                      store.moreJobs(answer);
                     }
               }
             />
