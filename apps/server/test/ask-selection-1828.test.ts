@@ -2,7 +2,7 @@
 // Backlog page's own read of the same filters. No model is called.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, it } from "node:test";
+import { after, afterEach, before, beforeEach, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AskAnswer,
@@ -72,6 +72,9 @@ beforeEach(() => {
   sent = 0;
 });
 // Nothing here may reach a provider.
+afterEach(() => {
+  assert.equal(sent, 0);
+});
 after(async () => {
   assert.equal(sent, 0);
   await h?.close();
@@ -713,6 +716,7 @@ it("carries a difficult combined selection through period inspection, Backlog ex
   const pageFrom = await manual("Planner", site, filters, from);
 
   assert.equal(pageTo.all.length, 7);
+  assert.equal(pageFrom.shown.length, 4);
   assert.equal(pageTo.shown.length, 5);
   assert.deepEqual(ids(inspected.jobs.orders), ids(pageTo.shown));
   assert.ok(ids(inspected.jobs.orders).includes(plannedOrder));
