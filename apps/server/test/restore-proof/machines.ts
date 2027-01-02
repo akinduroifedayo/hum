@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import type {
@@ -8,6 +8,9 @@ import type {
   MachineMapping,
   MachineReceipts,
 } from "@hum/session";
+import type { Pool } from "pg";
+import { fixedReadingMessage } from "../../src/fixed-reading-proof.ts";
+import { createFixedReadings } from "../../src/fixed-readings.ts";
 import { callHeaders, type SyncHarness } from "../sync-harness.ts";
 
 /**
@@ -15,9 +18,9 @@ import { callHeaders, type SyncHarness } from "../sync-harness.ts";
  * meaning, and an accepted, a late, a held and a rejected event, one of them sent again,
  * and one from before the feed was on, which is no evidence. The feed also promises a
  * heartbeat, sent one of each kind, says it lost a minute, and that it sent the rest (#1737).
- * Returns the gateway's key, which no package may hold.
+ * Also signs a fixed reading and checks that restore retains its receipt.
  */
-export async function seedMachines(h: SyncHarness): Promise<string[]> {
+export async function seedMachines(h: SyncHarness) {
   const site = (await h.createSite("Gantry Mill", [])).id;
   const admin = h.bearer((await h.signIn(h.admin)).token);
   async function ask<T>(
@@ -203,5 +206,85 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
     beat.periods.map(({ result }) => result),
     ["saved", "saved"],
   );
-  return [key.key];
+
+  const meter = await change((tx) =>
+    createRecord(tx, "meter", {
+      site_id: site,
+      asset_id,
+      name: "Gantry runtime",
+      kind: "hours",
+      unit: "hr",
+    }),
+  );
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const fixed = createFixedReadings({ pool: h.appPool });
+  const input = {
+    agent_id: agent.id,
+    meter_id: meter.id,
+    source_revision: "gantry-counter/1",
+    mapping_revision: "runtime-hours/1",
+    public_key: publicKey
+      .export({ format: "der", type: "spki" })
+      .toString("base64url"),
+    minimum: 0,
+    maximum: 1000,
+  };
+  const approval = await fixed.approve(h.admin, site, input);
+  assert.ok("key" in approval);
+  const event = { eventId: randomUUID(), value: 42, recordedAt: observed_at };
+  const message = fixedReadingMessage(
+    {
+      approvalId: approval.approval_id,
+      siteId: site,
+      agentId: agent.id,
+      keyId: approval.key.id,
+      meterId: meter.id,
+      sourceRevision: input.source_revision,
+      mappingRevision: input.mapping_revision,
+      minimum: input.minimum,
+      maximum: input.maximum,
+    },
+    event,
+  );
+  const saved = await fixed.record(
+    { agentId: agent.id, keyId: approval.key.id, fixedReadingOnly: true },
+    site,
+    meter.id,
+    {
+      approval_id: approval.approval_id,
+      event_id: event.eventId,
+      value: event.value,
+      recorded_at: event.recordedAt,
+      signature: sign(null, message, privateKey).toString("base64url"),
+    },
+    event.eventId,
+  );
+  assert.ok("written" in saved);
+  const eventAt = (pool: Pool) =>
+    pool.query("SELECT * FROM fixed_reading_event WHERE event_id = $1", [
+      event.eventId,
+    ]);
+  const receipt = (await eventAt(h.appPool)).rows;
+  assert.equal(receipt.length, 1);
+
+  return {
+    keys: [key.key, approval.key.key],
+    async verifyFixedReading(pool: Pool) {
+      assert.deepEqual((await eventAt(pool)).rows, receipt);
+      const held = await pool.query(
+        `SELECT v.revoked_at IS NOT NULL AS approval_revoked, v.revoked_by AS approver,
+                k.revoked_at IS NOT NULL AS key_revoked
+         FROM fixed_reading_approval v JOIN agent_key k ON k.id = v.key_id WHERE v.id = $1`,
+        [approval.approval_id],
+      );
+      assert.deepEqual(held.rows, [
+        { approval_revoked: true, approver: h.admin, key_revoked: true },
+      ]);
+      const reading = await pool.query(
+        "SELECT value FROM meter_reading WHERE id = $1",
+        [saved.written.reading.id],
+      );
+      assert.deepEqual(reading.rows, [{ value: event.value }]);
+    },
+  };
 }

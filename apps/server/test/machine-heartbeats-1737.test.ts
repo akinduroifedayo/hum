@@ -335,7 +335,7 @@ describe("a heartbeat", () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-heartbeats-"));
       t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
       for (const name of fs.readdirSync(migrationsDir))
-        if (name < "0264_")
+        if (name < "0270_")
           fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
       const ours = p;
       const old = await startPlant({ migrationDirectory: dir });
@@ -365,7 +365,7 @@ describe("a heartbeat", () => {
         assert.equal(rows.length, 2);
         assert.deepEqual(held[0].proconfig, ["search_path=public, pg_temp"]);
         const added = await migrate(p.h.pool);
-        assert.ok(added.includes("0269_machine_heartbeat_memory.sql"));
+        assert.ok(added.includes("0270_machine_heartbeat_memory.sql"));
         assert.deepEqual(await all(), rows, "none lost");
         assert.deepEqual(await access(), held);
         await beat(feed.id, p.now());

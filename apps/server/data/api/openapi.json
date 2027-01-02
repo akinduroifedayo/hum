@@ -14956,7 +14956,7 @@
      "Assets"
     ],
     "summary": "Record a meter reading.",
-    "description": "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. Any other field, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
+    "description": "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. A fixed reading credential requires `approval_id`, `event_id`, `value`, `recorded_at` and `signature`. Set `X-Hum-Request-Id` to `event_id`. Ordinary credentials keep their existing grant and proposal behavior and require `reason`. Extra fields such as a `source`, an author or a work order are refused. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
     "parameters": [
      {
       "name": "siteId",
@@ -14995,57 +14995,97 @@
      "content": {
       "application/json": {
        "schema": {
-        "type": "object",
-        "properties": {
-         "value": {
-          "type": "number",
-          "description": "What the meter showed, in the meter's own unit."
-         },
-         "recorded_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "When it was read, with its time zone."
-         },
-         "reason": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 500,
-          "description": "Why you want this, for the people who read or decide it. Every write needs one."
-         },
-         "sources": {
-          "type": "array",
-          "maxItems": 20,
-          "description": "Optional records you based this on.",
-          "items": {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "type": "string",
-             "enum": [
-              "work_order",
-              "asset",
-              "location",
-              "document",
-              "request"
-             ]
-            },
-            "id": {
-             "type": "string",
-             "format": "uuid"
-            }
+        "oneOf": [
+         {
+          "type": "object",
+          "properties": {
+           "value": {
+            "type": "number",
+            "description": "What the meter showed, in the meter's own unit."
            },
-           "required": [
-            "kind",
-            "id"
-           ],
-           "additionalProperties": false
-          }
+           "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was read, with its time zone."
+           },
+           "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why you want this, for the people who read or decide it. Every write needs one."
+           },
+           "sources": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Optional records you based this on.",
+            "items": {
+             "type": "object",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "work_order",
+                "asset",
+                "location",
+                "document",
+                "request"
+               ]
+              },
+              "id": {
+               "type": "string",
+               "format": "uuid"
+              }
+             },
+             "required": [
+              "kind",
+              "id"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "value",
+           "recorded_at",
+           "reason"
+          ],
+          "title": "Ordinary program reading",
+          "additionalProperties": false
+         },
+         {
+          "title": "Signed fixed integration reading",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "approval_id": {
+            "type": "string",
+            "format": "uuid"
+           },
+           "event_id": {
+            "type": "string",
+            "format": "uuid"
+           },
+           "value": {
+            "type": "number"
+           },
+           "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "signature": {
+            "type": "string",
+            "minLength": 86,
+            "maxLength": 86
+           }
+          },
+          "required": [
+           "approval_id",
+           "event_id",
+           "value",
+           "recorded_at",
+           "signature"
+          ]
          }
-        },
-        "required": [
-         "value",
-         "recorded_at",
-         "reason"
         ]
        }
       }
@@ -15058,6 +15098,80 @@
        "application/json": {
         "schema": {
          "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "type": "object",
+             "properties": {
+              "target": {
+               "type": "string"
+              },
+              "record_id": {
+               "type": "string"
+              },
+              "work_order_id": {
+               "type": "null"
+              },
+              "code": {
+               "type": "string"
+              },
+              "fields": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "under_grants": {
+               "type": "array",
+               "items": {
+                "type": "object"
+               }
+              },
+              "reading": {
+               "type": "object",
+               "properties": {
+                "id": {
+                 "type": "string"
+                },
+                "meter_id": {
+                 "type": "string"
+                },
+                "flag": {
+                 "type": [
+                  "string",
+                  "null"
+                 ],
+                 "enum": [
+                  "high_use",
+                  "hours_per_day",
+                  "lower",
+                  null
+                 ]
+                }
+               },
+               "required": [
+                "id",
+                "meter_id",
+                "flag"
+               ]
+              }
+             },
+             "required": [
+              "target",
+              "record_id",
+              "work_order_id",
+              "code",
+              "fields",
+              "under_grants",
+              "reading"
+             ]
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
           {
            "type": "object",
            "properties": {
@@ -15114,7 +15228,7 @@
       }
      },
      "400": {
-      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`meter_input_invalid`: Send only a number in value, and the date, time and time zone it was read in recorded_at.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "description": "`meter_input_invalid`: Send only a number in value, and the date, time and time zone it was read in recorded_at.\n\n`reason_required`: Every proposal must say why. Send a reason.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
       "content": {
        "application/json": {
         "schema": {
@@ -15129,13 +15243,13 @@
       },
       "x-hum-errors": [
        {
+        "code": "meter_input_invalid"
+       },
+       {
         "code": "reason_required",
         "fields": [
          "reason"
         ]
-       },
-       {
-        "code": "meter_input_invalid"
        },
        {
         "code": "source_refused",
@@ -15155,7 +15269,7 @@
       "$ref": "#/components/responses/401"
      },
      "403": {
-      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.\n\n`not_yet_for_agents`: Not yet for agents.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
       "content": {
        "application/json": {
         "schema": {
@@ -15170,13 +15284,13 @@
       },
       "x-hum-errors": [
        {
-        "code": "not_yet_for_agents",
+        "code": "role_refused",
         "fields": [
          "reason"
         ]
        },
        {
-        "code": "role_refused",
+        "code": "not_yet_for_agents",
         "fields": [
          "reason"
         ]
@@ -15285,7 +15399,8 @@
      "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Record meter readings” grant."
     },
     "x-hum-mcp-tools": [
-     "propose_meter_reading"
+     "propose_meter_reading",
+     "submit_fixed_meter_reading"
     ]
    }
   },
@@ -86142,6 +86257,63 @@
      "value",
      "recorded_at",
      "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "submit_fixed_meter_reading",
+   "title": "Submit a signed meter reading",
+   "description": "Records one signed reading against a site Admin's fixed integration approval. Requires the dedicated approval credential and a signature from the pinned device.",
+   "call": "POST /api/sites/:siteId/meters/:id/readings",
+   "input": {
+    "type": "object",
+    "properties": {
+     "call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one."
+     },
+     "site_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The site's id, from list_sites."
+     },
+     "meter_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "approval_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "event_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "value": {
+      "type": "number"
+     },
+     "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "signature": {
+      "type": "string",
+      "minLength": 86,
+      "maxLength": 86
+     }
+    },
+    "required": [
+     "call_id",
+     "site_id",
+     "meter_id",
+     "approval_id",
+     "event_id",
+     "value",
+     "recorded_at",
+     "signature"
     ],
     "additionalProperties": false
    }

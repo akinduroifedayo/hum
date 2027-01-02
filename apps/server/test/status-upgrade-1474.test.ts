@@ -27,6 +27,8 @@ it("upgrades a reading installation through comments and status without losing g
   include("0227_work_order_import_undo.sql");
   // Every request reads who may record a stop (#1734).
   include("0258_stop_without_work_order.sql");
+  // Today's server reads and writes the fixed-reading scope on agent keys (#1802).
+  include("0269_fixed_reading_approval.sql");
 
   const time = { now: Date.now() };
   const h = await startSyncHarness({

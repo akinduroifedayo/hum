@@ -56,6 +56,7 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
   "api_request",
+  "fixed_reading_event",
   "full_export",
   "full_export_part",
   "import_proposal_claim",

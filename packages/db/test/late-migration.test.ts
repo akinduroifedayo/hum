@@ -166,7 +166,7 @@ const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Adds to the tables MACHINE_FEEDS makes, so an install without that lacks this too (#1737).
 const FEED_GAPS = "0263_machine_feed_gaps.sql";
 // Replaces a function of FEED_GAPS's (#1737).
-const HEARTBEATS = "0269_machine_heartbeat_memory.sql";
+const HEARTBEATS = "0270_machine_heartbeat_memory.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
@@ -477,7 +477,7 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [MACHINE_FEEDS, FEED_GAPS, HEARTBEATS],
     },
     {
-      // Main had 0265 (#1726) and 0267 (#1705) before 0263 and 0269.
+      // Main had 0265 (#1726) and 0267 (#1705) before 0263 and 0270.
       name: "main before the feed gaps",
       missing: [FEED_GAPS, HEARTBEATS],
     },

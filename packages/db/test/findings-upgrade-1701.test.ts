@@ -30,7 +30,8 @@ const LATER = [
   "0263_machine_feed_gaps.sql",
   "0265_temporary_fixes.sql",
   "0267_work_under_way_lock.sql",
-  "0269_machine_heartbeat_memory.sql",
+  "0269_fixed_reading_approval.sql",
+  "0270_machine_heartbeat_memory.sql",
 ];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),

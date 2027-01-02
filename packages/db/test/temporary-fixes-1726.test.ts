@@ -14,8 +14,9 @@ import { freshDatabase } from "../src/testing.ts";
 
 const FIXES = "0265_temporary_fixes.sql";
 const FEED_GAPS = "0263_machine_feed_gaps.sql";
-const HEARTBEATS = "0269_machine_heartbeat_memory.sql";
+const HEARTBEATS = "0270_machine_heartbeat_memory.sql";
 const WORK_TIME = "0267_work_under_way_lock.sql";
+const FIXED_READING = "0269_fixed_reading_approval.sql";
 const SETUP = "system:test-setup";
 
 async function plant(pool: pg.Pool) {
@@ -234,7 +235,7 @@ describe("the table of temporary fixes (#1726)", () => {
 });
 
 // Main had 0267 (#1705) before 0265, so an install can have either. It had both
-// before 0263 and 0269 (#1737), so one can also lack those.
+// before 0263 and 0270 (#1737), so one can also lack those.
 for (const [name, had, lacks] of [
   ["from before 0263 and 0265", [], [FEED_GAPS]],
   ["with 0267 and not 0263 or 0265", [WORK_TIME], [FEED_GAPS]],
@@ -279,6 +280,7 @@ for (const [name, had, lacks] of [
       ...lacks,
       FIXES,
       ...(had.length ? [] : [WORK_TIME]),
+      FIXED_READING,
       HEARTBEATS,
     ]);
     assert.deepEqual(await migrate(pool), []);

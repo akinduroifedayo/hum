@@ -56,7 +56,7 @@ const ORDERS = [
       "0259_machine_feeds.sql",
       "0261_pm_coverage_exceptions.sql",
       "0263_machine_feed_gaps.sql",
-      "0269_machine_heartbeat_memory.sql",
+      "0270_machine_heartbeat_memory.sql",
     ],
     adds: [],
     widens: false,

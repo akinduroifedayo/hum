@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 1,003 user triggers on 184 public tables through migration 0269. It uses the names from PostgreSQL, grouped by table. The 11 exported tables without user triggers are `machine_event_repeat`, `machine_heartbeat`, `machine_heartbeat_sent`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 1,008 user triggers on 185 public tables through migration 0270. It uses the names from PostgreSQL, grouped by table. The 12 exported tables without user triggers are `fixed_reading_event`, `machine_event_repeat`, `machine_heartbeat`, `machine_heartbeat_sent`, `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -44,7 +44,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0259 adds machine feeds, and `hum_undone_link` on `machine_signal` and `machine_mapping`. Keep a signal's or a mapping's link to equipment that was removed since. After handoff the guard refuses new ones.
 
-0263 adds `machine_period`, `machine_heartbeat` and `machine_heartbeat_sent`. Keep each as stored: with the last, a heartbeat sent again after a restore still shows nothing new. 0269 adds no trigger. It changes how long a heartbeat is remembered. When a feed was on, and a mapping approved, is read from the audit trail, and a restore's own entry there ends both at the time the backup was made. So nothing after the backup is covered, or read, until an Admin turns the feed on again.
+0263 adds `machine_period`, `machine_heartbeat` and `machine_heartbeat_sent`. Keep each as stored: with the last, a heartbeat sent again after a restore still shows nothing new. 0270 adds no trigger. It changes how long a heartbeat is remembered. When a feed was on, and a mapping approved, is read from the audit trail, and a restore's own entry there ends both at the time the backup was made. So nothing after the backup is covered, or read, until an Admin turns the feed on again.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 
@@ -96,6 +96,8 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `document_version` | Record, `hum_a_document_version_rules`, `hum_b_document_version_replaces`, `hum_z_document_version_copy_issues`, `hum_z_document_version_issues`, `hum_z_document_version_settles`, `hum_zz_pm_version` | Check document scope and file integrity. Keep approvals, issuance, settlement, copies and PM history as recorded. Current upload limits and live approval rights can differ. |
 | `equipment_flag` | Record, `hum_a_equipment_flag_rules` | A handled or withdrawn flag is historical. The photo is decoded and stored again under its own ID with the base64 CHECK. No fresh flag is raised. |
 | `equipment_flag_photo` | Record, `hum_a_equipment_flag_photo_fixed` | A handled or withdrawn flag is historical. The photo is decoded and stored again under its own ID with the base64 CHECK. No fresh flag is raised. |
+| `fixed_reading_approval` | Record, `hum_a_fixed_reading_approval_rules` | Preserve the reviewed configuration and history. Every approval is revoked during restore along with its dedicated credential. |
+| `fixed_reading_event` | Durable receipt | Preserve the signed event identity and the recorded reading reference so a re-approved device cannot replay that event. |
 | `first_week_list` | Record, `hum_a_first_week_list_rules` | Keep the skipped steps, whether it is hidden or was seen finished, and every first occurrence as the package has them. The rules compare successive edits and check the person who makes one. The steps CHECK stays on, and one organisation and the site and person foreign keys bind the row. An install that had no list gets none. |
 | `home_default` | Record, `hum_a_home_default_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_filter` | Record, `hum_a_home_filter_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |

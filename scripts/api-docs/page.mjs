@@ -69,7 +69,8 @@ function typeOf(schema) {
     return `<a href="#${typeId(name)}">${esc(name)}</a>`;
   }
   if (schema.allOf) return typeOf(schema.allOf[0]);
-  if (schema.anyOf) return schema.anyOf.map(typeOf).join(" or ");
+  const options = schema.oneOf ?? schema.anyOf;
+  if (options) return options.map(typeOf).join(" or ");
   if (schema.enum && schema.enum.length > 0)
     return schema.enum
       .map((v) => `<code>${esc(v === null ? "null" : v)}</code>`)
@@ -104,7 +105,7 @@ function limitsOf(schema) {
 const nested = (schema) => {
   const at = schema.type === "array" ? (schema.items ?? {}) : schema;
   if (at.properties || typeof at.additionalProperties === "object") return [at];
-  return (at.anyOf ?? []).filter((s) => s.properties);
+  return (at.oneOf ?? at.anyOf ?? []).filter((s) => s.properties);
 };
 
 /** @param {{ name: string, type: string, note: string, required: boolean }[]} rows */
@@ -153,10 +154,12 @@ function bodyOf(schema) {
     const [held, page] = schema.allOf;
     return `${bodyOf(held)}<p>Also has <code>next_cursor</code>: ${inline(page.properties.next_cursor.description)}</p>`;
   }
-  if (schema.anyOf)
-    return schema.anyOf
+  const options = schema.oneOf ?? schema.anyOf;
+  if (options)
+    return options
       .map(
-        (option, i) => `<p>${i === 0 ? "Either" : "Or"}:</p>${bodyOf(option)}`,
+        (option, i) =>
+          `<p>${esc(option.title ?? (i === 0 ? "Either" : "Or"))}:</p>${bodyOf(option)}`,
       )
       .join("");
   const fields = schema.$ref ? [] : fieldsOf(schema);

@@ -44,6 +44,8 @@ import {
   editArchive,
   exported,
   FEED_GAP_TABLES,
+  FIXED_READING_APPROVAL,
+  FIXED_READING_TABLES,
   limits,
   MACHINE_TABLES,
   omitEmpty,
@@ -1371,6 +1373,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.ok(older.ok);
   assert.deepEqual([...older.missingTables].sort(), [
     "checklist_finding_response",
+    ...FIXED_READING_TABLES,
     "import_proposal_decision",
     "import_proposal_set",
     ...[...MACHINE_TABLES].sort(),
@@ -2263,6 +2266,16 @@ for (const [made, before, missing, also] of [
     FEED_GAP_TABLES,
     ["0265_temporary_fixes.sql", "0267_work_under_way_lock.sql"],
   ],
+  [
+    "with fixed reading approvals before the feed gaps",
+    "0263_",
+    FEED_GAP_TABLES,
+    [
+      "0265_temporary_fixes.sql",
+      "0267_work_under_way_lock.sql",
+      FIXED_READING_APPROVAL,
+    ],
+  ],
   ["today", "9999_", []],
 ] as [string, string, string[], string[]?][])
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
@@ -2345,6 +2358,10 @@ for (const [made, before, missing, also] of [
 
     const absent = [
       ...missing.map((name) => [EXPORT_RECORDS, name] as const),
+      ...(before <= FIXED_READING_APPROVAL &&
+      !also?.includes(FIXED_READING_APPROVAL)
+        ? FIXED_READING_TABLES.map((table) => [EXPORT_RECORDS, table] as const)
+        : []),
       ...(before < "0260_" ? [[LEFT_OUT, "machine_test"] as const] : []),
     ].map(([list, name]) => {
       const entry = Object.getOwnPropertyDescriptor(list, name);

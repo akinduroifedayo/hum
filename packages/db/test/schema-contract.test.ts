@@ -80,6 +80,8 @@ describe("schema contract", () => {
         "equipment_flag",
         "equipment_flag_photo",
         "first_week_list",
+        "fixed_reading_approval",
+        "fixed_reading_event",
         "full_export",
         "full_export_part",
         "home_default",
