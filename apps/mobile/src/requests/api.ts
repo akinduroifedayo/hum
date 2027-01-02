@@ -2,7 +2,15 @@ import { requestSuggestionOf } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
 
 export function requestSuggestionsApi(server: string, options?: ApiOptions) {
-  const call = apiCaller(server, () => null, options);
+  const call = apiCaller(
+    server,
+    // The one refusal that speaks for this request alone: it was decided.
+    (body) =>
+      (body as { error?: unknown } | undefined)?.error === "not_found"
+        ? ("not_found" as const)
+        : null,
+    options,
+  );
   return (token: string, siteId: string, requestId: string) =>
     call(
       `/api/sites/${encodeURIComponent(siteId)}/requests/${encodeURIComponent(requestId)}/suggestion`,

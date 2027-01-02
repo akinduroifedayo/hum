@@ -10,7 +10,7 @@ import {
 } from "@hum/session";
 import type { Pool } from "pg";
 import { mayDo, rolesAt } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, aiPeriod } from "./ai.ts";
 import { readPastWork } from "./approval-past-work.ts";
 import { readSnapshot } from "./backlog.ts";
 import { duration } from "./similar-fixes-summary.ts";
@@ -267,11 +267,13 @@ export function createApprovalBriefs({
       const asked = await look(person, id);
       if (!("key" in asked)) return asked;
       if (kept.has(asked.key)) return answerFrom(asked);
-      let job = writing.get(asked.key);
+      // One from before AI was switched off comes to nothing: don't wait on it.
+      const asking = `${asked.key}:${await aiPeriod(pool, asked.site, [FEATURE])}`;
+      let job = writing.get(asking);
       if (!job) {
         if (writing.size >= MAX_WRITING) return UNWRITTEN;
-        job = writeFor(asked).finally(() => writing.delete(asked.key));
-        writing.set(asked.key, job);
+        job = writeFor(asked).finally(() => writing.delete(asking));
+        writing.set(asking, job);
       }
       await job;
       // Access, the switch or the facts may have changed while the AI wrote.

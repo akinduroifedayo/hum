@@ -10,7 +10,8 @@ import {
   temporaryFixJudgedBy,
 } from "@hum/session";
 import type { Change } from "@hum/sync";
-import { applyCloseOutCommand } from "../close-out.ts";
+import { holdAiSettings } from "../ai.ts";
+import { acceptsDraft, applyCloseOutCommand } from "../close-out.ts";
 import { lockPartReservations } from "../part-reservation-store.ts";
 import { lockTemporaryFixOrders, temporaryFixOf } from "../temporary-fixes.ts";
 import { applyWorkOrderOrPriority, importedDays } from "../work-orders.ts";
@@ -164,7 +165,7 @@ export const WORK_ORDER_ADAPTERS = {
         change.op === "discard" ? null : change.record_id,
     },
     push: {
-      command: (fields) => {
+      command: (fields, { drafting }) => {
         const command = parseCloseOutCommand(fields);
         return (
           command && {
@@ -175,6 +176,7 @@ export const WORK_ORDER_ADAPTERS = {
                 person,
                 id,
                 command,
+                drafting,
                 site,
                 at,
               );
@@ -203,6 +205,11 @@ export const WORK_ORDER_ADAPTERS = {
         "confirm_note",
       ],
       createMayExist: true,
+      lockBeforeAccept: async (tx, conflict, sent) => {
+        if (acceptsDraft(String(sent.fields.kind)))
+          await holdAiSettings(tx.client, conflict.site_id);
+        await lockLateChoice(tx, conflict, sent);
+      },
     },
     inbox: {
       recordSql: `(

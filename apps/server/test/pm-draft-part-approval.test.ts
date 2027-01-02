@@ -90,7 +90,7 @@ function review() {
     pool,
     pms,
     gateway: {
-      ready: async () => false,
+      ready: async () => true,
       send: async () => ({ sent: false, reason: "site_off" }),
     },
     pagesOf: async () => ({ problem: "busy" }),
