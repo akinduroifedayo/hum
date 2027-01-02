@@ -155,6 +155,8 @@ Every other value in the restored database is the package's own, stamps and sync
 | Settled | `agent.read_only_by` | the same | the chosen Admin |
 | Settled | `agent_key.revoked_at` | null | now |
 | Settled | `agent_key.revoked_by` | `revoked_at` is null | the chosen Admin |
+| Settled | `fixed_reading_approval.revoked_at` | null | now |
+| Settled | `fixed_reading_approval.revoked_by` | `revoked_at` is null | the chosen Admin |
 | Settled | `hum_event.dispatched_at` | null | now |
 | Settled | `mail_delivery.outcome` | null, or `sent` | `not_sent`, or `failed` if it was `sent` |
 | Settled | `mail_delivery.failure_reason` | `outcome` is `sent` | `interrupted` |

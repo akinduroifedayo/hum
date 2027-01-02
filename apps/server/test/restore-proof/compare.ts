@@ -138,6 +138,10 @@ const SETTLED: Record<string, Record<string, string>> = {
     revoked_at: "x.at",
     revoked_by: "x.admin::text",
   }),
+  fixed_reading_approval: when("r.revoked_at IS NULL", {
+    revoked_at: "x.at",
+    revoked_by: "x.admin::text",
+  }),
   // A site on its own key or agent goes off; any other keeps its mode, even
   // where a key it doesn't use shares the row.
   site_ai_setting: {
