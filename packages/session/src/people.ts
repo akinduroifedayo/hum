@@ -752,7 +752,16 @@ export function parseGivenRoles(
 }
 
 /** Reads the body of `PATCH /api/people/:id/roles` at the server boundary. */
-export function parseRoleChange(body: unknown): RoleChange | PeopleError {
+export function parseRoleChange(
+  body: unknown,
+):
+  | RoleChange
+  | { error: "bad_request" }
+  | {
+      error: "invalid";
+      field: "roles";
+      problem: "bad_role" | "requester_alone";
+    } {
   const bad = { error: "bad_request" } as const;
   const badRole = {
     error: "invalid",
