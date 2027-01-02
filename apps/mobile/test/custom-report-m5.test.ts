@@ -1927,7 +1927,7 @@ describe("custom reports in the signed-in app", () => {
   it("rest the tab behind them", () => {
     assert.match(
       shell,
-      /const reportOpen = complianceOpen \|\| backlogOpen \|\| customOpen;/,
+      /const reportOpen = complianceOpen \|\| backlogOpen \|\| customOpen \|\| costOpen;/,
     );
     assert.match(shell, /const backlogReading = \{[^}]*customOpen \|\|/);
   });

@@ -2069,6 +2069,7 @@ for (const [hook, made] of [
   ["useMemo", "overviewStore"],
   ["useMemo", "exportStore"],
   ["useMemo", "customReportStore"],
+  ["useMemo", "costStore"],
   ["useEffect", "watchAwayExport"],
 ] as const)
   it(`${made} reports a lost session to the one it was made for`, () => {
@@ -2093,6 +2094,8 @@ for (const [hook, made] of [
       ...Object.fromEntries(
         [
           "auditApi",
+          "costReportApi",
+          "costStore",
           "backlogApi",
           "backlogViewsApi",
           "combinedReportSource",

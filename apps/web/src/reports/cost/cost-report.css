@@ -240,7 +240,6 @@ button.crp-code:hover {
 .crp-table :is(thead, tbody) :is(th, td) {
   padding: 0;
   border: 0;
-  background: none;
   color: inherit;
   font-size: 14px;
   font-weight: 400;

@@ -255,6 +255,7 @@ function phone(at: typeof A, rolesAt: { a: Role[]; b: Role[] }) {
     "setMyRequestsSite",
     "setComplianceSite",
     "setBacklogSite",
+    "setCostIn",
     "setCustomIn",
     "setScannedStockActive",
     "setPresses",

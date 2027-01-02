@@ -1016,7 +1016,7 @@ function Changes({
     <>
       <View>
         {moves.steps.map((step) => (
-          <StepRow
+          <ChangeRow
             key={step.key}
             step={step}
             scale={moves.scale}
@@ -1054,7 +1054,7 @@ function Changes({
 }
 
 /** One step from the earlier total to this one, on the running total. */
-function StepRow({
+function ChangeRow({
   step: { key, open, name, between, amount, spoken, kind, from, to },
   scale,
   rowRef,

@@ -550,12 +550,14 @@ describe("the pages under a record", () => {
       ') : tab === "reports" ? ( backlogView && reportsOverview ? (',
       "{backlogView && backlogOpen ? ( <BacklogScreen",
       "{compliance && complianceOpen ? ( <PmComplianceReport",
+      "{costOpen && reportsOverview ? ( <CostScreen",
       "{customOpen ? ( <CustomReportScreen",
     ])
       assert.equal(shell.split(opens).length, 2, opens);
     for (const [name, when] of [
       ["backlogOpen", "readsBacklog && backlogSite === site.id"],
       ["complianceOpen", "readsCompliance && complianceSite === site.id"],
+      ["costOpen", "costReport !== null && costIn === costReport"],
       ["customOpen", "reader !== null && customIn === reader"],
     ])
       assert.ok(shell.includes(`const ${name} = ${when};`), name);
@@ -565,8 +567,8 @@ describe("the pages under a record", () => {
     const covered = shell.split(
       "covered={pmTrail.length > 0 || workOrderOpen !== null}",
     );
-    // PM compliance and its suggested plan; a report, while its job goes too.
-    assert.equal(covered.length, 3);
+    // PM compliance, its suggested plan and Cost; a report, while its job goes too.
+    assert.equal(covered.length, 4);
     assert.ok(
       shell.includes(
         "covered={pmTrail.length > 0 || workOrderOpen !== null || jobClosing}",
@@ -574,13 +576,13 @@ describe("the pages under a record", () => {
     );
     assert.ok(
       shell.includes(
-        "covered: complianceOpen || customOpen || pmTrail.length > 0 || workOrderOpen !== null,",
+        "covered: complianceOpen || customOpen || costOpen || pmTrail.length > 0 || workOrderOpen !== null,",
       ),
     );
   });
 
   it("name the tab they came from on the way back, Home as well as Reports", () => {
-    // Backlog, PM compliance and a report, then the first week (#1517).
-    assert.equal(shell.split("backLabel={tabLabels[tab]}").length, 5);
+    // Backlog, PM compliance, Cost and a report, then the first week (#1517).
+    assert.equal(shell.split("backLabel={tabLabels[tab]}").length, 6);
   });
 });
