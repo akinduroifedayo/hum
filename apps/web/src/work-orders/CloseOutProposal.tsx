@@ -303,6 +303,7 @@ function RowEditor({
     ),
   );
   const editor = useRef<HTMLDivElement>(null);
+  const faultyPart = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const id = `${base}-value`;
   const errorId = `${base}-error`;
@@ -332,7 +333,7 @@ function RowEditor({
   if (attempt && !problem) setAttempt(0);
 
   // Every blocked press, even with unchanged typing, gets focus after the
-  // status menu closes. Centre the row so its label and sentence travel too.
+  // status menu closes. A parts list can be taller than the viewport.
   useLayoutEffect(() => {
     if (!attempt) return;
     requestAnimationFrame(() => {
@@ -340,7 +341,7 @@ function RowEditor({
       const input = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
       if (!input) return;
       input.focus({ preventScroll: true });
-      root?.scrollIntoView({ block: "center" });
+      (faultyPart.current ?? root)?.scrollIntoView({ block: "center" });
       input.scrollIntoView({ block: "nearest" });
     });
   }, [attempt]);
@@ -369,6 +370,11 @@ function RowEditor({
     problem && is
       ? { "aria-invalid": true, "aria-describedby": errorId }
       : undefined;
+  const error = problem ? (
+    <p id={errorId} className="co-error">
+      {problem}
+    </p>
+  ) : null;
   return (
     <div ref={editor} className="co-row-editor">
       <label htmlFor={id} className="hum-label">
@@ -431,7 +437,11 @@ function RowEditor({
           tabIndex={-1}
         >
           {working.parts.map((part, i) => (
-            <div key={part.id} className="co-part-row">
+            <div
+              key={part.id}
+              className="co-part-row"
+              ref={fault?.id === part.id ? faultyPart : null}
+            >
               <div className="co-part-name">
                 <Icon id="part" size={16} />
                 <input
@@ -475,6 +485,7 @@ function RowEditor({
               >
                 <Icon id="close" size={16} />
               </button>
+              {fault?.id === part.id && error}
             </div>
           ))}
           <div className="co-part-actions">
@@ -498,11 +509,7 @@ function RowEditor({
           </div>
         </div>
       )}
-      {problem ? (
-        <p id={errorId} className="co-error">
-          {problem}
-        </p>
-      ) : null}
+      {!fault && error}
       <div className="co-actions">
         <button
           type="button"

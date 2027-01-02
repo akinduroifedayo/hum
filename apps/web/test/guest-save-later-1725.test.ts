@@ -5017,14 +5017,68 @@ describe("a guest completes with a proposed part", () => {
     };
   }
 
+  function addPart(row: Mounted) {
+    const add = elements(row.tree()).find((e) =>
+      [e.props.children].flat().includes(words.addPart),
+    );
+    assert.ok(add);
+    add.props.onClick();
+  }
+
+  for (const done of [true, false]) {
+    it(`drops an untouched blank part on ${done ? "Done" : "Complete"}`, async () => {
+      const { row, guest, finish, proposal, server } = await edit("5");
+      addPart(row);
+      assert.equal(
+        elements(row.tree()).find(
+          (e) => e.props["aria-label"] === words.quantityLabel(2),
+        )?.props.value,
+        "1",
+      );
+      if (done) finish(words.draft.done);
+      await guest.press(words.complete);
+      assert.equal(server.status, "complete");
+      assert.deepEqual((await proposal()).edits, { parts_used: parts(5) });
+    });
+  }
+
+  for (const index of [1, 5]) {
+    it(`shows one error under part ${index} in a long list`, async () => {
+      const { row, guest } = await edit("2");
+      const change = (label: string, value: string) => {
+        const field = elements(row.tree()).find(
+          (e) => e.props["aria-label"] === label,
+        );
+        assert.ok(field);
+        field.props.onChange({ target: { value } });
+      };
+      for (let i = 2; i <= 10; i++) {
+        addPart(row);
+        change(words.partNameLabel(i), `Seal ${i}`);
+      }
+      change(words.quantityLabel(index), "0");
+      row.tree();
+      await guest.press(words.complete);
+      const all = elements(row.tree());
+      const errors = all.filter((e) => e.props.className === "co-error");
+      assert.equal(errors.length, 1);
+      const part = all.filter((e) => e.props.className === "co-part-row")[
+        index - 1
+      ];
+      assert.equal(
+        elements(part).find((e) => e.props.className === "co-error")?.props
+          .children,
+        words.quantity,
+      );
+    });
+  }
+
   for (const bad of ["quantity", "name"]) {
     it(`targets the second part's ${bad} on Done and repeated Complete`, async () => {
       const { guest, row, server, focused } = await edit("2");
       const controls = () =>
         elements(row.tree()).filter((e) => e.type === "input");
-      elements(row.tree())
-        .find((e) => [e.props.children].flat().includes(words.addPart))
-        ?.props.onClick();
+      addPart(row);
       const type = (index: number, value: string) =>
         controls()[index]?.props.onChange({ target: { value } });
       type(2, bad === "name" ? "" : "Gasket");

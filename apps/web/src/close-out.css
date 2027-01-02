@@ -127,6 +127,9 @@
   gap: var(--space-sm);
   align-items: center;
 }
+.co-part-row > .co-error {
+  grid-column: 1 / -1;
+}
 .co-part-name {
   position: relative;
 }
