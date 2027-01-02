@@ -4998,6 +4998,44 @@ describe("manual part removal after validation", () => {
     const value = async () => (await find(words.quantityLabel(1)))?.value;
     return { server, guest, remove, press, value, toggle };
   }
+  const formCancel = async (guest: Guest) =>
+    rowButton(await guest.settled(), words.cancel).props;
+  it("guards form Cancel at 499ms but accepts it at 500ms", async (t) => {
+    const { guest, value, server } = await manual();
+    t.mock.method(performance, "now", () => 1000);
+    await guest.press(words.complete);
+    const cancel = await formCancel(guest);
+    assert.ok(pressPartButton(cancel, 1499));
+    assert.equal(await value(), "5");
+    assert.equal(server.patches.length, 0);
+    assert.equal(pressPartButton(cancel, 1500), false);
+    assert.equal(await value(), undefined);
+  });
+  it("ignores held form Cancel and accepts keyboard or assistive clicks immediately", async (t) => {
+    const { guest, value } = await manual();
+    let now = 1000;
+    t.mock.method(performance, "now", () => now);
+    await guest.press(words.complete);
+    pressPartButton(await formCancel(guest), 1100, 1, () => {
+      now = 1800;
+    });
+    assert.equal(await value(), "5");
+    await guest.press(words.complete);
+    pressPartButton(await formCancel(guest), 1801, 0);
+    assert.equal(await value(), undefined);
+  });
+  it("disables form Cancel while busy without guarding accepted validation", async () => {
+    const { server, guest, value } = await manual(true);
+    server.queue = true;
+    await guest.press(words.complete);
+    assert.equal((await formCancel(guest)).disabled, true);
+    server.fail.edit = DOWN;
+    await server.requests[0]?.process();
+    const cancel = await formCancel(guest);
+    assert.equal(cancel.disabled, false);
+    assert.equal(pressPartButton(cancel, performance.now()), false);
+    assert.equal(await value(), undefined);
+  });
   for (const action of ["Remove", "No parts used"])
     for (const change of ["none", "arrives", "changes"]) {
       it(`guards manual ${action} at 499ms and allows it at 500ms (proposal: ${change})`, async (t) => {
@@ -5197,6 +5235,29 @@ describe("a guest completes with a proposed part", () => {
     };
   }
 
+  it("keeps parts typing when a second press hits Edit Follow-up", {
+    todo: "Awaits Ife’s decision on switching proposal rows after validation",
+  }, async (t) => {
+    const { row, list, input } = await edit("5", false, "parts_used", [
+      ...parts(2),
+      { name: "Cap", quantity: 2 },
+    ]);
+    const second = elements(row.tree()).find(
+      (e) => e.props["aria-label"] === words.quantityLabel(2),
+    );
+    assert.ok(second);
+    second.props.onChange({ target: { value: "0" } });
+    t.mock.method(performance, "now", () => 1000);
+    rowButton(row.tree(), words.draft.done).props.onClick();
+    const follow = elements(list.tree()).find(
+      (e) => nameOf(e) === "RowLine" && e.props.row.field === "follow_up",
+    );
+    assert.ok(follow);
+    const line = mount(follow.type, follow.props);
+    pressPartButton(one(line.tree(), "button").props, 1100);
+    assert.equal(one(list.tree(), "RowEditor").props.row.field, "parts_used");
+    assert.equal(input()?.value, "5");
+  });
   for (const detail of [0, 1])
     it(`protects proposed No parts used until 500ms (click detail ${detail})`, async (t) => {
       const { row, focused } = await edit("5", false, "parts_used", [

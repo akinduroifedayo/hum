@@ -872,7 +872,7 @@ export function CloseOutEditor({
           type="button"
           className="hum-btn hum-btn--secondary"
           disabled={busy}
-          onClick={onCancel}
+          {...openRow.guard.button(onCancel)}
         >
           {words.cancel}
         </button>

@@ -163,7 +163,6 @@ export function CloseOutProposal({
           editing === row.field && decide ? (
             <li key={row.field} className="co-proposal-row is-editing">
               <RowEditor
-                busy={busy !== null}
                 openRow={openRow}
                 row={row}
                 current={
@@ -273,7 +272,6 @@ function RowLine({
 }
 
 function RowEditor({
-  busy,
   openRow,
   row,
   current,
@@ -282,7 +280,6 @@ function RowEditor({
   onLeaveOut,
   onCancel,
 }: {
-  busy: boolean;
   row: ProposalRow;
   openRow: ProposalEdits["openRow"];
   current: DraftProposal[ProposalField] | undefined;
@@ -529,7 +526,6 @@ function RowEditor({
               type="button"
               className="hum-btn hum-btn--secondary co-toggle"
               aria-pressed={working.noParts}
-              disabled={busy}
               {...openRow.guard.button(() =>
                 setWorking(toggleNoParts(working)),
               )}
