@@ -279,6 +279,115 @@ describe("a decision on a withdrawn request suggestion", () => {
     });
   }
 
+  it("doesn't apply a late decision's withdrawn default when a Supervisor accepts it", async () => {
+    const admin = (await h.signIn(h.admin)).token;
+    const as = async (who: string, method: string, path: string, body = {}) => {
+      const res = await h.app.request(`http://hum.test${path}`, {
+        method,
+        headers: { ...h.bearer(who), "content-type": "application/json" },
+        ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: res.status, body: (await res.json()) as Body };
+    };
+    const boss = await h.person("Sample Supervisor");
+    const gone = await h.person("Returning Planner");
+    await withActor(h.pool, h.admin, async (tx) => {
+      for (const [person_id, role] of [
+        [boss, "Supervisor"],
+        [gone, "Planner"],
+      ])
+        await createRecord(tx, "site_member", {
+          site_id: site,
+          person_id,
+          roles: [role],
+        });
+    });
+    const bossToken = (await h.signIn(boss)).token;
+    const phone = await h.signIn(gone);
+    const { access } = await h.httpTransport(phone.token).pull({ cursors: {} });
+    const [filled, chosen, undone] = [
+      await suggested(),
+      await suggested(),
+      await suggested(),
+    ];
+    const change = (of: typeof filled, over: object) => ({
+      change_id: randomUUID(),
+      table: "request",
+      record_id: of.id,
+      site_id: site,
+      op: "command" as const,
+      fields: approve("high", { suggestion_id: of.suggestion.id, ...over }),
+      base: {},
+      made_at: new Date().toISOString(),
+      made_offline: true,
+      access,
+    });
+    const changes = [
+      change(filled, {}),
+      change(chosen, { own_choice: true }),
+      change(undone, {}),
+    ];
+    const person = `/api/people/${gone}`;
+    assert.equal((await as(admin, "POST", `${person}/end-access`)).status, 200);
+    const restored = await as(admin, "POST", `${person}/restore`);
+    const back = await as(
+      admin,
+      "POST",
+      `/api/links/${restored.body.link.token}`,
+      {
+        password: "restored sample password",
+        client: "phone",
+        device_id: phone.device_id,
+      },
+    );
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    const { receipts } = await h
+      .httpTransport(back.body.token)
+      .push({ changes: changes as never });
+    assert.deepEqual(
+      receipts.map((r) => r.outcome),
+      ["late", "late", "late"],
+    );
+    const queue = await as(bossToken, "GET", `/api/sites/${site}/conflicts`);
+    const accept = async (review: string) => {
+      const item = queue.body.review.find((r: Body) => r.row.id === review);
+      const { receipts } = await h.httpTransport(bossToken).push({
+        changes: [
+          {
+            change_id: randomUUID(),
+            table: "sync_conflict",
+            record_id: review,
+            site_id: site,
+            op: "command",
+            fields: { kind: "accept", seen: item.record.version },
+            base: {},
+            made_at: new Date().toISOString(),
+          },
+        ],
+      });
+      return receipts[0];
+    };
+    const [one, two, three] = receipts as { review_id: string }[];
+    assert.ok(one && two && three);
+    // The switch falls in this one's time to undo.
+    assert.equal((await accept(three.review_id))?.outcome, "applied");
+    await ai({ mode: "off" });
+    const refused = await accept(one.review_id);
+    assert.ok(refused?.outcome === "refused");
+    assert.equal(refused.detail, "urgency_invalid");
+    assert.equal((await accept(two.review_id))?.outcome, "applied");
+    await withActor(h.pool, h.admin, ({ client }) =>
+      client.query(
+        "UPDATE sync_conflict SET undo_until = now() - interval '1 second' WHERE undo_until IS NOT NULL",
+      ),
+    );
+    await h.sync.finalizeDue();
+    assert.equal((await now(filled.id)).state, "sent");
+    assert.equal((await now(undone.id)).state, "sent");
+    assert.equal((await now(chosen.id)).state, "approved");
+    assert.deepEqual(said(await now(chosen.id)), NOTHING);
+  });
+
   it("answers a decision already made the same way after the switch", async () => {
     const { id, suggestion } = await suggested();
     const body = approve("high", { suggestion_id: suggestion.id });
