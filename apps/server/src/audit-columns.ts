@@ -782,6 +782,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "organisation_id",
           "agent_id",
           "key_hash",
+          "fixed_reading_only",
           "last_four",
           "revoked_at",
           "revoked_by",
