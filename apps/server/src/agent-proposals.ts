@@ -35,6 +35,7 @@ import {
   type AssetError,
   type AssetFieldValue,
   type AssetState,
+  agentHolds,
   agentProposalKinds,
   agentProposeReason,
   agentTextFields,
@@ -43,6 +44,7 @@ import {
   closedLine,
   confirmedState,
   formatAssetValue,
+  GRANT_ACTIONS,
   type GrantAction,
   grantNeeds,
   isCommentProposal,
@@ -78,6 +80,7 @@ import {
   type RecordProposals,
   type RequestState,
   type Role,
+  readsGrant,
   readsProposalKind,
   requestDescriptionProblem,
   requestProposalFields,
@@ -1760,6 +1763,7 @@ export type WithdrawResult =
 export type UndoHold = { left_ms: number; held: boolean };
 
 export interface AgentProposalsService {
+  reviewedGrantActions?(siteId: string): readonly GrantAction[];
   /** A program's write: never a change to the record, unless granted. */
   propose(caller: AgentCaller, call: ProposeCall): Promise<ProposeResult>;
   /**
@@ -2050,6 +2054,43 @@ export function createAgentProposalsService({
     (typeof reviewOutsideWrites === "function"
       ? reviewOutsideWrites(siteId)
       : reviewOutsideWrites);
+
+  const reviewedGrantActions = (siteId: string) =>
+    GRANT_ACTIONS.filter((action) => {
+      const checks = (Object.keys(GRANT_CHECKS) as GrantCheck[]).filter(
+        (check) =>
+          (GRANT_CHECKS[check] as readonly GrantAction[]).includes(action),
+      );
+      return (
+        checks.length > 0 && checks.every((check) => reviewed(check, siteId))
+      );
+    });
+
+  async function directGrantCount(
+    row: ProposalRow,
+    reads: readonly LaterWrite[],
+  ) {
+    if (row.read_only_at || row.live_keys === 0 || row.acts_for_ended_at)
+      return 0;
+    const reviewedActions = reviewedGrantActions(row.site_id);
+    const eligible = GRANT_ACTIONS.filter(
+      (action) =>
+        !reviewedActions.includes(action) && readsGrant(reads, action),
+    );
+    if (eligible.length === 0) return 0;
+    const [held, grants] = await Promise.all([
+      rolesAt(pool, row.agent_id, row.site_id),
+      pool.query<{ action: string }>(
+        "SELECT action FROM agent_grant WHERE agent_id = $1 AND site_id = $2 AND deleted_at IS NULL",
+        [row.agent_id, row.site_id],
+      ),
+    ]);
+    return eligible.filter(
+      (action) =>
+        agentHolds(held, grantNeeds(action)) &&
+        grants.rows.some((grant) => grant.action === action),
+    ).length;
+  }
 
   const needsProposalClient = () =>
     ({
@@ -2833,6 +2874,8 @@ export function createAgentProposalsService({
         [call.requestId],
       );
       const siteId = request.rows[0]?.site_id as string;
+      const review = reviewed("triage", siteId);
+      if (review && !call.acceptsProposal) return needsProposalClient();
       const proposed: Record<string, ProposalFieldValue> =
         t.decision === "approve"
           ? {
@@ -2858,12 +2901,16 @@ export function createAgentProposalsService({
           under_grants: grants,
         },
       });
-      if (tried.repeated) return written(["triageRequests"]);
+      if (tried.repeated)
+        return review
+          ? ({ error: "request_decided" } as const)
+          : written(["triageRequests"]);
       if (readOnly) return readOnlyRefusal();
       const source = await checkSources(
         tx.client,
         caller.agentId,
         call.sources,
+        review ? siteId : null,
       );
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, siteId);
@@ -4034,11 +4081,14 @@ export function createAgentProposalsService({
         return tried.error === "role_refused" && !heldList(held).length
           ? ({ error: "not_found" } as const)
           : tried;
+      const review = reviewed("new_request", siteId);
+      if (review && !call.acceptsProposal) return needsProposalClient();
       if (readOnly) return readOnlyRefusal();
       const source = await checkSources(
         tx.client,
         caller.agentId,
         call.sources,
+        review ? siteId : null,
       );
       if (source) return source;
       const granted = await liveGrants(
@@ -4858,6 +4908,7 @@ export function createAgentProposalsService({
 
   return {
     finalizeDue,
+    reviewedGrantActions,
     withdrawComment,
 
     propose(caller, call) {
@@ -5047,7 +5098,17 @@ export function createAgentProposalsService({
           at: (e.decided_at ?? e.created_at).toISOString(),
         });
       }
-      return { proposal: await viewOf(pool, personId, row, access), earlier };
+      const [proposal, effectiveGrantCount] = await Promise.all([
+        viewOf(pool, personId, row, access),
+        access.mayDecide ? directGrantCount(row, reads) : undefined,
+      ]);
+      return {
+        proposal,
+        earlier,
+        ...(effectiveGrantCount === undefined
+          ? {}
+          : { effective_grant_count: effectiveGrantCount }),
+      };
     },
 
     async onRecord(personId, target, id, reads = []) {

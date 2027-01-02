@@ -4,6 +4,7 @@ import {
   type AgentActivityItem,
   type AgentDetail,
   agentGrantCopy,
+  agentGrantToast,
   grantGroups,
 } from "@hum/session";
 import {
@@ -50,7 +51,15 @@ const copilot: AgentDetail = {
       may_edit: true,
     },
   ],
-  keys: [],
+  keys: [
+    {
+      id: "active-key",
+      last_four: "7Q2m",
+      issued_at: "2026-12-02T15:00:00.000Z",
+      issued_by_name: "Priya Natarajan",
+      last_used_at: null,
+    },
+  ],
   revoked: null,
   may_act: true,
   may_edit_company_role: false,
@@ -220,6 +229,109 @@ describe("direct-write grants on the agent page (#573)", () => {
     );
   });
 
+  it("distinguishes configured from effective grants and keeps reviewed switches on", () => {
+    const grants = [
+      { ...d02().grants[0]!, action: "sendAppRequest" as const },
+      { ...d02().grants[0]!, action: "triageRequests" as const },
+    ];
+    const legacy = { ...d02(), grants };
+    const reviewed = {
+      ...legacy,
+      reviewedActions: ["sendAppRequest", "triageRequests"] as const,
+    };
+    const withPolicy = (actions: (typeof grants)[number]["action"][]) => ({
+      ...copilot,
+      grants: [
+        { site_id: D02, code: "D02", grants, reviewed_actions: actions },
+      ],
+    });
+    const rows = (site: typeof legacy) =>
+      grantRows(site, copilot, null, NOW, TZ)
+        .filter((row) => grants.some((grant) => grant.action === row.action))
+        .map(({ on, line }) => [on, line]);
+
+    assert.deepEqual(rows(legacy), [
+      [
+        true,
+        "Sends them straight to triage. A person still approves each one.",
+      ],
+      [
+        true,
+        "Merges and rejects directly. Approving a request is still a proposal.",
+      ],
+    ]);
+    assert.deepEqual(rows(reviewed), [
+      [true, "Grant saved. This change still needs a person to confirm it."],
+      [true, "Grant saved. This change still needs a person to confirm it."],
+    ]);
+    assert.deepEqual(rows({ ...reviewed, grants: [] }), [
+      [false, "Proposals only"],
+      [false, "Proposals only"],
+    ]);
+    assert.equal(siteGrantCount(withPolicy([]), D02), "2 direct-write grants");
+    assert.equal(
+      siteGrantCount(withPolicy(["sendAppRequest"]), D02),
+      "1 direct-write grant · 2 configured grants",
+    );
+    assert.equal(
+      siteGrantCount(withPolicy(["sendAppRequest", "triageRequests"]), D02),
+      "Proposals only · 2 configured grants",
+    );
+    assert.equal(
+      agentGrantToast(copilot.name, "sendAppRequest", "D02", true),
+      "Plant Copilot now sends requests straight to triage at D02.",
+    );
+    assert.equal(
+      agentGrantToast(copilot.name, "sendAppRequest", "D02", true, true),
+      "Grant saved for Plant Copilot at D02: Raise requests. A person still confirms each change.",
+    );
+  });
+
+  it("keeps grants configured when revoked keys or ended access prevent writes", () => {
+    const revoked = { at: NOW.toISOString(), by_name: "Priya Natarajan" };
+    const site = d02();
+    for (const agent of [
+      { ...copilot, keys: [], revoked },
+      {
+        ...copilot,
+        acts_for: {
+          id: "someone",
+          name: "Sample Person",
+          access_ended_at: NOW.toISOString(),
+        },
+      },
+    ]) {
+      for (const reviewedActions of [[], ["sendAppRequest"] as const]) {
+        const rows = grantRows(
+          { ...site, reviewedActions },
+          agent,
+          {
+            kind: "grant",
+            site_id: D02,
+            action: "sendAppRequest",
+            on: true,
+          },
+          NOW,
+          TZ,
+        );
+        assert.equal(
+          rows.find((row) => row.action === "sendAppRequest")?.line,
+          "Grant saved. The agent cannot write while its keys are off.",
+        );
+        assert.equal(
+          rows.find((row) => row.action === "sendAppRequest")?.on,
+          true,
+        );
+      }
+    }
+    const withSpare = { ...copilot, revoked_keys: true };
+    const active = grantRows(site, withSpare, null, NOW, TZ);
+    assert.equal(
+      active[0]?.line,
+      "Assigns and schedules directly. New work orders are still proposals.",
+    );
+  });
+
   it("shows a running save in its new position on that row only", () => {
     const rows = grantRows(
       d02(),
@@ -258,7 +370,7 @@ describe("direct-write grants on the agent page (#573)", () => {
 
   it("keeps each saved position while read-only, every row Paused", () => {
     const paused = {
-      name: "Plant Copilot",
+      ...copilot,
       read_only: { at: NOW.toISOString(), by_name: "Sam Kim" },
     };
     const rows = grantRows(d02(), paused, null, NOW, TZ);

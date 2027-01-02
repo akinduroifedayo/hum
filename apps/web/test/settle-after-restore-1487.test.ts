@@ -196,6 +196,57 @@ describe("an agent the restore switched off", () => {
     assert.doesNotMatch(words, /Read-only|Paused/);
   });
 
+  it("keeps restored grants editable and confirms saves without promising direct writes", async () => {
+    const saved = agent({
+      grants: [
+        {
+          site_id: HERE.id,
+          code: HERE.code,
+          grants: [
+            {
+              action: "triageRequests",
+              given_at: AT,
+              given_by_name: "Ada Admin",
+              given_by_you: true,
+            },
+          ],
+        },
+      ],
+    });
+    const messages: string[] = [];
+    const page = agentPage(agent(), {
+      notify: (words: string) => messages.push(words),
+      api: {
+        detail: async () => ({ ok: true, value: agent() }),
+        setGrant: async () => ({ ok: true, value: { agent: saved } }),
+      },
+    });
+    const before = await ready(page);
+    assert.match(before, /Grants for Gauge/);
+    assert.match(before, /cannot write while its keys are off/);
+    const section = find(page, "AgentGrants");
+    assert.ok(section);
+    const grants = mount(section.type, section.props);
+    const grant = find(grants, "AiSwitch", {
+      label: "Triage requests and pick their urgency",
+    });
+    assert.ok(grant);
+    assert.equal(grant.props.disabled, false);
+    grant.props.onChange(true);
+    await settle();
+    const after = draw(page);
+    assert.match(
+      after,
+      /Grant saved\. The agent cannot write while its keys are off/,
+    );
+    assert.doesNotMatch(
+      after,
+      /Merges and rejects directly|What Gauge may do directly/,
+    );
+    assert.match(messages.join(" "), /Grant saved.*cannot write/);
+    assert.doesNotMatch(messages.join(" "), /now merges and rejects/);
+  });
+
   it("keeps a read-only choice made before the restore", async () => {
     const before = { at: "2026-12-01T08:00:00.000Z", by_name: "Ada Admin" };
     const page = agentPage(agent({ read_only: before }));

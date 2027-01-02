@@ -3026,8 +3026,8 @@ export const session = {
     "Priority changed from {from} to {to}. Confirm saves Priority {to}.",
   "session.agentProposals.refused.roleRefused":
     "This agent’s role can’t make this change at this site.",
-  "session.agentProposals.refused.proposalClientRequired":
-    "This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+  "session.agentProposals.refused.proposalClientRequiredForReview":
+    "This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
   "session.agentProposals.refused.reasonRequired":
     "Every proposal must say why. Send a reason.",
   "session.agentProposals.refused.overrideNotAllowed":
@@ -3149,6 +3149,29 @@ export const session = {
   "session.agentGrants.toast.on":
     "{agent} now writes directly: {row} at {site}.",
   "session.agentGrants.toast.off": "{agent} now proposes: {row} at {site}.",
+  "session.agentGrants.configuredTitle": "Grants for {agent}",
+  "session.agentGrants.configuredHelp":
+    "At {site}. These switches save grants. Changes covered by site review still need a person to confirm them.",
+  "session.agentGrants.keysOffHelp":
+    "At {site}. You can change grants while the keys are off. The agent cannot write while its keys are off.",
+  "session.agentGrants.savedWithKeysOff":
+    "Grant saved. The agent cannot write while its keys are off.",
+  "session.agentGrants.noGrantConfigured": "No grant configured.",
+  "session.agentGrants.toast.savedWhileOff":
+    "Grant saved for {agent} at {site}: {row}. The agent cannot write right now.",
+  "session.agentGrants.toast.removedWhileOff":
+    "Grant removed for {agent} at {site}: {row}. The agent cannot write right now.",
+  "session.agentGrants.grantNeedsReview":
+    "Grant saved. This change still needs a person to confirm it.",
+  "session.agentGrants.toast.savedForReview":
+    "Grant saved for {agent} at {site}: {row}. A person still confirms each change.",
+  "session.agentGrants.toast.removedForReview":
+    "Grant removed for {agent} at {site}: {row}. Changes still need confirmation.",
+  "session.agentGrants.effectiveCount": "{access} · {configured}",
+  "session.agentGrants.configuredCount": {
+    one: "{count} configured grant",
+    other: "{count} configured grants",
+  },
   "session.agentGrants.count": {
     one: "{count} direct-write grant",
     other: "{count} direct-write grants",

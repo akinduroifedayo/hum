@@ -1884,7 +1884,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -2301,7 +2301,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -2666,7 +2666,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -3034,7 +3034,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -3414,7 +3414,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -3806,7 +3806,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -4196,7 +4196,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -4576,7 +4576,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -4953,7 +4953,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -5338,7 +5338,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -5703,7 +5703,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -6339,7 +6339,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -7207,7 +7207,7 @@
       ]
      },
      "406": {
-      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
       "content": {
        "application/json": {
         "schema": {
@@ -9428,7 +9428,7 @@
      "Requests"
     ],
     "summary": "Raise a request about an asset or a location.",
-    "description": "Send `asset_id` or `location_id`, not both. Any other field, such as an urgency, an email or a photo, is refused with `bad_request`. The request shows as raised by the agent or integration, and only a person's approval at triage makes it a work order.",
+    "description": "Send `asset_id` or `location_id`, not both. Any other field, such as an urgency, an email or a photo, is refused with `bad_request`. The request shows as raised by the agent or integration, and only a person's approval at triage makes it a work order. At a site that reviews outside writes, send `accept_proposal: true` to receive a pending proposal. Without it Hum returns HTTP 406 (`proposal_client_required`) before saving any change.",
     "parameters": [
      {
       "name": "siteId",
@@ -9473,6 +9473,10 @@
           "type": "string",
           "maxLength": 2000,
           "description": "What's wrong, in plain words. The request shows it as this agent's or integration's."
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for request intake writes at sites that review outside changes."
          },
          "reason": {
           "type": "string",
@@ -9690,6 +9694,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -9948,7 +9975,7 @@
      "Requests"
     ],
     "summary": "Triage a request: approve it, merge it into a work order, or reject it.",
-    "description": "An approval always waits for a person, who picks the urgency.",
+    "description": "An approval always waits for a person, who picks the urgency. At a site that reviews outside writes, send `accept_proposal: true` to receive a pending proposal. Without it Hum returns HTTP 406 (`proposal_client_required`) before saving any change.",
     "parameters": [
      {
       "name": "id",
@@ -10023,6 +10050,10 @@
           "type": "string",
           "maxLength": 500,
           "description": "Reject only: what the requester reads."
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for request intake writes at sites that review outside changes."
          },
          "reason": {
           "type": "string",
@@ -10240,6 +10271,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -49769,6 +49823,10 @@
      "proposal": {
       "$ref": "#/components/schemas/AgentProposalView"
      },
+     "effective_grant_count": {
+      "description": "Effective direct-write grants at this site, visible only to people who may decide the proposal.",
+      "type": "number"
+     },
      "earlier": {
       "description": "Its last 5 decided proposals, newest first.",
       "type": "array",
@@ -50825,11 +50883,15 @@
       "type": "boolean"
      },
      "grant_count": {
-      "description": "Its live grants at the listed site; null unless the signed-in person is Admin there.",
+      "description": "Configured grants at the listed site; null unless the signed-in person is Admin there.",
       "type": [
        "null",
        "number"
       ]
+     },
+     "effective_grant_count": {
+      "description": "Grants that permit direct writes now. Omitted when the agent is available and site policy leaves every grant effective.",
+      "type": "number"
      }
     },
     "required": [
@@ -50856,6 +50918,24 @@
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/AgentGrant"
+      }
+     },
+     "reviewed_actions": {
+      "description": "Grant actions that still require confirmation under site policy.",
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "commentOnWorkOrders",
+        "editAssetsAndLocations",
+        "editWorkOrders",
+        "moveWorkOrderStatus",
+        "overridePriority",
+        "planWorkOrders",
+        "recordMeterReading",
+        "sendAppRequest",
+        "triageRequests"
+       ]
       }
      }
     },
@@ -80357,7 +80437,7 @@
   },
   {
    "code": "proposal_client_required",
-   "message": "This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal."
+   "message": "This site requires a person to review this change. Send accept_proposal: true if your client can handle a pending proposal."
   },
   {
    "code": "override_not_allowed",
@@ -86380,7 +86460,7 @@
   {
    "name": "propose_triage",
    "title": "Propose a triage decision",
-   "description": "Proposes a decision on a Sent request: approve it as a new work order, merge it into an open work order, or reject it. Nothing changes until a person confirms. An approve always waits for a person, who picks the urgency. A merge or reject is saved at once where an Admin granted this agent direct writes, and the answer is `written`. `reason` is yours; a reject's `requester_reason` is what the requester reads.",
+   "description": "Propose an approval, merge or rejection for a Sent request. Approval always waits for a person who picks urgency. Legacy direct grants can save a merge or rejection immediately as `written`. At sites that review outside writes, set `accept_proposal: true` to receive a pending proposal. `reason` is yours; a reject’s `requester_reason` is what the requester reads.",
    "call": "POST /api/requests/:id/decision",
    "input": {
     "type": "object",
@@ -86440,6 +86520,10 @@
       "type": "string",
       "maxLength": 500,
       "description": "Reject only: what the requester reads."
+     },
+     "accept_proposal": {
+      "type": "boolean",
+      "description": "Set true if your client handles a pending proposal. Required for request intake writes at sites that review outside changes."
      },
      "reason": {
       "type": "string",
@@ -86993,7 +87077,7 @@
   {
    "name": "propose_request",
    "title": "Propose a request",
-   "description": "Proposes a request that reports a problem with an asset or at a location, for a planner to triage. It isn't sent until a person confirms it, except where an Admin granted this agent or integration direct writes: then it goes straight to triage and the answer is `written`. Either way a person decides at triage whether it becomes a work order. A person sets the urgency there, so send none. Photos can't be sent.",
+   "description": "Report a problem with an asset or location for triage. The request waits for confirmation unless a legacy direct grant permits an immediate `written` result. At sites that review outside writes, set `accept_proposal: true` to receive a pending proposal. Leave urgency and photos out.",
    "call": "POST /api/sites/:siteId/requests",
    "input": {
     "type": "object",
@@ -87023,6 +87107,10 @@
       "type": "string",
       "maxLength": 2000,
       "description": "What's wrong, in plain words. The request shows it as this agent's or integration's."
+     },
+     "accept_proposal": {
+      "type": "boolean",
+      "description": "Set true if your client handles a pending proposal. Required for request intake writes at sites that review outside changes."
      },
      "reason": {
       "type": "string",

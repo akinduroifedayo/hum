@@ -116,6 +116,7 @@ export interface AgentsService {
     actorId: string,
     siteId: string,
     reads?: readonly LaterWrite[],
+    reviewedActions?: readonly GrantAction[],
   ): Promise<AgentRow[]>;
   /** `reads`, here and below: the later kinds of write the client can read (`AGENT_WRITES_HEADER`). */
   detail(
@@ -562,7 +563,7 @@ export function createAgentsService({
       });
     },
 
-    async rowsAt(actorId, siteId, reads = []) {
+    async rowsAt(actorId, siteId, reads = [], reviewedActions = []) {
       const actor = await personRoles(pool, actorId);
       const res = await pool.query<{
         id: string;
@@ -581,6 +582,7 @@ export function createAgentsService({
                 a.acts_for_id, f.name AS acts_for_name, f.access_ended_at AS acts_for_ended_at,
                 ARRAY(SELECT k.last_four FROM agent_key k
                       WHERE k.agent_id = a.id AND k.revoked_at IS NULL
+                        AND k.deleted_at IS NULL
                       ORDER BY k.created_at, k.id) AS key_endings,
                 a.read_only_at IS NOT NULL AS read_only,
                 ARRAY(SELECT g.action FROM agent_grant g
@@ -609,6 +611,19 @@ export function createAgentsService({
         res.rows
           .map((row) => {
             const target = targets.get(row.id);
+            const grants =
+              seesGrants && target
+                ? GRANT_ACTIONS.filter(
+                    (action) =>
+                      row.grants.includes(action) &&
+                      readsGrant(reads, action) &&
+                      agentHolds(heldAt(target, siteId), grantNeeds(action)),
+                  )
+                : null;
+            const unavailable =
+              row.read_only ||
+              row.key_endings.length === 0 ||
+              row.acts_for_ended_at !== null;
             return {
               roleless: !row.site_roles?.length && row.company_role === null,
               id: row.id,
@@ -620,15 +635,16 @@ export function createAgentsService({
               key_endings: row.key_endings,
               may_act: target !== undefined && mayActOn(actor, target),
               read_only: row.read_only,
-              grant_count:
-                seesGrants && target
-                  ? GRANT_ACTIONS.filter(
-                      (a) =>
-                        row.grants.includes(a) &&
-                        readsGrant(reads, a) &&
-                        agentHolds(heldAt(target, siteId), grantNeeds(a)),
-                    ).length
-                  : null,
+              grant_count: grants?.length ?? null,
+              ...(grants && (unavailable || reviewedActions.length > 0)
+                ? {
+                    effective_grant_count: unavailable
+                      ? 0
+                      : grants.filter(
+                          (action) => !reviewedActions.includes(action),
+                        ).length,
+                  }
+                : {}),
             };
           })
           // An agent left with no role is listed at every site, for those who

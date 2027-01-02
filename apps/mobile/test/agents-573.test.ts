@@ -284,6 +284,14 @@ describe("People rows for agents (#573)", () => {
       kind: "text",
       label: "2 direct-write grants",
     });
+    assert.deepEqual(rowMeta(row({ effective_grant_count: 0 })), {
+      kind: "text",
+      label: "Proposals only · 2 configured grants",
+    });
+    assert.deepEqual(rowMeta(row({ effective_grant_count: 1 })), {
+      kind: "text",
+      label: "1 direct-write grant · 2 configured grants",
+    });
     assert.deepEqual(rowMeta(row({ grant_count: 0 })), {
       kind: "text",
       label: "Proposals only",

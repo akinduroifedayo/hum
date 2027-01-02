@@ -2,10 +2,13 @@ import { randomUUID } from "node:crypto";
 import {
   AGENT_KEY_PREFIX,
   AGENT_WRITES_HEADER,
+  type AgentAnswer,
   type AgentCallCode,
+  type AgentDetail,
   type AgentError,
   type AgentProposalError,
   type AgentProposeError,
+  type AgentWithKey,
   AI_SECRET_CAP,
   type AiProviderRequest,
   type AiSettingsError,
@@ -1870,7 +1873,12 @@ export function createApp({
     if ("error" in list || !agents) return peopleAnswer(c, list);
     return c.json({
       ...list,
-      agents: await agents.rowsAt(actorId, site.toLowerCase(), agentReads(c)),
+      agents: await agents.rowsAt(
+        actorId,
+        site.toLowerCase(),
+        agentReads(c),
+        agentProposals?.reviewedGrantActions?.(site.toLowerCase()),
+      ),
     });
   });
 
@@ -2100,21 +2108,39 @@ export function createApp({
       c.header("Cache-Control", "no-store");
       await next();
     });
-    const agentAnswer = <T extends object>(
+    const withGrantPolicy = (agent: AgentDetail): AgentDetail => ({
+      ...agent,
+      ...(agent.grants && {
+        grants: agent.grants.map((site) => {
+          const actions = agentProposals?.reviewedGrantActions?.(site.site_id);
+          return actions?.length
+            ? { ...site, reviewed_actions: [...actions] }
+            : site;
+        }),
+      }),
+    });
+    type AgentResponse = AgentDetail | AgentAnswer | AgentWithKey;
+    const agentAnswer = <T extends AgentResponse>(
       c: Context,
       result: T | AgentError,
       status: 200 | 201 = 200,
-    ) =>
-      "error" in result
-        ? c.json(result, AGENT_STATUS[result.error])
-        : c.json(result, status);
+    ) => {
+      if ("error" in result) return c.json(result, AGENT_STATUS[result.error]);
+      if ("agent" in result) {
+        const agent = result.agent && withGrantPolicy(result.agent);
+        result = { ...result, agent };
+      } else {
+        result = { ...result, ...withGrantPolicy(result) };
+      }
+      return c.json(result, status);
+    };
     const agentRoute =
-      (
+      <T extends AgentResponse>(
         act: (
           actorId: string,
           agentId: string,
           c: Context,
-        ) => Promise<object | AgentError>,
+        ) => Promise<T | AgentError>,
         status: 200 | 201 = 200,
       ) =>
       async (c: Context) => {
@@ -2267,7 +2293,7 @@ export function createApp({
       rest: Record<string, unknown>,
       why: Pick<ProposeCall, "reason" | "sources">,
     ) => ProposeCall | ProposeRefusal,
-    workOrder = false,
+    proposalAware = false,
   ) => {
     if (!agentProposals)
       return proposeError(c, {
@@ -2277,8 +2303,8 @@ export function createApp({
     const split = parseAgentProposalBody(await readBody(c));
     if ("error" in split) return proposeError(c, split);
     const rest = split.rest;
-    const acceptsProposal = workOrder && rest.accept_proposal === true;
-    if (workOrder && "accept_proposal" in rest) {
+    const acceptsProposal = proposalAware && rest.accept_proposal === true;
+    if (proposalAware && "accept_proposal" in rest) {
       if (typeof rest.accept_proposal !== "boolean")
         return proposeError(c, { error: "bad_request" });
       delete rest.accept_proposal;
@@ -5296,18 +5322,23 @@ export function createApp({
       const caller = agentCallers.get(c.req.raw);
       if (!caller) return c.json({ error: "not_found" }, 404);
       const siteId = c.req.param("siteId");
-      return propose(c, caller, (rest, why) => {
-        if (!UUID.test(siteId)) return { error: "not_found" };
-        const request = readProposedRequest(rest);
-        return "error" in request
-          ? request
-          : {
-              kind: "request_create",
-              siteId: siteId.toLowerCase(),
-              request,
-              ...why,
-            };
-      });
+      return propose(
+        c,
+        caller,
+        (rest, why) => {
+          if (!UUID.test(siteId)) return { error: "not_found" };
+          const request = readProposedRequest(rest);
+          return "error" in request
+            ? request
+            : {
+                kind: "request_create",
+                siteId: siteId.toLowerCase(),
+                request,
+                ...why,
+              };
+        },
+        true,
+      );
     });
 
     app.get("/api/sites/:siteId/my-requests", async (c) => {
@@ -5376,16 +5407,21 @@ export function createApp({
       if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
       const caller = agentCallers.get(c.req.raw);
       if (caller)
-        return propose(c, caller, (rest, why) => {
-          const triage = parseAgentTriageBody(rest);
-          if (!triage) return { error: "bad_request" };
-          return {
-            kind: "triage",
-            requestId: id.toLowerCase(),
-            triage,
-            ...why,
-          };
-        });
+        return propose(
+          c,
+          caller,
+          (rest, why) => {
+            const triage = parseAgentTriageBody(rest);
+            if (!triage) return { error: "bad_request" };
+            return {
+              kind: "triage",
+              requestId: id.toLowerCase(),
+              triage,
+              ...why,
+            };
+          },
+          true,
+        );
       const decision = parseTriageDecision(await readBody(c));
       if (!decision) return c.json({ error: "bad_request" }, 400);
       const result = await requests.decide(

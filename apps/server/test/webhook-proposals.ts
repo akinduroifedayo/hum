@@ -147,7 +147,12 @@ export async function everyKindOfProposal(
       request,
       "POST",
       `/api/requests/${request}/decision`,
-      { kind: "approve", title: "Refit the guard", work_type: "corrective" },
+      {
+        accept_proposal: true,
+        kind: "approve",
+        title: "Refit the guard",
+        work_type: "corrective",
+      },
     ),
     meter_reading: await ask(
       "asset",
@@ -185,6 +190,7 @@ export async function everyKindOfProposal(
       { accept_proposal: true, from: "to_plan" },
     ),
     request_create: await ask(null, null, "POST", `${at}/requests`, {
+      accept_proposal: true,
       asset_id: asset,
       location_id: null,
       description: "Outfeed bearing is running hot",

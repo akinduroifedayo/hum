@@ -6,6 +6,7 @@ import {
   parseAgentDetail,
   parseAgentError,
 } from "@hum/session";
+import { phoneAgentWritesHeaders } from "../agent-proposals/api.ts";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
 export type AgentsAnswer<T> = Answer<T, AgentError>;
@@ -26,7 +27,10 @@ export function agentsApi(
   token: string,
   options: ApiOptions = {},
 ): AgentsApi {
-  const call = apiCaller(baseUrl, parseAgentError, options);
+  const call = apiCaller(baseUrl, parseAgentError, {
+    ...options,
+    headers: { ...options.headers, ...phoneAgentWritesHeaders },
+  });
   const agent = (id: string, action = "") =>
     `/api/agents/${encodeURIComponent(id)}${action}`;
   return {

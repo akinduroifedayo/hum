@@ -322,6 +322,8 @@ export interface AgentSiteGrants {
   site_id: string;
   code: string;
   grants: AgentGrant[];
+  /** Grant actions that still require confirmation under site policy. */
+  reviewed_actions?: GrantAction[];
 }
 
 export interface AgentReadOnly {
@@ -400,6 +402,15 @@ export function parseAgentSiteGrants(
     return {
       site_id: str(site.site_id, `${at}.site_id`),
       code: str(site.code, `${at}.code`),
+      ...(site.reviewed_actions === undefined
+        ? {}
+        : {
+            reviewed_actions: list(
+              site.reviewed_actions,
+              `${at}.reviewed_actions`,
+              grantAction,
+            ),
+          }),
       grants: list(site.grants, `${at}.grants`, (g, gp) => {
         const body = object(g, gp);
         return {
@@ -599,6 +610,15 @@ export const agentGrantCopy = perLanguage(
     ({
       title: (agent: string) => t("session.agentGrants.mayDo", { agent }),
       help: (site: string) => t("session.agentGrants.mayDoHelp", { site }),
+      configuredTitle: (agent: string) =>
+        t("session.agentGrants.configuredTitle", { agent }),
+      configuredHelp: (site: string) =>
+        t("session.agentGrants.configuredHelp", { site }),
+      grantNeedsReview: t("session.agentGrants.grantNeedsReview"),
+      keysOffHelp: (site: string) =>
+        t("session.agentGrants.keysOffHelp", { site }),
+      savedWithKeysOff: t("session.agentGrants.savedWithKeysOff"),
+      noGrantConfigured: t("session.agentGrants.noGrantConfigured"),
       groups: {
         work_orders: t("session.agentGrants.group.workOrders"),
         requests: t("session.agentGrants.group.requests"),
@@ -694,8 +714,18 @@ export function agentGrantToast(
   action: GrantAction,
   site: string,
   on: boolean,
+  reviewed = false,
+  unavailable = false,
 ): string {
   const row = agentRowLabel(action);
+  if (unavailable)
+    return on
+      ? t("session.agentGrants.toast.savedWhileOff", { agent, row, site })
+      : t("session.agentGrants.toast.removedWhileOff", { agent, row, site });
+  if (reviewed)
+    return on
+      ? t("session.agentGrants.toast.savedForReview", { agent, row, site })
+      : t("session.agentGrants.toast.removedForReview", { agent, row, site });
   if (!on) return t("session.agentGrants.toast.off", { agent, row, site });
   switch (action) {
     case "moveWorkOrderStatus":
@@ -705,7 +735,10 @@ export function agentGrantToast(
     case "editWorkOrders":
       return t("session.agentGrants.toast.edit", { agent, site });
     case "sendAppRequest":
-      return t("session.agentGrants.toast.raiseRequests", { agent, site });
+      return t("session.agentGrants.toast.raiseRequests", {
+        agent,
+        site,
+      });
     case "triageRequests":
       return t("session.agentGrants.toast.triage", { agent, site });
     case "recordMeterReading":
@@ -722,6 +755,21 @@ export function agentGrantCount(count: number): string {
   return count === 0
     ? t("session.agentGrants.proposalsOnly")
     : t("session.agentGrants.count", { count });
+}
+
+export function effectiveAgentGrantCount(
+  configured: number,
+  effective = configured,
+): string {
+  const access = agentGrantCount(effective);
+  return configured === effective
+    ? access
+    : t("session.agentGrants.effectiveCount", {
+        access,
+        configured: t("session.agentGrants.configuredCount", {
+          count: configured,
+        }),
+      });
 }
 
 /** `Written by Plant Copilot under grant · 09:12`; `time` is in the site's clock. */

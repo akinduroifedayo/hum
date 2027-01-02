@@ -22,6 +22,7 @@ import {
   type Role,
   siteRequestOf,
 } from "@hum/session";
+import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
@@ -80,6 +81,7 @@ describe("requests from a key (#1475)", () => {
   let app: ReturnType<typeof createApp>;
   let proposals: ReturnType<typeof services>["agentProposals"];
   let clock = Date.now();
+  let reviewedSite: string | undefined;
   let ada: Headers;
   let north: string;
   let south: string;
@@ -256,12 +258,17 @@ describe("requests from a key (#1475)", () => {
     const now = () => clock;
     h = await startSyncHarness({ now });
     const svc = services(h.appPool, undefined, undefined, now);
-    proposals = svc.agentProposals;
+    proposals = createAgentProposalsService({
+      pool: h.appPool,
+      now,
+      reviewOutsideWrites: (siteId) => siteId === reviewedSite,
+    });
     const { relay: _, ...rest } = svc;
     app = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: {
         ...rest,
+        agentProposals: proposals,
         agents: createAgentsService({
           pool: h.appPool,
           callsPerMinute: 10_000,
@@ -1172,5 +1179,286 @@ describe("requests from a key (#1475)", () => {
     );
     assert.ok(JSON.stringify(seen.body).includes("sendAppRequest"));
     assert.ok(JSON.stringify(seen.body).includes('"description"'));
+  });
+
+  it("reviews granted request intake after site opt-in, through REST and MCP (#1806)", async (t) => {
+    await addProgram("Intake Robot", ["Planner"]);
+    assert.equal((await grant("Intake Robot", "triageRequests")).status, 200);
+    assert.equal((await grant("Intake Robot")).status, 200);
+    await addProgram("South Intake", ["Technician"], "integration", south);
+    assert.equal(
+      (await grant("South Intake", "sendAppRequest", true, south)).status,
+      200,
+    );
+    const tech = as("Direct Watch");
+    const planner = as("Intake Robot");
+    const create = {
+      asset_id: filler.id,
+      description: "Guide roller squeaks",
+      ...why,
+    };
+    const legacy = await raise("Direct Watch", create);
+    assert.equal(legacy.status, 200);
+    const legacyRequest = writtenId(legacy);
+    const legacyDecision = {
+      kind: "reject",
+      requester_reason: "The roller was replaced.",
+      ...why,
+    };
+    const legacyPath = `/api/requests/${legacyRequest}/decision`;
+    const agentPath = `/api/agents/${programs.get("Intake Robot")}`;
+    const readGrant = async (headers: Record<string, string> = NEW_CLIENT) => {
+      const result = await call({ ...ada, ...headers }, "GET", agentPath);
+      assert.equal(result.status, 200);
+      return listAt(result.body, "grants").find(
+        (site) => at(site, "site_id") === north,
+      );
+    };
+    const readCount = async (headers: Record<string, string> = NEW_CLIENT) => {
+      const result = await call(
+        { ...ada, ...headers },
+        "GET",
+        `/api/people?site=${north}&include=not_invited`,
+      );
+      assert.equal(result.status, 200);
+      return listAt(result.body, "agents").find(
+        (agent) => at(agent, "id") === programs.get("Intake Robot"),
+      );
+    };
+    const readRail = async (id: string, reader = "Priya") => {
+      const result = await call(
+        { ...as(reader), ...NEW_CLIENT },
+        "GET",
+        `/api/agent-proposals/${id}`,
+      );
+      assert.equal(result.status, 200);
+      assert.deepEqual(Object.keys(result.body as object).sort(), [
+        "earlier",
+        "effective_grant_count",
+        "proposal",
+      ]);
+      return parseAgentProposalDetail(result.body);
+    };
+    const configuredGrants = (site: unknown) =>
+      listAt(site, "grants").map((grant) => at(grant, "action"));
+    const legacyGrant = await readGrant();
+    assert.deepEqual(configuredGrants(legacyGrant), [
+      "sendAppRequest",
+      "triageRequests",
+    ]);
+    assert.deepEqual(configuredGrants(await readGrant({})), ["triageRequests"]);
+    assert.equal(
+      Object.hasOwn(legacyGrant as object, "reviewed_actions"),
+      false,
+    );
+    assert.equal(at(await readCount(), "grant_count"), 2);
+    assert.equal(at(await readCount({}), "grant_count"), 1);
+    const legacyApproval = await call(planner, "POST", legacyPath, {
+      kind: "approve",
+      title: "Inspect guide roller",
+      work_type: "corrective",
+      ...why,
+    });
+    assert.equal(legacyApproval.status, 202);
+    const legacyProposal = proposalId(legacyApproval);
+    assert.equal((await readRail(legacyProposal)).effective_grant_count, 2);
+    const noGrant = await propose("Line Watch");
+    assert.equal((await readRail(noGrant, "Tess")).effective_grant_count, 0);
+    const pause = (on: boolean) =>
+      call(ada, "PUT", `${agentPath}/read-only`, { on });
+    assert.equal((await pause(true)).status, 200);
+    assert.equal((await readRail(legacyProposal)).effective_grant_count, 0);
+    assert.equal((await pause(false)).status, 200);
+
+    assert.equal(
+      (await call(planner, "POST", legacyPath, legacyDecision)).status,
+      200,
+    );
+    t.diagnostic(`V1 request and rejection: ${legacyRequest}`);
+
+    reviewedSite = north;
+    try {
+      const reviewedGrant = await readGrant();
+      assert.deepEqual(
+        listAt(reviewedGrant, "grants"),
+        listAt(legacyGrant, "grants"),
+      );
+      assert.ok(
+        listAt(reviewedGrant, "reviewed_actions").includes("triageRequests"),
+      );
+      const reviewedCount = await readCount();
+      assert.equal(at(reviewedCount, "grant_count"), 2);
+      assert.equal(at(reviewedCount, "effective_grant_count"), 0);
+      const olderCount = await readCount({});
+      assert.equal(at(olderCount, "grant_count"), 1);
+      assert.equal(at(olderCount, "effective_grant_count"), 0);
+      assert.deepEqual(configuredGrants(await readGrant({})), [
+        "triageRequests",
+      ]);
+      const restricted = await call(
+        { ...as("Priya"), ...NEW_CLIENT },
+        "GET",
+        agentPath,
+      );
+      assert.ok(!JSON.stringify(restricted.body).includes("reviewed_actions"));
+      const unchangedSite = await raise(
+        "South Intake",
+        { asset_id: null, location_id: southBay },
+        south,
+      );
+      assert.equal(unchangedSite.status, 200);
+      t.diagnostic(`V1 non-opted site request: ${writtenId(unchangedSite)}`);
+      const alreadyDecided = await call(planner, "POST", legacyPath, {
+        ...legacyDecision,
+        accept_proposal: true,
+      });
+      assert.equal(alreadyDecided.status, 409);
+      assert.equal(errorOf(alreadyDecided), "request_decided");
+      const creates = await count("request");
+      const pending = await count("agent_proposal");
+      const refused = await raise("Direct Watch", create);
+      assert.equal(refused.status, 406);
+      assert.equal(errorOf(refused), "proposal_client_required");
+      const mcpCreate = {
+        ...create,
+        site_id: north,
+        call_id: "issue-1806-create",
+      };
+      const incompatible = await tool("propose_request", mcpCreate, tech);
+      assert.equal(incompatible.isError, true);
+      assert.equal(errorOf(incompatible), "proposal_client_required");
+      assert.equal(await count("request"), creates);
+      assert.equal(await count("agent_proposal"), pending);
+
+      async function report(description: string) {
+        const args = {
+          ...mcpCreate,
+          description,
+          call_id: randomUUID(),
+          accept_proposal: true,
+        };
+        const first = await tool("propose_request", args, tech);
+        assert.equal(first.isError, false, JSON.stringify(first.body));
+        assert.deepEqual(await tool("propose_request", args, tech), first);
+        const request = proposalId(first);
+        assert.equal(await requestRow(request), undefined);
+        assert.equal((await confirm(request, {}, "Vic")).status, 403);
+        assert.equal((await confirm(request, {}, "Sol")).status, 404);
+        const result = await confirm(request);
+        assert.equal(result.status, 200, JSON.stringify(result.body));
+        assert.equal(
+          (await requestRow(request)).created_by,
+          programs.get("Direct Watch"),
+        );
+        t.diagnostic(`MCP create ${args.call_id}: ${request}`);
+        return request;
+      }
+
+      const approve = await report("Roller squeaks under load");
+      assert.equal(await count("agent_proposal"), pending + 1);
+      assert.equal(await count("request"), creates + 1);
+      const body = {
+        ...why,
+        kind: "approve",
+        title: "Inspect guide roller",
+        work_type: "corrective",
+        urgency: "high",
+        accept_proposal: true,
+      };
+      const approvePath = `/api/requests/${approve}/decision`;
+      const operation = randomUUID();
+      const headers = { ...planner, "x-hum-request-id": operation };
+      assert.equal((await call(tech, "POST", approvePath, body)).status, 403);
+      const approval = await call(headers, "POST", approvePath, body);
+      assert.equal(approval.status, 202, JSON.stringify(approval.body));
+      const order = proposalId(approval);
+      assert.deepEqual(
+        await call(headers, "POST", approvePath, body),
+        approval,
+      );
+      assert.equal((await requestRow(approve)).state, "sent");
+      assert.equal(await count(`work_order WHERE id = '${order}'`), 0);
+      const rail = await readRail(order);
+      assert.equal(rail.effective_grant_count, 0);
+      const preview = rail.proposal;
+      const missing = await confirm(order, { seen: preview.seen }, "Priya");
+      assert.equal(missing.status, 400);
+      assert.equal(at(missing.body, "field"), "urgency");
+      const choice = preview.urgency?.options.find(
+        (o) => o.urgency === "normal",
+      );
+      assert.ok(choice);
+      assert.equal(
+        (
+          await confirm(
+            order,
+            {
+              seen: preview.seen,
+              urgency: choice.urgency,
+              priority: choice.priority,
+            },
+            "Priya",
+          )
+        ).status,
+        200,
+      );
+      assert.equal((await requestRow(approve)).state, "approved");
+      assert.equal(
+        await count(`work_order WHERE id = '${order}' AND urgency = 'normal'`),
+        1,
+      );
+      t.diagnostic(`REST approve ${operation}: ${order}`);
+
+      for (const kind of ["merge", "reject"] as const) {
+        const request = await report(`Roller inspection follow-up for ${kind}`);
+        const triage =
+          kind === "merge"
+            ? { work_order_id: order }
+            : { requester_reason: "No defect found on inspection." };
+        const args = {
+          ...why,
+          ...triage,
+          request_id: request,
+          kind,
+          call_id: randomUUID(),
+        };
+        const before = await count("agent_proposal");
+        const refused = await tool("propose_triage", args, planner);
+        assert.equal(refused.isError, true);
+        assert.equal(errorOf(refused), "proposal_client_required");
+        assert.equal(await count("agent_proposal"), before);
+        assert.equal((await requestRow(request)).state, "sent");
+        const accepted = {
+          ...args,
+          call_id: randomUUID(),
+          accept_proposal: true,
+        };
+        const result = await tool("propose_triage", accepted, planner);
+        assert.equal(result.isError, false, JSON.stringify(result.body));
+        assert.deepEqual(
+          await tool("propose_triage", accepted, planner),
+          result,
+        );
+        assert.equal(await count("agent_proposal"), before + 1);
+        const proposal = proposalId(result);
+        const preview = await view(proposal, "Priya");
+        assert.equal(
+          (await confirm(proposal, { seen: preview.seen }, "Priya")).status,
+          200,
+        );
+        assert.equal((await requestRow(request)).state, "sent");
+        clock += REVIEW_UNDO_GRACE_MS + 1;
+        await proposals.finalizeDue();
+        assert.equal(
+          (await requestRow(request)).state,
+          kind === "merge" ? "merged" : "rejected",
+        );
+        t.diagnostic(
+          `MCP ${kind} ${accepted.call_id}: ${proposal}, request ${request}`,
+        );
+      }
+    } finally {
+      reviewedSite = undefined;
+    }
   });
 });

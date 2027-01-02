@@ -656,6 +656,8 @@ export interface AgentProposalEarlier {
 /** `GET /api/agent-proposals/:id`: the proposal and the rail. */
 export interface AgentProposalDetail {
   proposal: AgentProposalView;
+  /** Effective direct-write grants at this site, visible only to people who may decide the proposal. */
+  effective_grant_count?: number;
   /** Its last 5 decided proposals, newest first. */
   earlier: AgentProposalEarlier[];
 }
@@ -1382,7 +1384,9 @@ export function confirmedState(
 export function agentProposeReason(code: AgentProposeCode): string {
   switch (code) {
     case "proposal_client_required":
-      return t("session.agentProposals.refused.proposalClientRequired");
+      return t(
+        "session.agentProposals.refused.proposalClientRequiredForReview",
+      );
     case "person_only":
       return t("session.agents.call.personOnly");
     case "not_yet_for_agents":
@@ -2135,8 +2139,15 @@ export function parseAgentProposalQueue(value: unknown): AgentProposalQueue {
 /** Reads `GET /api/agent-proposals/:id`, or throws SessionViewError. */
 export function parseAgentProposalDetail(value: unknown): AgentProposalDetail {
   const body = object(value, "detail");
+  const count = body.effective_grant_count;
+  if (
+    count !== undefined &&
+    (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
+  )
+    throw new SessionViewError("detail.effective_grant_count is not a count");
   return {
     proposal: parseAgentProposalView(body.proposal),
+    ...(count === undefined ? {} : { effective_grant_count: count }),
     earlier: list(body.earlier, "earlier", (v, path) => {
       const e = object(v, path);
       return {

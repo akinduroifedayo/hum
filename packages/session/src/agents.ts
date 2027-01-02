@@ -87,8 +87,10 @@ export interface AgentRow {
   may_act: boolean;
   /** Switched read-only (#573): it makes no changes or proposals. Always sent; optional for older readers. */
   read_only?: boolean;
-  /** Its live grants at the listed site; null unless the signed-in person is Admin there. */
+  /** Configured grants at the listed site; null unless the signed-in person is Admin there. */
   grant_count?: number | null;
+  /** Grants that permit direct writes now. Omitted when the agent is available and site policy leaves every grant effective. */
+  effective_grant_count?: number;
 }
 
 /** `GET /api/people?site=`: the people, and the agents beside them (#552). */
@@ -431,6 +433,14 @@ export function parseAgentRow(value: unknown, path = "agent"): AgentRow {
     ...(body.read_only === undefined
       ? {}
       : { read_only: bool(body.read_only, `${path}.read_only`) }),
+    ...(body.effective_grant_count === undefined
+      ? {}
+      : {
+          effective_grant_count: count(
+            body.effective_grant_count,
+            `${path}.effective_grant_count`,
+          ),
+        }),
     ...(body.grant_count === undefined
       ? {}
       : {

@@ -188,10 +188,14 @@ describe("outside agents' proposals (#572)", () => {
     return parseWorkOrderProposals(res.body).proposals;
   }
 
-  async function viewOf(who: string, proposal: string) {
+  async function detailOf(who: string, proposal: string) {
     const res = await call(as(who), "GET", `/api/agent-proposals/${proposal}`);
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    return parseAgentProposalDetail(res.body).proposal;
+    return res.body;
+  }
+
+  async function viewOf(who: string, proposal: string) {
+    return parseAgentProposalDetail(await detailOf(who, proposal)).proposal;
   }
 
   async function confirm(who: string, proposal: string, body: object = {}) {
@@ -1637,12 +1641,35 @@ describe("outside agents' proposals (#572)", () => {
       id: string;
       keyId: string;
     };
-    const revoked = await call(
-      ada,
-      "POST",
-      `/api/agents/${agent}/keys/${keyId}/revoke`,
+    const grant = await call(ada, "PUT", `/api/agents/${agent}/grants`, {
+      site_id: north,
+      action: "editWorkOrders",
+      on: true,
+    });
+    assert.equal(grant.status, 200, JSON.stringify(grant.body));
+    assert.equal((await detailOf("Priya", proposal)).effective_grant_count, 1);
+    const recordReader = await detailOf("Vic", proposal);
+    assert.equal(recordReader.proposal.may_decide, false);
+    assert.equal(Object.hasOwn(recordReader, "effective_grant_count"), false);
+
+    const spare = await call(ada, "POST", `/api/agents/${agent}/keys`);
+    assert.equal(spare.status, 201, JSON.stringify(spare.body));
+    const revoke = (key: string) =>
+      call(ada, "POST", `/api/agents/${agent}/keys/${key}/revoke`);
+    assert.equal((await revoke(keyId)).status, 200);
+    assert.equal((await detailOf("Priya", proposal)).effective_grant_count, 1);
+    assert.equal(
+      (await revoke(parseAgentWithKey(spare.body).key.id)).status,
+      200,
     );
-    assert.equal(revoked.status, 200, JSON.stringify(revoked.body));
+    assert.equal((await detailOf("Priya", proposal)).effective_grant_count, 0);
+    const people = await call(ada, "GET", `/api/people?site=${north}`);
+    const listed = people.body.agents.find(
+      (row: { id: string }) => row.id === agent,
+    );
+    assert.equal(listed?.grant_count, 1);
+    assert.equal(listed?.effective_grant_count, 0);
+
     const refused = await call(
       as("Night Shift Bot"),
       "GET",
@@ -1684,6 +1711,13 @@ describe("outside agents' proposals (#572)", () => {
     assert.equal(await waiting(), 3);
     const spare = await call(ada, "POST", `/api/agents/${agent.id}/keys`);
     assert.equal(spare.status, 201, JSON.stringify(spare.body));
+    const grant = await call(ada, "PUT", `/api/agents/${agent.id}/grants`, {
+      site_id: north,
+      action: "editWorkOrders",
+      on: true,
+    });
+    assert.equal(grant.status, 200, JSON.stringify(grant.body));
+    assert.equal((await detailOf("Priya", first)).effective_grant_count, 1);
 
     const ended = await call(
       ada,
@@ -1691,6 +1725,13 @@ describe("outside agents' proposals (#572)", () => {
       `/api/people/${id("Kit")}/end-access`,
     );
     assert.equal(ended.status, 200, JSON.stringify(ended.body));
+    assert.equal((await detailOf("Priya", first)).effective_grant_count, 0);
+    const listing = await call(ada, "GET", `/api/people?site=${north}`);
+    const listed = listing.body.agents.find(
+      (row: { id: string }) => row.id === agent.id,
+    );
+    assert.equal(listed?.grant_count, 1);
+    assert.equal(listed?.effective_grant_count, 0);
     const off = (await viewOf("Priya", first)).agent.key_off;
     assert.equal(off?.person_name, "Kit Sample");
     assert.equal(off?.many_keys, true);

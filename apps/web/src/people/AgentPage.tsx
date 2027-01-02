@@ -27,6 +27,7 @@ import {
 import { Badge } from "@/badge.tsx";
 import {
   type AgentSwitch,
+  grantKeysOff,
   grantRefusal,
   siteGrantCount,
 } from "../agent-grants-model.ts";
@@ -183,6 +184,7 @@ function RevokeConfirm({
 /** The #51 role list: a company-level role first, then each site's roles. */
 function AgentRoles({
   agent,
+  hideGrantCount,
   online,
   editing,
   busy,
@@ -191,6 +193,7 @@ function AgentRoles({
   onCancel,
 }: {
   agent: AgentDetail;
+  hideGrantCount: boolean;
   online: boolean;
   editing: RoleEdit | null;
   busy: boolean;
@@ -213,7 +216,7 @@ function AgentRoles({
     online && !editing && mayMakeRoleEdit(holder, edit) ? edit : null;
   const companyEdit = open(openRoleEdit(holder, { scope: "company" }));
   const count = (siteId: string) => {
-    const text = siteGrantCount(agent, siteId);
+    const text = hideGrantCount ? null : siteGrantCount(agent, siteId);
     return text ? <span className="agent-grant-count">{text}</span> : null;
   };
   const addEdit = agent.addable_sites[0]
@@ -454,12 +457,23 @@ export function AgentPage({
         : api.setReadOnly(id, { on: change.on });
     request.then((result) => {
       if (result.ok) {
-        const code =
-          change.kind === "grant"
-            ? shown.grants?.find((g) => g.site_id === change.site_id)?.code
-            : undefined;
-        if (change.kind === "grant" && code && result.value.agent)
-          notify(agentGrantToast(shown.name, change.action, code, change.on));
+        if (change.kind === "grant") {
+          const updated = result.value.agent;
+          const site = updated?.grants?.find(
+            (g) => g.site_id === change.site_id,
+          );
+          if (updated && site)
+            notify(
+              agentGrantToast(
+                shown.name,
+                change.action,
+                site.code,
+                change.on,
+                site.reviewed_actions?.includes(change.action),
+                grantKeysOff(updated) || Boolean(updated.read_only),
+              ),
+            );
+        }
         answered(result.value.agent);
         return;
       }
@@ -579,6 +593,7 @@ export function AgentPage({
 
       <AgentRoles
         agent={agent}
+        hideGrantCount={byRestore || grantKeysOff(agent)}
         online={online}
         editing={page.editing}
         busy={page.busy === "roles"}

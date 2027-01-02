@@ -251,7 +251,11 @@ describe("people API client", () => {
       `${SERVER}/api/people?site=${D02}&include=not_invited`,
     );
     assert.equal(calls[0]?.init.method, "GET");
-    assert.deepEqual(calls[0]?.init.headers, { authorization: "Bearer t-1" });
+    assert.deepEqual(calls[0]?.init.headers, {
+      authorization: "Bearer t-1",
+      "x-hum-agent-writes":
+        "meter_reading,comment,comment_edit,comment_withdraw,status_move,request_create",
+    });
   });
 
   it("keeps imported rows out of accounts and searches them by status, name or email", async () => {

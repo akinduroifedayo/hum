@@ -114,6 +114,8 @@ export const REVIEWED_CHECKS: ReadonlySet<GrantCheck> = new Set<GrantCheck>([
   "new_asset_or_location",
   "asset_or_location_fields",
   "meter_reading",
+  "new_request",
+  "triage",
 ]);
 
 /** Matched against the route pattern, whatever the method. */

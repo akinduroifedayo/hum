@@ -229,6 +229,13 @@ const acceptProposal = {
     "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes.",
 };
 
+const acceptRequestProposal = {
+  ...acceptProposal,
+  // i18n-ignore: MCP tool schema description for program clients
+  description:
+    "Set true if your client handles a pending proposal. Required for request intake writes at sites that review outside changes.",
+};
+
 function bodyOf(args: Args, ...pathArgs: string[]) {
   return Object.fromEntries(
     Object.entries(args).filter(
@@ -525,7 +532,7 @@ const TOOLS: readonly Tool[] = [
     name: "propose_triage",
     title: "Propose a triage decision",
     description:
-      "Proposes a decision on a Sent request: approve it as a new work order, merge it into an open work order, or reject it. Nothing changes until a person confirms. An approve always waits for a person, who picks the urgency. A merge or reject is saved at once where an Admin granted this agent direct writes, and the answer is `written`. `reason` is yours; a reject's `requester_reason` is what the requester reads.",
+      "Propose an approval, merge or rejection for a Sent request. Approval always waits for a person who picks urgency. Legacy direct grants can save a merge or rejection immediately as `written`. At sites that review outside writes, set `accept_proposal: true` to receive a pending proposal. `reason` is yours; a reject’s `requester_reason` is what the requester reads.",
     input: object(
       {
         request_id: {
@@ -558,6 +565,7 @@ const TOOLS: readonly Tool[] = [
           maxLength: MAX_TRIAGE_REASON_LENGTH,
           description: "Reject only: what the requester reads.",
         },
+        accept_proposal: acceptRequestProposal,
         ...why,
       },
       ["request_id", "kind", "reason"],
@@ -720,7 +728,7 @@ const TOOLS: readonly Tool[] = [
     name: "propose_request",
     title: "Propose a request",
     description:
-      "Proposes a request that reports a problem with an asset or at a location, for a planner to triage. It isn't sent until a person confirms it, except where an Admin granted this agent or integration direct writes: then it goes straight to triage and the answer is `written`. Either way a person decides at triage whether it becomes a work order. A person sets the urgency there, so send none. Photos can't be sent.",
+      "Report a problem with an asset or location for triage. The request waits for confirmation unless a legacy direct grant permits an immediate `written` result. At sites that review outside writes, set `accept_proposal: true` to receive a pending proposal. Leave urgency and photos out.",
     input: object(
       {
         site_id: siteId,
@@ -739,6 +747,7 @@ const TOOLS: readonly Tool[] = [
           description:
             "What's wrong, in plain words. The request shows it as this agent's or integration's.",
         },
+        accept_proposal: acceptRequestProposal,
         ...why,
       },
       ["site_id", "description", "reason"],
@@ -754,7 +763,7 @@ const TOOLS: readonly Tool[] = [
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a status move, a priority, a new request, a triage decision on a request, a meter reading or a comment on a work order) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a new work order, and a request approved as one, always waits for a person. While an Admin has set this agent to read-only, every write is refused. This agent can also withdraw its own comment, which is done at once. Every write needs your own call_id and, except a withdrawal, a reason; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a status move, a priority, a new request, a triage decision on a request, a meter reading or a comment on a work order) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. A direct-write grant saves a change immediately only when the site policy allows it. A new work order and approval of a request into a work order always wait for a person. At sites that review outside writes, set `accept_proposal: true` on propose_request and propose_triage to acknowledge that the result is a pending proposal. Use list_my_proposals to follow its outcome. While an Admin has set this agent to read-only, every write is refused. This agent can also withdraw its own comment, which is done at once. Every write needs your own call_id and, except a withdrawal, a reason; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
 
 /** Every tool's name, in the order Hum lists them; the README lists the same. */
 export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);
