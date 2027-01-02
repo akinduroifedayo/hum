@@ -91,21 +91,17 @@ export function explain({ installation, result }: Shown): string[] {
       ? `Alerts reached: ${list(reached)}.`
       : "No alert was reached.",
   ];
-  if (!limit.stopped) return [...lines, "Nothing was held back."];
+  if (limit.blockedBy === null) return [...lines, "Nothing was held back."];
   const order = installation.priority.map((tier: Tier) => tierNames[tier]);
   lines.push(
-    "The next task might not have fitted, so new work that costs anything stopped.",
-    `Work is paid for in this order: ${order.join("; ")}.`,
+    `The next task in “${workloads[limit.blockedBy].purpose}” could exceed the remaining monthly budget, so all new AI work stopped.`,
+    `The priority order is ${list(order)}.`,
   );
   for (const key of workloadKeys) {
     const { planned, notStarted } = result.workloads[key];
-    const first = workloads[key].tier === installation.priority[0];
-    const why = first
-      ? "the limit was reached"
-      : "more important work came first";
     if (notStarted > 0)
       lines.push(
-        `${workloads[key].purpose}: ${count(notStarted)} of ${count(planned)} held back, because ${why}.`,
+        `${workloads[key].purpose}: ${count(notStarted)} of ${count(planned)} held back.`,
       );
   }
   return [...lines, byHand];
@@ -236,8 +232,9 @@ export function printComparison(shown: Shown[]) {
       [
         ...workloadKeys.map((key) =>
           row(workloads[key].purpose, (result) => {
-            const { total, storage } = result.workloads[key].cost;
-            return share(total - storage, result);
+            const { firstTries, retries, fallbacks } =
+              result.workloads[key].cost;
+            return share(firstTries + retries + fallbacks, result);
           }),
         ),
         row("Keeping recordings, documents and answers", (result) =>
@@ -365,9 +362,7 @@ export function toJson(shown: (Shown & { case?: string; what?: string })[]) {
   }));
   return JSON.stringify(
     { simulated: true, notes: NOTES, installations },
-    // Adding many small costs leaves noise far past the last digit that means anything.
-    (_, value) =>
-      typeof value === "number" ? Number(value.toFixed(6)) : value,
+    null,
     2,
   );
 }

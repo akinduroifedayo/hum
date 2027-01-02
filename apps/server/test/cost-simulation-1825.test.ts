@@ -226,6 +226,97 @@ describe("a monthly limit", () => {
   const notStarted = (result: ReturnType<typeof simulate>) =>
     workloadKeys.filter((key) => result.workloads[key].notStarted > 0);
 
+  function oneWorkload(
+    key: "chat" | "evaluation",
+    tasks: number,
+    rate: number,
+    limit: number,
+  ) {
+    return exact((made) => {
+      made.monthlyLimit = limit;
+      made.rates.textBlock = rate;
+      for (const each of workloadKeys) made.workloads[each].tasksPerMonth = 0;
+      made.workloads[key].tasksPerMonth = tasks;
+      made.workloads[key].retries.max = 0;
+    });
+  }
+
+  it("fits three 0.10 tasks in 0.30 in text and JSON", () => {
+    const file = save("budget-boundary.json", oneWorkload("chat", 3, 0.1, 0.3));
+    const report = run("compare", "--fixture", file);
+    const json = run("compare", "--fixture", file, "--json");
+    assert.equal(report.status, 0, report.stderr);
+    assert.equal(json.status, 0, json.stderr);
+    const [result] = JSON.parse(json.stdout).installations;
+    assert.equal(result.workloads.chat.started, 3);
+    assert.equal(result.cost.total, 0.3);
+    assert.equal(result.limit.usedShare, 1);
+    assert.equal(result.limit.stopped, false);
+    assert.match(report.stdout, /100.0% was used/);
+    assert.match(report.stdout, /Nothing was held back/);
+  });
+
+  it("rejects a real excess even when adding it to the task rounds it away", () => {
+    const made = oneWorkload("chat", 3, 0.1, 0.3);
+    made.rates.lookup = 1e-18;
+    made.workloads.chat.perAttempt.lookups = 1;
+    // The small lookups make every task cost more than 0.10.
+    assert.equal(simulate(made).workloads.chat.started, 2);
+    // At a one-task boundary, the same lookup must also prevent the first start.
+    made.monthlyLimit = 0.1;
+    assert.equal(simulate(made).workloads.chat.started, 0);
+  });
+
+  it("retains a small real charge in both CLI formats", () => {
+    const file = save("small-charge.json", oneWorkload("chat", 1, 1e-8, 0.3));
+    const report = run("compare", "--fixture", file);
+    const json = run("compare", "--fixture", file, "--json");
+    assert.equal(report.status, 0, report.stderr);
+    assert.equal(json.status, 0, json.stderr);
+    const [result] = JSON.parse(json.stdout).installations;
+    assert.equal(result.cost.total, 1e-8);
+    assert.match(report.stdout, /Cost, all of it +under 0.01/);
+  });
+
+  it("reserves the full cost of retries, a qualified fallback and storage", () => {
+    const made = oneWorkload("chat", 1, 0.1, 0.35);
+    made.rates.storedGbMonth = 0.1;
+    Object.assign(made.workloads.chat, {
+      busyRate: 1,
+      retries: { max: 1, firstWaitSeconds: 1 },
+      fallback: { ...qualified, costMultiplier: 0.5 },
+      stored: { mbPerTask: 1000, keptMonths: 1 },
+    });
+    const result = simulate(made);
+    assert.equal(result.workloads.chat.retries, 1);
+    assert.equal(result.workloads.chat.fallbacks, 1);
+    assert.equal(result.cost.total, 0.35);
+    assert.equal(result.limit?.stopped, false);
+    made.monthlyLimit = 0.3499999999999999;
+    assert.equal(simulate(made).workloads.chat.started, 0);
+  });
+
+  it("explains a task that cannot fit before any spend in text and JSON", () => {
+    const file = save("budget-reason.json", oneWorkload("evaluation", 1, 2, 1));
+    const report = run("compare", "--fixture", file);
+    const json = run("compare", "--fixture", file, "--json");
+    assert.equal(report.status, 0, report.stderr);
+    assert.equal(json.status, 0, json.stderr);
+    const [result] = JSON.parse(json.stdout).installations;
+    assert.equal(result.cost.total, 0);
+    assert.equal(result.limit.stopped, true);
+    assert.equal(result.limit.blockedBy, "evaluation");
+    assert.equal(result.workloads.evaluation.notStarted, 1);
+    for (const explanation of [report.stdout, result.explanation.join("\n")]) {
+      assert.match(
+        explanation,
+        /next task in “Evaluations of AI answers” could exceed the remaining monthly budget/,
+      );
+      assert.match(explanation, /Evaluations of AI answers: 1 of 1 held back/);
+      assert.doesNotMatch(explanation, /more important work came first/);
+    }
+  });
+
   it("holds back evaluations first, then background work", () => {
     // Each workload costs 10. Retries must fit too, so 2 are set aside.
     assert.deepEqual(notStarted(limited(92)), []);
@@ -272,13 +363,11 @@ describe("a monthly limit", () => {
     };
     assert.match(
       reasons(85),
-      /Evaluations.*7 of 10 held back, because more important work came first/,
+      /next task in “Evaluations of AI answers” could exceed the remaining monthly budget/,
     );
+    assert.match(reasons(85), /Evaluations of AI answers: 7 of 10 held back/);
     assert.doesNotMatch(reasons(85), /simple questions.*held back/);
-    assert.match(
-      reasons(22),
-      /simple questions: 5 of 10 held back, because the limit was reached/,
-    );
+    assert.match(reasons(22), /simple questions: 5 of 10 held back/);
     assert.match(reasons(200), /Nothing was held back/);
   });
 
