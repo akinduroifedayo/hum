@@ -114,10 +114,11 @@ export function createFixedReadings({ pool }: { pool: Pool }) {
           organisation_id: string;
           agent_version: number;
           person_version: number;
+          site_member_id: string | null;
           site_member_version: number | null;
         }>(
           `SELECT a.organisation_id, a.version AS agent_version, p.version AS person_version,
-                  m.version AS site_member_version
+                  m.id AS site_member_id, m.version AS site_member_version
            FROM agent a JOIN site s ON s.organisation_id = a.organisation_id
            JOIN person p ON p.id = a.id
            LEFT JOIN site_member m ON m.site_id = s.id AND m.person_id = p.id::text AND m.deleted_at IS NULL
@@ -159,6 +160,7 @@ export function createFixedReadings({ pool }: { pool: Pool }) {
           meter_version: meter.version,
           agent_version: agent.agent_version,
           person_version: agent.person_version,
+          site_member_id: agent.site_member_id,
           site_member_version: agent.site_member_version,
         });
         return { approval_id: approval.id, key };
@@ -219,7 +221,7 @@ export function createFixedReadings({ pool }: { pool: Pool }) {
              WHERE v.id = $1 AND v.key_id = $2 AND v.agent_id = $3 AND v.site_id = $4 AND v.meter_id = $5
                AND v.revoked_at IS NULL AND v.deleted_at IS NULL AND s.deleted_at IS NULL
                AND v.agent_version = a.version AND v.person_version = p.version
-               AND v.site_member_version IS NOT DISTINCT FROM m.version
+               AND (v.site_member_id, v.site_member_version) IS NOT DISTINCT FROM (m.id, m.version)
                AND k.fixed_reading_only AND k.revoked_at IS NULL AND k.deleted_at IS NULL
                AND a.kind = 'integration' AND a.acts_for_id IS NULL AND a.deleted_at IS NULL AND a.read_only_at IS NULL
              FOR SHARE OF v, k, a, s`,

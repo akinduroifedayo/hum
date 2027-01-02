@@ -54,6 +54,8 @@ and proof even on a repeat. Use
 Changes to the Hum role assignment or meter invalidate the approval. Revoke
 and approve again when the device, key custody, rules, or mapping changes.
 The device must stop signing with an old configuration when it changes.
+After restoring Hum, use its existing integration controls to take the account
+out of read-only mode before creating a fresh approval.
 
 Once an integration has a fixed reading approval at the site, its ordinary
 reading submissions go to human review, including after revocation. Other

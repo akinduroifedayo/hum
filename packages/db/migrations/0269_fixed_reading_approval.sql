@@ -9,6 +9,7 @@ CREATE TABLE fixed_reading_approval (
   meter_version integer NOT NULL,
   agent_version integer NOT NULL,
   person_version integer NOT NULL,
+  site_member_id uuid,
   site_member_version integer,
   source_revision text NOT NULL,
   mapping_revision text NOT NULL,
@@ -52,12 +53,12 @@ BEGIN
   END IF;
   IF TG_OP = 'UPDATE' AND (
     (NEW.site_id, NEW.agent_id, NEW.key_id, NEW.meter_id, NEW.meter_version,
-     NEW.agent_version, NEW.person_version, NEW.site_member_version,
+     NEW.agent_version, NEW.person_version, NEW.site_member_id, NEW.site_member_version,
      NEW.source_revision, NEW.mapping_revision, NEW.public_key,
      NEW.minimum, NEW.maximum, NEW.deleted_at)
       IS DISTINCT FROM
     (OLD.site_id, OLD.agent_id, OLD.key_id, OLD.meter_id, OLD.meter_version,
-     OLD.agent_version, OLD.person_version, OLD.site_member_version,
+     OLD.agent_version, OLD.person_version, OLD.site_member_id, OLD.site_member_version,
      OLD.source_revision, OLD.mapping_revision, OLD.public_key,
      OLD.minimum, OLD.maximum, OLD.deleted_at)
     OR (OLD.revoked_at IS NOT NULL AND
