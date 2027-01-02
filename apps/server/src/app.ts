@@ -2108,40 +2108,39 @@ export function createApp({
       c.header("Cache-Control", "no-store");
       await next();
     });
-    const withGrantPolicy = (agent: AgentDetail) => ({
+    const withGrantPolicy = (agent: AgentDetail): AgentDetail => ({
       ...agent,
       ...(agent.grants && {
         grants: agent.grants.map((site) => {
           const actions = agentProposals?.reviewedGrantActions?.(site.site_id);
           return actions?.length
-            ? { ...site, reviewed_actions: actions }
+            ? { ...site, reviewed_actions: [...actions] }
             : site;
         }),
       }),
     });
-    const agentAnswer = (
+    type AgentResponse = AgentDetail | AgentAnswer | AgentWithKey;
+    const agentAnswer = <T extends AgentResponse>(
       c: Context,
-      result: AgentDetail | AgentAnswer | AgentWithKey | AgentError,
+      result: T | AgentError,
       status: 200 | 201 = 200,
-    ) =>
-      "error" in result
-        ? c.json(result, AGENT_STATUS[result.error])
-        : c.json(
-            "agent" in result
-              ? {
-                  ...result,
-                  agent: result.agent && withGrantPolicy(result.agent),
-                }
-              : withGrantPolicy(result),
-            status,
-          );
+    ) => {
+      if ("error" in result) return c.json(result, AGENT_STATUS[result.error]);
+      if ("agent" in result) {
+        const agent = result.agent && withGrantPolicy(result.agent);
+        result = { ...result, agent };
+      } else {
+        result = { ...result, ...withGrantPolicy(result) };
+      }
+      return c.json(result, status);
+    };
     const agentRoute =
-      (
+      <T extends AgentResponse>(
         act: (
           actorId: string,
           agentId: string,
           c: Context,
-        ) => Promise<AgentDetail | AgentAnswer | AgentWithKey | AgentError>,
+        ) => Promise<T | AgentError>,
         status: 200 | 201 = 200,
       ) =>
       async (c: Context) => {

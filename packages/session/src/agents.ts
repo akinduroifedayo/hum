@@ -87,8 +87,9 @@ export interface AgentRow {
   may_act: boolean;
   /** Switched read-only (#573): it makes no changes or proposals. Always sent; optional for older readers. */
   read_only?: boolean;
-  /** Its live grants at the listed site; null unless the signed-in person is Admin there. */
+  /** Configured grants at the listed site; null unless the signed-in person is Admin there. */
   grant_count?: number | null;
+  /** Grants that permit direct writes under site policy. Omitted when site policy leaves every grant effective. */
   effective_grant_count?: number;
 }
 

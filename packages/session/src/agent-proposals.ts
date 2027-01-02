@@ -656,6 +656,7 @@ export interface AgentProposalEarlier {
 /** `GET /api/agent-proposals/:id`: the proposal and the rail. */
 export interface AgentProposalDetail {
   proposal: AgentProposalView;
+  /** Effective direct-write grant count for this proposal’s author at its site. Zero while read-only. */
   effective_grant_count?: number;
   /** Its last 5 decided proposals, newest first. */
   earlier: AgentProposalEarlier[];

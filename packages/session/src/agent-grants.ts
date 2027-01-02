@@ -322,6 +322,7 @@ export interface AgentSiteGrants {
   site_id: string;
   code: string;
   grants: AgentGrant[];
+  /** Grant actions that still require confirmation under site policy. */
   reviewed_actions?: GrantAction[];
 }
 
