@@ -12,6 +12,7 @@ import {
 import type { Receipt, RefusalReason, ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { comparisonOf as webComparisonOf } from "../../web/src/review-model.ts";
 import { formLook } from "../src/auth/look.ts";
 import {
   deviceLabel,
@@ -42,7 +43,6 @@ import {
   settleFields,
   shownAt,
 } from "../src/inbox/model.ts";
-
 import { mount } from "./render-bar.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -1195,7 +1195,7 @@ describe("late entries on the phone (#77)", () => {
 
 describe("late evidence about a temporary fix on a phone (#1726)", () => {
   const id = (n: number) =>
-    `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    `0000000a-000b-4000-8000-${String(n).padStart(12, "0")}`;
   const [FIX, REPAIR, OLD, NEW] = [id(10), id(20), id(31), id(32)];
   const job = (
     jobId: string,
@@ -1354,8 +1354,8 @@ describe("late evidence about a temporary fix on a phone (#1726)", () => {
     ]);
     for (const [repair_round, more] of [
       [0, []],
-      [1, ["Times reopened: 1"]],
-      [2, ["Times reopened: 2"]],
+      [1, ["Times reopened: WO-202 · 1"]],
+      [2, ["Times reopened: WO-202 · 2"]],
     ] as const)
       assert.deepEqual(rows("answer", jobs, { repair_round }), [
         yes,
@@ -1375,5 +1375,68 @@ describe("late evidence about a temporary fix on a phone (#1726)", () => {
         yes,
         "Repair job: A work order that isn’t available here",
       ]);
+  });
+
+  const removed = { deleted_at: "2026-12-04T09:00:00.000Z" };
+  const unknown = "Times reopened: A work order that isn’t available here · 2";
+
+  it("counts the answering job's reopenings beside its own code, or alone for the same job", () => {
+    const times = (held: [string, ServerRow][], fields: object = {}) =>
+      rows("answer", held, { repair_round: 2, ...fields })[2];
+    for (const repair_id of [FIX, FIX.toUpperCase()]) {
+      assert.equal(times([fixJob], { repair_id }), "Times reopened: 2");
+      assert.equal(times([fixJob], { repair_id, repair_round: 0 }), undefined);
+    }
+    assert.equal(
+      times([fixJob, job(REPAIR, "WO-101", "closed", NEW)]),
+      "Times reopened: WO-101 · 2",
+    );
+    for (const held of [
+      [fixJob],
+      [fixJob, job(REPAIR, "WO-202", "closed", NEW, removed)],
+      [fixJob, job(REPAIR, "WO-202", "closed", NEW, { code: null })],
+    ]) {
+      assert.equal(times(held), unknown);
+      assert.equal(times(held, { repair_round: 0 }), undefined);
+    }
+  });
+
+  it("says it in the queue, in Sent for review and on the job's own page", () => {
+    const { store, item } = late("answer", [fixJob, repairJob], {
+      repair_round: 2,
+    });
+    const inbox = inboxOf(store, SITE, ["Technician"], new Map(), ME);
+    const sent = inbox.sent[0];
+    assert.ok(sent);
+    const card = lateOf(store, inbox, "work_order", REPAIR)?.cards[0];
+    for (const shown of [comparisonOf(item), comparisonOf(sent), card?.rows])
+      assert.equal(shown?.[2]?.now, "WO-202 · 2");
+  });
+
+  it("reads the same on the web", () => {
+    for (const [held, record] of [
+      [[fixJob, repairJob], { code: "WO-202", fix: "WO-101" }],
+      [[fixJob], null],
+      [[repairJob], { code: "WO-202", fix: null }],
+    ] as const)
+      for (const repair_round of [0, 1, 2]) {
+        const { item } = late("answer", [...held], { repair_round });
+        const web = webComparisonOf({
+          entry: item.entry,
+          record: record && {
+            code: record.code,
+            name: "Replace pipe",
+            state: "closed",
+            version: 0,
+            current_fields: { temporary_fix_code: record.fix },
+          },
+        });
+        const phone = comparisonOf(item);
+        // Without its record the web has no code for the other job either.
+        assert.deepEqual(
+          record ? phone : phone.filter((_, at) => at !== 1),
+          record ? web : web.filter((_, at) => at !== 1),
+        );
+      }
   });
 });

@@ -465,13 +465,20 @@ const TRIAGE_STATES = {
 } as const;
 
 /**
- * `fixCode` is the code of the work order a temporary fix was made on, when
- * the reader can open it.
+ * For a late entry about a temporary fix, the codes of the work orders it
+ * names, each only when the reader can open that one.
  */
+export interface TemporaryFixCodes {
+  /** The one the fix was made on. */
+  fix?: unknown;
+  /** The one an answer speaks of. */
+  answering?: unknown;
+}
+
 export function wasNowOf(
   entry: Pick<ReviewDetail, "table_name" | "op" | "fields" | "late_was"> &
     Partial<ReviewDetail>,
-  fixCode?: unknown,
+  { fix: fixCode, answering }: TemporaryFixCodes = {},
 ): WasNow[] {
   const was = entry.late_was;
   if (entry.table_name === "part_bin_count") {
@@ -629,6 +636,10 @@ export function wasNowOf(
   // one whose work it speaks of.
   if (entry.table_name === "temporary_fix_record") {
     const { kind, answer, reason, round, repair_round } = entry.fields;
+    const [fixJob, answeringJob] = [
+      entry.fields.work_order_id,
+      entry.fields.repair_id,
+    ].map((id) => (typeof id === "string" ? id.toLowerCase() : null));
     return [
       {
         field: t("session.temporaryFix.field"),
@@ -664,7 +675,18 @@ export function wasNowOf(
             {
               field: t("session.temporaryFix.timesReopened"),
               was: null,
-              now: String(repair_round),
+              // Another job's count says whose it is, also when that job's
+              // code isn't known: bare, it would read as the repair job's.
+              now:
+                answeringJob && answeringJob === fixJob
+                  ? String(repair_round)
+                  : t("session.temporaryFix.timesReopenedOn", {
+                      code:
+                        typeof answering === "string" && answering
+                          ? answering
+                          : t("session.temporaryFix.madeOnHidden"),
+                      count: repair_round,
+                    }),
             },
           ]
         : []),

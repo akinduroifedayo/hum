@@ -2000,6 +2000,7 @@ export const session = {
     other: "{code}, after it was reopened {count} times",
   },
   "session.temporaryFix.timesReopened": "Times reopened",
+  "session.temporaryFix.timesReopenedOn": "{code} · {count}",
   "session.review.wasNowOf.now.checkpointDone": "Done",
   "session.review.wasNowOf.now.checkpointSkipped": "Skipped: {reason}",
   "session.routes.reviewName": "Checkpoint {number} · {name} {code}",

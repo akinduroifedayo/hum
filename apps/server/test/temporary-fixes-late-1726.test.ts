@@ -1507,14 +1507,19 @@ describe("late evidence on work a person can't open (#1726)", () => {
       (
         await p.api("Priya", "GET", `/api/sites/${p.site}/conflicts`)
       ).review.find((r: { row: { id: string } }) => r.row.id === review);
-    const { code } = (
-      await p.h.pool.query("SELECT code FROM work_order WHERE id = $1", [
-        fix.work_order_id,
-      ])
-    ).rows[0];
+    const codeOf = async (order: string): Promise<string> =>
+      (
+        await p.h.pool.query("SELECT code FROM work_order WHERE id = $1", [
+          order,
+        ])
+      ).rows[0].code;
+    const code = await codeOf(fix.work_order_id);
+    const answering = await codeOf(repair);
+    assert.notEqual(answering, code);
     const open = await shown();
     assert.equal(open.record.work_order_id, repair);
     assert.equal(open.record.current_fields.temporary_fix_code, code);
+    assert.equal(open.record.code, answering);
     const removed = (order: string, at: string) =>
       p.directly(
         "work_order",
@@ -1532,6 +1537,7 @@ describe("late evidence on work a person can't open (#1726)", () => {
       const gone = await shown();
       assert.equal(gone.record.current_fields.temporary_fix_code, null);
       assert.ok(!JSON.stringify(gone.record).includes(code));
+      assert.equal(gone.record.code, answering);
       await back();
     }
     for (const [away, back] of [
@@ -1539,7 +1545,9 @@ describe("late evidence on work a person can't open (#1726)", () => {
       [() => removed(repair, "now()"), () => removed(repair, "NULL")],
     ] as const) {
       await away();
-      assert.equal((await shown()).record, null);
+      const gone = await shown();
+      assert.equal(gone.record, null);
+      assert.ok(!JSON.stringify(gone).includes(answering));
       await back();
     }
   });

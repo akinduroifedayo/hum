@@ -17,6 +17,10 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
+const { parseReviewRow } = await import("../packages/session/src/review.ts");
+// The web's own comparison, so the script reads the rows a reviewer does.
+const { comparisonOf } = await import("../apps/web/src/review-model.ts");
+
 const server = process.env.HUM_URL ?? "http://localhost:4000";
 const password = /const password = "([^"]+)"/.exec(
   fs.readFileSync(new URL("./dev-fixture.mjs", import.meta.url), "utf8"),
@@ -187,10 +191,10 @@ export async function runLateFixes() {
       kind: "link",
       repair_id: repair.id,
     });
-  const answered = (repair, answer) => ({
+  const answered = (repair, answer, repair_round = 0) => ({
     kind: "answer",
     repair_id: repair.id,
-    repair_round: 0,
+    repair_round,
     answer,
     replaces: [],
   });
@@ -205,6 +209,8 @@ export async function runLateFixes() {
       fix: round ? `${fix.code}, after it was reopened` : fix.code,
       code: fix.code,
       text,
+      reason: said.reason,
+      times: said.repair_round ? `${on.code} · ${said.repair_round}` : null,
     });
   const YES = "This work resolved it";
 
@@ -309,6 +315,25 @@ export async function runLateFixes() {
       round,
     );
 
+  // A repair brought back twice before it was Closed: the count is its own.
+  const rail = await job("Shim worn guide rail", "Drive Motor M-304");
+  const newRail = await job("Replace guide rail", "Palletizer PZ-1");
+  await mark(rail);
+  await link(rail, newRail);
+  for (const why of ["Rail sits crooked", "One bolt is missing"]) {
+    await move("Dana Reyes", newRail, "complete", "in_progress");
+    await move("Sam Kim", newRail, "back", "complete", why);
+  }
+  await close(newRail);
+  await late(
+    "Dana Reyes",
+    rail,
+    answered(newRail, "yes", 2),
+    YES,
+    newRail,
+    "closed",
+  );
+
   const { review } = await api(
     "Sam Kim",
     "GET",
@@ -324,6 +349,16 @@ export async function runLateFixes() {
     );
     assert.equal(record.asset_retired, false);
     assert.equal(record.current_fields.temporary_fix_code, e.code);
+    const entry = parseReviewRow(found.row);
+    assert.deepEqual(
+      comparisonOf({ entry, record }).map(({ field, now }) => [field, now]),
+      [
+        ["Temporary fix", e.text],
+        ["Repair job", e.fix],
+        ...(e.times ? [["Times reopened", e.times]] : []),
+        ...(e.reason ? [["Reason", e.reason]] : []),
+      ],
+    );
     const { work_order: opened } = await api(
       "Sam Kim",
       "GET",
@@ -338,13 +373,14 @@ export async function runLateFixes() {
     `${expected.length} late entries wait. Review them as sam.kim@example.test, password "${password}".`,
   );
   console.table(
-    expected.map(({ who, on, state, text, fix }) => ({
+    expected.map(({ who, on, state, text, fix, times }) => ({
       author: who,
       "job, and Open": `${on.code} ${on.title}`,
       status: state,
       asset: on.asset,
       "Temporary fix": text,
       "Repair job": fix,
+      "Times reopened": times ?? "",
     })),
   );
 }

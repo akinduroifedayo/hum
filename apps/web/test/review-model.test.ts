@@ -537,8 +537,12 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
       code = "WO-101",
       round = 0,
       reopened = 0,
+      repair = REPAIR,
+      answering = "WO-202",
     }: {
       held?: boolean;
+      repair?: string;
+      answering?: string | null;
       code?: string | null;
       round?: number;
       reopened?: number;
@@ -559,7 +563,7 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
                 kind,
                 work_order_id: FIX,
                 round,
-                ...(onRepair && { repair_id: REPAIR }),
+                ...(onRepair && { repair_id: repair }),
                 ...(kind === "answer" && {
                   repair_round: reopened,
                   answer: "yes",
@@ -569,7 +573,7 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
             }),
             record: held
               ? {
-                  code: onRepair ? "WO-202" : "WO-101",
+                  code: onRepair ? answering : "WO-101",
                   name: onRepair ? "Replace pipe" : "Clamp pipe",
                   state: "closed",
                   version: 0,
@@ -628,8 +632,8 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
     ]);
     for (const [reopened, more] of [
       [0, []],
-      [1, ["Times reopened: 1"]],
-      [2, ["Times reopened: 2"]],
+      [1, ["Times reopened: WO-202 · 1"]],
+      [2, ["Times reopened: WO-202 · 2"]],
     ] as const)
       assert.deepEqual(rows(late("answer", { reopened })), [
         yes,
@@ -646,14 +650,37 @@ describe("late evidence about a temporary fix in the review queue (#1726)", () =
       ]);
   });
 
+  it("counts the answering job's reopenings beside its own code, or alone for the same job", () => {
+    const times = (options: Parameters<typeof late>[1]) =>
+      rows(late("answer", { reopened: 2, ...options }))[2];
+    for (const repair of [FIX, FIX.toUpperCase()])
+      assert.equal(times({ repair, answering: "WO-101" }), "Times reopened: 2");
+    assert.equal(times({ answering: "WO-101" }), "Times reopened: WO-101 · 2");
+    for (const gone of [
+      { answering: null },
+      { answering: "" },
+      { held: false },
+    ])
+      assert.equal(
+        times(gone),
+        "Times reopened: A work order that isn’t available here · 2",
+      );
+    for (const none of [{ repair: FIX }, { held: false }, {}])
+      assert.equal(times({ ...none, reopened: 0 }), undefined);
+  });
+
   it("shows on its work order's page in the same words", () => {
-    const { entry, record } = late("answer", { code: "WO-102" });
+    const { entry, record } = late("answer", { code: "WO-102", reopened: 1 });
     const item = { entry: { detail: true as const, ...entry }, record };
     const shown = (id: string) =>
       lateOf(view([item], true), PIA, "work_order", id)?.cards[0]?.rows.map(
         ({ now }) => now,
       );
-    assert.deepEqual(shown(REPAIR), ["This work resolved it", "WO-102"]);
+    assert.deepEqual(shown(REPAIR), [
+      "This work resolved it",
+      "WO-102",
+      "WO-202 · 1",
+    ]);
     assert.equal(shown(FIX), undefined);
   });
 });

@@ -24,6 +24,7 @@ import {
   type ReviewMarker,
   type ReviewRow,
   type Role,
+  type TemporaryFixCodes,
   temporaryFixShownOn,
   UNDO_MS,
   type WasNow,
@@ -129,8 +130,8 @@ export interface LateItem {
   entry: ReviewDetail;
   /** The record as this phone holds it; null for a new record not in Hum. */
   record: RecordRef | null;
-  /** The code of the job a temporary fix was made on, when this phone may open it. */
-  fixCode?: unknown;
+  /** The codes of the jobs an entry about a temporary fix names, when this phone may open them. */
+  fixCodes?: TemporaryFixCodes;
   /** The record's state and version now, as this phone last pulled it. */
   now: {
     state: string | null;
@@ -373,12 +374,17 @@ function openJob(store: Pick<InboxStore, "record">, id: unknown) {
   return job && !job.data.deleted_at ? job : undefined;
 }
 
-const fixCodeOf = (
+const fixCodesOf = (
   store: Pick<InboxStore, "record">,
   { table_name, fields }: ReviewDetail,
-): Pick<LateItem, "fixCode"> =>
+): Pick<LateItem, "fixCodes"> =>
   table_name === "temporary_fix_record"
-    ? { fixCode: openJob(store, fields.work_order_id)?.data.code }
+    ? {
+        fixCodes: {
+          fix: openJob(store, fields.work_order_id)?.data.code,
+          answering: openJob(store, temporaryFixShownOn(fields))?.data.code,
+        },
+      }
     : {};
 
 /** Entries belonging to a work order link back to that work order. */
@@ -613,7 +619,7 @@ function lateItems(
       id: entry.id,
       entry,
       record: entryRecord(store, entry.table_name, entry.record_id, fields),
-      ...fixCodeOf(store, entry),
+      ...fixCodesOf(store, entry),
       now: {
         state:
           typeof order?.data.status === "string"
@@ -651,9 +657,9 @@ function lateItems(
 /** What a late entry changed, as its row, its sheet and its record show it. */
 export function comparisonOf({
   entry,
-  fixCode,
-}: Pick<LateItem, "entry" | "fixCode">): WasNow[] {
-  return wasNowOf(entry, fixCode);
+  fixCodes,
+}: Pick<LateItem, "entry" | "fixCodes">): WasNow[] {
+  return wasNowOf(entry, fixCodes);
 }
 
 export function acceptEffectOf(item: LateItem): AcceptEffect {
@@ -739,7 +745,7 @@ function lateCardRows(
   entry: ReviewDetail,
 ): WasNow[] {
   if (entry.table_name !== "part_movement")
-    return comparisonOf({ entry, ...fixCodeOf(store, entry) });
+    return comparisonOf({ entry, ...fixCodesOf(store, entry) });
   const movement = pendingStockReview({
     ...entry.fields,
     ...store.record("part_movement", entry.record_id)?.data,

@@ -147,12 +147,18 @@ export function isLateCheckpoint(item: ReviewItem): boolean {
   return item.entry.table_name === "checkpoint_result";
 }
 
-/** What a late entry changed, as its row, its sheet and its record show it. */
+/**
+ * What a late entry changed, as its row, its sheet and its record show it. An
+ * answer about a temporary fix has the job it speaks of as its record.
+ */
 export function comparisonOf({
   entry,
   record,
 }: Pick<ReviewItem, "entry" | "record">): WasNow[] {
-  return wasNowOf(entry, record?.current_fields?.temporary_fix_code);
+  return wasNowOf(entry, {
+    fix: record?.current_fields?.temporary_fix_code,
+    answering: record?.code,
+  });
 }
 
 /** What has no page of its own, and opens its work order's. */

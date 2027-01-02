@@ -20,7 +20,7 @@ import {
 // Dana clamps a leaking pipe; Luis's repair is to replace it.
 
 const id = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  `0000000a-000b-4000-8000-${String(n).padStart(12, "0")}`;
 const SITE = id(1);
 const PIPE = id(10);
 const REPAIR = id(20);
@@ -376,7 +376,7 @@ describe("what a phone sends (#1726)", () => {
           table_name: "temporary_fix_record",
           fields,
         } as unknown as Parameters<typeof wasNowOf>[0],
-        "WO-101",
+        { fix: "WO-101" },
       ).map((r) => r.now);
     assert.deepEqual(shown({ kind: "mark" }), [
       "This fix was temporary",
@@ -405,7 +405,11 @@ describe("a late entry about a temporary fix, in the review queue (#1726)", () =
     replaces: [],
     ...over,
   });
-  const rows = (over: object, code?: string | null) =>
+  const rows = (
+    over: object,
+    code?: string | null,
+    answering?: string | null,
+  ) =>
     wasNowOf(
       {
         table_name: "temporary_fix_record",
@@ -413,7 +417,7 @@ describe("a late entry about a temporary fix, in the review queue (#1726)", () =
         fields: fields(over),
         late_was: null,
       },
-      code,
+      { fix: code, answering },
     ).map(({ field, now }) => [field, now]);
 
   it("names the job the fix was made on, and the round once it was reopened", () => {
@@ -424,25 +428,57 @@ describe("a late entry about a temporary fix, in the review queue (#1726)", () =
       yes,
       ["Repair job", "WO-101, after it was reopened"],
     ]);
-    assert.deepEqual(rows({ round: 2, repair_round: 1 }, "WO-101"), [
+    assert.deepEqual(rows({ round: 2, repair_round: 1 }, "WO-101", "WO-102"), [
       yes,
       ["Repair job", "WO-101, after it was reopened 2 times"],
-      ["Times reopened", "1"],
+      ["Times reopened", "WO-102 · 1"],
     ]);
   });
 
   it("counts how often the work itself was reopened, and only once it was", () => {
-    const counted = (repair_round: number) =>
-      rows({ repair_round }, "WO-101").slice(1);
-    assert.deepEqual(counted(0), [["Repair job", "WO-101"]]);
-    assert.deepEqual(counted(1), [
-      ["Repair job", "WO-101"],
-      ["Times reopened", "1"],
-    ]);
-    assert.deepEqual(counted(2), [
-      ["Repair job", "WO-101"],
-      ["Times reopened", "2"],
-    ]);
+    const counted = (
+      over: object,
+      answering: string | null | undefined = "WO-102",
+    ) => {
+      const [, job, ...more] = rows(over, "WO-101", answering);
+      assert.deepEqual(job, ["Repair job", "WO-101"]);
+      return more;
+    };
+    const times = (now: string) => [["Times reopened", now]];
+    // Another job answers: its code says whose count it is.
+    assert.deepEqual(counted({ repair_round: 0 }), []);
+    assert.deepEqual(counted({ repair_round: 1 }), times("WO-102 · 1"));
+    assert.deepEqual(counted({ repair_round: 2 }), times("WO-102 · 2"));
+    // The ids say which job it is, in either case, never the codes.
+    for (const repair_id of [PIPE, PIPE.toUpperCase()])
+      for (const code of ["WO-101", "WO-102", null]) {
+        const own = { repair_id };
+        assert.deepEqual(counted({ ...own, repair_round: 0 }, code), []);
+        assert.deepEqual(
+          counted({ ...own, repair_round: 1 }, code),
+          times("1"),
+        );
+        assert.deepEqual(
+          counted({ ...own, repair_round: 2 }, code),
+          times("2"),
+        );
+      }
+    assert.deepEqual(
+      counted({ repair_round: 2 }, "WO-101"),
+      times("WO-101 · 2"),
+    );
+  });
+
+  it("never shows another job's count bare, nor its id, when its code isn't known", () => {
+    for (const code of [null, undefined, ""]) {
+      const shown = rows({ repair_round: 2 }, "WO-101", code);
+      assert.deepEqual(shown[2], [
+        "Times reopened",
+        "A work order that isn’t available here · 2",
+      ]);
+      assert.ok(!JSON.stringify(shown).includes(REPAIR));
+      assert.equal(rows({ repair_round: 0 }, "WO-101", code).length, 2);
+    }
   });
 
   it("says a job the reader can't open isn't available, without its id", () => {
