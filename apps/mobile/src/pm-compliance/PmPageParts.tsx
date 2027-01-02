@@ -181,6 +181,7 @@ export function PmLink({
 
 /** An outlined control that opens its choices in a sheet. */
 export function PmPicker({
+  ref,
   label,
   spoken = label,
   count,
@@ -189,6 +190,8 @@ export function PmPicker({
   grow = false,
   onPress,
 }: {
+  /** For moving screen reader focus back to it. */
+  ref?: Ref<HostInstance>;
   label: string;
   spoken?: string;
   count?: number;
@@ -201,6 +204,7 @@ export function PmPicker({
   const { colors, platform, type, fontScale } = useShell();
   return (
     <Press
+      ref={ref}
       label={spoken}
       onPress={onPress}
       style={[

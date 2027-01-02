@@ -281,7 +281,9 @@ On **Overview**, press **Work that came in and went out** under the trend. It op
 2. Press the dates. Nothing changes until **Show 30 days**. A day before Hum's first record is struck out and can't be chosen.
 3. Press a row, then a kind. The sheet's count is the row's figure. Close it: the row stays marked, and focus returns to it. Android Back closes the sheet first, then leaves the page.
 4. In **Right now**, press **Late**: Work orders opens with a **Late** chip, and its count is the figure. The chip comes off by itself. **This week’s plan** opens the whole week.
-5. Turn the connection off: the report stays with its time. Other dates say **Connect to see this report.**
+5. Press **Filter**, then **Asset**, and choose one. The filter sheet is still there and the button says **Filter · 1**. Set a second, close the sheet, take one off by its chip, then use **Clear filters**. The dates stay, and the Overview's own filters don't change.
+6. With `slow` and then `fail` below, choose other dates and then a filter: the old figures say **Figures for** with their own dates and filters, over **Loading report** or **This report didn’t load.** **Late** does nothing while its filters are the old ones.
+7. Turn the connection off: the report stays with its time, and its filters are plain words. Other dates or filters say **Connect to see this report.**
 
 To put a phone in one state, run the stand-in before Hum's server and send the phone to it. It answers only the Work report, with invented figures for 29 December 2026:
 

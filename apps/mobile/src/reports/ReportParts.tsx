@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { SecondaryAction, TextAction } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { HumText, useShell } from "../shell/ui";
+import { removeText } from "./overview-copy.ts";
 
 // What Reports, PM compliance and a report people built draw the same way
 // (DESIGN.md *Reports pages* › Phones).
@@ -93,6 +94,26 @@ export function FilterChips({
         <TextAction label={clear.label} onPress={clear.onPress} />
       ) : null}
     </View>
+  );
+}
+
+/** What narrows a page, on the page itself. A tap takes it off. */
+export function RemoveChip({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove: () => void;
+}) {
+  return (
+    <Chip
+      label={removeText(name)}
+      shown={name}
+      icon="close"
+      chosen
+      wrap
+      onPress={onRemove}
+    />
   );
 }
 

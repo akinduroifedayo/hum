@@ -13,6 +13,7 @@ import * as storeOf from "../src/reports/work-report-store.ts";
 import { type Look, platforms, schemes } from "./draw-part.ts";
 import {
   goOffline,
+  overviewProps,
   press,
   type Step,
   walk,
@@ -20,6 +21,7 @@ import {
 import { heard } from "./phone-requests-1358-draw.ts";
 import {
   asked,
+  cacheFor,
   down,
   jobId,
   later,
@@ -36,7 +38,11 @@ import {
 
 const look = (over: Look = {}): Look => ({
   ...over,
-  more: ["reports/WorkReportSheets.tsx", ...(over.more ?? [])],
+  more: [
+    "reports/WorkReportSheets.tsx",
+    "pm-compliance/PmPageParts.tsx",
+    ...(over.more ?? []),
+  ],
 });
 /** Where a screen reader was sent, newest last. */
 const focused: unknown[] = [];
@@ -76,6 +82,7 @@ const page = async (
       onOpenOrder: () => {},
       nowOpener: () => () => {},
       nameOf: (_field: string, id: string) => named[id] ?? null,
+      choices: offered,
       ...props,
     },
     steps,
@@ -110,6 +117,14 @@ const named: Record<string, string> = {
   "1": "Priority 1",
   "2": "Priority 2",
   [jobId(4)]: "Dana Reyes",
+};
+const offered = {
+  asset: [{ id: jobId(1), code: "F-02", name: "Filler 2" }],
+  location: [
+    { id: jobId(2), code: "L-3", name: "Line 3", detail: "Hall 1 › Line 3" },
+  ],
+  priority: ["1", "2"].map((id) => ({ id, name: `Priority ${id}` })),
+  assignee: [{ id: jobId(4), name: "Dana Reyes" }],
 };
 const ASSET = { ...NO_WORK_FILTERS, asset: jobId(1) };
 
@@ -1360,4 +1375,211 @@ describe("old figures while others are chosen", () => {
     assert.match(lines, /Connect to see this report/);
     assert.doesNotMatch(lines, /Figures for|28 unfinished/);
   });
+});
+
+describe("Filter on the Work report", () => {
+  const open = async (
+    phone = phoneWork(),
+    props: Record<string, unknown> = {},
+    drawn: Look = {},
+  ) => page(phone, ["Filter"], props, drawn);
+  const labels = (drawn: Parameters<typeof heard>[0]) =>
+    drawn.parts.flatMap(({ props }) =>
+      typeof props.label === "string" ? [props.label] : [],
+    );
+  const query = (phone: ReturnType<typeof phoneWork>) =>
+    new URLSearchParams(phone.reports.at(-1)?.query);
+
+  for (const [field, all, pick, key, id] of [
+    ["Asset", "All assets", "F-02 · Filler 2", "asset", jobId(1)],
+    [
+      "Location",
+      "All locations",
+      "L-3 · Line 3, Hall 1 › Line 3",
+      "location",
+      jobId(2),
+    ],
+    ["Priority", "All priorities", "Priority 2", "priority", "2"],
+    ["Assigned to", "Anyone or no one", "Dana Reyes", "assignee", jobId(4)],
+  ] as const)
+    it(`narrows by ${field}, and leaves the dates`, async () => {
+      const phone = phoneWork();
+      const { drawn, show } = await open(phone);
+      press(drawn, `${field}, ${all}`);
+      press(await show(), pick);
+      const now = await show();
+      assert.deepEqual(phone.store.choice(), {
+        dates: "days30",
+        filters: { ...NO_WORK_FILTERS, [key]: id },
+      });
+      assert.equal(query(phone).get(key), id);
+      assert.equal(query(phone).get("days"), "30");
+      const shown = labels(now);
+      assert.ok(shown.includes("Filter, 1 on"));
+      assert.ok(now.parts.some(({ props }) => props.children === "Filter · 1"));
+      assert.ok(shown.includes("Clear filters"), "the sheet is still up");
+    });
+
+  it("takes two together, one off by itself, then all", async () => {
+    const phone = phoneWork();
+    const { drawn, show } = await open(phone);
+    press(drawn, "Asset, All assets");
+    press(await show(), "F-02 · Filler 2");
+    press(await show(), "Priority, All priorities");
+    press(await show(), "Priority 2");
+    let now = await show();
+    assert.equal(query(phone).get("asset"), jobId(1));
+    assert.equal(query(phone).get("priority"), "2");
+    assert.ok(labels(now).includes("Filter, 2 on"));
+    await after(700);
+    focused.length = 0;
+    press(now, "Close");
+    now = await show();
+    await after(150);
+    assert.equal(focused.length, 1, "back to Filter");
+    focused.length = 0;
+    press(now, "Remove filter, Asset: Filler 2");
+    now = await show();
+    await after(150);
+    assert.equal(focused.length, 1, "to Filter from a chip");
+    assert.equal(phone.store.choice().filters.asset, null);
+    assert.equal(phone.store.choice().filters.priority, "2");
+    press(now, "Filter, 1 on");
+    await show();
+    await after(450);
+    focused.length = 0;
+    press(await show(), "Clear filters");
+    now = await show();
+    await after(150);
+    assert.equal(focused.length, 1, "to Filter from Clear filters");
+    assert.deepEqual(phone.store.choice().filters, NO_WORK_FILTERS);
+    assert.ok(labels(now).includes("Filter"));
+    assert.ok(!labels(now).some((each) => /^Remove/.test(each)));
+  });
+
+  it("is apart from the Overview’s filters, both ways", async () => {
+    const phone = phoneWork();
+    phone.store.choose({ filters: ASSET });
+    const overview = overviewProps();
+    await walk("reports/ReportsOverview.tsx", "ReportsOverview", overview, [
+      "All priorities",
+      // The sheet's own, over the page's row of that name.
+      ({ drawn }) => {
+        const row = drawn.parts.findLast(({ props }) => props.label === "P2");
+        assert.ok(row);
+        (row.props.onPress as () => void)();
+      },
+    ]);
+    assert.equal(overview.backlog.view().filters.priority, "2");
+    assert.equal(overview.backlog.view().filters.asset, null);
+    assert.deepEqual(phone.store.choice().filters, ASSET);
+    const { drawn, show } = await page(phone, ["Filter, 1 on"]);
+    press(drawn, "Clear filters");
+    await show();
+    assert.equal(overview.backlog.view().filters.priority, "2");
+  });
+
+  it("puts focus on the sheet’s title as it opens", async () => {
+    await after(450);
+    focused.length = 0;
+    await open();
+    await after(450);
+    assert.equal(focused.length, 1);
+  });
+
+  it("closes an open list of jobs, as dates do", async () => {
+    const phone = phoneWork();
+    const { show } = await page(phone, ["21 to 27 Dec"]);
+    assert.ok(phone.store.jobs());
+    phone.store.choose({ filters: ASSET });
+    await show();
+    assert.equal(phone.store.jobs(), null);
+  });
+
+  it("shows one this phone can’t name, to be taken off", async () => {
+    const phone = phoneWork();
+    phone.store.choose({ filters: { ...NO_WORK_FILTERS, asset: "gone" } });
+    const { drawn, show } = await page(phone);
+    press(drawn, "Remove filter, Asset: Not known");
+    await show();
+    assert.deepEqual(phone.store.choice().filters, NO_WORK_FILTERS);
+  });
+
+  it("offline shows its words, and only the report for them", async () => {
+    const files = new Map<string, string>();
+    const phone = phoneWork({}, cacheFor("s1", "p1", files));
+    phone.store.choose({ filters: ASSET });
+    const { drawn, props, show } = await page(phone);
+    assert.ok(labels(drawn).includes("Filter, 1 on"));
+    props.online = false;
+    let now = await show();
+    assert.ok(!labels(now).some((each) => /^(Filter|Remove)/.test(each)));
+    assert.ok(heard(now).includes("Asset: Filler 2"));
+    assert.match(heard(now).join("\n"), /28 unfinished, up 10/);
+    phone.store.choose({ filters: NO_WORK_FILTERS });
+    now = await show();
+    assert.match(heard(now).join("\n"), /Connect to see this report/);
+    // Opened again on this phone, by the same person, at the same site only.
+    const again = (site: string, person: string) =>
+      phoneWork({}, cacheFor(site, person, files)).store;
+    assert.deepEqual(again("s1", "p1").choice().filters, ASSET);
+    assert.ok(again("s1", "p1").answer());
+    for (const other of [again("s2", "p1"), again("s1", "p2")]) {
+      assert.deepEqual(other.choice().filters, NO_WORK_FILTERS);
+      assert.equal(other.answer(), null);
+    }
+  });
+
+  it("is gone with everything else once access is", async () => {
+    const phone = phoneWork({
+      report: (query, ask) =>
+        ask === 1 ? ok(sent(reportOf(asked(query)))) : refused("not_found"),
+    });
+    const { show } = await page(phone);
+    phone.store.choose({ filters: ASSET });
+    const now = await show();
+    assert.ok(!labels(now).some((each) => /^(Filter|Remove|New)/.test(each)));
+  });
+
+  it("opens Right now under the filters drawn, never the new ones", async () => {
+    const held = later<void>();
+    const phone = phoneWork({
+      report: async (query, ask) => {
+        if (ask > 1) await held.answer;
+        return ok(sent(reportOf(asked(query))));
+      },
+    });
+    const opened: unknown[] = [];
+    const nowOpener = (what: string, _asOf: string, filters: unknown) => () =>
+      opened.push([what, filters]);
+    const { drawn, show } = await page(phone, [], { nowOpener });
+    press(drawn, "Late");
+    assert.deepEqual(opened, [["overdue", NO_WORK_FILTERS]]);
+    // The dates aren't part of it, so these counts still stand.
+    phone.store.choose({ dates: "week" });
+    press(await show(), "Late");
+    assert.equal(opened.length, 2);
+    phone.store.choose({ filters: ASSET });
+    const old = await show();
+    press(old, "Late");
+    press(drawn, "Late");
+    assert.equal(opened.length, 2, "nothing for another filter");
+    held.come();
+    press(await show(), "Late");
+    assert.deepEqual(opened.at(-1), ["overdue", ASSET]);
+  });
+
+  for (const platform of platforms)
+    it(`keeps its words at the largest text, ${platform}`, async () => {
+      const phone = phoneWork();
+      phone.store.choose({ filters: ASSET });
+      const { drawn } = await page(phone, [], {}, { platform, fontScale: 3.1 });
+      const words = drawn.parts.find(
+        ({ type, props }) =>
+          type === "HumText" && props.children === "Filter · 1",
+      );
+      assert.ok(words);
+      assert.equal(words.props.lines, undefined, "it may wrap");
+      assert.equal(words.props.maxScale, undefined);
+    });
 });

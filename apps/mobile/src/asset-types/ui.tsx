@@ -27,6 +27,7 @@ import {
 import {
   ActivityIndicator,
   Animated,
+  type HostInstance,
   KeyboardAvoidingView,
   ScrollView,
   type ScrollViewInstance,
@@ -1172,11 +1173,13 @@ export function OptionSheet({
 
 function SheetBar({
   title,
+  titleRef,
   cancel,
   dismiss,
   confirm,
 }: {
   title: string | null;
+  titleRef?: Ref<HostInstance>;
   cancel: () => void;
   dismiss?: SheetDismissal;
   confirm?: {
@@ -1210,6 +1213,7 @@ function SheetBar({
           <View style={styles.fill} />
         ) : (
           <HumText
+            {...(titleRef ? { ref: titleRef } : {})}
             type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"
@@ -1280,6 +1284,7 @@ const pinnedTitleScale = 2;
  */
 export function FormSheet({
   title,
+  titleRef,
   titleInBody = false,
   wholeTitle = false,
   confirm,
@@ -1297,6 +1302,8 @@ export function FormSheet({
   children,
 }: {
   title: string;
+  /** For moving screen reader focus to the title in the bar. */
+  titleRef?: Ref<HostInstance>;
   titleInBody?: boolean;
   /**
    * Shows the title whole, with a step number a bar would cut. An iPhone has
@@ -1453,6 +1460,7 @@ export function FormSheet({
         >
           <SheetBar
             title={titleInBody || wholeTitle ? null : title}
+            titleRef={titleRef}
             cancel={onClose}
             dismiss={dismiss}
             confirm={confirm}
@@ -1531,6 +1539,7 @@ export function FormSheet({
           <View style={styles.fill} />
         ) : (
           <HumText
+            {...(titleRef ? { ref: titleRef } : {})}
             type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"

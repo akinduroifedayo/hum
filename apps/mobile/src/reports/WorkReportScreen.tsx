@@ -5,6 +5,7 @@ import type { WorkMovementKind } from "@hum/session/work-movement";
 import {
   type DatedWorkReport,
   dayCount,
+  NO_WORK_FILTERS,
   WORK_ROWS,
   type WorkReportRead,
   workDays,
@@ -47,14 +48,17 @@ import {
   OfflineLines,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
+import { PmPicker } from "../pm-compliance/PmPageParts";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { FilterChips, RemoveChip } from "./ReportParts";
 import {
   type JobsPlace,
   useSaid,
   WorkDatesSheet,
+  WorkFiltersSheet,
   WorkJobsSheet,
 } from "./WorkReportSheets";
 import {
@@ -62,9 +66,11 @@ import {
   type FiguresFor,
   type FilterName,
   figuresFor,
+  filtersOn,
   nowRows,
   periodRows,
   sumRows,
+  type WorkFilterChoices,
 } from "./work-report-model.ts";
 import { type PlotWord, workPlot } from "./work-report-plot.ts";
 import {
@@ -86,8 +92,13 @@ interface WorkReportProps {
   onOpenOrder: (id: string) => void;
   /** An asset, place, priority or person as this phone names it. */
   nameOf: FilterName;
+  choices: WorkFilterChoices;
   /** What a `Right now` row opens; null where the phone has no such list. */
-  nowOpener: (what: NowOpening, asOf: string) => (() => void) | null;
+  nowOpener: (
+    what: NowOpening,
+    asOf: string,
+    filters: BacklogFilters,
+  ) => (() => void) | null;
 }
 
 /** The Work report, day by day (DESIGN.md › *Work report, day by day*). */
@@ -126,6 +137,7 @@ export function WorkReportBody({
   openable,
   onOpenOrder,
   nameOf,
+  choices,
   nowOpener,
   heading,
   scrollY,
@@ -138,6 +150,8 @@ export function WorkReportBody({
   useComplianceStore(store);
   const pad = usePad();
   const [dating, setDating] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const filterButton = useRef<HostInstance>(null);
   const datesButton = useRef<HostInstance>(null);
   /** What opened the list, to go back to as it closes. */
   const opener = useRef<HostInstance | null>(null);
@@ -179,6 +193,8 @@ export function WorkReportBody({
         : null,
     [shown, chosen, store, today, nameOf],
   );
+  const on = filtersOn(chosen.filters, nameOf);
+  const filterBy = (filters: BacklogFilters) => store.choose({ filters });
   const oldFor = old?.all.spoken ?? null;
   const loading = sessionText("session.work-report.loading");
   const waiting = oldFor && !failed ? `${oldFor}, ${loading}` : null;
@@ -202,7 +218,7 @@ export function WorkReportBody({
     sessionText("session.work-report.failed"),
     online && (status === "failed" || trying) ? failures : 0,
   );
-  const elsewhere = dating || jobs !== null || covered;
+  const elsewhere = dating || filtering || jobs !== null || covered;
   useEffect(() => {
     if (tried.current === null || trying) return;
     const at = tried.current;
@@ -281,6 +297,44 @@ export function WorkReportBody({
         buttonRef={datesButton}
         onChoose={() => setDating(true)}
       />
+      {online ? (
+        <View style={styles.filters}>
+          <PmPicker
+            ref={filterButton}
+            icon="sliders"
+            menu={false}
+            label={
+              on.length > 0
+                ? t("mobile.workReport.filterOn", { count: on.length })
+                : t("mobile.workReport.filter")
+            }
+            spoken={
+              on.length > 0
+                ? t("mobile.workReport.filterOnSpoken", { count: on.length })
+                : t("mobile.workReport.filter")
+            }
+            onPress={() => setFiltering(true)}
+          />
+          {on.map(({ field, text }) => (
+            <RemoveChip
+              key={field}
+              name={text}
+              onRemove={() => {
+                filterBy({ ...chosen.filters, [field]: null });
+                focus(filterButton.current);
+              }}
+            />
+          ))}
+        </View>
+      ) : on.length > 0 ? (
+        <FilterChips
+          chips={on.map(({ field, text }) => ({
+            key: field,
+            label: text,
+            chosen: true,
+          }))}
+        />
+      ) : null}
       {shown && !online ? (
         <OfflineLines savedAt={shown.savedAt} timeZone={timeZone} />
       ) : null}
@@ -319,7 +373,36 @@ export function WorkReportBody({
           filters={shown.choice.filters}
           old={old?.now ?? null}
           timeZone={timeZone}
-          opener={(what) => nowOpener(what, shown.read.now.as_of)}
+          opener={(what) => {
+            const open = nowOpener(
+              what,
+              shown.read.now.as_of,
+              shown.choice.filters,
+            );
+            return (
+              open &&
+              (() => {
+                if (store.countsStand(shown)) open();
+              })
+            );
+          }}
+        />
+      ) : null}
+      {filtering ? (
+        <WorkFiltersSheet
+          filters={chosen.filters}
+          choices={choices}
+          nameOf={nameOf}
+          onFilters={filterBy}
+          onClear={() => {
+            setFiltering(false);
+            filterBy(NO_WORK_FILTERS);
+            focus(filterButton.current);
+          }}
+          onClose={() => {
+            setFiltering(false);
+            focus(filterButton.current);
+          }}
         />
       ) : null}
       {dating ? (
@@ -1066,6 +1149,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   line: { padding: spacing.lg },
+  filters: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   old: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   dates: {
     flexDirection: "row",

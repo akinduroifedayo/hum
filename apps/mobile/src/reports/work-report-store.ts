@@ -137,6 +137,11 @@ export interface WorkReportStore {
    */
   hold(key: string | null): void;
   /**
+   * `Right now` was counted under the filters chosen now. Its counts never
+   * follow the dates.
+   */
+  countsStand(pressed: WorkAnswer): boolean;
+  /**
    * `pressed` is the report the button was drawn from. Once the dates chosen
    * are others, a press on it does nothing.
    */
@@ -602,6 +607,8 @@ export function workReportStore({
       if (!asking) again = false;
       changed();
     },
+    countsStand: ({ choice: { filters } }) =>
+      keyOf({ ...choice, filters }) === keyOf(choice),
     row: () => row,
     jobs: () => {
       if (!opened) return null;

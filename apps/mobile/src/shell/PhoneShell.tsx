@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import {
   type AppRequestSender,
+  type BacklogFilters,
   backlogCopy,
   can,
   countUnread,
@@ -16,7 +17,6 @@ import {
   openingBacklogView,
   type PmComplianceViewSettings,
   type PmRecoveryPlanApi,
-  type Priority,
   purchaseCopy,
   type Session,
   siteToday,
@@ -239,7 +239,11 @@ import {
   type ReportsOverviewProps,
 } from "../reports/ReportsOverview";
 import { type NowOpening, WorkReportScreen } from "../reports/WorkReportScreen";
-import { type FilterName, nowTarget } from "../reports/work-report-model.ts";
+import {
+  type FilterName,
+  nowTarget,
+  workFilterChoices,
+} from "../reports/work-report-model.ts";
 import type { WorkReportStore } from "../reports/work-report-store.ts";
 import {
   type ChosenRequestFilter,
@@ -2842,20 +2846,36 @@ function Frame({
     openable: reportOrders,
   };
   const sitePeople = workOrders?.schedule.people;
-  const nameOfPlace = locations.nameOf;
+  /** What the Work report's filters offer, read only while it is open. */
+  const workFilters = useMemo(
+    () =>
+      workFilterChoices({
+        assets: workReportOpen ? locations.assets : [],
+        places: workReportOpen ? locations.nodes : [],
+        pathOf: (id) => assets.tree.path(id),
+        people: (workReportOpen && sitePeople) || [],
+        priorityName: workOrderCopy.priority,
+      }),
+    [
+      workReportOpen,
+      locations.assets,
+      locations.nodes,
+      assets.tree,
+      sitePeople,
+    ],
+  );
   const workFilterName = useCallback<FilterName>(
     (field, id) =>
-      field === "priority"
-        ? workOrderCopy.priority(Number(id) as Priority)
-        : field === "assignee"
-          ? (sitePeople?.find((p) => p.id === id)?.name ?? null)
-          : nameOfPlace(id),
-    [sitePeople, nameOfPlace],
+      workFilters[field].find((choice) => choice.id === id)?.name ?? null,
+    [workFilters],
   );
   /** What a `Right now` row on the Work report opens, if this phone has it. */
-  const openCounted = (what: NowOpening, asOf: string) => {
+  const openCounted = (
+    what: NowOpening,
+    asOf: string,
+    filters: BacklogFilters,
+  ) => {
     if (!workReport) return null;
-    const { filters } = workReport.choice();
     const { locations: placeTree } = assets.assetTree;
     const target = nowTarget(what, filters, asOf, {
       placesUnder: (id) => new Set([id, ...placeTree.descendantIds(id)]),
@@ -4643,6 +4663,7 @@ function Frame({
             })
           }
           nameOf={workFilterName}
+          choices={workFilters}
           nowOpener={openCounted}
           onClose={() => setWorkReportIn(null)}
         />

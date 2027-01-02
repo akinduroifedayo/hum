@@ -2,12 +2,16 @@ import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import {
   addDays,
+  type BacklogChoice,
   type BacklogFilterField,
   type BacklogFilters,
   backlogFilterFields,
+  backlogLocationText,
   backlogReportCopy,
   isBacklogOrder,
   isoWeekday,
+  type Priority,
+  priorities,
 } from "@hum/session";
 import type { ReportDays } from "@hum/session/report-period";
 import {
@@ -345,6 +349,60 @@ export function figuresFor(
     now: same ? null : say(filters),
   };
 }
+
+/* --------------------------------------------------------------- filters */
+
+export type WorkFilterChoices = Record<
+  BacklogFilterField,
+  readonly BacklogChoice[]
+>;
+
+/** What each filter offers: all this phone has at the site, as on the web. */
+export function workFilterChoices({
+  assets,
+  places,
+  pathOf,
+  people,
+  priorityName,
+}: {
+  assets: readonly { id: string; code: string | null; name: string }[];
+  places: readonly { id: string; code: string | null; name: string }[];
+  /** The locations over one, from the top. */
+  pathOf: (id: string) => Parameters<typeof backlogLocationText>[0];
+  people: readonly { id: string; name: string }[];
+  priorityName: (priority: Priority) => string;
+}): WorkFilterChoices {
+  const byName = (a: BacklogChoice, b: BacklogChoice) =>
+    (a.detail ?? a.name).localeCompare(b.detail ?? b.name) ||
+    (a.code ?? a.id).localeCompare(b.code ?? b.id);
+  return {
+    asset: assets
+      .map(({ id, code, name }) => ({ id, code, name }))
+      .sort(byName),
+    location: places
+      .map((place) => ({
+        id: place.id,
+        code: place.code,
+        name: place.name,
+        detail: backlogLocationText([...pathOf(place.id), place]),
+      }))
+      .sort(byName),
+    priority: priorities.map((priority) => ({
+      id: String(priority),
+      name: priorityName(priority),
+    })),
+    assignee: people.map(({ id, name }) => ({ id, name })).sort(byName),
+  };
+}
+
+/** The filters that are on, each in words, in the order they are offered. */
+export const filtersOn = (filters: BacklogFilters, nameOf: FilterName) =>
+  backlogFilterFields.flatMap((field) => {
+    const id = filters[field];
+    return id === null
+      ? []
+      : [{ field, text: scopeText(field, nameOf(field, id)) }];
+  });
 
 /* -------------------------------------------------------------- right now */
 

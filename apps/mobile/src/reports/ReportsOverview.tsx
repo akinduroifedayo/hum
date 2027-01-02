@@ -117,7 +117,6 @@ import {
   pmCountText,
   pmDatesText,
   priorityText,
-  removeText,
   sectionNames,
   showAllText,
   sinceText,
@@ -152,7 +151,12 @@ import {
 } from "./overview-model.ts";
 import type { OverviewStore } from "./overview-store.ts";
 import { ReportLibrarySection } from "./ReportLibrarySection";
-import { FilterChips, NothingRow, ReportFigure } from "./ReportParts";
+import {
+  FilterChips,
+  NothingRow,
+  RemoveChip,
+  ReportFigure,
+} from "./ReportParts";
 import { TrendChart, TrendFigures } from "./TrendChart";
 import { ViewsSheet, type ViewsSheetProps } from "./ViewsSheet";
 
@@ -1543,26 +1547,6 @@ function PmRecords({
         </Section>
       </View>
     </>
-  );
-}
-
-/** What narrows the list from the page itself. A tap takes it off. */
-function RemoveChip({
-  name,
-  onRemove,
-}: {
-  name: string;
-  onRemove: () => void;
-}) {
-  return (
-    <Chip
-      label={removeText(name)}
-      shown={name}
-      icon="close"
-      chosen
-      wrap
-      onPress={onRemove}
-    />
   );
 }
 

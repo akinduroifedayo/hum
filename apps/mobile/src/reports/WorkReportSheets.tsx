@@ -1,6 +1,11 @@
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import {
+  type BacklogFilterField,
+  type BacklogFilters,
+  backlogChoiceText,
+  backlogFilterFields,
+  backlogReportCopy,
   creditedWords,
   formatLocale,
   spokenText,
@@ -12,6 +17,7 @@ import {
   WORK_MOVES_PAGE,
   type WorkBucketRead,
   type WorkDates,
+  workFilterCount,
   workPresets,
   workRowSize,
 } from "@hum/session/work-report";
@@ -43,8 +49,15 @@ import {
   View,
 } from "react-native";
 import { WordsBy } from "../agents/WordsBy";
-import { SkeletonRows } from "../asset-types/ui";
+import {
+  FormSheet,
+  OptionSheet,
+  type SheetOption,
+  SkeletonRows,
+  TextAction,
+} from "../asset-types/ui";
 import { Chip } from "../audit/ui";
+import { ChoiceField, FieldGroup } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { DetentSheet, SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
@@ -60,6 +73,7 @@ import {
   type DatesDraft,
   draftDates,
   FIRST_PRESETS,
+  type FilterName,
   type JobRow,
   jobRow,
   kindChoices,
@@ -68,6 +82,7 @@ import {
   pickDay,
   pickEnd,
   pickPreset,
+  type WorkFilterChoices,
 } from "./work-report-model.ts";
 import {
   type JobsState,
@@ -670,6 +685,99 @@ function Job({
     >
       {body}
     </View>
+  );
+}
+
+/**
+ * The report's filters, each with its own list. The list comes up over this
+ * sheet and leaves it there: an iPhone refuses a window as another one goes.
+ */
+export function WorkFiltersSheet({
+  filters,
+  choices,
+  nameOf,
+  onFilters,
+  onClear,
+  onClose,
+}: {
+  filters: BacklogFilters;
+  choices: WorkFilterChoices;
+  nameOf: FilterName;
+  onFilters: (filters: BacklogFilters) => void;
+  onClear: () => void;
+  onClose: () => void;
+}) {
+  const title = useRef<HostInstance>(null);
+  const fields = useRef(new Map<BacklogFilterField, HostInstance>());
+  const [field, setField] = useState<BacklogFilterField | null>(null);
+  useEffect(() => {
+    const up = setTimeout(() => moveFocus(title.current), 400);
+    return () => clearTimeout(up);
+  }, []);
+  const named = (each: BacklogFilterField, id: string) =>
+    nameOf(each, id) ?? sessionText("session.work-report.notKnown");
+  const optionsOf = (each: BacklogFilterField): SheetOption[] => {
+    const id = filters[each];
+    return [
+      { id: "", label: backlogReportCopy.all[each] },
+      ...choices[each].map((choice) => ({
+        id: choice.id,
+        label: backlogChoiceText(choice),
+        ...(choice.detail ? { detail: choice.detail } : {}),
+      })),
+      ...(id !== null && !choices[each].some((choice) => choice.id === id)
+        ? [{ id, label: named(each, id) }]
+        : []),
+    ];
+  };
+  const back = () => {
+    const from = field && fields.current.get(field);
+    setField(null);
+    // The list's window goes first, or its going would take the focus.
+    setTimeout(() => moveFocus(from ?? null), 100);
+  };
+  return (
+    <FormSheet
+      title={t("mobile.workReport.filter")}
+      titleRef={title}
+      dismiss={{ label: t("mobile.workReport.close") }}
+      onClose={onClose}
+    >
+      <FieldGroup>
+        {backlogFilterFields.map((each) => {
+          const id = filters[each];
+          return (
+            <ChoiceField
+              key={each}
+              ref={(node: HostInstance | null) => {
+                if (node) fields.current.set(each, node);
+                else fields.current.delete(each);
+              }}
+              label={backlogReportCopy.fields[each]}
+              value={
+                id === null ? backlogReportCopy.all[each] : named(each, id)
+              }
+              onPress={() => setField(each)}
+            />
+          );
+        })}
+      </FieldGroup>
+      {workFilterCount(filters) > 0 ? (
+        <TextAction label={backlogReportCopy.clearFilters} onPress={onClear} />
+      ) : null}
+      {field ? (
+        <OptionSheet
+          title={backlogReportCopy.fields[field]}
+          selected={filters[field] ?? ""}
+          options={optionsOf(field)}
+          onPick={(id) => {
+            back();
+            onFilters({ ...filters, [field]: id === "" ? null : id });
+          }}
+          onClose={back}
+        />
+      ) : null}
+    </FormSheet>
   );
 }
 
