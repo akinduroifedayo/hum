@@ -910,6 +910,11 @@ describe("work order status from a key (#1474)", () => {
       t.after(() => {
         review = false;
       });
+      const settings = await h.pool.query(
+        "SELECT 1 FROM site_closeout_setting WHERE site_id=$1",
+        [north],
+      );
+      if (!settings.rowCount) await noCloseOutRequired(h.pool, north);
       const id = await order();
       assert.equal((await grant("Shift Log", grantMove)).status, 200);
       const moves = [
