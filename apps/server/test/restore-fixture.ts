@@ -262,8 +262,27 @@ export const MACHINE_TABLES = [
   "machine_feed",
 ];
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
+const FIXED_READING_APPROVAL = "0269_fixed_reading_approval.sql";
+export const FIXED_READING_TABLES = [
+  "fixed_reading_approval",
+  "fixed_reading_event",
+];
+
+function beforeFixedReadings(m: About, files: Map<string, Uint8Array>) {
+  for (const table of FIXED_READING_TABLES)
+    if (m.records[table]) omitEmpty(m, files, table);
+  const path = m.records.agent_key?.path;
+  if (!path) return;
+  const rows = Buffer.from(files.get(path) ?? []).toString();
+  const previous = rows.replace(/,\s*"fixed_reading_only"\s*:\s*false/g, "");
+  if (previous !== rows) replace(m, files, path, previous);
+  m.hum.migrations = m.hum.migrations.filter(
+    (name) => name !== FIXED_READING_APPROVAL,
+  );
+}
 /** An archive from before machine feeds. Safe to call again for an even older one. */
 export function before0259(m: About, files: Map<string, Uint8Array>) {
+  beforeFixedReadings(m, files);
   for (const table of MACHINE_TABLES)
     if (m.records[table]) omitEmpty(m, files, table);
   delete m.left_out.machine_test;
@@ -300,6 +319,8 @@ export const WEBHOOK_MIGRATIONS = [
   "0261_pm_coverage_exceptions.sql",
   "0265_temporary_fixes.sql",
   "0267_work_under_way_lock.sql",
+  "0268_hidden_draft_lets_go.sql",
+  FIXED_READING_APPROVAL,
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
@@ -314,7 +335,7 @@ export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
 /** Lets today's writer export a database from before webhooks. Call the result to put them back. */
 export function withoutWebhooks(): () => void {
   const back = [
-    ...[...WEBHOOK_TABLES, ...MACHINE_TABLES].map(
+    ...[...WEBHOOK_TABLES, ...MACHINE_TABLES, ...FIXED_READING_TABLES].map(
       (table) => [EXPORT_RECORDS, table] as const,
     ),
     ...[...WEBHOOKS_LEFT_OUT, "machine_test"].map(

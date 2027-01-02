@@ -15,6 +15,7 @@ import { freshDatabase } from "../src/testing.ts";
 const FIXES = "0265_temporary_fixes.sql";
 const WORK_TIME = "0267_work_under_way_lock.sql";
 const HIDDEN_DRAFT = "0268_hidden_draft_lets_go.sql";
+const FIXED_READING = "0269_fixed_reading_approval.sql";
 const SETUP = "system:test-setup";
 
 async function plant(pool: pg.Pool) {
@@ -232,10 +233,11 @@ describe("the table of temporary fixes (#1726)", () => {
   });
 });
 
-// Main had 0267 (#1705) before 0265, so an install can have either.
-for (const [name, had] of [
-  ["from before 0265", []],
-  ["with 0267 and not 0265", [WORK_TIME]],
+// Main shipped 0267 before 0265, and 0269 before 0268.
+for (const [name, had, missing] of [
+  ["from before 0265", [], [FIXES, WORK_TIME, HIDDEN_DRAFT, FIXED_READING]],
+  ["with 0267 and not 0265", [WORK_TIME], [FIXES, HIDDEN_DRAFT, FIXED_READING]],
+  ["with 0269 and not 0268", [FIXES, WORK_TIME, FIXED_READING], [HIDDEN_DRAFT]],
 ] as const)
   it(`an install ${name} keeps its work and its history, and can say it of old work`, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-fixes-"));
@@ -248,7 +250,7 @@ for (const [name, had] of [
     const { rows: last } = await pool.query(
       "SELECT max(name) AS name FROM schema_migration",
     );
-    assert.equal(last[0].name, had[0] ?? "0261_pm_coverage_exceptions.sql");
+    assert.equal(last[0].name, had.at(-1) ?? "0261_pm_coverage_exceptions.sql");
     const p = await plant(pool);
     const [order, repair] = [await p.order(), await p.order()];
     const held = async () =>
@@ -268,10 +270,7 @@ for (const [name, had] of [
       );
     const before = await held();
 
-    assert.deepEqual(
-      await migrate(pool),
-      had.length ? [FIXES, HIDDEN_DRAFT] : [FIXES, WORK_TIME, HIDDEN_DRAFT],
-    );
+    assert.deepEqual(await migrate(pool), missing);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);
     assert.equal(

@@ -387,6 +387,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0265_temporary_fixes.sql");
   include("0267_work_under_way_lock.sql");
   include("0268_hidden_draft_lets_go.sql");
+  include("0269_fixed_reading_approval.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

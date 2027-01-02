@@ -813,7 +813,12 @@ export async function buildReference({
         },
       };
     if (PROPOSALS[key]) {
-      const tool = tools.find((t) => t.routes.includes(key));
+      const tool = tools.find(
+        (t) =>
+          t.routes.includes(key) &&
+          (PROPOSALS[key].kind !== "meter_reading" ||
+            t.name === "propose_meter_reading"),
+      );
       if (!tool)
         throw new Error(`${key} has no MCP tool to read its body from`);
       const { properties, required } = tool.input;
@@ -842,15 +847,44 @@ export async function buildReference({
       const fields = tool.body.filter(
         (name) => !["reason", "sources"].includes(name),
       );
+      const schema = {
+        type: "object",
+        properties: Object.fromEntries(
+          tool.body.map((name) => [name, properties[name]]),
+        ),
+        required: required.filter((name) => tool.body.includes(name)),
+      };
+      if (PROPOSALS[key].kind !== "meter_reading")
+        return { required: true, fields, schema };
+
+      const signed = tools.find((t) => t.name === "submit_fixed_meter_reading");
+      if (!signed?.routes.includes(key))
+        throw new Error(`${key} has no signed reading MCP tool`);
       return {
         required: true,
         fields,
         schema: {
-          type: "object",
-          properties: Object.fromEntries(
-            tool.body.map((name) => [name, properties[name]]),
-          ),
-          required: required.filter((name) => tool.body.includes(name)),
+          oneOf: [
+            {
+              ...schema,
+              title: "Ordinary program reading",
+              additionalProperties: false,
+            },
+            {
+              title: "Signed fixed integration reading",
+              type: "object",
+              additionalProperties: false,
+              properties: Object.fromEntries(
+                signed.body.map((name) => [
+                  name,
+                  signed.input.properties[name],
+                ]),
+              ),
+              required: signed.input.required.filter((name) =>
+                signed.body.includes(name),
+              ),
+            },
+          ],
         },
       };
     }

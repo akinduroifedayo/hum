@@ -49,6 +49,7 @@ import {
   editArchive,
   exported,
   exportsBefore0226,
+  FIXED_READING_TABLES,
   limits,
   MACHINE_TABLES,
   omitEmpty,
@@ -745,6 +746,7 @@ for (const kind of [
         "checklist_finding_response",
         ...WEBHOOK_TABLES,
         ...MACHINE_TABLES,
+        ...FIXED_READING_TABLES,
       ]);
     if (kind === "undo")
       assert.deepEqual(check.missingTables, [
@@ -756,6 +758,7 @@ for (const kind of [
         "checklist_finding_response",
         ...WEBHOOK_TABLES,
         ...MACHINE_TABLES,
+        ...FIXED_READING_TABLES,
       ]);
     const client = await h.owner.connect();
     try {

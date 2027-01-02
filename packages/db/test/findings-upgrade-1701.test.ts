@@ -30,6 +30,7 @@ const LATER = [
   "0265_temporary_fixes.sql",
   "0267_work_under_way_lock.sql",
   "0268_hidden_draft_lets_go.sql",
+  "0269_fixed_reading_approval.sql",
 ];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),
