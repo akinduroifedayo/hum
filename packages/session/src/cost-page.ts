@@ -1337,6 +1337,8 @@ export interface CostCharges {
   /** `Corrective, 1 to 28 Dec`. */
   title: string;
   dates: string;
+  /** They are the earlier period's. Asking for those may still give these dates. */
+  earlier: boolean;
   total: string;
   change: string | null;
   /** Shows the other period's charges; null where the two aren't compared. */
@@ -1512,6 +1514,7 @@ export function costCharges(
     name,
     title: t("session.cost-page.openedDates", { name, dates }),
     dates,
+    earlier,
     total: noSum(rows) ?? money.own(sum(own), currency),
     change:
       moved && compared

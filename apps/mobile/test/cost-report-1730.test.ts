@@ -435,6 +435,42 @@ for (const platform of platforms)
       assert.match(text(page), /Cost more in US dollars/);
     });
 
+    it("starts at the first 50 charges each time its dates are swapped", async () => {
+      const many = (day: string, name: string) =>
+        Array.from({ length: 60 }, (_, n) =>
+          posting(day, "parts", 10, `${name} ${n}`),
+        );
+      const { store } = await loaded(
+        answerOf(many("2026-12-10", "New"), many("2026-11-10", "Old")),
+      );
+      const page = show(store, look);
+      await page.press("What changed");
+      await page.press("Corrective");
+      const count = (name: string) =>
+        page.says().filter((line) => line.startsWith(`[${name} `)).length;
+      // A page drawn again would open where it was last scrolled to.
+      const opensAt = () =>
+        page
+          .drawn()
+          .parts.filter(({ props }) => props.onScroll)
+          .map(({ props }) => props.contentOffset);
+      const first = opensAt();
+      store.scroll.charges.current = 400;
+      assert.equal(count("New"), 50);
+      for (const [dates, name, other] of [
+        ["3 to 30 Nov", "Old", "New"],
+        ["1 to 28 Dec", "New", "Old"],
+        ["3 to 30 Nov", "Old", "New"],
+      ] as const) {
+        await page.press("Show all 60");
+        assert.equal(count(other), 60);
+        await page.press(`Show ${dates}`);
+        assert.deepEqual([count(name), count(other)], [50, 0], dates);
+        assert.deepEqual(opensAt(), first, "the same page");
+        assert.equal(store.scroll.charges.current, 400);
+      }
+    });
+
     it("links only to records this phone holds", async () => {
       const { store } = await loaded();
       const page = show(store, look, { holds: () => false });

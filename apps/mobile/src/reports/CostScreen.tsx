@@ -1168,10 +1168,8 @@ function ChargesPage({
 }) {
   const { colors, type } = useShell();
   const pad = usePad();
-  const [all, setAll] = useState(false);
   const { leave, refOf } = useReturn(covered);
   const { other } = charges;
-  const groups = all ? charges.groups : costFirstCharges(charges.groups);
   return (
     <Layer covered={covered}>
       <PushedPage
@@ -1202,41 +1200,60 @@ function ChargesPage({
             </View>
           </Panel>
         </View>
-        {groups.map((group) => (
-          <View key={group.key} style={pad}>
-            <ChargeGroup
-              group={group}
-              by={open.by}
-              holds={holds}
-              rowRef={refOf}
-              onOpen={(to, from) => {
-                leave(from);
-                onOpen(to);
-              }}
-            />
-          </View>
-        ))}
-        {charges.none ? (
-          <View style={pad}>
-            <HumText
-              type="body-large"
-              text={type.fact}
-              color={colors.textSecondary}
-            >
-              {charges.none}
-            </HumText>
-          </View>
-        ) : null}
-        {!all && charges.count > COST_CHARGES ? (
-          <View style={pad}>
-            <LinkAction
-              label={costShowAllText(charges.count)}
-              onPress={() => setAll(true)}
-            />
-          </View>
-        ) : null}
+        {/* A new list starts at its first charges. */}
+        <ChargeList
+          key={charges.title}
+          charges={charges}
+          by={open.by}
+          holds={holds}
+          rowRef={refOf}
+          onOpen={(to, from) => {
+            leave(from);
+            onOpen(to);
+          }}
+        />
       </PushedPage>
     </Layer>
+  );
+}
+
+function ChargeList({
+  charges,
+  ...group
+}: Omit<Parameters<typeof ChargeGroup>[0], "group"> & {
+  charges: CostCharges;
+}) {
+  const { colors, type } = useShell();
+  const pad = usePad();
+  const [all, setAll] = useState(false);
+  const groups = all ? charges.groups : costFirstCharges(charges.groups);
+  return (
+    <>
+      {groups.map((each) => (
+        <View key={each.key} style={pad}>
+          <ChargeGroup group={each} {...group} />
+        </View>
+      ))}
+      {charges.none ? (
+        <View style={pad}>
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textSecondary}
+          >
+            {charges.none}
+          </HumText>
+        </View>
+      ) : null}
+      {!all && charges.count > COST_CHARGES ? (
+        <View style={pad}>
+          <LinkAction
+            label={costShowAllText(charges.count)}
+            onPress={() => setAll(true)}
+          />
+        </View>
+      ) : null}
+    </>
   );
 }
 

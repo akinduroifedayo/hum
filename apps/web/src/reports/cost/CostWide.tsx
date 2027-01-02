@@ -15,7 +15,12 @@ import {
 } from "@hum/session/cost-page";
 import { type CSSProperties, Fragment, type ReactNode, useState } from "react";
 import { Icon } from "../../shell/Icon.tsx";
-import { ChargeTableRows, type OpenRecord, ShowAll } from "./CostCharges.tsx";
+import {
+  ChargeTableRows,
+  type NextFocus,
+  type OpenRecord,
+  ShowAll,
+} from "./CostCharges.tsx";
 import { COST_EDGE, changeBars } from "./cost-layout.ts";
 
 // The Cost page where its table fits (#1730). Every width comes from
@@ -28,7 +33,12 @@ const GAP = 2;
 export interface CostDraw {
   view: CostPageView;
   open: CostOpen | null;
+  /** The opened row's charges, in the table's own columns. */
   charges: CostCharges | null;
+  /** Or under a band that names them. */
+  panel: ReactNode;
+  /** What takes focus from a `Show all` among the charges. */
+  next: NextFocus;
   onToggle: (open: CostOpen) => void;
   onOpen: OpenRecord | undefined;
 }
@@ -274,6 +284,8 @@ function SpendRows({
   view,
   open,
   charges,
+  panel,
+  next,
   onToggle,
   onOpen,
   by,
@@ -339,8 +351,14 @@ function SpendRows({
               <ChargeTableRows
                 charges={charges}
                 after={after}
+                next={next}
                 onOpen={onOpen}
               />
+            ) : null}
+            {opened && panel ? (
+              <tr className="crp-panel-row">
+                <td colSpan={6 + after}>{panel}</td>
+              </tr>
             ) : null}
           </Fragment>
         );

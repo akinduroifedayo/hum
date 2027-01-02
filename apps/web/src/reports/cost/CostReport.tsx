@@ -346,18 +346,36 @@ function Statement({
     columns !== null &&
     (place.view === "spend" || !view.moves || steps !== null);
 
-  const toFocus = useRef<"panel" | string | null>(null);
+  const toFocus = useRef<"panel" | (() => HTMLElement | undefined) | null>(
+    null,
+  );
+  /** The words of the left-out link that was used, which outlast a swap. */
+  const used = useRef<string | null>(null);
   useLayoutEffect(() => {
     const to = toFocus.current;
     toFocus.current = null;
     if (to === "panel") {
       panelHead.current?.scrollIntoView({ block: "nearest" });
       panelHead.current?.focus();
-    } else if (to)
-      card.current
-        ?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(to)}"]`)
-        ?.focus();
+    } else to?.()?.focus();
+    if (open?.by !== "left_out") used.current = null;
   }, [open, earlier]);
+  /** The control that opened the charges: one link of several, for left out. */
+  const opener = () => {
+    if (!open) return;
+    const all = card.current?.querySelectorAll<HTMLElement>(
+      `[data-opens="${CSS.escape(costOpenKey(open))}"]`,
+    );
+    if (open.by !== "left_out") return all?.[0];
+    const links = view.leftOut.flatMap(({ text, link }) =>
+      link && "open" in link.to ? [{ text, earlier: link.to.earlier }] : [],
+    );
+    const at = [
+      links.findIndex(({ text }) => text === used.current),
+      links.findIndex((each) => each.earlier === charges?.earlier),
+    ].find((n) => n >= 0);
+    return all?.[at ?? 0];
+  };
 
   const toggle = (next: CostOpen) =>
     choose(
@@ -367,11 +385,14 @@ function Statement({
     );
   const close = () => {
     if (!open) return;
-    toFocus.current = costOpenKey(open);
+    toFocus.current = opener;
     choose({ open: null, earlier: false });
   };
-  const follow = ({ to }: CostLink) => {
+  const follow = (link: CostLink) => {
+    const { to } = link;
     if ("record" in to) return onOpen?.(to, "");
+    used.current =
+      view.leftOut.find((note) => note.link === link)?.text ?? null;
     if (isCostOpen(open, to.open) && earlier === to.earlier) return close();
     toFocus.current = "panel";
     choose({ open: to.open, earlier: to.earlier });
@@ -381,7 +402,9 @@ function Statement({
     event.stopPropagation();
     close();
   };
-  const inTable = fits && place.view === "spend" && open && !isSet(open);
+  const tabled = fits && place.view === "spend" && open && !isSet(open);
+  // The table's columns are for its own dates.
+  const inTable = tabled && !charges?.earlier;
   const panel =
     charges && !inTable ? (
       <ChargePanel
@@ -393,14 +416,23 @@ function Statement({
         by={open?.by ?? "all"}
         onOpen={onOpen}
         onClose={close}
-        onDates={(to) => choose({ earlier: to })}
+        onDates={(to) => {
+          // The charges go back into the table, and this control with them.
+          if (tabled) toFocus.current = opener;
+          choose({ earlier: to });
+        }}
       />
     ) : null;
   const inList = open && !isSet(open) ? panel : null;
   const toggles = { open, onToggle: toggle };
 
   const headline = (
-    <Headline view={view} open={open} onFollow={onOpen ? follow : undefined} />
+    <Headline
+      view={view}
+      open={open}
+      earlier={charges?.earlier ?? false}
+      onFollow={onOpen ? follow : undefined}
+    />
   );
   const beside = (chart: ReactNode) => (
     <div
@@ -490,6 +522,8 @@ function Statement({
             key={`${asset}:${location}`}
             view={view}
             charges={inTable ? charges : null}
+            panel={inList}
+            next={opener}
             columns={columns}
             onOpen={onOpen}
             {...toggles}
@@ -520,10 +554,13 @@ function Statement({
 function Headline({
   view,
   open,
+  earlier,
   onFollow,
 }: {
   view: CostPageView;
   open: CostOpen | null;
+  /** The opened charges are the earlier period's. */
+  earlier: boolean;
   onFollow: ((link: CostLink) => void) | undefined;
 }) {
   const note = ({ text, link }: CostNote, missing: boolean) => (
@@ -537,7 +574,8 @@ function Headline({
             className="crp-link"
             {...("open" in link.to && {
               "data-opens": costOpenKey(link.to.open),
-              "aria-expanded": isCostOpen(open, link.to.open),
+              "aria-expanded":
+                isCostOpen(open, link.to.open) && link.to.earlier === earlier,
             })}
             onClick={() => onFollow(link)}
           >

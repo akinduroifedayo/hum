@@ -11,17 +11,29 @@ import {
   costGroupText,
   costShowAllText,
 } from "@hum/session/cost-page";
-import { Fragment, type Ref, useState } from "react";
+import { Fragment, type MouseEvent, type RefObject, useState } from "react";
 import { Icon } from "../../shell/Icon.tsx";
 
 export type OpenRecord = (to: CostTarget, from: string) => void;
 
-export function useFirstCharges({ groups, count }: CostCharges) {
+/** What takes focus from a control that is about to go. */
+export type NextFocus = () => HTMLElement | null | undefined;
+type Press = MouseEvent<HTMLButtonElement>;
+
+export function useFirstCharges(
+  { groups, count }: CostCharges,
+  next: NextFocus,
+) {
   const [all, setAll] = useState(false);
+  const show = ({ currentTarget }: Press) => {
+    // The button goes once pressed. What was being read stays where it is.
+    if (document.activeElement === currentTarget)
+      next()?.focus({ preventScroll: true });
+    setAll(true);
+  };
   return {
     groups: all ? groups : costFirstCharges(groups),
-    more:
-      !all && count > COST_CHARGES ? { count, show: () => setAll(true) } : null,
+    more: !all && count > COST_CHARGES ? { count, show } : null,
   };
 }
 
@@ -30,7 +42,7 @@ export function ShowAll({
   onClick,
 }: {
   count: number;
-  onClick: () => void;
+  onClick: (press: Press) => void;
 }) {
   return (
     <button type="button" className="crp-link" onClick={onClick}>
@@ -102,14 +114,16 @@ function GroupTitle({
 export function ChargeTableRows({
   charges,
   after,
+  next,
   onOpen,
 }: {
   charges: CostCharges;
   /** How many columns follow the total. */
   after: number;
+  next: NextFocus;
   onOpen: OpenRecord | undefined;
 }) {
-  const { groups, more } = useFirstCharges(charges);
+  const { groups, more } = useFirstCharges(charges, next);
   return (
     <>
       {groups.map((group) => (
@@ -176,7 +190,7 @@ export function ChargePanel({
   onOpen: OpenRecord | undefined;
   onDates: (earlier: boolean) => void;
   onClose?: () => void;
-  heading?: Ref<HTMLHeadingElement>;
+  heading: RefObject<HTMLHeadingElement | null>;
   by: CostOpen["by"];
 }) {
   const { other } = charges;
@@ -212,6 +226,7 @@ export function ChargePanel({
         key={charges.title}
         charges={charges}
         by={by}
+        next={() => heading.current}
         onOpen={onOpen}
       />
     </section>
@@ -221,13 +236,15 @@ export function ChargePanel({
 function PanelCharges({
   charges,
   by,
+  next,
   onOpen,
 }: {
   charges: CostCharges;
   by: CostOpen["by"];
+  next: NextFocus;
   onOpen: OpenRecord | undefined;
 }) {
-  const { groups, more } = useFirstCharges(charges);
+  const { groups, more } = useFirstCharges(charges, next);
   return (
     <>
       {groups.map((group) => (

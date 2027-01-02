@@ -110,7 +110,7 @@ mobile,reports/CostScreen.tsx,export the figures,OP-105,,Statement,Statement:onC
 mobile,reports/CostScreen.tsx,open money left out or with no rate,OP-083 OP-099 OP-117 OP-140,,Headline,Headline:onPress,readSiteRecords,ios unverified | android unverified
 mobile,reports/CostScreen.tsx,show every row,OP-083,,List,List:onPress,readSiteRecords,ios unverified | android unverified
 mobile,reports/CostScreen.tsx,open the charges behind a row,OP-083 OP-099,,OpenRow SpendRow Changes ChangeRow,OpenRow:onPress SpendRow:onPress Changes:onPress ChangeRow:onPress,readSiteRecords,ios unverified | android unverified
-mobile,reports/CostScreen.tsx,show the other dates' charges or every charge,OP-083 OP-099,,ChargesPage,ChargesPage:onPress,readSiteRecords,ios unverified | android unverified
+mobile,reports/CostScreen.tsx,show the other dates' charges or every charge,OP-083 OP-099,,ChargesPage ChargeList,ChargesPage:onPress ChargeList:onPress,readSiteRecords,ios unverified | android unverified
 mobile,reports/CostScreen.tsx,open a charge's record,OP-117 OP-140,,ChargeGroup,ChargeGroup:onPress,readSiteRecords,ios unverified | android unverified
 mobile,pm-compliance/PmExceptionSheet.tsx,write or withdraw coverage exception,OP-387 OP-388 OP-389,,PmExceptionSheet,PmExceptionSheet:onChangeText,roles Supervisor,ios unverified | android unverified
 mobile,pm-compliance/PmPageCards.tsx,show missed cycles,OP-390,,PmDueCard,PmDueCard:onPress,readSiteRecords,ios unverified | android unverified
