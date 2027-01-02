@@ -119,6 +119,7 @@ import {
   type ProgramComment,
   type ProgramWords,
   readCommentNow,
+  readCommentVersionWords,
   tells,
   trimWords,
   writeProgramComment,
@@ -1467,7 +1468,20 @@ async function commentView(
     confirmed && saved && !history ? saved : commentWordsOf(row.proposed);
   const base = edited && commentWordsOf(row.base);
   let before = edited?.words ?? null;
-  if (edited && (confirmed || edited.withdrawn)) before = history ? base : null;
+  if (edited && (confirmed || edited.withdrawn)) {
+    before = history ? base : null;
+    if (
+      history &&
+      withdrawal &&
+      confirmed &&
+      decision?.versions.comment !== undefined
+    )
+      before = await readCommentVersionWords(
+        db,
+        edited.id,
+        decision.versions.comment,
+      );
+  }
   const show = (words: ProgramWords | null) =>
     words && { value: words.body, names: [] };
   const words = saved ?? proposed;
@@ -4235,7 +4249,7 @@ export function createAgentProposalsService({
       },
       versions,
     };
-    // The database stamps an edit's confirm by its own clock, and refuses a late one.
+    // The database stamps an edit or withdrawal by its own clock, and refuses a late confirm.
     await tx.client.query("SAVEPOINT comment_confirm");
     try {
       await updateRecord(tx, "agent_proposal", row.id, {

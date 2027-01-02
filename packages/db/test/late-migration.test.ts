@@ -150,6 +150,7 @@ const DECISIONS = "0186_work_order_approval_decisions.sql";
 const ANSWERS = "0197_work_order_approval_answers.sql";
 const REQUESTS = "0210_requests_from_keys.sql";
 const COMMENT_WITHDRAWALS = "0274_review_outside_comment_withdrawals.sql";
+const WITHDRAWAL_CLOCK = "0275_withdrawal_confirmation_clock.sql";
 const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";
@@ -373,7 +374,9 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [
         ...files,
         ...PM_IMPORTS,
-        ...(files.includes(REQUESTS) ? [COMMENT_WITHDRAWALS] : []),
+        ...(files.includes(REQUESTS)
+          ? [COMMENT_WITHDRAWALS, WITHDRAWAL_CLOCK]
+          : []),
       ].sort(),
     })),
     {

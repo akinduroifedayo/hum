@@ -856,16 +856,23 @@ describe("an invented plant, exported and restored", () => {
       (
         await pool.query(
           `SELECT kind, status, pending, count(*)::int AS records FROM agent_proposal
-           WHERE confirm_reached_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 2`,
+           WHERE confirm_reached_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 2, 1`,
         )
       ).rows;
     const edit = { kind: "comment_edit", records: 1 };
     const saved = { ...edit, status: "confirmed", pending: null, records: 2 };
+    const withdrawal = {
+      kind: "comment_withdraw",
+      status: "confirmed",
+      pending: null,
+      records: 1,
+    };
     assert.deepEqual(await confirmed(h.pool), [
       saved,
+      withdrawal,
       { ...edit, status: "waiting", pending: "confirm" },
     ]);
-    assert.deepEqual(await confirmed(target.app), [saved]);
+    assert.deepEqual(await confirmed(target.app), [saved, withdrawal]);
     await disconnect(target.app);
   });
 

@@ -273,6 +273,7 @@ for (const [name, had] of [
       ...(had.length ? [] : [WORK_TIME]),
       FIXED_READING,
       "0274_review_outside_comment_withdrawals.sql",
+      "0275_withdrawal_confirmation_clock.sql",
     ]);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);
