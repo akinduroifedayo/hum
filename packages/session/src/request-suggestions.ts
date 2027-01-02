@@ -111,7 +111,8 @@ export function suggestionReader(
   ask: (id: string) => Promise<SuggestionAnswer>,
   changed: () => void,
 ): SuggestionReader {
-  const kept = new Map<string, RequestSuggestion | null>();
+  const kept = new Map<string, RequestSuggestion>();
+  const empty = new Map<string, number>();
   const reading = new Set<string>();
   let wanted: readonly string[] = [];
   let online = false;
@@ -119,8 +120,11 @@ export function suggestionReader(
   let checks = 0;
   let checking = false;
   let due = false;
+  let retry = 0;
 
-  const held = () => wanted.filter((id) => kept.get(id));
+  const held = () => wanted.filter((id) => kept.has(id));
+  const readAlready = (id: string) =>
+    kept.has(id) || empty.get(id) === retry || reading.has(id);
   const allow = (next: boolean) => {
     if (given === next) return;
     given = next;
@@ -129,24 +133,29 @@ export function suggestionReader(
   const fill = () => {
     // While they are withdrawn, one that is kept says when they are back.
     if (!online || checking || (!given && held().length > 0)) return;
-    const missing = wanted.filter((id) => !kept.has(id) && !reading.has(id));
+    const missing = wanted.filter((id) => !readAlready(id));
     const read = async () => {
       for (let id = missing.shift(); id; id = missing.shift()) {
         if (!online || checking || (!given && held().length > 0)) return;
-        if (!wanted.includes(id) || kept.has(id) || reading.has(id)) continue;
+        if (!wanted.includes(id) || readAlready(id)) continue;
         const asked = checks;
+        const attempt = retry;
         reading.add(id);
         const answer = await ask(id);
         reading.delete(id);
-        if (asked !== checks) {
+        if (asked !== checks || attempt !== retry) {
           // A newer check or connection superseded this read.
           fill();
           return;
         }
         // Read again with the next check.
         if (answer === "failed") return;
+        if (!answer.suggestion) {
+          empty.set(id, retry);
+          continue;
+        }
+        empty.delete(id);
         kept.set(id, answer.suggestion);
-        if (!answer.suggestion) continue;
         if (given) changed();
         else allow(true);
       }
@@ -160,11 +169,13 @@ export function suggestionReader(
       due = true;
       return;
     }
-    // An empty read may mean suggestions were off. Retry it on a fresh
-    // check, while keeping positive answers and sharing any pending reads.
-    for (const [id, suggestion] of kept) if (!suggestion) kept.delete(id);
-    if (held().length > 0) void look();
-    else fill();
+    if (held().length > 0) {
+      void look();
+    } else {
+      // Without a saved suggestion to check, try the empty reads again.
+      if (empty.size > 0) retry += 1;
+      fill();
+    }
   };
   const look = async () => {
     checking = true;
@@ -183,12 +194,15 @@ export function suggestionReader(
       wanted = [...wanted.filter((other) => other !== id), id];
     }
     checking = false;
+    // If suggestions went away, empty reads may become eligible when they return.
+    if (!now) retry += 1;
     allow(now);
     if (due) check();
     else fill();
   };
   const doubt = () => {
     checks += 1;
+    retry += 1;
     checking = false;
     allow(false);
   };

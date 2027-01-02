@@ -92,8 +92,13 @@ describe("suggestions an Admin may withdraw", () => {
       assert.deepEqual(on.asked(), ["a"]);
       on.reader[refresh]();
       assert.deepEqual(on.asked(), ["a"], "the pending read is shared");
+      await on.answer("off");
+      assert.deepEqual(
+        on.asked(),
+        ["a"],
+        "the newer refresh still needs a read",
+      );
       await on.answer("on");
-      if (refresh === "resume") await on.answer("on");
       assert.deepEqual(on.asked(), []);
       assert.equal(on.shown(), "a");
     });
@@ -113,6 +118,29 @@ describe("suggestions an Admin may withdraw", () => {
     );
     await on.answer("on");
     assert.equal(on.shown(), "a");
+  });
+
+  it("reuses empty reads while suggestions stay on and retries them after a withdrawal", async () => {
+    const on = screen();
+    on.reader.want(["a", "b"]);
+    on.reader.connect(true);
+    await on.answer("on");
+    await on.answer("off");
+
+    on.reader.check();
+    await on.answer("on");
+    assert.deepEqual(on.asked(), []);
+
+    on.reader.check();
+    await on.answer("off");
+    assert.equal(on.shown(), "");
+    assert.deepEqual(on.asked(), []);
+
+    on.reader.check();
+    await on.answer("on");
+    assert.deepEqual(on.asked(), ["b"]);
+    await on.answer("on");
+    assert.deepEqual(on.shown().split(",").sort(), ["a", "b"]);
   });
 
   it("takes them all away with one answer, and back with one", async () => {
