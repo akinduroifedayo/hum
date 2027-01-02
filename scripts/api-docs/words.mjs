@@ -560,7 +560,7 @@ export const AREAS = {
     "GET /api/sites/:siteId/meters/:id": { is: "One meter and its readings." },
     "POST /api/sites/:siteId/meters/:id/readings": {
       is: "Record a meter reading.",
-      more: "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. Any other field, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
+      more: "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. With a fixed reading credential, send `approval_id`, `event_id`, `value`, `recorded_at` and `signature` as documented in the fixed meter reading protocol. On any other path, an extra field, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
     },
     "GET /api/sites/:siteId/nameplate-reads/availability": {
       is: "Whether the site can read an asset's nameplate from a photo now.",

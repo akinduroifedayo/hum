@@ -35,6 +35,7 @@ interface Answer {
   when:
     | "always"
     | "under_grant"
+    | "under_signed_approval"
     | "otherwise"
     | "short_export"
     | "long_export"
@@ -54,6 +55,11 @@ interface Answer {
 
 type Change = "direct_write_ends" | "none" | "unsettled";
 
+const SIGNED_READING = {
+  when: "under_signed_approval",
+  status: 200,
+  result: "written",
+} as const;
 const WAITS = { status: 202, result: "waits_for_review" } as const;
 const REVIEWED: readonly Answer[] = [
   { when: "proposal_aware_client", ...WAITS },
@@ -171,11 +177,19 @@ export const ROUTE_PLANS: Record<AllowedWrite, RoutePlan> = {
     "propose_request",
     "new_request",
   ),
-  "POST /api/sites/:siteId/meters/:id/readings": granted(
-    ["OP-159"],
-    "propose_meter_reading",
-    "meter_reading",
-  ),
+  "POST /api/sites/:siteId/meters/:id/readings": {
+    ...granted(
+      ["OP-159", "OP-676"],
+      "propose_meter_reading submit_fixed_meter_reading",
+      "meter_reading",
+    ),
+    today: [
+      SIGNED_READING,
+      { when: "under_grant", status: 200, result: "written" },
+      { when: "otherwise", ...WAITS },
+    ],
+    after: [SIGNED_READING, ...REVIEWED],
+  },
   "POST /api/work-orders/:id/comments": granted(
     ["OP-135"],
     "propose_work_order_comment",
@@ -251,7 +265,8 @@ export type NoEffect =
   | "off_since_restore"
   | "person_access_ended"
   | "agent_access_ended"
-  | "webhook_account";
+  | "webhook_account"
+  | "signed_reading_required";
 
 /** What Hum holds about one program at the site. */
 export interface ProgramFacts {
@@ -265,7 +280,13 @@ export interface ProgramFacts {
   /** A restore switched it off and no new key has been issued since. */
   off_since_restore: boolean;
   grants: readonly GrantAction[];
-  keys: readonly { id: string; live: boolean; last_used_at: Date | null }[];
+  fixed_reading_enrolled?: boolean;
+  keys: readonly {
+    id: string;
+    live: boolean;
+    last_used_at: Date | null;
+    fixed_reading_only?: boolean;
+  }[];
   /** Sends for a machine feed here: one that is there at all, and one that is on. */
   feed: { there: boolean; on: boolean };
   /** Writes the audit trail holds at this site, by the grants each one used together. */
@@ -283,8 +304,9 @@ function keyRefused(p: ProgramFacts): NoEffect[] {
   if (p.kind === "webhook") reasons.push("webhook_account");
   if (p.access_ended) reasons.push("agent_access_ended");
   if (p.person_access_ended) reasons.push("person_access_ended");
-  if (!p.keys.some((k) => k.live)) {
-    reasons.push(p.keys.length > 0 ? "key_revoked" : "key_missing");
+  const legacyKeys = p.keys.filter((k) => !k.fixed_reading_only);
+  if (!legacyKeys.some((k) => k.live)) {
+    reasons.push(legacyKeys.length > 0 ? "key_revoked" : "key_missing");
     if (p.off_since_restore) reasons.push("off_since_restore");
   }
   return reasons;
@@ -361,6 +383,8 @@ export function outsideWritePreview(
   const grants = programs.flatMap((p) =>
     p.grants.map((action) => {
       const reasons = noEffect(p, agentHolds(p.held, grantNeeds(action)));
+      if (action === "recordMeterReading" && p.fixed_reading_enrolled)
+        reasons.push("signed_reading_required");
       const used = p.written.filter((w) => w.actions.includes(action));
       const counted = checks.filter((c) =>
         (c.grants as readonly GrantAction[]).includes(action),
@@ -422,9 +446,10 @@ export function outsideWritePreview(
         agent: p.id,
         kind: p.kind,
         origin: "uncertain",
-        affected: changes.length > 0,
-        changes,
-        unsettled: open,
+        affected: !k.fixed_reading_only && changes.length > 0,
+        changes: k.fixed_reading_only ? [] : changes,
+        unsettled: k.fixed_reading_only ? [] : open,
+        ...(k.fixed_reading_only ? { fixed_reading_only: true } : {}),
         last_used_at: k.last_used_at?.toISOString() ?? null,
       }));
   });
@@ -560,6 +585,8 @@ async function programsAt(
             a.read_only_at IS NOT NULL AS read_only,
             EXISTS (SELECT 1 FROM restore_off o WHERE o.kind = 'agent'
                     AND o.record_id = a.id AND o.settled_at IS NULL) AS off_since_restore,
+            EXISTS (SELECT 1 FROM fixed_reading_approval v WHERE v.agent_id = a.id AND v.site_id = s.id)
+              AS fixed_reading_enrolled,
             ARRAY(SELECT g.action FROM agent_grant g
                   WHERE g.agent_id = a.id AND g.site_id = s.id AND g.deleted_at IS NULL) AS grants,
             EXISTS (SELECT 1 FROM machine_feed m WHERE m.sender_id = a.id
@@ -595,8 +622,9 @@ async function programsAt(
     id: string;
     live: boolean;
     last_used_at: Date | null;
+    fixed_reading_only: boolean;
   }>(
-    `SELECT agent_id, id, revoked_at IS NULL AND deleted_at IS NULL AS live, last_used_at
+    `SELECT agent_id, id, revoked_at IS NULL AND deleted_at IS NULL AS live, last_used_at, fixed_reading_only
      FROM agent_key WHERE agent_id = ANY($1::uuid[]) ORDER BY created_at, id`,
     [ids],
   );

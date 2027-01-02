@@ -164,6 +164,7 @@ import { workOrderCreateAction } from "./checklists.ts";
 import { holdUndo, releaseUndo, undoLeft, undoWindow } from "./conflicts.ts";
 import { canOpenDocument } from "./documents.ts";
 import { emitEvent } from "./events.ts";
+import { hasFixedReadingApproval } from "./fixed-readings.ts";
 import { shapeKeyError } from "./key-errors.ts";
 import { answerOnce, type SavedAnswer, savedJson } from "./key-requests.ts";
 import {
@@ -3635,12 +3636,13 @@ export function createAgentProposalsService({
       );
       if (source) return source;
       const values = readingValues(reading);
-      const granted = await liveGrants(
+      const granted = (await hasFixedReadingApproval(
         tx.client,
         caller.agentId,
         siteId,
-        "meter_reading",
-      );
+      ))
+        ? []
+        : await liveGrants(tx.client, caller.agentId, siteId, "meter_reading");
       if (granted.length > 0) {
         const done = await underGrant(tx, granted, () => record(tx));
         if ("error" in done) return done;
