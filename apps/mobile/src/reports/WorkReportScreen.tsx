@@ -619,7 +619,7 @@ function WorkHeadline({
         accessibilityRole="header"
         // Only a new answer is said by itself, not whose the old one is.
         accessibilityLiveRegion={old ? "none" : "polite"}
-        accessibilityLabel={old ? spokenFor(headline, old) : undefined}
+        accessibilityLabel={spokenText(spokenFor(headline, old))}
       >
         {headline}
       </HumText>

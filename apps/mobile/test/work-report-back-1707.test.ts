@@ -137,6 +137,7 @@ async function phone(platform: "ios" | "android") {
           setWorkOrderOpen,
           workOrderOpen: shell.open,
           backlogOpen: false,
+          countedWork: null,
           overReports: shell.open !== null && !orderRemoved,
           feedOpened: () => {},
         };
