@@ -9,11 +9,11 @@ import {
   type RequestMatch,
   type RequestSuggestion,
   requestSuggestionOf,
-  urgencySuggestionOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import { type AiGateway, aiPeriod, stillUsable } from "./ai.ts";
+import type { AiGateway } from "./ai.ts";
+import { requestUrgencyGateway } from "./request-urgency-gateway.ts";
 
 type Db = Pool | PoolClient;
 
@@ -32,7 +32,6 @@ interface Compare {
   context: string;
 }
 
-const feature = "triage_suggestions";
 const duplicateReasonKeys = {
   asset: "server.request-suggestions.duplicateReason.asset",
   location: "server.request-suggestions.duplicateReason.location",
@@ -198,6 +197,7 @@ export function createRequestSuggestions({
   pool: Pool;
   gateway: AiGateway;
 }) {
+  const classifier = requestUrgencyGateway(gateway);
   const inFlight = new Map<
     string,
     Promise<{ suggestion: RequestSuggestion | null }>
@@ -211,7 +211,7 @@ export function createRequestSuggestions({
     if (!visible.rowCount) return { error: "not_found" as const };
     if (!mayDo(await rolesAt(pool, person, site), "triageRequests"))
       return { error: "role_refused" as const };
-    return (await gateway.ready(site, feature)) ? null : { suggestion: null };
+    return (await classifier.ready(site)) ? null : { suggestion: null };
   }
   return {
     async read(person: string, site: string, id: string) {
@@ -222,7 +222,7 @@ export function createRequestSuggestions({
       const kept = await proposalOf(pool, site, source);
       if (kept) return kept;
       // One from before AI was switched off comes to nothing: don't wait on it.
-      const period = await aiPeriod(pool, site, [feature]);
+      const period = await classifier.period(pool, site);
       const key = `${site}/${id}/${source.version}/${period}`;
       let job = inFlight.get(key);
       if (!job) {
@@ -241,22 +241,14 @@ export function createRequestSuggestions({
   };
 
   async function generate(site: string, source: SourceRequest) {
-    const answers = await Promise.all([
-      gateway.send(site, feature, {
-        request_text: source.description,
-        place: [source.asset, source.location].filter(
-          (value): value is string => value !== null,
-        ),
-      }),
+    const [answer, duplicate] = await Promise.all([
+      classifier.classify(site, source),
       duplicates(pool, site, source),
     ]);
-    const [answer, duplicate] = answers;
-    if (!answer.sent || answer.status < 200 || answer.status >= 300)
-      return { suggestion: null };
-    const urgency = urgencySuggestionOf(answer.body);
+    if (!answer) return { suggestion: null };
+    const { urgency } = answer;
     return withActor(pool, "system:ai", async (tx) => {
-      if (!(await stillUsable(answer, tx.client)).sent)
-        return { suggestion: null };
+      if (!(await answer.stillUsable(tx.client))) return { suggestion: null };
       const current = await sourceOf(tx.client, site, source.id);
       if (!isDeepStrictEqual(source, current)) return { suggestion: null };
       await tx.client.query(
