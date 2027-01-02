@@ -2,7 +2,7 @@
 // Backlog page's own read of the same filters. No model is called.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, it } from "node:test";
+import { after, afterEach, before, beforeEach, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AskAnswer,
@@ -26,7 +26,11 @@ import {
 } from "@hum/session";
 import { createAiGateway, parseAiConfig } from "../src/ai.ts";
 import { createAskService } from "../src/ask.ts";
-import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  readyToSchedule,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 const { inspect, clear } = askSelectionQuestions;
 const ZONE = "America/Chicago";
@@ -68,6 +72,9 @@ beforeEach(() => {
   sent = 0;
 });
 // Nothing here may reach a provider.
+afterEach(() => {
+  assert.equal(sent, 0);
+});
 after(async () => {
   assert.equal(sent, 0);
   await h?.close();
@@ -639,4 +646,213 @@ it("rebuilds live drilldowns after edits and leaves the manual reference usable 
     ids((await ask("Viewer", site, scope, inspect)).jobs.orders),
     [everyWay, leadOnly].sort(),
   );
+});
+
+it("carries a difficult combined selection through period inspection, Backlog exclusions, explicit clear and a subsequent answer", async () => {
+  const { site, filters, line3, nobody, otherPriority } = await difficult(
+    "Example Combined Clear",
+  );
+  // Work orders Backlog itself leaves out: In progress, fully scheduled (day + shift), Cancelled.
+  const excludedInProgress = await withActor(
+    h.appPool,
+    person("Lead"),
+    async (tx) => {
+      const id = randomUUID();
+      await createRecord(tx, "work_order", {
+        id,
+        site_id: site,
+        asset_id: line3.asset,
+        title: "Unplanned breakdown in progress",
+        work_type: "breakdown",
+        urgency: "normal",
+        priority: 3,
+        unplanned: true,
+        status: "in_progress",
+        lead_id: person("Lead"),
+        target_from: "2026-12-01T00:00:00Z",
+        finish_by: "2026-12-31T00:00:00Z",
+      });
+      return id;
+    },
+  );
+  const excludedScheduled = await makeOrder(site, line3.asset, {
+    lead_id: person("Lead"),
+  });
+  await change("work_order", excludedScheduled, { status: "planned" });
+  await readyToSchedule(h.appPool, person("Planner"), excludedScheduled);
+  await change("work_order", excludedScheduled, { status: "scheduled" });
+  const excludedCancelled = await makeOrder(site, line3.asset, {
+    lead_id: person("Lead"),
+  });
+  await change("work_order", excludedCancelled, { status: "cancelled" });
+  // Planned work stays in Backlog alongside approved work.
+  const plannedOrder = await makeOrder(site, line3.asset, {
+    lead_id: person("Lead"),
+    estimated_hours: 1,
+    planned_headcount: 1,
+  });
+  await change("work_order", plannedOrder, { status: "planned" });
+
+  const beforeSnap = await ask("Planner", site, scopeOf(filters), inspect);
+  const from = beforeSnap.ready.as_of;
+  await change("work_order", nobody, { lead_id: person("Lead") });
+  const afterSnap = await ask("Planner", site, scopeOf(filters), inspect);
+  const to = afterSnap.ready.as_of;
+  // A later job added after `to` must not change the fixed-period answers.
+  const afterPeriod = await makeOrder(site, line3.asset, {
+    lead_id: person("Lead"),
+    priority: 1,
+  });
+
+  const selected = askBacklogScope(
+    {
+      ...openingBacklogView,
+      filters: { ...openingBacklogView.filters, ...filters },
+    },
+    { from, to },
+  );
+  const inspected = await ask("Planner", site, selected, inspect);
+  const pageTo = await manual("Planner", site, filters, to);
+  const pageFrom = await manual("Planner", site, filters, from);
+
+  assert.equal(pageTo.all.length, 7);
+  assert.equal(pageFrom.shown.length, 4);
+  assert.equal(pageTo.shown.length, 5);
+  assert.deepEqual(ids(inspected.jobs.orders), ids(pageTo.shown));
+  assert.ok(ids(inspected.jobs.orders).includes(plannedOrder));
+  for (const out of [
+    excludedInProgress,
+    excludedScheduled,
+    excludedCancelled,
+    afterPeriod,
+  ]) {
+    assert.ok(!ids(inspected.jobs.orders).includes(out));
+    assert.ok(!ids(pageTo.all).includes(out));
+  }
+  assert.deepEqual(inspected.jobs.before, {
+    as_of: from,
+    count: pageFrom.shown.length,
+  });
+  assert.deepEqual(inspected.jobs.selection, {
+    filters: [
+      { field: "location", name: "Line 3" },
+      { field: "priority", name: "P3" },
+      { field: "assignee", name: "Sample Lead" },
+    ],
+    total: 7,
+    dated: true,
+    cleared: false,
+  });
+  assert.match(inspected.said, /Later changes don’t show/);
+  assert.match(inspected.said, /2 more work orders in Backlog/);
+  assert.match(inspected.said, /Scheduled with a day and shift/);
+
+  // Inside the P3 selection, asking for P1 returns 0.
+  const insideP1 = await reply("Planner", site, {
+    scope: selected,
+    access: inspected.ready.access,
+    questions: [inspect, "show P1"],
+  });
+  assert.equal(insideP1.state, "ready");
+  assert.equal(insideP1.answers[1]?.kind, "jobs");
+  assert.deepEqual(insideP1.answers[1].orders, []);
+
+  // Explicit clear drops filters, preserves from/to and access stamp, and widens subsequent answers.
+  const cleared = askClearedScope(selected, clear);
+  assert.deepEqual(cleared, askBacklogScope(openingBacklogView, { from, to }));
+  assert.ok(cleared);
+  const afterClear = await reply("Planner", site, {
+    scope: cleared,
+    access: inspected.ready.access,
+    questions: [clear, "show P1"],
+  });
+  assert.equal(afterClear.state, "ready");
+  assert.deepEqual(afterClear.names, []);
+  assert.equal(afterClear.as_of, to);
+
+  const [clearAnswer, followUpP1] = afterClear.answers;
+  assert.ok(clearAnswer?.kind === "jobs");
+  assert.deepEqual(ids(clearAnswer.orders), ids(pageTo.all));
+  assert.deepEqual(clearAnswer.before, {
+    as_of: from,
+    count: pageFrom.all.length,
+  });
+  assert.deepEqual(clearAnswer.selection, {
+    filters: [],
+    total: 7,
+    dated: true,
+    cleared: true,
+  });
+  const clearText = askAnswerText(clearAnswer, afterClear.as_of, ZONE);
+  assert.match(clearText, /No filters are on in this conversation/);
+  assert.match(clearText, /doesn’t change the filters on the page/);
+  assert.match(clearText, /Later changes don’t show/);
+  assert.ok(clearText.includes("\n"));
+
+  assert.ok(followUpP1?.kind === "jobs");
+  const manualP1 = await manual("Planner", site, { priority: "1" }, to);
+  assert.deepEqual(ids(followUpP1.orders), [otherPriority]);
+  assert.deepEqual(ids(followUpP1.orders), ids(manualP1.shown));
+});
+
+it("handles non-English site records and refuses non-English selection wordings", async () => {
+  const site = (await h.createSite("Planta Solvarena", [])).id;
+  const { locationId, assetId } = await withActor(
+    h.appPool,
+    h.admin,
+    async (tx) => {
+      await createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person("Planner"),
+        roles: ["Planner"],
+      });
+      const loc = await createRecord(tx, "location", {
+        site_id: site,
+        name: "Nave de envasado",
+      });
+      const asset = await createRecord(tx, "asset", {
+        site_id: site,
+        location_id: loc.id,
+        name: "Bomba de alimentación BP-12",
+      });
+      return { locationId: loc.id as string, assetId: asset.id as string };
+    },
+  );
+  const jobId = await makeOrder(site, assetId, {
+    title: "Reemplazar sello de presión",
+    lead_id: person("Planner"),
+    priority: 3,
+  });
+  await makeOrder(site, assetId, {
+    title: "Revisar válvula",
+    priority: 1,
+    estimated_hours: 1,
+    planned_headcount: 1,
+  });
+  const filters = {
+    location: locationId,
+    priority: "3",
+    assignee: person("Planner"),
+  };
+  const { ready, jobs, said } = await ask(
+    "Planner",
+    site,
+    scopeOf(filters),
+    inspect,
+  );
+  const page = await manual("Planner", site, filters, ready.as_of);
+  assert.deepEqual(ids(jobs.orders), [jobId]);
+  assert.deepEqual(ids(jobs.orders), ids(page.shown));
+  assert.equal(jobs.selection?.total, page.all.length);
+  assert.match(said, /Nave de envasado/);
+
+  const spanish = await reply("Planner", site, {
+    scope: scopeOf(filters),
+    questions: ["¿Qué está seleccionado?", "Borrar los filtros"],
+  });
+  assert.equal(spanish.state, "ready");
+  assert.deepEqual(spanish.answers, [
+    { kind: "unsupported" },
+    { kind: "unsupported" },
+  ]);
 });
