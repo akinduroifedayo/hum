@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { setTimeout as after } from "node:timers/promises";
+import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
-import { openingBacklogView } from "@hum/session";
+import { openingBacklogView, timeSheet } from "@hum/session";
 import * as movement from "@hum/session/work-movement";
 import * as report from "@hum/session/work-report";
 import * as reportWords from "@hum/session/work-report-words";
@@ -12,6 +13,7 @@ import * as plot from "../src/reports/work-report-plot.ts";
 import * as storeOf from "../src/reports/work-report-store.ts";
 import { createBackStack } from "../src/shell/back.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
+import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
 import type { WorkOrderOpen } from "../src/work-orders/WorkOrdersScreen";
 import { type Look, platforms } from "./draw-part.ts";
@@ -81,8 +83,29 @@ const site = {
   timeZone: ZONE,
   personId: "me",
   guest: false,
-  timeSheetOf: () => null,
+  timeSheetOf: (_id: string, now: string) => timeSheet([], [], now),
 };
+/** The same site, with this person's own timer running on one job. */
+const timing = (n: number) => ({
+  ...site,
+  timeSheetOf: (id: string, now: string) =>
+    timeSheet(
+      id === jobId(n)
+        ? [
+            {
+              id: "t1",
+              work_order_id: id,
+              person_id: "me",
+              kind: "start",
+              started_at: "2026-12-29T12:00:00Z",
+              ended_at: null,
+            } as Parameters<typeof timeSheet>[0][number],
+          ]
+        : [],
+      [],
+      now,
+    ),
+});
 
 async function phone(look: Look = {}) {
   const work = phoneWork();
@@ -128,11 +151,11 @@ async function phone(look: Look = {}) {
       ...plot,
       ...list,
       ...storeOf,
+      formatPhoneDuration,
       sessionText,
       workOrderCopy,
       useBack,
       useClock: () => Date.parse(AS_OF),
-      runningJobOf: () => null,
       AccessibilityInfo: {
         sendAccessibilityEvent: (node: { host?: string }) => focused.push(node),
         announceForAccessibility: () => {},
@@ -410,4 +433,90 @@ describe("Back from a Right now count", () => {
     assert.ok(!titled(without, "Search work"));
     assert.ok(titled(without, "Late, 13"), "the report is still there");
   });
+});
+
+describe("your running job on a counted page", () => {
+  const running = (drawn: Drawn) =>
+    drawn.parts.flatMap(({ props }) =>
+      typeof props.label === "string" &&
+      props.label.startsWith(`${t("mobile.work-orders.list.running")}, `)
+        ? [props.label]
+        : [],
+    );
+  const jobs = (drawn: Drawn) =>
+    drawn.parts.flatMap(
+      ({ props }) => /\bJob \d/.exec(String(props.label ?? ""))?.[0] ?? [],
+    );
+  const opened = async (row: string, n: number, filters = ASSET) => {
+    const at = await phone();
+    at.shell.orders = timing(n);
+    at.work.store.choose({ filters });
+    const figures = (await at.show()).parts.find(
+      ({ props }) =>
+        typeof props.label === "string" &&
+        props.label.startsWith(row) &&
+        props.onPress,
+    );
+    assert.ok(figures, row);
+    (figures.props.onPress as () => void)();
+    return at;
+  };
+
+  for (const row of ["Unfinished", "Late", "On hold", "Waiting for sign-off"])
+    it(`shows none from outside ${row}`, async () => {
+      const drawn = await (await opened(row, 4)).show();
+      assert.ok(jobs(drawn).length > 0, "the page lists its own jobs");
+      assert.deepEqual(running(drawn), []);
+      assert.ok(!jobs(drawn).includes("Job 4"), "nothing opens it");
+    });
+
+  for (const row of ["Unfinished", "Late"])
+    it(`keeps one that ${row} lists`, async () => {
+      const at = await opened(row, 1);
+      const [card] = running(await at.show());
+      assert.match(card ?? "", /Job 1/);
+      press(await at.show(), card ?? "");
+      assert.equal((at.shell.open as { id?: string } | null)?.id, jobId(1));
+    });
+
+  it("brings it in once the filter that left it out is off", async () => {
+    const at = await opened("Late", 4);
+    press(await at.show(), "Remove Asset: Filler 2");
+    assert.match(running(await at.show())[0] ?? "", /Job 4/);
+    press(await at.show(), "Remove Late");
+    assert.match(running(await at.show())[0] ?? "", /Job 4/);
+  });
+
+  for (const [name, visit] of [
+    ["the Work tab", null],
+    ["a visit to the Work tab", { choice: list.completeWork }],
+  ] as const)
+    it(`is there on ${name}, whatever is listed`, async () => {
+      const draw = at(
+        "work-orders/WorkOrderList.tsx",
+        "WorkOrderList",
+        {},
+        {
+          ...list,
+          formatPhoneDuration,
+          workOrderCopy,
+          useBack: () => {},
+          useClock: () => Date.parse(AS_OF),
+        },
+      );
+      const props = {
+        titled: true,
+        data: timing(4),
+        loaded: true,
+        offline: false,
+        failure: null,
+        add: null,
+        visit,
+        onOpen: () => {},
+      };
+      const drawn = draw(props);
+      assert.match(running(drawn)[0] ?? "", /Job 4/);
+      press(drawn, "History, 0");
+      assert.match(running(draw(props))[0] ?? "", /Job 4/);
+    });
 });

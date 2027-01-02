@@ -17,7 +17,7 @@ export function CountedWorkPage({
   ...list
 }: Omit<
   ComponentProps<typeof WorkOrderList>,
-  "titled" | "visit" | "searchTakesBack"
+  "titled" | "visit" | "searchTakesBack" | "listedOnly"
 > & {
   visit: { choice: ListChoice };
   /** A job or the week is over it. */
@@ -40,6 +40,7 @@ export function CountedWorkPage({
             titled={false}
             visit={visit}
             searchTakesBack
+            listedOnly
           />
         </View>
       </PushedPage>

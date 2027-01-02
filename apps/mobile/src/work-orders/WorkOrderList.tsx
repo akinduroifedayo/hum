@@ -351,6 +351,7 @@ export function WorkOrderList({
   add,
   visit = null,
   searchTakesBack = false,
+  listedOnly = false,
   onOpen,
   onOpenWeek,
 }: {
@@ -372,6 +373,8 @@ export function WorkOrderList({
   visit?: { siteId?: string; choice?: ListChoice } | null;
   /** On a page of its own, Android Back closes an open search first. */
   searchTakesBack?: boolean;
+  /** Under a count, your running job shows only if the list has it. */
+  listedOnly?: boolean;
   onOpen: (id: string) => void;
   onOpenWeek?: () => void;
 }) {
@@ -400,8 +403,10 @@ export function WorkOrderList({
   const on = activeFilters(choice);
   const query = choice.query.trim();
   const narrowed = isNarrowed(choice);
-  const running = runningJobOf(data.orders, data.personId, (id) =>
-    data.timeSheetOf(id, new Date(now).toISOString()),
+  const running = runningJobOf(
+    listedOnly ? list.rows : data.orders,
+    data.personId,
+    (id) => data.timeSheetOf(id, new Date(now).toISOString()),
   );
   const checklist = running ? data.checklist?.read(running.order) : undefined;
   const step =
