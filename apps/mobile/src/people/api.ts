@@ -14,6 +14,7 @@ import {
   type RoleChange,
   type RoleChangeAnswer,
 } from "@hum/session";
+import { phoneAgentWritesHeaders } from "../agent-proposals/api.ts";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
 export type PeopleAnswer<T> = Answer<T, PeopleError>;
@@ -79,6 +80,10 @@ export function peopleApi(
   options: ApiOptions = {},
 ): PeopleApi {
   const call = apiCaller(baseUrl, parsePeopleError, options);
+  const list = apiCaller(baseUrl, parsePeopleError, {
+    ...options,
+    headers: { ...options.headers, ...phoneAgentWritesHeaders },
+  });
   const person = (id: string, action = "") =>
     `/api/people/${encodeURIComponent(id)}${action}`;
   const at = (siteId: string) => `?site=${encodeURIComponent(siteId)}`;
@@ -89,7 +94,7 @@ export function peopleApi(
   ) => call(path, { method: "POST", secret: true, token, body }, parse);
   return {
     list: (siteId) =>
-      call(
+      list(
         `/api/people${at(siteId)}&include=not_invited`,
         { method: "GET", secret: true, token },
         parsePeopleList,

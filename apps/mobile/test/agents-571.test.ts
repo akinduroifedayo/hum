@@ -454,6 +454,11 @@ describe("agents API client (#571)", () => {
     assert.equal(calls[0]?.init.method, "GET");
     assert.equal(calls[1]?.url, `${SERVER}/api/agents/a-1/keys/k-1/revoke`);
     assert.equal(calls[1]?.init.method, "POST");
+    for (const { init } of calls)
+      assert.equal(
+        new Headers(init.headers).get("x-hum-agent-writes"),
+        "meter_reading,comment,comment_edit,comment_withdraw,status_move,request_create",
+      );
   });
 });
 

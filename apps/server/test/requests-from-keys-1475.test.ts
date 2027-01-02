@@ -1184,6 +1184,7 @@ describe("requests from a key (#1475)", () => {
   it("reviews granted request intake after site opt-in, through REST and MCP (#1806)", async (t) => {
     await addProgram("Intake Robot", ["Planner"]);
     assert.equal((await grant("Intake Robot", "triageRequests")).status, 200);
+    assert.equal((await grant("Intake Robot")).status, 200);
     await addProgram("South Intake", ["Technician"], "integration", south);
     assert.equal(
       (await grant("South Intake", "sendAppRequest", true, south)).status,
@@ -1206,18 +1207,18 @@ describe("requests from a key (#1475)", () => {
     };
     const legacyPath = `/api/requests/${legacyRequest}/decision`;
     const agentPath = `/api/agents/${programs.get("Intake Robot")}`;
-    const readGrant = async () => {
-      const result = await call({ ...ada, ...NEW_CLIENT }, "GET", agentPath);
+    const readGrant = async (headers = NEW_CLIENT) => {
+      const result = await call({ ...ada, ...headers }, "GET", agentPath);
       assert.equal(result.status, 200);
       return listAt(result.body, "grants").find(
         (site) => at(site, "site_id") === north,
       );
     };
-    const readCount = async () => {
+    const readCount = async (headers = NEW_CLIENT) => {
       const result = await call(
-        { ...ada, ...NEW_CLIENT },
+        { ...ada, ...headers },
         "GET",
-        `/api/people?site=${north}`,
+        `/api/people?site=${north}&include=not_invited`,
       );
       assert.equal(result.status, 200);
       return listAt(result.body, "agents").find(
@@ -1238,16 +1239,20 @@ describe("requests from a key (#1475)", () => {
       ]);
       return parseAgentProposalDetail(result.body);
     };
+    const configuredGrants = (site: unknown) =>
+      listAt(site, "grants").map((grant) => at(grant, "action"));
     const legacyGrant = await readGrant();
-    assert.deepEqual(
-      listAt(legacyGrant, "grants").map((grant) => at(grant, "action")),
-      ["triageRequests"],
-    );
+    assert.deepEqual(configuredGrants(legacyGrant), [
+      "sendAppRequest",
+      "triageRequests",
+    ]);
+    assert.deepEqual(configuredGrants(await readGrant({})), ["triageRequests"]);
     assert.equal(
       Object.hasOwn(legacyGrant as object, "reviewed_actions"),
       false,
     );
-    assert.equal(at(await readCount(), "grant_count"), 1);
+    assert.equal(at(await readCount(), "grant_count"), 2);
+    assert.equal(at(await readCount({}), "grant_count"), 1);
     const legacyApproval = await call(planner, "POST", legacyPath, {
       kind: "approve",
       title: "Inspect guide roller",
@@ -1256,7 +1261,7 @@ describe("requests from a key (#1475)", () => {
     });
     assert.equal(legacyApproval.status, 202);
     const legacyProposal = proposalId(legacyApproval);
-    assert.equal((await readRail(legacyProposal)).effective_grant_count, 1);
+    assert.equal((await readRail(legacyProposal)).effective_grant_count, 2);
     const noGrant = await propose("Line Watch");
     assert.equal((await readRail(noGrant, "Tess")).effective_grant_count, 0);
     const pause = (on: boolean) =>
@@ -1282,8 +1287,14 @@ describe("requests from a key (#1475)", () => {
         listAt(reviewedGrant, "reviewed_actions").includes("triageRequests"),
       );
       const reviewedCount = await readCount();
-      assert.equal(at(reviewedCount, "grant_count"), 1);
+      assert.equal(at(reviewedCount, "grant_count"), 2);
       assert.equal(at(reviewedCount, "effective_grant_count"), 0);
+      const olderCount = await readCount({});
+      assert.equal(at(olderCount, "grant_count"), 1);
+      assert.equal(at(olderCount, "effective_grant_count"), 0);
+      assert.deepEqual(configuredGrants(await readGrant({})), [
+        "triageRequests",
+      ]);
       const restricted = await call(
         { ...as("Priya"), ...NEW_CLIENT },
         "GET",

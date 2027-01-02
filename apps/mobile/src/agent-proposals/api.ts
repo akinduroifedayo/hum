@@ -34,6 +34,9 @@ export const phoneAgentWrites: readonly LaterWrite[] = [
   "status_move",
   "request_create",
 ];
+export const phoneAgentWritesHeaders = {
+  [AGENT_WRITES_HEADER]: phoneAgentWrites.join(","),
+};
 
 export type ProposalsAnswer<T> = Answer<T, AgentProposalError>;
 
@@ -112,7 +115,7 @@ export function agentProposalsApi(
 ): AgentProposalsApi {
   const reads = {
     ...options,
-    headers: { [AGENT_WRITES_HEADER]: phoneAgentWrites.join(",") },
+    headers: { ...options.headers, ...phoneAgentWritesHeaders },
   };
   const call = apiCaller(baseUrl, parseAgentProposalError, reads);
   // Reads one field, showing nothing of the approval, so Hum takes it for no look at it.
