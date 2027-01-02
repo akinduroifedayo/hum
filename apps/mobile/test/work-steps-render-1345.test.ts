@@ -261,6 +261,7 @@ describe("the checklist", () => {
   const kit = {
     ...checklist,
     words: checklistCopy,
+    PrimaryButton: host("Press"),
     closeOutCopy,
     findingRefusal,
     refusalWhy,
@@ -307,6 +308,8 @@ describe("the checklist", () => {
   ];
   const shared = () => ({
     checklist: list(),
+    timeZone: "America/Chicago",
+    nameOf: (id: string) => (id === me.id ? me.name : null),
     order,
     orders: jobs,
     assetCode: null,
@@ -334,6 +337,10 @@ describe("the checklist", () => {
       syncFailed: false,
       retry: () => {},
       hasInboxItem: () => false,
+      heldRecheck: () => undefined,
+      canReadAgain: () => true,
+      canWaive: false,
+      recheck: () => assert.fail("Unexpected recheck write"),
     },
   });
   /** The section kept on screen: `draw` shows it over what the store holds. */
@@ -350,7 +357,6 @@ describe("the checklist", () => {
           ...shared(),
           assigned: true,
           connection: "online",
-          timeZone: "America/Chicago",
           personName: me.name,
           target: {},
           onGroupLayout: () => {},
@@ -1132,6 +1138,15 @@ describe("the checklist", () => {
       ],
       [
         `${checklistCopy.required} · ${limits} · ${routeRunCopy.savedAndFlagged}`,
+        colors.textSecondary,
+      ],
+      [
+        `${me.name} · ${session.siteDayTime(when, "America/Chicago")}`,
+        colors.textSecondary,
+      ],
+      [session.recheckWords.action, colors.amberText],
+      [
+        session.recheckWords.responsible(session.recheckWords.unassigned),
         colors.textSecondary,
       ],
     ]);
