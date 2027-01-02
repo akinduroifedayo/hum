@@ -16,6 +16,7 @@ import {
   tenThousandths,
 } from "@hum/session";
 import {
+  costCharges,
   costPage,
   costPageFile,
   openingCostPlace,
@@ -1217,6 +1218,69 @@ test("work with no rate is in the currency of its own day, and a tie goes to the
     "own 40.00",
     "own 50.00",
   ]);
+});
+
+test("a part with no price stays one after the site changes its currency, and hours stay secret", async (t) => {
+  const p = await pricedFourWays(t); // EUR
+  const today = dayIn(p.zone, new Date());
+  const at = todayAt();
+  const coupling = await p.part("Example Coupling", null);
+  const seal = await p.part("Example Seal", 10);
+  await p.issue(coupling.bin, 1, { work_order_id: p.job });
+  await p.issue(seal.bin, 2, { work_order_id: p.job }); // EUR 20
+  const fan = await p.asset("Example Fan");
+  await p.issue(coupling.bin, 1, { asset_id: fan, reason: "Bench swap" });
+  await p.work(at(1)); // no rate
+  await p.useCurrency("USD");
+  await p.spend(p.job, "7.00"); // USD 7
+
+  const read = async (who: "admin" | "manager" | "supervisor") =>
+    parseCostPageAnswer(
+      await p.api(who, "GET", `${p.at}/cost-report?from=${today}&to=${today}`),
+    );
+  for (const who of ["admin", "manager", "supervisor"] as const) {
+    const answer = await read(who);
+    const posted = answer.current.postings.filter(
+      ({ name }) => name === "Example Coupling",
+    );
+    assert.deepEqual(
+      posted.map(({ amount, currency, no_cost }) => [
+        Number(amount),
+        currency,
+        no_cost,
+      ]),
+      [
+        [0, "EUR", true],
+        [0, "EUR", true],
+      ],
+      who,
+    );
+    const view = costPage(answer, openingCostPlace);
+    assert.equal(view.total, "$7");
+    assert.equal(view.title, "What maintenance cost, known so far");
+    assert.deepEqual(
+      view.leftOut.map(({ text }) => text),
+      ["€20 Example Seal is not in this total."],
+    );
+    assert.ok(
+      view.missing.some(({ text }) => text === "2 part charges have no price"),
+    );
+    assert.equal(
+      view.assets.find(({ name }) => name.endsWith("Example Fan"))?.gap,
+      "1 part",
+    );
+    const said = JSON.stringify([
+      view,
+      costPageFile(answer, openingCostPlace),
+      costCharges(answer, openingCostPlace, { by: "all" }),
+      costCharges(answer, openingCostPlace, { by: "asset", key: fan }),
+    ]);
+    assert.doesNotMatch(said, /€\s?0(?![\d.]*[1-9])/, who);
+    // Only an Admin may know that this work has no rate.
+    const hint = /Example Spend Worker|Example Known Guest|hours? |no rate/i;
+    if (who === "admin") assert.match(said, hint);
+    else assert.doesNotMatch(JSON.stringify(answer) + said, hint, who);
+  }
 });
 
 test("the Cost page, a Home pin and a saved report with its files all name that currency", async (t) => {

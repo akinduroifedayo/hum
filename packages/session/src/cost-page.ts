@@ -836,7 +836,9 @@ export function costPage(
   const total = sum(now.own);
   const unpriced = now.own.filter((row) => row.no_cost);
   const known = unpriced.length > 0;
-  const noOwn = now.own.length === 0 && now.other.length > 0;
+  // A charge with no price still has the currency it was made in.
+  const noOwn =
+    now.all.length > 0 && now.all.every((row) => row.currency !== undefined);
   const { assets, types } = groupsOf(pages);
   const given = comparable.state === "given" ? comparable : null;
 
@@ -1331,6 +1333,16 @@ export const costGroupText = (
     .filter(Boolean)
     .join(", ");
 
+/** Why none of these has an amount. */
+function noAmountText(rows: readonly MaintenanceCostPosting[]): string {
+  const time = rows.filter(({ kind }) => kind === "labour").length;
+  return time === 0
+    ? t("session.cost-page.noPrice")
+    : time === rows.length
+      ? t("session.cost-page.noRate")
+      : t("session.cost-page.gapColumn");
+}
+
 function chargeOf(
   row: MaintenanceCostPosting,
   { money, currency, answer }: Pages,
@@ -1371,9 +1383,7 @@ function chargeOf(
     note: excluded
       ? t("session.cost-page.notInTotal")
       : unpriced
-        ? row.kind === "labour"
-          ? t("session.cost-page.noRate")
-          : t("session.cost-page.noPrice")
+        ? noAmountText([row])
         : null,
     excluded,
     to: chargeTarget(row),
@@ -1432,10 +1442,15 @@ export function costCharges(
   const counted = (of: readonly MaintenanceCostPosting[]) =>
     of.filter((row) => !isOtherCurrency(row));
   const own = counted(rows);
-  const subtotal = (of: readonly MaintenanceCostPosting[]) =>
-    counted(of).length === 0 && of.length > 0
-      ? t("session.cost-page.notInTotal")
-      : money.plain(sum(counted(of)));
+  /** What stands where there is no money to add up, rather than a zero. */
+  const noSum = (of: readonly MaintenanceCostPosting[]) =>
+    of.length === 0
+      ? null
+      : counted(of).length === 0
+        ? t("session.cost-page.notInTotal")
+        : counted(of).every((row) => row.no_cost)
+          ? noAmountText(counted(of))
+          : null;
   const groups = [
     ...groupBy(rows, (row) =>
       JSON.stringify([assetKey(row), row.work_order?.id ?? null, typeKey(row)]),
@@ -1460,10 +1475,7 @@ export function costCharges(
     name,
     title: t("session.cost-page.openedDates", { name, dates }),
     dates,
-    total:
-      own.length === 0 && rows.length > 0
-        ? t("session.cost-page.notInTotal")
-        : money.own(sum(own), currency),
+    total: noSum(rows) ?? money.own(sum(own), currency),
     change:
       moved && compared
         ? changeText(
@@ -1495,7 +1507,7 @@ export function costCharges(
         code: first.work_order.code,
         title: jobTitle(jobs.get(first.work_order.id)),
       },
-      subtotal: subtotal(of),
+      subtotal: noSum(of) ?? money.plain(sum(counted(of))),
       charges: of.map((row) => chargeOf(row, pages)),
     })),
     count: rows.length,

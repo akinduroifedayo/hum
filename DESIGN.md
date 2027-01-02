@@ -4058,7 +4058,7 @@ What maintenance cost for a site over chosen dates, on web and phones. Ife appro
 | State | What shows |
 |---|---|
 | Can't see labour | `Excluding labour` in place of the change. `Labour` is quiet, says `Not shown` with the eye-off icon once, and every cell under it is blank. Shares use the total without labour. No earlier column. The server takes labour out before anything is added up, so a job with only labour leaves no trace in an order, count, link or file |
-| Hours with no rate, for a reader who may know | `What maintenance cost, known so far`, the amber icon and `8 h have no rate` with a link. `Known` and `Hours with no rate` replace the total, the share and the earlier dates. A part with no price is said in its own words |
+| Hours with no rate, for a reader who may know | `What maintenance cost, known so far`, the amber icon and `8 h have no rate` with a link. `Known` and `Hours with no rate` replace the total, the share and the earlier dates. A part with no price is said in its own words, in whichever currency it was made, and is never money left out of the total. Where nothing opened has a rate or price, `No rate` or `No price` stands in place of its total |
 | Hours with no rate, for a reader who sees labour but may not know | No hours, no warning and no changed layout. The page never says every hour has a rate |
 | Nothing spent | The total is zero and one sentence says so |
 | Loading, failed, no connection, access lost | As *Reports pages* has them. New dates replace every figure in one go. Lost access takes every figure, date choice and filter off the page |

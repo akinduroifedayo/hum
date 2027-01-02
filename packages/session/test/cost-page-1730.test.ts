@@ -618,6 +618,197 @@ describe("hours with no rate", () => {
   });
 });
 
+describe("a part with no price, posted in another currency", () => {
+  const ON_FAN = { assets: [FAN], work_order: SERVICE };
+  const euro = (
+    day: string,
+    amount: number | null,
+    name: string,
+    over: Partial<MaintenanceCostPosting> = {},
+  ) =>
+    posting(day, "parts", amount ?? 0, name, {
+      currency: "EUR",
+      no_cost: amount === null,
+      ...over,
+    });
+  const coupling = (day = "2026-12-20", over = {}) =>
+    euro(day, null, "Coupling", over);
+  /** A zero of its own, or the coupling said to be left out of a total. */
+  const ZERO = /(?:€|EUR )\s?0(?![\d.]*[1-9])|Coupling is not in/;
+  const notes = (view: CostPageView, kind: "missing" | "leftOut") =>
+    view[kind].map(({ text }) => text);
+
+  it("has no price, and is never money left out of the total", () => {
+    const view = costPage(answerOf([...december(), coupling()]), place());
+    assert.equal(view.title, "What maintenance cost, known so far");
+    assert.equal(view.total, "$5,400");
+    assert.deepEqual(view.missing, [
+      {
+        text: "1 part charge has no price",
+        link: {
+          label: "Open it on WO-2857",
+          to: { record: "work_order", id: SEAL.id },
+        },
+      },
+    ]);
+    // The sample's own €260 is the only money left out.
+    assert.deepEqual(notes(view, "leftOut"), [
+      "€260 Freight is not in this total.",
+    ]);
+    assert.equal(view.columns.gap, "Parts with no price");
+    assert.equal(view.columns.share, false);
+    assert.deepEqual(
+      view.assets.map(({ name, gap, share }) => [name, gap, share]),
+      [
+        ["GP-401 Glycol Pump", "1 part", null],
+        ["EF-3 Exhaust Fan", "None", null],
+      ],
+    );
+    assert.equal(view.change, null);
+    assert.equal(view.moves, null);
+    assert.equal(
+      view.withheld,
+      "Not compared with 3 to 30 Nov while a part has no price.",
+    );
+  });
+
+  it("compares nothing, whichever period it is in, and says so once", () => {
+    for (const [now, before] of [
+      [[...december(), coupling()], november()],
+      [december(), [...november(), coupling("2026-11-20")]],
+      [
+        [...december(), coupling()],
+        [...november(), coupling("2026-11-20")],
+      ],
+    ] as const) {
+      const answer = answerOf([...now], [...before]);
+      for (const view of ["spend", "change"] as const)
+        for (const open of ["all", "left_out", "unpriced"] as const) {
+          const at = place({ view, open: { by: open }, earlier: true });
+          const page = costPage(answer, at);
+          assert.equal(page.change, null);
+          assert.equal(page.columns.earlier, null);
+          assert.equal(page.asked.compared, null);
+          assert.match(page.withheld ?? "", /while a part has no price/);
+          assert.deepEqual(notes(page, "leftOut"), [
+            "€260 Freight is not in this total.",
+          ]);
+        }
+      never(everything(answer), ZERO);
+    }
+  });
+
+  it("names only the priced money where both are in that currency", () => {
+    const answer = answerOf([
+      posting("2026-12-08", "parts", 900, "Seal kit"),
+      euro("2026-12-09", 40, "Gasket"),
+      euro("2026-12-10", 60, "Shim"),
+      coupling(),
+      coupling("2026-12-21"),
+    ]);
+    const view = costPage(answer, place());
+    assert.deepEqual(notes(view, "leftOut"), [
+      "€100 from 2 charges is not in this total.",
+    ]);
+    assert.deepEqual(notes(view, "missing"), ["2 part charges have no price"]);
+    const opened = (by: "left_out" | "unpriced") =>
+      costCharges(answer, place(), { by }).groups.flatMap(({ charges }) =>
+        charges.map(({ text, amount, note, excluded }) => [
+          text,
+          amount,
+          note,
+          excluded,
+        ]),
+      );
+    assert.deepEqual(opened("left_out"), [
+      ["Gasket", "€40", "Not in total", true],
+      ["Shim", "€60", "Not in total", true],
+    ]);
+    assert.deepEqual(opened("unpriced"), [
+      ["Coupling", "", "No price", false],
+      ["Coupling", "", "No price", false],
+    ]);
+    never(everything(answer), ZERO);
+  });
+
+  it("keeps its asset and its work type in the lists when it is all they have", () => {
+    const answer = answerOf([
+      posting("2026-12-08", "parts", 900, "Seal kit"),
+      coupling("2026-12-20", ON_FAN),
+    ]);
+    const view = costPage(answer, place());
+    const gaps = (rows: CostPageView["assets"]) =>
+      rows.map(({ name, gap }) => [name, gap]);
+    assert.deepEqual(gaps(view.assets), [
+      ["GP-401 Glycol Pump", "None"],
+      ["EF-3 Exhaust Fan", "1 part"],
+    ]);
+    assert.deepEqual(gaps(view.workTypes), [
+      ["Corrective", "None"],
+      ["Preventive", "1 part"],
+    ]);
+    for (const open of [
+      { by: "asset", key: FAN.id },
+      { by: "work_type", key: "preventive" },
+      { by: "unpriced" },
+    ] as const) {
+      const charges = costCharges(answer, place(), open);
+      assert.equal(charges.total, "No price");
+      assert.equal(charges.groups[0]?.subtotal, "No price");
+      assert.equal(charges.groups[0]?.charges[0]?.amount, "");
+      assert.doesNotMatch(charges.groups[0]?.charges[0]?.meta ?? "", /Not in/);
+      never(JSON.stringify(charges), /[€$]\s?0|"0"/);
+    }
+  });
+
+  it("says so for the only charge there is, without inventing a figure", () => {
+    const answer = answerOf([coupling()], null);
+    const view = costPage(answer, place());
+    assert.equal(view.total, "No charges in US dollars");
+    assert.equal(view.title, "What maintenance cost, known so far");
+    assert.equal(view.empty, null);
+    assert.deepEqual(notes(view, "missing"), ["1 part charge has no price"]);
+    assert.deepEqual(view.leftOut, []);
+    assert.equal(view.show, "Show 1 charge");
+  });
+
+  it("follows the filters, and is gone with them", () => {
+    const answer = answerOf([...december(), coupling("2026-12-20", ON_FAN)]);
+    const fan = costPage(answer, place({ asset: FAN.id }));
+    assert.deepEqual(notes(fan, "missing"), ["1 part charge has no price"]);
+    assert.deepEqual(fan.leftOut, []);
+    const pump = costPage(answer, place({ asset: PUMP.id }));
+    assert.deepEqual(pump.missing, []);
+    assert.equal(pump.title, "What maintenance cost");
+    assert.match(pump.change ?? "", /in US dollars than 3 to 30 Nov/);
+  });
+
+  it("is the same in the file: no price, and no amount", () => {
+    for (const answer of [
+      answerOf([...december(), coupling()]),
+      withoutLabour([...december(), coupling()]),
+    ]) {
+      const { rows } = costPageFile(answer, place());
+      const line = rows.find((row) => row.includes("Coupling")) ?? [];
+      assert.deepEqual(line.slice(3, 7), ["Parts", "", "EUR", "No price"]);
+      const text = rows.map((row) => row.join("|")).join("\n");
+      assert.match(text, /known so far/);
+      assert.match(text, /Note\|1 part charge has no price/);
+      never(text, ZERO);
+    }
+  });
+
+  it("says of hours with no rate what it says in the site's own currency", () => {
+    const rows = unrated().map((row) =>
+      row.no_cost ? { ...row, currency: "EUR" } : row,
+    );
+    assert.deepEqual(
+      costPage(answerOf(rows), place()),
+      costPage(answerOf(unrated()), place()),
+    );
+  });
+});
+
 describe("the charges behind a figure", () => {
   const opened = (
     open: Parameters<typeof costCharges>[2],

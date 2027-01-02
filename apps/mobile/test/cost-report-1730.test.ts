@@ -505,6 +505,39 @@ for (const platform of platforms)
       assert.doesNotMatch(text(page), /Cost more/);
     });
 
+    it("says a part from another currency has no price, and never a zero", async () => {
+      const { store } = await loaded(
+        answerOf([
+          ...december(),
+          posting("2026-12-20", "parts", 0, "Coupling", {
+            currency: "EUR",
+            no_cost: true,
+            assets: [FAN],
+            work_order: SERVICE,
+          }),
+          posting("2026-12-21", "parts", 0, "Shim", {
+            currency: "EUR",
+            no_cost: true,
+            assets: [FAN],
+            work_order: SERVICE,
+          }),
+        ]),
+      );
+      const page = show(store, look);
+      const says = text(page);
+      assert.match(says, /known so far/);
+      assert.match(says, /2 part charges have no price/);
+      assert.match(says, /€260 Freight is not in this total/);
+      assert.match(says, /EF-3 Exhaust Fan.*2 parts/);
+      await page.press("Open it on");
+      assert.deepEqual(page.opened, [{ record: "work_order", id: SERVICE.id }]);
+      store.choose({ open: { by: "unpriced" } });
+      const charges = text(page);
+      assert.match(charges, /No price/);
+      assert.doesNotMatch(`${says}${charges}`, /€0|Coupling is not/);
+      assert.doesNotMatch(charges, /\$0|\b0\b(?! of)/);
+    });
+
     it("never says spending fell when only the dollars did", async () => {
       const dollars = (day: string, amount: number) =>
         posting(day, "services", amount, "Sample service", {

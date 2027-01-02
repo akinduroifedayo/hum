@@ -364,6 +364,33 @@ describe("where it went, as a table (#1730)", () => {
     assert.match(rows[1] ?? "", /^Known spend .* \$5,000 8 of 38 h$/);
     assert.ok(rows.some((row) => /None$/.test(row)));
   });
+
+  it("draws a part with no price from another currency as just that", () => {
+    const answer = answerOf([
+      ...december(),
+      posting("2026-12-20", "parts", 0, "Coupling", {
+        currency: "EUR",
+        no_cost: true,
+        assets: [FAN],
+        work_order: null,
+      }),
+    ]);
+    const open = { by: "unpriced" } as const;
+    const said = text(page(answer, {}, place({ open })));
+    assert.match(said, /known so far/);
+    assert.match(said, /1 part charge has no price/);
+    assert.match(said, /€260 Freight is not in this total/);
+    assert.match(said, /Charges with no rate or price, 1 to 28 Dec No price/);
+    assert.match(said, /Coupling.*No price/);
+    assert.doesNotMatch(said, /€0|Coupling is not|Coupling[^.]*Not in total/);
+    const rows = rowsOf(table(answer, { open: { by: "asset", key: FAN.id } }));
+    assert.match(rows[0] ?? "", /Known Parts with no price$/);
+    assert.ok(rows.some((row) => /Exhaust Fan.* 1 part$/.test(row)));
+    assert.ok(
+      rows.some((row) => /Coupling.* No price$/.test(row)),
+      rows.join(),
+    );
+  });
 });
 
 describe("what changed (#1730)", () => {
