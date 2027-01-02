@@ -4052,14 +4052,15 @@ What maintenance cost for a site over chosen dates, on web and phones. Ife appro
 **Comparing.**
 
 - Only the site's own currency is compared. When either period leaves money out, every sentence that gives a change names the currency (`$50 less in US dollars than 3 to 30 Nov`), and what was left out is named beside the total with its dates. Never say spending rose or fell overall. Home, pins, Ask Hum, and saved reports and their exports keep the stricter rule and compare nothing.
-- Nothing is compared, drawn or given a percentage when labour is withheld or anything in either period has no rate or price. This wins over the currency rule.
+- A reader who sees labour cost but may not know which hours have no rate never gets a comparison, whether or not any hours lack one (Ife, 2027-01-01). One that came and went would tell them. It goes by what they may see, never by their role’s name or by the charges, so it holds for a Manager and for everyone an Admin opens labour cost to. The server never reads or sends them the earlier dates. In place of the change, once on each view, stands one sentence that never varies: `Not compared with 3 to 30 Nov, because only an Admin can see whether every hour has a rate.` The comparison control and `What changed` stay as they are for a reader without labour.
+- For an Admin, nothing is compared, drawn or given a percentage when anything in either period has no rate or price. Nor is it for anyone when labour is withheld. This wins over the currency rule.
 - An earlier total of zero has no percentage. A share that can't mean anything after returns is left out. Money below zero is drawn below the line.
 
 | State | What shows |
 |---|---|
 | Can't see labour | `Excluding labour` in place of the change. `Labour` is quiet, says `Not shown` with the eye-off icon once, and every cell under it is blank. Shares use the total without labour. No earlier column. The server takes labour out before anything is added up, so a job with only labour leaves no trace in an order, count, link or file |
 | Hours with no rate, for a reader who may know | `What maintenance cost, known so far`, the amber icon and `8 h have no rate` with a link. `Known` and `Hours with no rate` replace the total, the share and the earlier dates. A part with no price is said in its own words, in whichever currency it was made, and is never money left out of the total. Where nothing opened has a rate or price, `No rate` or `No price` stands in place of its total |
-| Hours with no rate, for a reader who sees labour but may not know | No hours, no warning and no changed layout. The page never says every hour has a rate |
+| Sees labour but may not know which hours have no rate, whether or not any do | The same page either way: no hours, no warning, no earlier dates, and the one sentence under *Comparing* in place of the change. Their own total, shares, lists, charges, other currencies and parts with no price stay. The page never says that every hour has a rate, or that one hasn’t |
 | Nothing spent | The total is zero and one sentence says so |
 | Loading, failed, no connection, access lost | As *Reports pages* has them. New dates replace every figure in one go. Lost access takes every figure, date choice and filter off the page |
 

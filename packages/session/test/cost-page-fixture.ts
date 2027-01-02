@@ -4,6 +4,7 @@ import type {
   MaintenanceCost,
   MaintenanceCostPosting,
 } from "../src/report-cost.ts";
+import { withoutMissingRates } from "../src/report-cost.ts";
 
 // The approved sample for the Cost page (#1730): invented names and figures.
 
@@ -142,6 +143,31 @@ export function withoutLabour(
   const { states_missing_rates: _, ...current } = answer.current;
   return { ...answer, current: { ...current, excludes_labour: true } };
 }
+
+/** What an older server gives someone who sees labour but not what has no rate. */
+export function olderBlind(
+  now: MaintenanceCostPosting[] = december(),
+  before: MaintenanceCostPosting[] | null = november(),
+): CostPageAnswer {
+  const answer = answerOf(now, before);
+  return {
+    ...answer,
+    current: withoutMissingRates(answer.current),
+    previous: answer.previous && withoutMissingRates(answer.previous),
+  };
+}
+
+/** The same charges as the server gives them: the earlier dates stay there. */
+export const blind = (
+  now: MaintenanceCostPosting[] = december(),
+): CostPageAnswer => {
+  const answer = olderBlind(now, null);
+  return {
+    ...answer,
+    dates: { ...answer.dates, previous: period("2026-11-03", "2026-11-30") },
+    withheld: "rates",
+  };
+};
 
 /** 8 of the 38 hours have no rate. */
 export const unrated = (): MaintenanceCostPosting[] =>

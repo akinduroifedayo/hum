@@ -13,9 +13,11 @@ import {
 import ts from "typescript";
 import {
   answerOf,
+  blind,
   december,
   FAN,
   november,
+  olderBlind,
   PUMP,
   place,
   posting,
@@ -476,6 +478,22 @@ describe("the Cost page's states (#1730)", () => {
     assert.doesNotMatch(html, /5,400|1,900|38 h|more than|less than/);
   });
 
+  it("compares nothing for someone who may not know what has no rate", () => {
+    const why =
+      "Not compared with 3 to 30 Nov, because only an Admin can see whether every hour has a rate.";
+    for (const answer of [blind(), blind(unrated()), olderBlind()])
+      for (const view of ["spend", "change"] as const) {
+        const html = text(page(answer, {}, place({ view, earlier: true })));
+        assert.equal(html.split(why).length, 2, `${view} says it once`);
+        assert.doesNotMatch(
+          html,
+          /Compared with|more than|less than|no rate|Show 3 to 30 Nov/,
+        );
+      }
+    const whole = text(page(blind()));
+    assert.ok(whole.includes("$5,400") && whole.includes("Freight"));
+  });
+
   it("offers a retry, and keeps figures a refresh couldn't replace", () => {
     const failed = { failed: "unreachable" };
     assert.ok(text(page(null, failed)).includes("Try again"));
@@ -528,6 +546,8 @@ describe("the Cost page's file (#1730)", () => {
     for (const answer of [
       sample(),
       withoutLabour(),
+      blind(),
+      olderBlind(),
       answerOf(unrated(), november()),
     ]) {
       const at = place();

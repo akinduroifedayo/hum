@@ -46,8 +46,12 @@ export interface CostPageAnswer {
   current: MaintenanceCost;
   /** Null when none was asked for, or `withheld` says why it isn't here. */
   previous: MaintenanceCost | null;
-  /** `labour`: this reader gets no comparison. `records`: Hum has no record that far back. */
-  withheld: "labour" | "records" | null;
+  /**
+   * `labour`: this reader sees no labour cost, so gets no comparison.
+   * `rates`: nor does one who sees it but may not know which hours have no
+   * rate, whether or not any do. `records`: Hum has no record that far back.
+   */
+  withheld: "labour" | "rates" | "records" | null;
   /** The jobs behind the charges here, and no others. */
   jobs: CostJob[];
 }
@@ -56,10 +60,31 @@ const bad = (what: string): never => {
   throw new SessionViewError(`cost page: ${what}`);
 };
 
+/**
+ * An answer as its reader may use it. Who sees labour cost but may not know
+ * which hours have no rate never gets a comparison, because one that came and
+ * went with those hours would tell them. It goes by what they may see and by
+ * nothing in the charges, so an older answer's earlier dates go too.
+ */
+function withoutUnsure(answer: CostPageAnswer): CostPageAnswer {
+  const { current, dates } = answer;
+  if (current.excludes_labour || current.states_missing_rates) return answer;
+  return {
+    ...answer,
+    previous: null,
+    withheld: dates.previous === null ? null : "rates",
+  };
+}
+
 export function parseCostPageAnswer(body: unknown): CostPageAnswer {
   if (!isObject(body) || !isObject(body.dates)) return bad("answer");
   const { withheld, jobs } = body;
-  if (withheld !== null && withheld !== "labour" && withheld !== "records")
+  if (
+    withheld !== null &&
+    withheld !== "labour" &&
+    withheld !== "rates" &&
+    withheld !== "records"
+  )
     return bad("withheld");
   if (!Array.isArray(jobs)) return bad("jobs");
   const current = parseMaintenanceCost(body.current);
@@ -67,7 +92,7 @@ export function parseCostPageAnswer(body: unknown): CostPageAnswer {
     body.previous === null ? null : parseMaintenanceCost(body.previous);
   if (previous && (current.excludes_labour || previous.excludes_labour))
     return bad("previous");
-  return {
+  return withoutUnsure({
     dates: {
       current: parseEffectivePeriod(body.dates.current),
       previous:
@@ -88,7 +113,7 @@ export function parseCostPageAnswer(body: unknown): CostPageAnswer {
           }
         : bad("jobs"),
     ),
-  };
+  });
 }
 
 export type CostView = "spend" | "change";
@@ -403,7 +428,7 @@ export interface CostPageView {
   compared: string | null;
   currency: string;
   total: string;
-  /** In place of a change: `Excluding labour`. */
+  /** In place of a change: `Excluding labour`, or why this reader gets none where `What changed` doesn't say it. */
   change: string | null;
   known: boolean;
   excludesLabour: boolean;
@@ -579,6 +604,8 @@ function comparableOf(
   // Labour and rates come first: they win over everything about currency.
   if (current.excludes_labour || withheld === "labour")
     return why(t("session.cost-page.notComparedLabour", { dates: earlier }));
+  if (withheld === "rates")
+    return why(t("session.cost-page.notComparedUnsure", { dates: earlier }));
   const unpriced = [...now.all, ...before.all].filter((row) => row.no_cost);
   if (unpriced.some(({ kind }) => kind === "labour"))
     return why(t("session.cost-page.notComparedRates", { dates: earlier }));
@@ -609,7 +636,8 @@ function comparableOf(
   };
 }
 
-function pagesOf(answer: CostPageAnswer, place: CostPlace): Pages {
+function pagesOf(given: CostPageAnswer, place: CostPlace): Pages {
+  const answer = withoutUnsure(given);
   const { current, previous } = answer;
   const now = readingOf(current, place);
   const before = readingOf(previous, place);
@@ -823,11 +851,9 @@ function groupsOf(pages: Pages): { assets: Group[]; types: Group[] } {
 const EMPTY_CELL: CostFigure = { text: "", value: null };
 
 /** The page for one reader, its dates, filters and choices. */
-export function costPage(
-  answer: CostPageAnswer,
-  place: CostPlace,
-): CostPageView {
-  const pages = pagesOf(answer, place);
+export function costPage(read: CostPageAnswer, place: CostPlace): CostPageView {
+  const pages = pagesOf(read, place);
+  const { answer } = pages;
   const { now, before, money, currency, dates, compared, comparable } = pages;
   const asked = datesAgainst(answer, answer.current.range.today);
   const { excludes_labour: excludesLabour, states_missing_rates } =
@@ -841,6 +867,8 @@ export function costPage(
     now.all.length > 0 && now.all.every((row) => row.currency !== undefined);
   const { assets, types } = groupsOf(pages);
   const given = comparable.state === "given" ? comparable : null;
+  /** The page says why in place of the change, so the foot needn't. */
+  const unsure = answer.withheld === "rates";
 
   const missingTime = unpriced.some(({ kind }) => kind === "labour");
   const missingParts = unpriced.some(({ kind }) => kind !== "labour");
@@ -972,7 +1000,9 @@ export function costPage(
       ? t("session.cost-page.excludingLabour")
       : given && compared
         ? changeText(given, money, currency, inCurrency, compared)
-        : null,
+        : unsure && comparable.state === "withheld" && place.view === "spend"
+          ? comparable.why
+          : null,
     known,
     excludesLabour,
     missing: missingNotes(now.own),
@@ -1038,7 +1068,7 @@ export function costPage(
       if (!shares && now.own.length > 0)
         words.push(t("session.cost-page.sharesWithheld"));
     }
-    if (comparable.state === "withheld" && !excludesLabour)
+    if (comparable.state === "withheld" && !excludesLabour && !unsure)
       words.push(comparable.why);
     return words.join(" ");
   }
@@ -1407,11 +1437,12 @@ const isIn = (open: CostOpen) => (row: MaintenanceCostPosting) => {
 
 /** The charges behind what is open, by asset and job. */
 export function costCharges(
-  answer: CostPageAnswer,
+  given: CostPageAnswer,
   place: CostPlace,
   open: CostOpen,
 ): CostCharges {
-  const pages = pagesOf(answer, place);
+  const pages = pagesOf(given, place);
+  const { answer } = pages;
   const { now, before, money, currency, jobs, comparable, compared } = pages;
   const switches = comparable.state === "given" && compared !== null;
   // What an earlier period leaves out can be opened without a comparison.
@@ -1526,9 +1557,10 @@ export interface CostChoice {
  * up to, so a choice never says anything a charge here doesn't.
  */
 export function costChoices(
-  answer: CostPageAnswer | null,
+  given: CostPageAnswer | null,
   place: Pick<CostPlace, "asset" | "location">,
 ): { assets: CostChoice[]; locations: CostChoice[] } {
+  const answer = given && withoutUnsure(given);
   const rows = [
     ...(answer?.current.postings ?? []),
     ...(answer?.previous?.postings ?? []),
@@ -1583,7 +1615,7 @@ export function costPageFile(
       t("session.cost-page.fileNote"),
       text,
     ]),
-    ...(view.withheld && view.compared
+    ...(view.withheld && view.compared && view.withheld !== view.change
       ? [[t("session.cost-page.fileNote"), view.withheld]]
       : []),
     ...(view.foot && view.foot !== view.withheld

@@ -1288,7 +1288,18 @@ test("a part with no price stays one after the site changes its currency, and ho
     // Only an Admin may know that this work has no rate.
     const hint = /Example Spend Worker|Example Known Guest|hours? |no rate/i;
     if (who === "admin") assert.match(said, hint);
-    else assert.doesNotMatch(JSON.stringify(answer) + said, hint, who);
+    else {
+      // Why a Manager gets no comparison is the same whatever has a rate.
+      const why = who === "manager" ? (view.withheld ?? "") : "";
+      if (why)
+        assert.match(
+          why,
+          /^Not compared with .*, because only an Admin can see whether every hour has a rate\.$/,
+        );
+      assert.equal(why !== "", who === "manager");
+      const rest = why ? said.replaceAll(why, "") : said;
+      assert.doesNotMatch(JSON.stringify(answer) + rest, hint, who);
+    }
   }
 });
 

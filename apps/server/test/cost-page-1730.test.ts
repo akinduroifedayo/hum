@@ -5,6 +5,7 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
 import {
   type CostPageAnswer,
+  costCharges,
   costPage,
   costPageFile,
   openingCostPlace,
@@ -16,14 +17,22 @@ import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 const NOW = Date.parse("2026-12-29T15:00:00.000Z");
 const DATES = "from=2026-12-01&to=2026-12-28";
 const WORKER = "Example Cost Fitter";
+const WHY =
+  "Not compared with 1 to 28 Nov, because only an Admin can see whether every hour has a rate.";
 /** Only labour was ever charged to this one. */
 const LABOUR_ONLY = "Example Night Watch";
 
 let h: SyncHarness;
 let site = "";
 let worker = "";
-const member = { manager: "", supervisor: "" };
-const people = { admin: "", manager: "", supervisor: "", outsider: "" };
+const member = { manager: "", supervisor: "", keeper: "" };
+const people = {
+  admin: "",
+  manager: "",
+  supervisor: "",
+  keeper: "",
+  outsider: "",
+};
 type Who = keyof typeof people;
 const tokens = {} as Record<Who, string>;
 const jobs = { repair: "", service: "", watch: "" };
@@ -46,9 +55,14 @@ async function past(
   }
 }
 
-const timed = (job: string, from: string, hours: number, rate: string | null) =>
-  past(async (query) => {
-    const id = randomUUID();
+const timed = async (
+  job: string,
+  from: string,
+  hours: number,
+  rate: string | null,
+) => {
+  const id = randomUUID();
+  await past(async (query) => {
     const to = new Date(Date.parse(from) + hours * 3_600_000).toISOString();
     await query(
       `INSERT INTO work_order_time (id, site_id, work_order_id, person_id,
@@ -74,6 +88,8 @@ const timed = (job: string, from: string, hours: number, rate: string | null) =>
       ],
     );
   });
+  return id;
+};
 const spent = (job: string, at: string, amount: string, description: string) =>
   past((query) =>
     query(
@@ -89,8 +105,16 @@ before(async () => {
   for (const who of Object.keys(people) as Who[])
     people[who] = await h.person(`Example Cost ${who}`);
   worker = await h.person(WORKER);
+  await plant("Example Cost Plant");
+  for (const who of Object.keys(people) as Who[])
+    tokens[who] = (await h.signIn(people[who])).token;
+});
+after(() => h?.close());
+
+/** Makes the site the calls here use, with the same people and charges. */
+async function plant(name: string) {
   const made = await h.createSite(
-    "Example Cost Plant",
+    name,
     [people.admin],
     ["Admin"],
     "America/Chicago",
@@ -101,6 +125,7 @@ before(async () => {
     for (const [who, role] of [
       ["manager", "Manager"],
       ["supervisor", "Supervisor"],
+      ["keeper", "Storekeeper"],
     ] as const)
       member[who] = (
         await createRecord(tx, "site_member", {
@@ -148,10 +173,7 @@ before(async () => {
   // The days just outside both periods, at the site.
   await spent(jobs.repair, "2026-12-01T05:59:00Z", "7.00", "Too early");
   await spent(jobs.repair, "2026-12-29T06:00:00Z", "7.00", "Too late");
-  for (const who of Object.keys(people) as Who[])
-    tokens[who] = (await h.signIn(people[who])).token;
-});
-after(() => h?.close());
+}
 
 const send = (who: Who, query = DATES) =>
   h.app.request(`/api/sites/${site}/cost-report?${query}`, {
@@ -231,7 +253,8 @@ describe("the Cost page's answer", () => {
     assert.equal(admin.all.gap, "8 of 40 h");
     assert.deepEqual([admin.change, admin.moves], [null, null]);
     const manager = await seen("manager");
-    assert.equal(manager.change, "$1,750 more than 1 to 28 Nov");
+    assert.equal(manager.total, "$3,542");
+    assert.equal(manager.change, WHY);
     assert.equal(manager.foot, "Both lists add up to $3,542.");
   });
 
@@ -276,5 +299,244 @@ describe("the Cost page's answer", () => {
     ])
       assert.equal((await send("admin", query)).status, 400, query);
     assert.equal((await send("admin", "")).status, 200);
+  });
+});
+
+/** Calls Hum as someone here does, at the site. */
+async function call<T>(who: Who, path: string, body: object, method = "POST") {
+  const res = await h.app.request(`/api/sites/${site}${path}`, {
+    method,
+    headers: {
+      ...h.bearer(tokens[who]),
+      "content-type": "application/json",
+      origin: "https://hum.example.test",
+    },
+    body: JSON.stringify(body),
+  });
+  const said = await res.text();
+  assert.ok(res.ok, `${path}: ${said}`);
+  return (said ? JSON.parse(said) : null) as T;
+}
+
+describe("a reader who sees labour but may not know which hours have no rate", () => {
+  before(() => plant("Example Steady Plant"));
+
+  const READS = {
+    compared: DATES,
+    "no comparison": `${DATES}&compare=none`,
+    "before the records": "from=2026-10-25&to=2026-11-15",
+  };
+  /** All they can be shown or save: the answer, page, charges and file. */
+  const everything = async (who: Who) =>
+    Object.fromEntries(
+      await Promise.all(
+        Object.entries(READS).map(async ([name, query]) => {
+          const sent = JSON.parse(await text(who, query));
+          const answer = parseCostPageAnswer(sent);
+          const shown = (["spend", "change"] as const).flatMap((view) =>
+            [false, true].map((earlier) => {
+              const at = { ...openingCostPlace, view, earlier };
+              return [
+                costPage(answer, at),
+                costPageFile(answer, at),
+                ...[
+                  { by: "all" } as const,
+                  { by: "left_out" } as const,
+                  { by: "unpriced" } as const,
+                  { by: "work_type", key: "corrective" } as const,
+                  ...costPage(answer, at).assets.flatMap(({ open }) =>
+                    open ? [open] : [],
+                  ),
+                ].map((open) => costCharges(answer, at, open)),
+              ];
+            }),
+          );
+          return [name, { sent, shown }];
+        }),
+      ),
+    );
+  const erase = (id: string) =>
+    past(async (query) => {
+      await query("DELETE FROM work_order_time_cost WHERE time_id = $1", [id]);
+      await query("DELETE FROM work_order_time WHERE id = $1", [id]);
+    });
+  const openLabour = async (labour_cost_open: boolean) => {
+    const res = await h.app.request(`/api/sites/${site}/labour`, {
+      headers: h.bearer(tokens.admin),
+    });
+    const { setting } = (await res.json()) as {
+      setting: {
+        version: number;
+        categories: Record<"key" | "name" | "multiplier", string>[];
+      };
+    };
+    await call(
+      "admin",
+      "/labour",
+      {
+        version: setting.version,
+        labour_cost_open,
+        categories: setting.categories.map(({ key, name, multiplier }) => ({
+          key,
+          name,
+          multiplier,
+          retired: false,
+        })),
+      },
+      "PUT",
+    );
+  };
+  const unchanged = async (who: Who, then: () => Promise<void>) => {
+    const was = await everything(who);
+    const now = [
+      await timed(jobs.service, "2026-12-11T10:00:00Z", 8, null),
+      // A job with nothing else on it, and days before the records start.
+      await timed(jobs.watch, "2026-12-12T10:00:00Z", 1, null),
+    ];
+    assert.deepEqual(await everything(who), was, "hours in these dates");
+    const before = [
+      await timed(jobs.service, "2026-11-11T10:00:00Z", 5, null),
+      await timed(jobs.watch, "2026-10-26T10:00:00Z", 2, null),
+    ];
+    assert.deepEqual(await everything(who), was, "hours in both");
+    await then();
+    for (const id of now) await erase(id);
+    assert.deepEqual(await everything(who), was, "hours in the earlier dates");
+    for (const id of before) await erase(id);
+    return was;
+  };
+  const reason = async (who: Who, query: string) => {
+    const answer = await read(who, query);
+    const page = costPage(answer, openingCostPlace);
+    return [answer.withheld, answer.previous, page.change, page.moves];
+  };
+  const never = async (who: Who) => {
+    assert.deepEqual(await reason(who, READS.compared), [
+      "rates",
+      null,
+      WHY,
+      null,
+    ]);
+    assert.deepEqual(await reason(who, READS["before the records"]), [
+      "rates",
+      null,
+      WHY.replace("1 to 28 Nov", "3 to 24 Oct"),
+      null,
+    ]);
+    assert.deepEqual(await reason(who, READS["no comparison"]), [
+      null,
+      null,
+      null,
+      null,
+    ]);
+  };
+
+  it("gives a Manager one answer, whatever has no rate", async () => {
+    await timed(jobs.repair, "2026-12-08T10:00:00Z", 15, "50.00");
+    await timed(jobs.repair, "2026-12-09T10:00:00Z", 15, "50.00");
+    await timed(jobs.repair, "2026-11-09T10:00:00Z", 3, "50.00");
+    const admin = { change: "$1,750 more than 1 to 28 Nov" };
+    assert.equal((await seen("admin")).change, admin.change);
+    await unchanged("manager", async () => {
+      await never("manager");
+      const { change, withheld } = await seen("admin");
+      assert.deepEqual(
+        [change, withheld],
+        [null, "Not compared with 1 to 28 Nov while hours have no rate."],
+      );
+    });
+    await never("manager");
+    assert.equal((await seen("admin")).change, admin.change);
+    assert.equal((await seen("manager")).total, "$3,400");
+  });
+
+  it("gives a reader without labour the answer they always had", async () => {
+    await unchanged("supervisor", async () => {
+      assert.deepEqual(await reason("supervisor", DATES), [
+        "labour",
+        null,
+        "Excluding labour",
+        null,
+      ]);
+    });
+  });
+
+  it("goes by what someone may see, and not by their role", async () => {
+    await openLabour(true);
+    await unchanged("supervisor", () => never("supervisor"));
+    assert.equal(
+      (await text("supervisor")).replace(/"as_of":"[^"]*"/g, ""),
+      (await text("manager")).replace(/"as_of":"[^"]*"/g, ""),
+    );
+    await become("manager", "Admin");
+    assert.equal((await read("manager")).withheld, null);
+    assert.equal(await text("manager"), await text("admin"));
+    await become("manager", "Manager");
+    await openLabour(false);
+    assert.equal((await read("supervisor")).withheld, "labour");
+  });
+
+  it("keeps that reason beside a part with no price and another currency", async () => {
+    const { storeroom } = await call<{ storeroom: { id: string } }>(
+      "keeper",
+      "/storerooms",
+      { name: "Example Stores" },
+    );
+    const { bin } = await call<{ bin: { id: string } }>(
+      "keeper",
+      `/storerooms/${storeroom.id}/bins`,
+      { name: "A1" },
+    );
+    const { part } = await call<{ part: { id: string } }>("keeper", "/parts", {
+      name: "Example Coupling",
+      stock_unit: "each",
+    });
+    await call("keeper", `/parts/${part.id}/bins`, { bin_id: bin.id });
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM part_bin WHERE part_id = $1",
+      [part.id],
+    );
+    // Hum says when stock moved, so it is dated here afterwards.
+    const issued = async (at: string, set: string) => {
+      const id = randomUUID();
+      await call("keeper", "/part-issues", {
+        id,
+        part_bin_id: rows[0]?.id,
+        quantity: 1,
+        work_order_id: jobs.repair,
+      });
+      await past((query) =>
+        query(
+          `UPDATE part_movement SET made_at = $2, currency = '${set}'
+           WHERE id = $1`,
+          [id, at],
+        ),
+      );
+    };
+    await issued("2026-11-10T15:00:00Z", "USD");
+    await unchanged("manager", () => never("manager"));
+    assert.match(
+      (await seen("admin")).withheld ?? "",
+      /while (a part has no price|hours have no rate)/,
+    );
+    await issued("2026-12-10T15:00:00Z", "USD");
+    await issued("2026-12-11T15:00:00Z", "EUR");
+    await issued("2026-11-12T15:00:00Z", "EUR");
+    await past((query) =>
+      query(
+        `UPDATE part_movement SET no_cost = false, amount = 40
+         WHERE site_id = $1 AND currency = 'EUR'`,
+        [site],
+      ),
+    );
+    await unchanged("manager", () => never("manager"));
+    assert.equal(
+      (await seen("manager")).missing[0]?.text,
+      "1 part charge has no price",
+    );
+    assert.deepEqual(
+      (await seen("manager")).leftOut.map(({ text }) => text),
+      ["€40 Example Coupling is not in this total."],
+    );
   });
 });

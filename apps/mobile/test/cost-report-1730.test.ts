@@ -10,9 +10,11 @@ import { csvText } from "@hum/session/csv-text";
 import { humTheme } from "@hum/tokens";
 import {
   answerOf,
+  blind,
   december,
   FAN,
   november,
+  olderBlind,
   PUMP,
   posting,
   SEAL,
@@ -620,8 +622,32 @@ for (const platform of platforms)
       assert.doesNotMatch(says, /\$|Dec|GP-401|\[All assets/);
     });
 
+    it("compares nothing for someone who may not know what has no rate", async () => {
+      const why =
+        "Not compared with 3 to 30 Nov, because only an Admin can see whether every hour has a rate.";
+      const older = olderBlind();
+      for (const answer of [blind(), blind(unrated()), older]) {
+        const { store } = await loaded(answer);
+        const page = show(store, look);
+        const spend = text(page);
+        assert.equal(spend.split(why).length, 2, "says it once");
+        assert.match(spend, /€260 Freight is not in this total/);
+        assert.ok(spend.includes("[Compare with the dates before]"));
+        await page.press("What changed");
+        const change = text(page);
+        assert.equal(change.split(why).length, 2, "says it once");
+        await page.press("Where it went");
+        await page.press("Corrective");
+        for (const said of [spend, change, text(page)])
+          assert.doesNotMatch(
+            said,
+            /Compared with|more than|less than|\d before|no rate|Show 3 to 30/,
+          );
+      }
+    });
+
     it("shares the file the web would, for the same reader", async () => {
-      for (const answer of [answerOf(), withoutLabour()]) {
+      for (const answer of [answerOf(), withoutLabour(), olderBlind()]) {
         const { store } = await loaded(answer);
         const page = show(store, look);
         page.drawn();

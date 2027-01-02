@@ -107,6 +107,8 @@ export const costPage = {
     "Not compared with {dates} while a part has no price.",
   "session.cost-page.notComparedLabour":
     "Not compared with {dates}, because these figures leave labour out.",
+  "session.cost-page.notComparedUnsure":
+    "Not compared with {dates}, because only an Admin can see whether every hour has a rate.",
   "session.cost-page.notComparedRecords":
     "Not compared with {dates}, because Hum’s records here start later.",
   "session.cost-page.notComparedCurrency":

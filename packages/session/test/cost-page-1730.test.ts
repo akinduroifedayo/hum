@@ -23,11 +23,13 @@ import {
 } from "../src/report-cost.ts";
 import {
   answerOf,
+  blind,
   cost,
   december,
   FAN,
   hours,
   november,
+  olderBlind,
   PUMP,
   period,
   place,
@@ -612,7 +614,9 @@ describe("hours with no rate", () => {
         postings: withoutMissingRates(answer.current).postings,
       },
     };
-    const text = everything(blind);
+    const why = costPage(blind, place()).withheld ?? "";
+    assert.match(why, /only an Admin can see/);
+    const text = everything(blind).replaceAll(why, "");
     never(text, /worked_ms|\bh\b|\brate\b|known so far/i);
     assert.equal(costPage(blind, place()).total, "$5,000");
   });
@@ -936,6 +940,119 @@ describe("the file", () => {
         says(answer).join("\n"),
         /By (?:asset|work type) .*(?:more|less)|^3 to 30 Nov \|/m,
       );
+  });
+});
+
+describe("someone who sees labour but may not know which hours have no rate", () => {
+  const WHY =
+    "Not compared with 3 to 30 Nov, because only an Admin can see whether every hour has a rate.";
+  const free = (day: string) =>
+    posting(day, "parts", 0, "Coupling", { no_cost: true });
+  const euros = (day: string) =>
+    posting(day, "services", 70, "Old crane", { currency: "EUR" });
+
+  it("is never given a comparison, and is told why in the same words", () => {
+    const unpriced = [...december(), free("2026-12-20")];
+    for (const [name, answer] of [
+      ["as sent", blind()],
+      ["a part with no price", blind(unpriced)],
+      ["only another currency", blind([euros("2026-12-20")])],
+      ["nothing", blind([])],
+      ["no hours with no rate", blind(unrated())],
+      ["an earlier period", olderBlind()],
+      ["one with no price", olderBlind(december(), [free("2026-11-20")])],
+      [
+        "one in another currency",
+        olderBlind(december(), [euros("2026-11-20")]),
+      ],
+      ["one before the records", { ...blind(), withheld: "records" as const }],
+    ] as const)
+      for (const view of ["spend", "change"] as const) {
+        const page = costPage(answer, place({ view, earlier: true }));
+        assert.equal(page.withheld, WHY, name);
+        // `What changed` says it where the change would be drawn, once.
+        assert.equal(page.change, view === "spend" ? WHY : null, name);
+        assert.equal(page.moves, null, name);
+        assert.equal(page.columns.earlier, null, name);
+        assert.equal(page.all.earlier, null, name);
+        assert.equal(page.asked.compared, null, name);
+        assert.doesNotMatch(page.foot, /compared/i, name);
+      }
+  });
+
+  it("sees and saves the same where an answer still carries the earlier dates", () => {
+    const now = december();
+    const older = olderBlind(now, [
+      ...november(),
+      euros("2026-11-20"),
+      posting("2026-11-21", "parts", 31, "Old seal", {
+        assets: [{ ...FAN, id: SEAL.id, code: "OLD-1" }],
+      }),
+    ]);
+    const sent = blind(now);
+    assert.deepEqual(costChoices(older, place()), costChoices(sent, place()));
+    for (const view of ["spend", "change"] as const) {
+      const at = place({ view, earlier: true });
+      assert.deepEqual(costPage(older, at), costPage(sent, at));
+      assert.deepEqual(costPageFile(older, at), costPageFile(sent, at));
+      for (const open of [
+        { by: "all" },
+        { by: "left_out" },
+        { by: "unpriced" },
+        { by: "asset", key: PUMP.id },
+        { by: "asset", key: SEAL.id },
+        { by: "work_type", key: "corrective" },
+      ] as const) {
+        const charges = costCharges(older, at, open);
+        assert.deepEqual(charges, costCharges(sent, at, open));
+        assert.equal(charges.other, null);
+        assert.equal(charges.change, null);
+      }
+    }
+    const kept = parseCostPageAnswer(JSON.parse(JSON.stringify(older)));
+    assert.equal(kept.previous, null);
+    assert.equal(kept.withheld, "rates");
+    assert.doesNotMatch(
+      everything(kept) + JSON.stringify(costPageFile(older, place())),
+      /Old |OLD-1|more than|less than/,
+    );
+  });
+
+  it("keeps every figure, list and note of its own", () => {
+    const rows = [...december(), free("2026-12-20")];
+    for (const now of [december(), rows]) {
+      const { change, withheld, foot, ...mine } = costPage(blind(now), place());
+      const all = costPage(answerOf(now, null), place());
+      assert.deepEqual(mine.all, all.all);
+      assert.deepEqual(mine.assets, all.assets);
+      assert.deepEqual(mine.workTypes, all.workTypes);
+      assert.deepEqual(mine.missing, all.missing);
+      assert.deepEqual(mine.leftOut, all.leftOut);
+      assert.deepEqual(mine.chart, all.chart);
+      assert.equal(mine.total, all.total);
+    }
+  });
+
+  it("is told nothing of the kind when no comparison was asked for", () => {
+    const answer = olderBlind(december(), null);
+    const page = costPage(answer, place({ compare: false }));
+    assert.equal(page.change, null);
+    assert.equal(
+      page.withheld,
+      "Choose dates to compare with to see what changed.",
+    );
+    assert.deepEqual(
+      parseCostPageAnswer(JSON.parse(JSON.stringify(answer))),
+      answer,
+    );
+  });
+
+  it("is told why once in the file", () => {
+    const { rows } = costPageFile(blind(), place());
+    assert.deepEqual(
+      rows.filter((row) => row.join().includes("Not compared")),
+      [["Change from the earlier dates", WHY]],
+    );
   });
 });
 

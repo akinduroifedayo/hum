@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import type { LabourView } from "@hum/session";
 import { parseCostPageAnswer } from "@hum/session/cost-page";
 import {
   answerOf,
@@ -21,11 +22,13 @@ import { mount, unmountAll } from "./drive-component.ts";
 // which delivers in any order; and the press of `Export CSV`.
 
 const SITE = "0c000000-0000-4000-8000-000000000001";
-type Access = { stamp: string; labour: "none" | "cost" } | "refused";
+type Access = { stamp: string; labour: LabourView } | "refused";
 type Kind = "read" | "export" | "check" | "setting";
 /** The accesses a reader has had, oldest first. The tab opens with the first. */
 const shut = (stamp: string): Access => ({ stamp, labour: "none" });
 const open = (stamp: string): Access => ({ stamp, labour: "cost" });
+/** And may know which hours have no rate, so they get a comparison too. */
+const knows = (stamp: string): Access => ({ stamp, labour: "missing_rates" });
 
 const few = (key: string, value: unknown) =>
   key === "postings" ? (value as unknown[]).slice(0, 2) : value;
@@ -36,9 +39,10 @@ const bodies = {
       ? undefined
       : few(key, value),
   ),
+  missing_rates: JSON.stringify(answerOf(), few),
 };
 /** An answer's own number is its definition, so what is drawn or saved says which it was. */
-const bodyOf = (labour: "none" | "cost", n: number) => {
+const bodyOf = (labour: LabourView, n: number) => {
   const body = JSON.parse(bodies[labour]);
   body.current.definition = `answer ${n}`;
   return body;
@@ -352,6 +356,14 @@ const CASES: Record<string, [readonly Access[], readonly Kind[]]> = {
   ],
   "labour closed": [[open("s1"), shut("s2")], TOKENS],
   "labour opened": [[shut("s1"), open("s2")], TOKENS],
+  "a comparison lost": [
+    [knows("s1"), open("s2")],
+    ["export", "check"],
+  ],
+  "a comparison gained": [
+    [open("s1"), knows("s2")],
+    ["export", "check"],
+  ],
   "access lost": [[open("s1"), "refused"], TOKENS],
   "access lost, then given back": [
     [shut("s1"), "refused", shut("s3")],

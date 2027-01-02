@@ -715,8 +715,8 @@ export function createMaintenanceCostReader({
     /**
      * The Cost page: a period and the one before it, in one reading with one
      * view of labour. What the reader may not see leaves before anything is
-     * named or counted, and a reader without labour never gets the earlier
-     * period at all. `stamped` takes the mark of the access it was given under.
+     * named or counted. Only someone who may know which hours have no rate
+     * ever gets the earlier period, and why goes by access alone. `stamped` takes the mark of the access it was given under.
      */
     costPage: (
       person: string,
@@ -793,9 +793,11 @@ export function createMaintenanceCostReader({
               ? null
               : !access.cost
                 ? "labour"
-                : gap === "before_history" || gap === "incomplete_history"
-                  ? "records"
-                  : null;
+                : !access.no_rate
+                  ? "rates"
+                  : gap === "before_history" || gap === "incomplete_history"
+                    ? "records"
+                    : null;
           const previous =
             dates.previous && withheld === null
               ? await costOf(dates.previous, false)

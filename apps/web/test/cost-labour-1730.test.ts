@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { CostPageAnswer } from "@hum/session/cost-page";
+import { type CostPageAnswer, costPage } from "@hum/session/cost-page";
 import {
   answerOf,
+  blind,
   PUMP,
   withoutLabour,
 } from "../../../packages/session/test/cost-page-fixture.ts";
@@ -961,6 +962,43 @@ describe("access to Cost itself", () => {
       assert.equal(back.shown?.value.withheld === "labour", labour === "none");
       assert.doesNotMatch(JSON.stringify(back.shown), /states_missing_rates/);
     }
+  });
+
+  it("keeps no comparison from before the right to one went, and gains it with the right", async () => {
+    const compared = /more in US dollars|less in US dollars/;
+    for (const order of ["file first", "page first"] as const)
+      for (const [labour, was, is] of [
+        ["cost", all, blind],
+        ["missing_rates", blind, all],
+      ] as const) {
+        unmountAll();
+        asked = [];
+        const tab = opened({ accessKey: "one", seesLabour: true });
+        await tab.answers(0, was(), 200, "s1");
+        tab.now().choose({ view: "change", open: { by: "all" } });
+        const files: unknown[] = [];
+        press(tab.now(), (file) => files.push(file)).onClick();
+        tab.now().retry();
+        tab.now();
+        assert.equal((await tab.check(labour, 204, "s2")).shown, null);
+        const fresh = latest();
+        for (const n of order === "file first" ? [1, 2] : [2, 1])
+          await tab.answers(n, was(), 200, "s1");
+        assert.equal(tab.now().shown, null);
+        assert.deepEqual(files, []);
+        for (let n = fresh; n < asked.length; n++)
+          await tab.answers(n, is(), 200, "s2");
+        const { shown, place } = tab.now();
+        assert.ok(shown);
+        const seen = JSON.stringify(costPage(shown.value, place));
+        assert.equal(files.length, 1);
+        for (const said of [seen, await textOf(files)])
+          if (is === all) assert.match(said, compared);
+          else {
+            assert.doesNotMatch(said, compared);
+            assert.match(said, /only an Admin can see/);
+          }
+      }
   });
 
   it("is not kept refused by an old read that failed", async () => {
