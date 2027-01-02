@@ -8,7 +8,10 @@ import {
   MAX_REQUEST_TEXT,
   type WorkOrderAgentField,
 } from "@hum/session";
-import type { ProposalFailure } from "../src/agent-proposals-api.ts";
+import {
+  createAgentProposalsApi,
+  type ProposalFailure,
+} from "../src/agent-proposals-api.ts";
 import {
   barredView,
   blockMode,
@@ -1378,6 +1381,57 @@ it("clears the waiting note and enables Confirm after the permit is met during r
   };
   assert.equal(moveBlock(resolved.move), null);
   assert.equal(confirmEnabled(resolved, true, pick), true);
+});
+
+it("refreshes an open Close proposal when Confirm finds an unconfirmed close-out", async () => {
+  const error = "work_order_closeout_unconfirmed";
+  const api = createAgentProposalsApi(async () =>
+    Response.json({ error }, { status: 409 }),
+  );
+  const move: NonNullable<AgentProposalView["move"]> = {
+    targets: ["closed"],
+    reasons: [],
+    blocked: null,
+    returned: null,
+  };
+  const proposal = view({
+    kind: "status_move",
+    move,
+    rows: [
+      {
+        field: "status",
+        base: { value: "complete", names: [] },
+        now: { value: "complete", names: [] },
+        proposed: { value: "closed", names: [] },
+        changed_since: null,
+        saved: null,
+        outcome: null,
+      },
+    ],
+  });
+  const pick = { choices: {}, drafts: null, urgency: null };
+  assert.equal(confirmEnabled(proposal, true, pick), true);
+
+  const answer = await api.confirm(proposal.id, confirmBody(proposal, pick));
+  assert.ok(!answer.ok);
+  assert.deepEqual(answer.error, { error });
+  assert.deepEqual(refusalOf(answer.error), {
+    kind: "reload",
+    toast: "The close-out needs confirming before this can move on.",
+  });
+
+  const reason = "Confirm the close-out before moving this work order.";
+  const blocked = {
+    ...proposal,
+    move: { ...move, blocked: reason, blocked_code: error },
+  };
+  assert.deepEqual(moveBlock(blocked.move), {
+    reason,
+    wait: "Waits for close-out",
+  });
+  assert.equal(confirmEnabled(blocked, true, pick), false);
+  assert.equal(mayEdit(blocked), true);
+  assert.equal(confirmEnabled(proposal, true, pick), true);
 });
 
 it("says a move waits for approval, and reads it again when a confirm is refused for it (#1481)", () => {

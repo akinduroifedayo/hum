@@ -794,6 +794,13 @@ export function refusalOf(
         kind: "reload",
         toast: t("web.workOrderApproval.refusedRejected"),
       };
+    case "work_order_closeout_unconfirmed":
+      return {
+        kind: "reload",
+        toast: t(
+          "web.close-out-copy.closeOutCopy.refused.work_order_closeout_unconfirmed",
+        ),
+      };
     case "proposal_changed":
       return {
         kind: "replace",
