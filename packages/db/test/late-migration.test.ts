@@ -167,8 +167,6 @@ const MACHINE_FEEDS = "0259_machine_feeds.sql";
 const FEED_GAPS = "0263_machine_feed_gaps.sql";
 // Replaces a function of FEED_GAPS's (#1737).
 const HEARTBEATS = "0269_machine_heartbeat_memory.sql";
-// Puts a trigger on `work_order`, and touches nothing of the machine feeds' (#1705).
-const WORK_UNDER_WAY = "0267_work_under_way_lock.sql";
 // Uses 0169's link check (#1709).
 const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
@@ -179,6 +177,10 @@ const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const FAILED_COMPONENT = "0245_failed_component.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
+// Uses functions 0227 makes (#1726).
+const TEMPORARY_FIXES = "0265_temporary_fixes.sql";
+// Calls only 0038's week key, and only as work is written (#1705). Main had it before 0265.
+const WORK_TIME = "0267_work_under_way_lock.sql";
 // In the order they run: 0258 comes between the other two.
 const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
@@ -194,6 +196,7 @@ const ORDERS = {
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
     EXCEPTIONS,
+    TEMPORARY_FIXES,
   ],
   // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
@@ -208,6 +211,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -241,6 +245,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -269,6 +274,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -300,6 +306,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -349,6 +356,7 @@ const ORDERS = {
     FAILED_COMPONENT,
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
+    TEMPORARY_FIXES,
     // Uses 0169's guard.
     MACHINE_FEEDS,
     EXCEPTIONS,
@@ -469,7 +477,7 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [MACHINE_FEEDS, FEED_GAPS, HEARTBEATS],
     },
     {
-      // Main had 0267 (#1705) before 0263 and 0269.
+      // Main had 0265 (#1726) and 0267 (#1705) before 0263 and 0269.
       name: "main before the feed gaps",
       missing: [FEED_GAPS, HEARTBEATS],
     },
@@ -479,15 +487,15 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "main before the feed gaps and the lock of work under way",
-      missing: [FEED_GAPS, WORK_UNDER_WAY, HEARTBEATS],
+      missing: [FEED_GAPS, WORK_TIME, HEARTBEATS],
     },
     {
       name: "the feed gaps before the lock of work under way and what they remember of a heartbeat",
-      missing: [WORK_UNDER_WAY, HEARTBEATS],
+      missing: [WORK_TIME, HEARTBEATS],
     },
     {
       name: "the feed gaps and what they remember of a heartbeat before the lock of work under way",
-      missing: [WORK_UNDER_WAY],
+      missing: [WORK_TIME],
     },
     {
       name: "the machine feeds before main's findings, stops and coverage exceptions",
@@ -523,6 +531,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
+        TEMPORARY_FIXES,
       ],
     },
     {
@@ -540,6 +549,35 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       name: "the stops without a work order before the coverage exceptions",
       missing: [EXCEPTIONS],
+    },
+    {
+      name: "main with the work time lock, before the temporary fixes",
+      missing: [TEMPORARY_FIXES],
+    },
+    {
+      name: "the temporary fixes before the work time lock",
+      missing: [WORK_TIME],
+    },
+    {
+      name: "neither the temporary fixes nor the work time lock",
+      missing: [TEMPORARY_FIXES, WORK_TIME],
+    },
+    {
+      // Main had 0267 alone of these before 0265 and 0263 (#1737).
+      name: "main with the work time lock, before the feed gaps and the temporary fixes",
+      missing: [FEED_GAPS, TEMPORARY_FIXES, HEARTBEATS],
+    },
+    {
+      name: "main before the feed gaps, the temporary fixes and the work time lock",
+      missing: [FEED_GAPS, TEMPORARY_FIXES, WORK_TIME, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps and the work time lock before the temporary fixes and what the gaps remember of a heartbeat",
+      missing: [TEMPORARY_FIXES, HEARTBEATS],
+    },
+    {
+      name: "the feed gaps before the temporary fixes, the work time lock and what the gaps remember of a heartbeat",
+      missing: [TEMPORARY_FIXES, WORK_TIME, HEARTBEATS],
     },
     {
       name: "equipment and work order refresh before first week and proposals",
@@ -568,6 +606,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
         ...FINDINGS_AND_STOPS,
+        TEMPORARY_FIXES,
       ],
     },
     {

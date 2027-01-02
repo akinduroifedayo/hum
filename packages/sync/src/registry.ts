@@ -431,6 +431,15 @@ const REGISTRY = [
     needs: ["startAndCompleteWork", "planWorkOrders"],
     addOnly: true,
   },
+  // What people said about temporary fixes (#1726): only ever added. Pulled
+  // alone: no phone writes one yet.
+  {
+    table: "temporary_fix_record",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
   // An other cost on a work order (#416, rule 5): only ever added, from a
   // phone with no signal too, judged by `applyOtherCost`. One after Close or
   // Cancel waits in the review queue. A Supervisor's correction is online only.

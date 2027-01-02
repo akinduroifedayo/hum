@@ -483,6 +483,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0260_checklist_first_answer.sql",
     "0261_pm_coverage_exceptions.sql",
     "0263_machine_feed_gaps.sql",
+    "0265_temporary_fixes.sql",
     "0267_work_under_way_lock.sql",
     "0269_machine_heartbeat_memory.sql",
   ]);

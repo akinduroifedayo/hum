@@ -217,6 +217,15 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     assert.match(call.slice(0, call.indexOf("/>")), /offline=\{!online\}/);
   });
 
+  it("Work orders: one another screen opened that didn't open gives the way back focus (#1786)", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    assert.match(
+      page,
+      /if \(!failed \|\| selected !== entering\.current\) return;\s*restoreFocus\(null, document, \(\) => wayBack\.current\);/,
+    );
+    assert.match(page, /ref=\{wayBack\}\s*className="nq-link nq-back"/);
+  });
+
   it("Work orders: a list refresh that failed offline keeps the rows under the offline note, no Try again", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
     const at = page.indexOf('<div className="wo-table-wrap');

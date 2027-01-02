@@ -265,6 +265,9 @@ export const auditDisplayWords = {
   get whyNoAction() {
     return t("session.findings.reason");
   },
+  get temporaryFixReason() {
+    return t("session.audit.display.temporaryFixReason");
+  },
 };
 
 const auditCreatedFields: Partial<
@@ -274,6 +277,7 @@ const auditCreatedFields: Partial<
   checkpoint_result: ["checkpoint", "reasonForSkipping"],
   checklist_result: ["step", "result", "reading", "note"],
   checklist_finding_response: ["step", "linkedWorkOrder", "whyNoAction"],
+  temporary_fix_record: ["linkedWorkOrder", "temporaryFixReason"],
 };
 
 export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
