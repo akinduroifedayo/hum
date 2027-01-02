@@ -550,6 +550,8 @@ export const ROUTE_RULES = {
   "PUT /api/agents/:id/grants": agents,
   "PUT /api/agents/:id/read-only": agents,
   "GET /api/sites/:siteId/outside-write-preview": agents,
+  "POST /api/sites/:siteId/fixed-reading-approvals": agents,
+  "DELETE /api/sites/:siteId/fixed-reading-approvals/:id": agents,
   "GET /api/mcp": agentKey,
   "POST /api/mcp": agentKey,
   "GET /api/sites/:siteId/guests": inviteGuest,

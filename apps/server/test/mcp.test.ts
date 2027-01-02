@@ -63,6 +63,7 @@ const TOOLS = [
   "propose_location_changes",
   "propose_work_order_status",
   "propose_meter_reading",
+  "submit_fixed_meter_reading",
   "propose_request",
   "propose_priority",
   "propose_triage",
@@ -509,7 +510,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       const final = t.name === "withdraw_work_order_comment";
       assert.deepEqual(
         t.annotations,
-        write || final
+        write || final || t.name === "submit_fixed_meter_reading"
           ? { readOnlyHint: false, destructiveHint: final }
           : { readOnlyHint: true },
         t.name,

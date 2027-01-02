@@ -39,6 +39,7 @@ import { everyKindOfProposal } from "./webhook-proposals.ts";
 
 let h: SyncHarness;
 let site: string;
+let reviewComments = false;
 let organisation: string;
 let proposals: Awaited<ReturnType<typeof everyKindOfProposal>>;
 const people = new Map<Role, { id: string; token: string }>();
@@ -144,7 +145,7 @@ async function runReport(token: string) {
 before(async () => {
   h = await startSyncHarness({
     purchasing: { policy: signedInPurchasing },
-    reviewOutsideWrites: (siteId) => siteId === site,
+    reviewOutsideWrites: (siteId) => reviewComments && siteId === site,
   });
   const plant = await h.createSite("Example Plant 21", [h.admin]);
   site = plant.id;
@@ -409,19 +410,24 @@ before(async () => {
     }),
   );
 
-  proposals = await everyKindOfProposal(h, {
-    site,
-    location: made.place,
-    asset: made.asset,
-    order: pmOrder,
-    asker: personOf("Technician").id,
-    agent: agent.id,
-    asPlanner: (method, path, body) => by("Planner", method, path, body),
-    propose: async (method, path, body) =>
-      parseAgentProposalAnswer(
-        await call(key.key, method, path, { reason: "An example", ...body }),
-      ).proposal.id,
-  });
+  reviewComments = true;
+  try {
+    proposals = await everyKindOfProposal(h, {
+      site,
+      location: made.place,
+      asset: made.asset,
+      order: pmOrder,
+      asker: personOf("Technician").id,
+      agent: agent.id,
+      asPlanner: (method, path, body) => by("Planner", method, path, body),
+      propose: async (method, path, body) =>
+        parseAgentProposalAnswer(
+          await call(key.key, method, path, { reason: "An example", ...body }),
+        ).proposal.id,
+    });
+  } finally {
+    reviewComments = false;
+  }
 
   for (const kind of [
     "work_order_created",
