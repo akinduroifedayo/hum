@@ -104,6 +104,7 @@ export const weekCopy = {
   nothingToDraft: t("web.week-copy.weekCopy.nothingToDraft"),
   draftFailed: t("web.week-copy.weekCopy.draftFailed"),
   draftFailedBody: t("web.week-copy.weekCopy.draftFailedBody"),
+  draftRejected: t("web.week-copy.weekCopy.draftRejected"),
   draftNote: t("web.week-copy.weekCopy.draftNote.summary"),
   draftSummary: (n: number, hours: string) =>
     t("web.week-copy.weekCopy.draftSummary.3", {

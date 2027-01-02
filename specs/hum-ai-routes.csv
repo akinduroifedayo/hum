@@ -263,6 +263,7 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 548,POST,/api/agents/:id/keys/:keyId/revoke,agents,OP-237,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
 549,PUT,/api/agents/:id/grants,agents,OP-238,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
 550,PUT,/api/agents/:id/read-only,agents,OP-416,,person_only,,Guide,untested,,,connectAgents,web unknown | ios unknown | android unknown
+,GET,/api/sites/:siteId/outside-write-preview,agents,OP-673,,person_only,,Read,untested,,,connectAgents,web unknown | ios unknown | android unknown
 551,GET,/api/mcp,agentKey,,MCP transport,read,,,internal,,,public,
 552,POST,/api/mcp,agentKey,,MCP transport,write_allowed,,,internal,,,public,
 553,GET,/api/sites/:siteId/guests,inviteGuest,OP-417,,read,list_guests,Guide,untested,guest-api.ts:81,work-orders/guest-invite.ts:44,inviteContractorGuest,web unverified | ios unverified | android unverified
