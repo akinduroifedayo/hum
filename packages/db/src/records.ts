@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { wholeTimeOf } from "./device-time.ts";
 
 /**
  * The one path for changing records. Every write runs inside withActor(),
@@ -235,7 +236,7 @@ export async function setAuditContext(
       ],
       [
         "hum.made_at",
-        made && !Number.isNaN(made.getTime()) ? made.toISOString() : "",
+        made && !Number.isNaN(made.getTime()) ? wholeTimeOf(made) : "",
       ],
     );
   }

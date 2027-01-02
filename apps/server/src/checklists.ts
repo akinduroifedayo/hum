@@ -4,6 +4,8 @@ import {
   createRecord,
   removeRecord,
   updateRecord,
+  wholeTimeIn,
+  wholeTimeOf,
   withActor,
 } from "@hum/db";
 import {
@@ -722,7 +724,9 @@ export async function applyChecklistResult(
       value.kind === "pass_fail" ? value.outcome : null,
       value.kind === "reading" ? value.reading : null,
       value.kind === "note" ? value.note : null,
-      input.recorded_at ?? (options.madeAt ?? new Date()).toISOString(),
+      input.recorded_at
+        ? wholeTimeIn(input.recorded_at)
+        : wholeTimeOf(options.madeAt ?? new Date()),
       options.offline === true,
     ],
   );

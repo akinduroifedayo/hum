@@ -1,4 +1,4 @@
-import type { ActorTx } from "@hum/db";
+import { type ActorTx, wholeTimeIn, wholeTimeOf } from "@hum/db";
 import {
   type ChecklistFinding,
   type ChecklistFindingWork,
@@ -151,7 +151,7 @@ async function answerNow(
             hum_checklist_finding_refusal($1, $2, $3) AS refusal`,
     [
       stepId,
-      sent.madeAt ? (given ?? sent.madeAt.toISOString()) : null,
+      sent.madeAt ? (given ?? wholeTimeOf(sent.madeAt)) : null,
       sent.offline === true,
     ],
   );
@@ -274,12 +274,8 @@ export async function applyFindingResponse(
   const step = steps.find((s) => s.id === result?.step_id);
   if (!result || !step || !findingIn(step, result))
     return { error: "checklist_finding_invalid" };
-  const { work, refusal } = await answerNow(
-    tx,
-    step.id,
-    options,
-    input.decided_at,
-  );
+  const decidedAt = input.decided_at && wholeTimeIn(input.decided_at);
+  const { work, refusal } = await answerNow(tx, step.id, options, decidedAt);
   if (refusal === "checklist_finding_linked") {
     if (options.reuse && work === linked) {
       const same = (await responsesOf(tx.client, input.work_order_id)).findLast(
@@ -309,7 +305,7 @@ export async function applyFindingResponse(
       input.kind,
       linked,
       reason,
-      input.decided_at ?? (options.madeAt ?? new Date()).toISOString(),
+      decidedAt ?? wholeTimeOf(options.madeAt ?? new Date()),
       options.offline === true,
     ],
   );
@@ -364,12 +360,13 @@ export async function applyFindingRecheck(
 
   const reading = input.kind === "reading" ? input.reading : null;
   const reason = input.kind === "waiver" ? input.reason : null;
+  const recordedAt = input.recorded_at ? wholeTimeIn(input.recorded_at) : null;
   // Hum keeps a time ahead of its clock as its own, so a repeat gives that again.
   const earlier = await tx.client.query(
     `SELECT ${RECHECK}, coalesce(
        least($2::timestamptz, c.created_at) = c.recorded_at, true) AS same_time
      FROM checklist_finding_recheck c WHERE c.id = $1`,
-    [input.id, input.recorded_at ?? null],
+    [input.id, recordedAt],
   );
   if (earlier.rows[0]) {
     const was = findingRecheckOf(earlier.rows[0]);
@@ -407,7 +404,7 @@ export async function applyFindingRecheck(
       input.kind,
       reading,
       reason,
-      input.recorded_at ?? options.madeAt?.toISOString() ?? null,
+      recordedAt ?? (options.madeAt ? wholeTimeOf(options.madeAt) : null),
       options.offline === true,
     ],
   );

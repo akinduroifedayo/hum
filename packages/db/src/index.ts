@@ -1,4 +1,10 @@
 export {
+  DeviceTime,
+  readDeviceTime,
+  wholeTimeIn,
+  wholeTimeOf,
+} from "./device-time.ts";
+export {
   applyMigrations,
   ensureMigrationTable,
   MIGRATE_LOCK,

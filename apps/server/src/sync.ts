@@ -4,6 +4,7 @@ import {
   type ActorTx,
   createRecord,
   type RecordFields,
+  readDeviceTime,
   removeRecord,
   setAuditContext,
   updateRecord,
@@ -505,14 +506,13 @@ function storedPayload(change: Change): string {
 /**
  * The time a device says it made a change, or null when it isn't a time
  * Hum can keep. A time later than when Hum received it is kept as sent;
- * the trail shows the received time and says the clock was ahead.
+ * the trail shows the received time and says the clock was ahead. It is a
+ * `Date`, and the database gets it whole (`DeviceTime`).
  */
 export function deviceTime(madeAt: string): Date | null {
-  const time = new Date(madeAt);
-  const year = time.getUTCFullYear();
-  return Number.isNaN(time.getTime()) || year < 2000 || year > 9999
-    ? null
-    : time;
+  const time = readDeviceTime(madeAt);
+  const year = time?.getUTCFullYear() ?? 0;
+  return year < 2000 || year > 9999 ? null : time;
 }
 
 type WritableTable = Extract<SyncedTable, { needs: unknown }>;
