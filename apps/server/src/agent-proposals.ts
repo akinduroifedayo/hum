@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
+import { t } from "@hum/i18n/server";
 import { recordText } from "@hum/i18n/session";
 import {
   type Action,
@@ -94,6 +95,7 @@ import {
   type WorkOrderProblem,
   type WorkOrderStatus,
   type WorkType,
+  whatChanges,
   workOrderFieldsProblem,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
@@ -117,6 +119,7 @@ import {
   type ProgramComment,
   type ProgramWords,
   readCommentNow,
+  readCommentVersionWords,
   tells,
   trimWords,
   writeProgramComment,
@@ -561,6 +564,7 @@ export interface ConfirmSites {
   /** Where they may comment (#1473): new ones, and edits, as the client reads each. */
   comments: string[];
   commentEdits: string[];
+  commentWithdrawals: string[];
   /** Where they may send requests (#1475). */
   requests: string[];
 }
@@ -568,7 +572,7 @@ export interface ConfirmSites {
 /**
  * SQL: proposal `p` is one a person could confirm at sites `$plan`,
  * `$edit`, `$override`, `$assets`, `$triage`, `$readings`, `$comments`,
- * `$commentEdits` and `$requests` (uuid arrays where they hold each row), as
+ * `$commentEdits`, `$commentWithdrawals` and `$requests` (uuid arrays where they hold each row), as
  * `proposalActions` decides. A triage proposal whose request is no longer Sent
  * counts as closed from that moment (#575).
  */
@@ -583,6 +587,7 @@ export function confirmableSql(
   commentEdits: string,
   requests: string,
   moves: string,
+  commentWithdrawals: string,
 ): string {
   return `(
     (p.kind = 'create' AND p.site_id = ANY(${plan}))
@@ -600,6 +605,7 @@ export function confirmableSql(
     OR (p.kind = 'meter_reading' AND p.site_id = ANY(${readings}))
     OR (p.kind = 'comment' AND p.site_id = ANY(${comments}))
     OR (p.kind = 'comment_edit' AND p.site_id = ANY(${commentEdits}))
+    OR (p.kind = 'comment_withdraw' AND p.site_id = ANY(${commentWithdrawals}))
     OR (p.kind = 'request_create' AND p.site_id = ANY(${requests})))`;
 }
 
@@ -623,14 +629,18 @@ export async function waitingProposals(
     sites.commentEdits,
     sites.requests,
   ];
-  if ([...lists, ...Object.values(sites.moves)].every((l) => l.length === 0))
+  if (
+    [...lists, sites.commentWithdrawals, ...Object.values(sites.moves)].every(
+      (l) => l.length === 0,
+    )
+  )
     return null;
   const res = await db.query<{ count: number; oldest: Date | null }>(
     `SELECT count(*)::int AS count, min(p.created_at) AS oldest
      FROM agent_proposal p
      WHERE p.status = 'waiting' AND p.pending IS NULL
-       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10")}`,
-    [...lists, sites.moves],
+       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10", "$11::uuid[]")}`,
+    [...lists, sites.moves, sites.commentWithdrawals],
   );
   return res.rows[0] ?? { count: 0, oldest: null };
 }
@@ -1425,8 +1435,9 @@ async function commentView(
 ): Promise<Pick<AgentProposalView, "rows" | "comment" | "seen">> {
   const confirmed = row.status === "confirmed";
   const id = row.kind === "comment" ? row.id : row.comment_id;
+  const withdrawal = row.kind === "comment_withdraw";
   const at =
-    id && (row.kind === "comment_edit" || confirmed)
+    id && (row.kind !== "comment" || confirmed)
       ? await readCommentNow(db, id)
       : null;
   const history = seesCommentHistory({
@@ -1435,7 +1446,7 @@ async function commentView(
   });
   const replaced =
     at !== null && (at.withdrawn || (confirmed && at.version_id !== row.id));
-  const edited = row.kind === "comment_edit" && at ? at : null;
+  const edited = row.kind === "comment" ? null : at;
   const until = edited?.edit_until.toISOString() ?? null;
   const seen = commentSeen(row, commentVersions(edited));
   if (replaced && !history)
@@ -1457,7 +1468,20 @@ async function commentView(
     confirmed && saved && !history ? saved : commentWordsOf(row.proposed);
   const base = edited && commentWordsOf(row.base);
   let before = edited?.words ?? null;
-  if (edited && (confirmed || edited.withdrawn)) before = history ? base : null;
+  if (edited && (confirmed || edited.withdrawn)) {
+    before = history ? base : null;
+    if (
+      history &&
+      withdrawal &&
+      confirmed &&
+      decision?.versions.comment !== undefined
+    )
+      before = await readCommentVersionWords(
+        db,
+        edited.id,
+        decision.versions.comment,
+      );
+  }
   const show = (words: ProgramWords | null) =>
     words && { value: words.body, names: [] };
   const words = saved ?? proposed;
@@ -1468,9 +1492,15 @@ async function commentView(
         field: "comment",
         base: show(before),
         now: show(before),
-        proposed: { value: proposed.body, names: [] },
+        proposed: {
+          value: withdrawal ? whatChanges([], row.kind) : proposed.body,
+          names: [],
+        },
         changed_since: null,
-        saved: show(saved),
+        saved:
+          withdrawal && saved
+            ? { value: whatChanges([], row.kind), names: [] }
+            : show(saved),
         outcome: saved ? (decision?.outcomes.comment ?? null) : null,
       },
     ],
@@ -1676,12 +1706,13 @@ export type ProposeResult =
   | TargetError
   | RequesterReasonError;
 
-/** What a program withdrawing its own comment gets: never a proposal. */
 export type WithdrawResult =
+  | { proposal: AgentOwnProposal }
   | { written: AgentWritten }
   | { error: "not_found" }
   | { error: "role_refused" }
   | { error: "comment_not_author" | "comment_withdrawn" }
+  | { error: "comment_edit_window"; reason: string }
   | { error: "agent_read_only"; reason: string };
 
 export type UndoHold = { left_ms: number; held: boolean };
@@ -1690,8 +1721,8 @@ export interface AgentProposalsService {
   /** A program's write: never a change to the record, unless granted. */
   propose(caller: AgentCaller, call: ProposeCall): Promise<ProposeResult>;
   /**
-   * Withdraws a program's own comment at once (#1473), with or without a
-   * grant, and closes each waiting edit of it.
+   * Withdraws a program's own comment at once under V1, or proposes
+   * withdrawing it under the site's outside-comment review policy.
    */
   withdrawComment(
     caller: AgentCaller,
@@ -1968,10 +1999,13 @@ export function createAgentProposalsService({
   /** The server's clock, for Undo. */
   now?: () => number;
   /** Sends each write in `REVIEWED_CHECKS` to a person, whatever its grant. Only tests turn it on until #1807. */
-  reviewOutsideWrites?: boolean;
+  reviewOutsideWrites?: boolean | ((siteId: string) => boolean);
 }): AgentProposalsService {
-  const reviewed = (check: GrantCheck) =>
-    reviewOutsideWrites && REVIEWED_CHECKS.has(check);
+  const reviewed = (check: GrantCheck, siteId: string) =>
+    REVIEWED_CHECKS.has(check) &&
+    (typeof reviewOutsideWrites === "function"
+      ? reviewOutsideWrites(siteId)
+      : reviewOutsideWrites);
 
   /**
    * The live grants that count at `check`, or those of them among `actions`,
@@ -1986,7 +2020,7 @@ export function createAgentProposalsService({
     check: GrantCheck,
     actions: readonly (Action | GrantAction)[] = GRANT_CHECKS[check],
   ): Promise<GrantAction[]> {
-    if (reviewed(check)) return [];
+    if (reviewed(check, siteId)) return [];
     const res = await db.query<{ action: string }>(
       `SELECT action FROM agent_grant
        WHERE agent_id = $1 AND site_id = $2 AND action = ANY($3::text[])
@@ -2531,7 +2565,7 @@ export function createAgentProposalsService({
     if (made)
       return made.site_id === siteId &&
         made.by === caller.agentId &&
-        !reviewed("new_asset_or_location")
+        !reviewed("new_asset_or_location", siteId)
         ? written(made.code, ["editAssetsAndLocations"])
         : { error: "id_taken" };
     try {
@@ -2544,7 +2578,7 @@ export function createAgentProposalsService({
           tx.client,
           caller.agentId,
           call.sources,
-          reviewed("new_asset_or_location") ? siteId : null,
+          reviewed("new_asset_or_location", siteId) ? siteId : null,
         );
         if (source) return source;
         const granted = await liveGrants(
@@ -2652,7 +2686,7 @@ export function createAgentProposalsService({
         tx.client,
         caller.agentId,
         call.sources,
-        reviewed("asset_or_location_fields") ? now.site_id : null,
+        reviewed("asset_or_location_fields", now.site_id) ? now.site_id : null,
       );
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, now.site_id);
@@ -2810,7 +2844,11 @@ export function createAgentProposalsService({
     reads?: readonly LaterWrite[],
   ): Promise<{ row: ProposalRow; access: Access }> {
     const row = await lockProposal(tx.client, id);
-    if (row?.kind === "status_move" && reads && !reads.includes(row.kind))
+    if (
+      reads &&
+      (row?.kind === "status_move" || row?.kind === "comment_withdraw") &&
+      !reads.includes(row.kind)
+    )
       throw new Refused({ error: "not_found" });
     const access = row ? await accessTo(tx.client, personId, row) : null;
     if (!row || !access) throw new Refused({ error: "not_found" });
@@ -3685,7 +3723,7 @@ export function createAgentProposalsService({
         tx.client,
         caller.agentId,
         call.sources,
-        reviewed("meter_reading") ? siteId : null,
+        reviewed("meter_reading", siteId) ? siteId : null,
       );
       if (source) return source;
       const values = readingValues(reading);
@@ -4117,6 +4155,25 @@ export function createAgentProposalsService({
       const tried = await dryRun(tx, save);
       if ("error" in tried) return tried;
       if (readOnly) return readOnlyRefusal();
+      if (reviewed("work_order_comment", order.site_id)) {
+        if (comment.over || now() > comment.edit_until.getTime())
+          return {
+            error: "comment_edit_window",
+            reason: t("server.key-errors.commentWithdrawalWindow"),
+          } as const;
+        const held = await rolesAt(tx.client, caller.agentId, order.site_id);
+        return insertProposal(tx, caller, held, {
+          site_id: order.site_id,
+          kind: "comment_withdraw",
+          links: { work_order_id: order.id, comment_id: comment.id },
+          proposed: { comment: null },
+          base: commentValues(comment.words),
+          base_versions: { comment: comment.version },
+          reason: whatChanges([], "comment_withdraw"),
+          sources: [],
+          action: "commentOnRecords",
+        });
+      }
       const done = await save();
       if ("error" in done) return done;
       for (const { id } of waiting.rows) {
@@ -4140,7 +4197,9 @@ export function createAgentProposalsService({
         },
       };
     });
-    return result as WithdrawResult;
+    if ("error" in result) return result as WithdrawResult;
+    if ("written" in result) return result;
+    return { proposal: ownOf(result) };
   }
 
   /**
@@ -4161,7 +4220,7 @@ export function createAgentProposalsService({
       body.choices ||
       (edit === undefined
         ? body.mentions !== undefined
-        : row.kind === "comment_edit" || typeof edit !== "string")
+        : row.kind !== "comment" || typeof edit !== "string")
     )
       throw new Refused({ error: "bad_request" });
     const comment = row.comment_id
@@ -4181,6 +4240,8 @@ export function createAgentProposalsService({
     };
     const lapsed = comment && lapsedAs(comment, now());
     if (lapsed) return closeAs(lapsed);
+    if (row.kind === "comment_withdraw" && comment?.over)
+      return closeAs("comment_edit_window");
     const versions = commentVersions(comment);
     if (!isDeepStrictEqual(commentSeen(row, versions), body.seen))
       throw new Refused({
@@ -4205,7 +4266,7 @@ export function createAgentProposalsService({
       },
       versions,
     };
-    // The database stamps an edit's confirm by its own clock, and refuses a late one.
+    // The database stamps an edit or withdrawal by its own clock, and refuses a late confirm.
     await tx.client.query("SAVEPOINT comment_confirm");
     try {
       await updateRecord(tx, "agent_proposal", row.id, {
@@ -4230,7 +4291,9 @@ export function createAgentProposalsService({
       tx,
       orderOf(row),
       row.id,
-      commentCall(row.comment_id, words),
+      row.kind === "comment_withdraw" && row.comment_id
+        ? { kind: "withdraw", commentId: row.comment_id }
+        : commentCall(row.comment_id, words),
       programOf(row),
     );
 
@@ -4761,11 +4824,13 @@ export function createAgentProposalsService({
       const comments = later("comment", "commentOnRecords");
       const commentEdits = later("comment_edit", "commentOnRecords");
       const requests = later("request_create", "sendAppRequest");
+      const commentWithdrawals = later("comment_withdraw", "commentOnRecords");
       if (
         (await isAgent(pool, personId)) ||
         (readings.length === 0 &&
           comments.length === 0 &&
           commentEdits.length === 0 &&
+          commentWithdrawals.length === 0 &&
           !Object.values(moves).some((s) => s.length) &&
           requests.length === 0 &&
           !mayDo(held, [
@@ -4783,7 +4848,7 @@ export function createAgentProposalsService({
         `${PROPOSAL_SQL}
          WHERE p.site_id = $1 AND p.status = 'waiting'
            AND p.pending IS NULL
-           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10::uuid[]", "$11")}
+           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10::uuid[]", "$11", "$12::uuid[]")}
          ORDER BY p.created_at, p.id`,
         [
           siteId,
@@ -4797,6 +4862,7 @@ export function createAgentProposalsService({
           commentEdits,
           requests,
           moves,
+          commentWithdrawals,
         ],
       );
       const proposals = [];
@@ -4932,6 +4998,7 @@ export function createAgentProposalsService({
             return confirmReading(tx, personId, row, access, body);
           case "comment":
           case "comment_edit":
+          case "comment_withdraw":
             return confirmComment(tx, personId, row, access, body);
           case "request_create":
             return confirmRequest(tx, personId, row, access, body);

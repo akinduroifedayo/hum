@@ -30,6 +30,7 @@ export const phoneAgentWrites: readonly LaterWrite[] = [
   "meter_reading",
   "comment",
   "comment_edit",
+  "comment_withdraw",
   "status_move",
   "request_create",
 ];
