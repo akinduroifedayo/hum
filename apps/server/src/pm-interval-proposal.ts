@@ -13,7 +13,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, holdAiSettings } from "./ai.ts";
 import type { createPmsService, PmError } from "./pms.ts";
 
 const FEATURE = "pm_interval_proposals";
@@ -162,7 +162,8 @@ export function createPmIntervalProposalsService({
   }
 
   /**
-   * Locks the meter first and then the PM, as a reading and the PM save lock
+   * Holds the AI settings, so a switch-off is saved before or after the whole
+   * decision. Then locks the meter first and then the PM, as a reading and the PM save lock
    * them, then the version lock, so no new version slips in.
    */
   async function lockWaiting(
@@ -173,6 +174,7 @@ export function createPmIntervalProposalsService({
   ): Promise<{ version: number; row: ProposalRow; base: string }> {
     const { client } = tx;
     if (!UUID.test(proposalId)) throw new Refused({ error: "not_found" });
+    await holdAiSettings(client, site);
     await client.query(
       `SELECT m.id FROM pm p JOIN meter m ON m.id = p.meter_id
         WHERE p.site_id = $1 AND p.id = $2 ORDER BY m.id FOR SHARE OF m`,

@@ -16,8 +16,9 @@ const FIXES = "0265_temporary_fixes.sql";
 const FEED_GAPS = "0263_machine_feed_gaps.sql";
 const HEARTBEATS = "0270_machine_heartbeat_memory.sql";
 const WORK_TIME = "0267_work_under_way_lock.sql";
+const HIDDEN_DRAFT = "0268_hidden_draft_lets_go.sql";
 const FIXED_READING = "0269_fixed_reading_approval.sql";
-// The rechecks of a finding (#1703) reached main after both.
+// These installs predate all three recheck migrations (#1703).
 const RECHECKS = [
   "0264_checklist_recheck.sql",
   "0266_checklist_recheck_chronology.sql",
@@ -240,32 +241,48 @@ describe("the table of temporary fixes (#1726)", () => {
   });
 });
 
-// Main had 0267 (#1705) before 0265, so an install can have either. It had both
-// before 0263 and 0270 (#1737), so one can also lack those.
-for (const [name, had, lacks] of [
-  ["from before 0263 and 0265", [], [FEED_GAPS]],
-  ["with 0267 and not 0263 or 0265", [WORK_TIME], [FEED_GAPS]],
-  ["from before 0265", [], []],
-  ["with 0267 and not 0265", [WORK_TIME], []],
-] as [string, string[], string[]][])
+// Main had 0267 before 0265, and 0269 before 0263, 0270 and 0268.
+for (const [name, latest, missing] of [
+  [
+    "from before 0263 and 0265",
+    "0261_pm_coverage_exceptions.sql",
+    [FEED_GAPS, FIXES, WORK_TIME, HIDDEN_DRAFT, FIXED_READING, HEARTBEATS],
+  ],
+  [
+    "with 0267 and not 0263 or 0265",
+    WORK_TIME,
+    [FEED_GAPS, FIXES, HIDDEN_DRAFT, FIXED_READING, HEARTBEATS],
+  ],
+  [
+    "from before 0265",
+    FEED_GAPS,
+    [FIXES, WORK_TIME, HIDDEN_DRAFT, FIXED_READING, HEARTBEATS],
+  ],
+  [
+    "with 0267 and not 0265",
+    WORK_TIME,
+    [FIXES, HIDDEN_DRAFT, FIXED_READING, HEARTBEATS],
+  ],
+  [
+    "with 0269 and not 0268",
+    FIXED_READING,
+    [FEED_GAPS, HIDDEN_DRAFT, HEARTBEATS],
+  ],
+  ["with 0270 and not 0268", HEARTBEATS, [HIDDEN_DRAFT]],
+] satisfies [string, string, string[]][])
   it(`an install ${name} keeps its work and its history, and can say it of old work`, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-fixes-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const pending = [...missing, ...RECHECKS].sort();
     for (const file of fs.readdirSync(migrationsDir))
-      if (
-        (file < FIXES && !RECHECKS.includes(file) && !lacks.includes(file)) ||
-        had.includes(file)
-      )
+      if (file.endsWith(".sql") && file <= latest && !pending.includes(file))
         fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
     const { pool, close } = await freshDatabase(dir);
     t.after(close);
     const { rows: last } = await pool.query(
       "SELECT max(name) AS name FROM schema_migration",
     );
-    assert.equal(
-      last[0].name,
-      had[0] ?? (lacks.length ? "0261_pm_coverage_exceptions.sql" : FEED_GAPS),
-    );
+    assert.equal(last[0].name, latest);
     const p = await plant(pool);
     const [order, repair] = [await p.order(), await p.order()];
     const held = async () =>
@@ -285,17 +302,7 @@ for (const [name, had, lacks] of [
       );
     const before = await held();
 
-    assert.deepEqual(
-      await migrate(pool),
-      [
-        ...RECHECKS,
-        ...lacks,
-        FIXES,
-        ...(had.length ? [] : [WORK_TIME]),
-        FIXED_READING,
-        HEARTBEATS,
-      ].sort(),
-    );
+    assert.deepEqual(await migrate(pool), pending);
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);
     assert.equal(

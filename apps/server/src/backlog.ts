@@ -34,7 +34,7 @@ import type { ReportEffectivePeriod } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
 import { withTitleBy } from "./agent-fields.ts";
-import type { AiGateway } from "./ai.ts";
+import { type AiGateway, isAiOff, stillUsable } from "./ai.ts";
 import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
@@ -752,22 +752,16 @@ export function createBacklogService({
         return { state: "unavailable" };
       const change = compareBacklog(before, after);
       if (change.joined.length < 2) return { state: "answered", causes: [] };
-      const sent = await gateway.send(site, FEATURE, {
+      const answer = await gateway.send(site, FEATURE, {
         ...backlogExplainPayload(change),
       });
       const allowed = await reading((client) =>
         readablePmSite(client, person, site),
       );
       if (!allowed) return NOT_FOUND;
+      const sent = await stillUsable(answer);
       if (!sent.sent)
-        return {
-          state:
-            sent.reason === "site_off" ||
-            sent.reason === "feature_off" ||
-            sent.reason === "site_missing"
-              ? "ai_off"
-              : "unavailable",
-        };
+        return { state: isAiOff(sent) ? "ai_off" : "unavailable" };
       const causes =
         sent.status >= 200 && sent.status < 300
           ? backlogCausesOf(sent.body, change)

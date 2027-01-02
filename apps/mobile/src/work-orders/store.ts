@@ -31,6 +31,7 @@ import {
   defaultLabourSetting,
   defaultPrioritySetting,
   draftConfirmation,
+  draftHoldsClose,
   draftPendingFor,
   emptyCloseOut,
   type FailedComponent,
@@ -1159,13 +1160,20 @@ function queuedCloseOutCommands(store: DeviceStore, workOrderId: string) {
 }
 
 const DRAFT_TABLE = "closeout_draft";
+const DRAFT_DECISIONS: ReadonlySet<string> = new Set([
+  "confirm_draft",
+  "confirm_draft_for",
+  "dismiss_draft",
+]);
 
 /**
- * Hum's AI draft of the close-out as the phone shows it (#165): the pulled
- * draft, dismissed or confirmed at once by a queued command that hasn't
- * reached Hum yet. Null before Hum has drafted.
+ * The draft as pulled. Once a pull said the site drafts no close-outs, an
+ * undecided one is hidden, as on Hum (#1800): it offers nothing, holds nothing
+ * and the close-out is typed by hand. So is one from the old copy while the
+ * site downloads again, because Hum may have taken it away; the whole new copy
+ * says. A decision already queued on it still shows, and Hum judges it.
  */
-export function closeOutDraftShown(
+function pulledDraft(
   store: DeviceStore,
   workOrderId: string,
 ): CloseOutDraft | null {
@@ -1178,6 +1186,25 @@ export function closeOutDraftShown(
         version: r.version,
       })
     : null;
+  if (!draft || !draftHoldsClose(draft.state)) return draft;
+  const old =
+    store.redownloading(draft.site_id) &&
+    !queuedCloseOutCommands(store, workOrderId).some(
+      ({ command }) => command && DRAFT_DECISIONS.has(command.kind),
+    );
+  return old || store.closeOutDrafting(draft.site_id) === false ? null : draft;
+}
+
+/**
+ * Hum's AI draft of the close-out as the phone shows it (#165): the pulled
+ * draft, dismissed or confirmed at once by a queued command that hasn't
+ * reached Hum yet. Null before Hum has drafted, and while AI is off.
+ */
+export function closeOutDraftShown(
+  store: DeviceStore,
+  workOrderId: string,
+): CloseOutDraft | null {
+  const draft = pulledDraft(store, workOrderId);
   if (!draft || draft.state === "dismissed" || draft.state === "confirmed")
     return draft;
   for (const { command } of queuedCloseOutCommands(store, workOrderId)) {
@@ -1267,10 +1294,7 @@ function withQueuedDraftConfirm(
   workOrderId: string,
   pulled: CloseOut | null,
 ): CloseOut | null {
-  const r = store.record(DRAFT_TABLE, workOrderId);
-  const draft = r
-    ? closeOutDraftOf({ ...r.data, id: r.id, site_id: r.site_id })
-    : null;
+  const draft = pulledDraft(store, workOrderId);
   if (draft?.state !== "ready" || !draft.proposal) return pulled;
   const order = store.record(TABLE, workOrderId);
   let shown = pulled;

@@ -18,6 +18,7 @@ import {
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { withTitleBy } from "./agent-fields.ts";
+import { aiSwitchedOffSql, holdAiSettings } from "./ai.ts";
 import { emitEvent } from "./events.ts";
 import { insertWorkOrder } from "./work-orders.ts";
 
@@ -123,7 +124,17 @@ function sameDecision(
   }
 }
 
-async function suggestionDecision(db: Db, row: Row, decision: TriageDecision) {
+/**
+ * What became of the suggestion the person decided on, for the request's row.
+ * One an Admin has withdrawn since leaves no trace there, and what it alone
+ * filled in is refused: a person has to choose that. An older app doesn't say
+ * who chose a value equal to the suggestion, so Hum takes it as filled in.
+ */
+async function suggestionDecision(
+  db: Db,
+  row: Row,
+  decision: TriageDecision,
+): Promise<Record<string, unknown> | TriageCommandError> {
   if (!decision.suggestion_id) return {};
   const found = await db.query<{
     id: string;
@@ -136,6 +147,22 @@ async function suggestionDecision(db: Db, row: Row, decision: TriageDecision) {
   );
   const suggestion = found.rows[0];
   if (!suggestion) return {};
+  const { rows } = await db.query<{ off: boolean }>(
+    `SELECT ${aiSwitchedOffSql("$1", "triage_suggestions")} AS off`,
+    [row.site_id],
+  );
+  if (rows[0]?.off) {
+    if (decision.kind === "merge" && decision.related_request_id)
+      return { error: "related_request_unavailable" };
+    const field =
+      decision.own_choice || decision.kind === "reject"
+        ? null
+        : decision.kind === "approve"
+          ? decision.urgency === suggestion.urgency && "urgency"
+          : decision.work_order_id === suggestion.duplicate_work_order_id &&
+            "work_order_id";
+    return field ? { error: "invalid", field, problem: "required" } : {};
+  }
   return {
     decided_suggestion_id: suggestion.id,
     suggestion_urgency_decision:
@@ -153,6 +180,15 @@ async function suggestionDecision(db: Db, row: Row, decision: TriageDecision) {
           : "edited"
         : "rejected"),
   };
+}
+
+/** Keeps the request's site from switching its AI until this ends. */
+async function holdTriageAi(tx: ActorTx, requestId: string): Promise<void> {
+  const { rows } = await tx.client.query<{ site_id: string }>(
+    "SELECT site_id FROM request WHERE id = $1",
+    [requestId],
+  );
+  if (rows[0]) await holdAiSettings(tx.client, rows[0].site_id);
 }
 
 /**
@@ -175,6 +211,8 @@ export async function applyTriageDecision(
 > {
   const related =
     decision.kind === "merge" ? decision.related_request_id : undefined;
+  // The AI settings come before any record, as for everyone who holds both.
+  if (decision.suggestion_id) await holdTriageAi(tx, requestId);
   if (related) {
     // Lock the same pair in the same order, even if two devices name it
     // in opposite order. Both decisions commit in one transaction.
@@ -224,6 +262,9 @@ export async function applyTriageDecision(
     if (!matched.rowCount) return { error: "related_request_unavailable" };
   }
 
+  const suggested = await suggestionDecision(tx.client, row, decision);
+  if ("error" in suggested) return suggested as TriageCommandError;
+
   await actAs(tx, held, "triageRequests", { siteId: row.site_id, madeAt });
   let changes: Record<string, unknown>;
   switch (decision.kind) {
@@ -264,7 +305,7 @@ export async function applyTriageDecision(
   }
   const updated = await updateRecord<RecordFields>(tx, "request", requestId, {
     ...changes,
-    ...(await suggestionDecision(tx.client, row, decision)),
+    ...suggested,
   });
   if (decision.kind === "merge" && related)
     await updateRecord(tx, "request", related, {

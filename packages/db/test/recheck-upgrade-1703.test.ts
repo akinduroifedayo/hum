@@ -192,6 +192,7 @@ for (const main of [false, true])
             ...RECHECKS,
             TEMPORARY_FIXES,
             "0267_work_under_way_lock.sql",
+            "0268_hidden_draft_lets_go.sql",
             "0269_fixed_reading_approval.sql",
             "0270_machine_heartbeat_memory.sql",
           ].sort(),
@@ -421,6 +422,7 @@ for (const [from, before] of [
           : [
               "0266_checklist_recheck_chronology.sql",
               "0267_work_under_way_lock.sql",
+              "0268_hidden_draft_lets_go.sql",
               "0269_fixed_reading_approval.sql",
               "0270_machine_heartbeat_memory.sql",
               "0274_checklist_recheck_later_repair.sql",

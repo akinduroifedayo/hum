@@ -1,5 +1,6 @@
 import { parseTriageDecision } from "@hum/session";
 import { PULLED_RAISED_BY_SQL } from "../agent-fields.ts";
+import { holdAiSettings } from "../ai.ts";
 import { applyTriageDecision } from "../triage.ts";
 import { lockLateChoice } from "./shared.ts";
 import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
@@ -39,6 +40,8 @@ export const REQUEST_ADAPTERS = {
         if (await lockLateChoice(tx, conflict, sent)) return;
         if (sent.op !== "command") return;
         const decision = parseTriageDecision(sent.fields);
+        if (decision?.suggestion_id)
+          await holdAiSettings(tx.client, conflict.site_id);
         if (decision?.kind === "merge" && decision.related_request_id)
           await tx.client.query(
             `SELECT id FROM request WHERE site_id = $1 AND id = ANY($2::uuid[])
