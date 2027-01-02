@@ -143,16 +143,20 @@ export function WorkJobsSheet({
   const tops = useRef(new Map<string, number>());
   /** Where the row to come back to belongs on screen; null to leave the list. */
   const held = useRef(place?.gap ?? null);
-  /** Where this list last put itself, to tell it from the person's scroll. */
-  const own = useRef(y.current);
+  /**
+   * Where this list has put itself, to tell those from the person's scroll.
+   * All since that scroll: one place can be told after the next is set.
+   */
+  const own = useRef([y.current]);
   const backRow = useRef<HostInstance>(null);
   const { back } = jobs;
   /** Puts the row back where it stood, wherever newer moves have put it. */
   const settle = useCallback((key: string | null) => {
     const top = key === null ? undefined : tops.current.get(key);
     if (top === undefined || held.current === null) return;
-    own.current = Math.max(0, rowsTop.current + top - held.current);
-    scroll.current?.scrollTo({ y: own.current, animated: false });
+    const to = Math.max(0, rowsTop.current + top - held.current);
+    if (to !== own.current.at(-1)) own.current.push(to);
+    scroll.current?.scrollTo({ y: to, animated: false });
   }, []);
   const up = useRef(false);
   /**
@@ -175,10 +179,11 @@ export function WorkJobsSheet({
     const timer = setTimeout(() => {
       up.current = true;
       focused.current = backRow.current && latest.current;
+      settle(latest.current);
       moveFocus(backRow.current ?? title.current);
     }, 400);
     return () => clearTimeout(timer);
-  }, [left]);
+  }, [left, settle]);
   // The row went while the job was open: the one in its place is next.
   useEffect(() => settle(back), [back, settle]);
 
@@ -231,6 +236,7 @@ export function WorkJobsSheet({
   /** The person moved the list, so it keeps what they look at from here. */
   const look = () => {
     moved.current = true;
+    own.current = [y.current];
     if (!busy) {
       held.current = null;
       return;
@@ -359,7 +365,7 @@ export function WorkJobsSheet({
         store.refreshJobs();
         // The button goes with the notice, and the list starts again.
         held.current = null;
-        own.current = 0;
+        own.current = [0];
         scroll.current?.scrollTo({ y: 0, animated: false });
         moveFocus(title.current);
       }}
@@ -386,12 +392,22 @@ export function WorkJobsSheet({
         ref={scroll}
         style={styles.fill}
         contentOffset={place ? { x: 0, y: place.y } : undefined}
-        onScroll={(event) => {
-          y.current = event.nativeEvent.contentOffset.y;
-          // A screen reader scrolls with no drag, so any move but its own.
+        // Android scrolls before it has drawn the rows the scroll is for, and
+        // stops at the list's old end. Each of these goes the rest of the way.
+        onContentSizeChange={() => settle(back)}
+        onScroll={({ nativeEvent: at }) => {
+          y.current = at.contentOffset.y;
           // With no rows the phone itself scrolls the short list up.
-          if (rows && up.current && Math.abs(y.current - own.current) > 1)
-            look();
+          if (!rows) return;
+          const end = at.contentSize.height - at.layoutMeasurement.height;
+          const short = (to: number) =>
+            to - y.current > 1 && y.current >= end - 1;
+          // A screen reader scrolls with no drag, so any move but its own.
+          if (
+            own.current.some((to) => Math.abs(to - y.current) <= 1 || short(to))
+          ) {
+            if (short(own.current.at(-1) ?? 0)) settle(back);
+          } else if (up.current) look();
         }}
         contentContainerStyle={{ paddingBottom: bottom + spacing.lg }}
       >

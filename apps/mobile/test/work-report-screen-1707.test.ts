@@ -92,6 +92,15 @@ const pressKind = (drawn: Parameters<typeof press>[0], name: string) => {
   (kind.props.onPress as () => void)();
 };
 
+/** A scroll as the phone reports it, in a list far longer than the screen. */
+const scrollEvent = (y: number, content = 1_000_000, screen = 600) => ({
+  nativeEvent: {
+    contentOffset: { x: 0, y },
+    contentSize: { width: 400, height: content },
+    layoutMeasurement: { width: 400, height: screen },
+  },
+});
+
 describe("the Work report on a phone", () => {
   for (const platform of platforms)
     for (const scheme of schemes)
@@ -282,7 +291,7 @@ describe("the jobs sheet", () => {
         () => {
           assert.equal(place(), undefined, "a new list starts at its top");
           const scrolled = lists.at(-1)?.onScroll as (event: unknown) => void;
-          scrolled({ nativeEvent: { contentOffset: { x: 0, y: 6400 } } });
+          scrolled(scrollEvent(6400));
         },
       ],
       {},
@@ -355,7 +364,7 @@ describe("the jobs sheet", () => {
       const drawn = await layOut();
       const at = (row + newer) * HIGH;
       const scrolled = lists.at(-1)?.onScroll as (event: unknown) => void;
-      scrolled({ nativeEvent: { contentOffset: { x: 0, y: at - 200 } } });
+      scrolled(scrollEvent(at - 200));
       const part = drawn.parts.find(
         ({ props }) => props.key === `${jobId(row)}:0`,
       );
@@ -448,7 +457,7 @@ describe("the jobs sheet", () => {
         /** With no drag first: a screen reader scrolls so. */
         const scroll = (to: number) => {
           const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
-          onScroll({ nativeEvent: { contentOffset: { x: 0, y: to } } });
+          onScroll(scrollEvent(to));
         };
         const drawn = await layOut();
         scroll(99 * HIGH - 200);
@@ -540,7 +549,7 @@ describe("the jobs sheet", () => {
       if (scrollsTo === "kind") pressKind(back, "New");
       else if (scrollsTo !== null) {
         const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
-        onScroll({ nativeEvent: { contentOffset: { x: 0, y: scrollsTo } } });
+        onScroll(scrollEvent(scrollsTo));
       }
       held.come();
       await show();
@@ -642,7 +651,7 @@ describe("the jobs sheet", () => {
       await show();
       if (ends === "scrolled") {
         const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
-        onScroll({ nativeEvent: { contentOffset: { x: 0, y: 900 } } });
+        onScroll(scrollEvent(900));
       }
       held.come();
       const then = await show();
@@ -805,7 +814,7 @@ describe("a running row, once midnight has moved its end", () => {
       );
       const scroll = (to: number) => {
         const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
-        onScroll({ nativeEvent: { contentOffset: { x: 0, y: to } } });
+        onScroll(scrollEvent(to));
       };
       const layOut = async () => {
         const drawn = await show();
@@ -1091,4 +1100,128 @@ describe("what the device review found", () => {
     assert.deepEqual(scrolls, [], "they have moved it since");
     assert.deepEqual(focused, []);
   });
+
+  // Android runs a scroll before it has drawn the rows the scroll is for, so
+  // the list stops at its old end.
+  for (const [how, last, scrollsUp] of [
+    ["once the list has grown", "grown", false],
+    ["when the stop itself is told last", "stop", false],
+    ["unless the person scrolls", "grown", true],
+  ] as const)
+    it(`puts back a row near the end, stopped short, ${how}`, async () => {
+      const [HIGH, HEAD, SCREEN] = [90, 104, 600];
+      const held = later<void>();
+      let away = false;
+      const phone = phoneWork({
+        report: (query) =>
+          ok(
+            sent(
+              reportOf(
+                asked(query),
+                away ? { asOf: "2026-12-29T13:20:00.000Z" } : undefined,
+              ),
+            ),
+          ),
+        moves: async (query) => {
+          if (!away) return ok(movesOf(query, 150));
+          await held.answer;
+          const read = movesOf(query, 156, 6);
+          const moves = read.moves.filter(({ id }) => id !== jobId(145));
+          return ok({ ...read, moves });
+        },
+      });
+      const lists: Record<string, unknown>[] = [];
+      const heightOf = (rows: number) => HEAD + rows * HIGH;
+      /** The phone's own list: how long it is drawn, and where it stands. */
+      const native = { height: heightOf(150), y: 0 };
+      const events: ReturnType<typeof scrollEvent>[] = [];
+      const go = (to: number) => {
+        const y = Math.max(0, Math.min(to, native.height - SCREEN));
+        if (y === native.y) return;
+        native.y = y;
+        events.push(scrollEvent(y, native.height, SCREEN));
+      };
+      const tell = () => {
+        for (let event = events.shift(); event; event = events.shift()) {
+          const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
+          onScroll(event);
+        }
+      };
+      const { props, show } = await page(
+        phone,
+        ["21 to 27 Dec", "Show 50 more"],
+        { openable: new Set([jobId(145)]) },
+        {},
+        {
+          SheetScrollView: ({
+            children,
+            ...props
+          }: Record<string, unknown> & { children?: unknown }) => {
+            lists.push(props);
+            (props.ref as { current: unknown }).current = {
+              scrollTo: ({ y }: { y: number }) => go(y),
+            };
+            return children ?? null;
+          },
+        },
+      );
+      const layOut = async () => {
+        const drawn = await show();
+        const rows = phone.store.jobs()?.list?.rows ?? [];
+        for (const { props } of drawn.parts) {
+          const at = rows.findIndex((each) => `${each.id}:0` === props.key);
+          const onLayout = props.onLayout as
+            | ((event: unknown) => void)
+            | undefined;
+          const box = (props.style as { borderTopWidth?: number })
+            ?.borderTopWidth;
+          if (at >= 0)
+            onLayout?.({ nativeEvent: { layout: { y: at * HIGH } } });
+          else if (box) onLayout?.({ nativeEvent: { layout: { y: HEAD } } });
+        }
+        return drawn;
+      };
+      const grown = () =>
+        (
+          lists.at(-1)?.onContentSizeChange as
+            | ((width: number, height: number) => void)
+            | undefined
+        )?.(400, heightOf(155));
+      const open = await layOut();
+      go(heightOf(145) - 400);
+      tell();
+      const part = open.parts.find(
+        ({ props }) => props.key === `${jobId(145)}:0`,
+      );
+      const [job] = [part?.props.children].flat() as {
+        props: { onPress: () => void };
+      }[];
+      job?.props.onPress();
+      props.covered = true;
+      await show();
+      away = true;
+      props.covered = false;
+      await layOut();
+      await after(450);
+      tell();
+      focused.length = 0;
+      held.come();
+      await layOut();
+      assert.equal(native.y, heightOf(150) - SCREEN, "stopped at the old end");
+      if (last === "stop") grown();
+      else tell();
+      native.height = heightOf(155);
+      if (scrollsUp) {
+        go(native.y - 500);
+        tell();
+      }
+      if (last === "stop") tell();
+      else grown();
+      tell();
+      await show();
+      const wanted = heightOf(151) - 400;
+      assert.equal(native.y, scrollsUp ? heightOf(150) - SCREEN - 500 : wanted);
+      assert.equal(phone.store.jobs()?.back, `${jobId(146)}:0`);
+      assert.equal(focused.length, 1, "focus went with the row");
+    });
 });
