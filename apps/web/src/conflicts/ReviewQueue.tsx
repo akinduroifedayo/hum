@@ -11,7 +11,6 @@ import {
   rejectReasonProblem,
   recheckWords as rw,
   WORK_ORDER_ENTRY_TABLES,
-  wasNowOf,
   workOrderStatusLabels,
 } from "@hum/session";
 import {
@@ -38,6 +37,7 @@ import {
   acceptLabel,
   acceptsAsNote,
   authorLine,
+  comparisonOf,
   isLateCheckpoint,
   lateCheckpointLine,
   lateCheckpointNote,
@@ -258,7 +258,7 @@ const rowWho = ({ entry }: ReviewItem) =>
   copy.rowWhy(whyLate(entry.late_reason), entry.client_name ?? copy.someone);
 
 function edited(item: ReviewItem): string {
-  const rows = wasNowOf(item.entry);
+  const rows = comparisonOf(item);
   if (isLateCheckpoint(item) && rows[0]) return String(rows[0].now);
   if (item.entry.op === "create") return copy.newRecord;
   const first = rows[0];
@@ -437,7 +437,7 @@ export function ReviewSheet({
         .filter(Boolean)
         .join(" · ")
     : null;
-  const rows = wasNowOf(entry);
+  const rows = comparisonOf(item);
   const author = authorLine(item);
   const isChoice = entry.op === "choice";
   const picked = isChoice ? rows[0] : undefined;

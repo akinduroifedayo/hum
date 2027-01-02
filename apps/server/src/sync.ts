@@ -42,6 +42,7 @@ import {
   planFields,
   requestDescriptionProblem,
   seesCommentHistory,
+  type TemporaryFixRefusal,
   type TitleBy,
   titleProblem,
   validEstimatedCost,
@@ -183,6 +184,11 @@ import {
   serialInspectionOrder,
   UUID_TEXT,
 } from "./sync/index.ts";
+import {
+  applyTemporaryFix,
+  arrivalOf,
+  temporaryFixOf,
+} from "./temporary-fixes.ts";
 import type { TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
@@ -455,7 +461,8 @@ function commandRefusal(
     | WorkOrderCommandError
     | PmError
     | TriageCommandError
-    | TransferError,
+    | TransferError
+    | TemporaryFixRefusal,
 ): Receipt {
   switch (result.error) {
     case "not_found":
@@ -1178,6 +1185,8 @@ export function createSyncService({
         entry.table === "checklist_finding_recheck")
     )
       return findingEntry(tx, who, entry, change, late);
+    if (change.op === "create" && entry.table === "temporary_fix_record")
+      return temporaryFixEntry(tx, change, late);
     if (change.op === "create" && entry.table === "work_order_other_cost")
       return otherCostEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "asset_downtime") {
@@ -1488,6 +1497,31 @@ export function createSyncService({
     }
     if ("error" in result)
       return commandRefusal(change, result as WorkOrderCommandError);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * What a phone says about a temporary fix (#1726): only ever added, judged
+   * by `applyTemporaryFix`. `late` is an accepted one, which reopens nothing.
+   */
+  async function temporaryFixEntry(
+    tx: ActorTx,
+    change: Change,
+    late: boolean,
+  ): Promise<Receipt> {
+    const command = temporaryFixOf(change);
+    if (!command) return refuse(change, "invalid", "bad_request");
+    const result = await applyTemporaryFix(tx, change.site_id, command, now, {
+      late,
+      madeAt: deviceTime(change.made_at),
+    });
+    if ("error" in result) return commandRefusal(change, result);
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -3717,6 +3751,8 @@ export function createSyncService({
       return refuse(change, "invalid", "bad_comment_photos");
     if (entry.table === "part_movement")
       return syncPartMovement(tx, who, entry, change, author);
+    if (entry.table === "temporary_fix_record")
+      return syncTemporaryFix(tx, who, entry, change, author);
     if (entry.table === "serial_spare_action") {
       if (change.made_offline !== true) return refuse(change, "op_not_allowed");
       return syncSerialInspection(tx, who, entry, change, author);
@@ -3896,6 +3932,36 @@ export function createSyncService({
         : refuse(change, "change_id_taken");
 
     const late = await lateness(tx, who, entry, change, author);
+    return late
+      ? routeToReview(tx, who, entry, change, late)
+      : apply(tx, who, entry, change);
+  }
+
+  /**
+   * A statement about a temporary fix (#1726): kept now, or waiting for a
+   * supervisor when it is late. The phone's change has its own receipt under
+   * its `change_id`. The statement's is under its record's id, which
+   * `arrivalOf` and `applyTemporaryFix` let through once, so one sent in two
+   * changes, or by two routes, is one record or one entry.
+   */
+  async function syncTemporaryFix(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    author: Author,
+  ): Promise<Receipt> {
+    const command = temporaryFixOf(change);
+    if (!command) return refuse(change, "invalid", "bad_request");
+    const arrival = await arrivalOf(tx, change.site_id, command, now);
+    if ("error" in arrival) return commandRefusal(change, arrival);
+    if (arrival.arrived === "before")
+      return bareLate(change.change_id, arrival.review_id);
+    const late =
+      arrival.arrived === "kept"
+        ? null
+        : ((await lateness(tx, who, entry, change, author)) ??
+          (arrival.arrived === "late" ? arrival : null));
     return late
       ? routeToReview(tx, who, entry, change, late)
       : apply(tx, who, entry, change);

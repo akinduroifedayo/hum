@@ -613,10 +613,10 @@ describe("beside an opening being filled (#1705)", () => {
         );
         // Under way again, so it holds the repair and waits for Luis's time.
         const back = p.back(repair);
-        await waits(1);
+        await p.waits(1);
         // Both orders by id: whichever it holds first, it asks for no more.
         const linked = p.send("Paul", link(fix, repair));
-        await waits(2);
+        await p.waits(2);
         // Work nobody else names goes on meanwhile.
         kept(await p.send("Priya", resolve(elsewhere)));
         await confirm.query(
@@ -633,20 +633,6 @@ describe("beside an opening being filled (#1705)", () => {
       assert.equal((await p.stored(order)).records.length, 3);
     }
   });
-
-  /** Until this many connections to this database wait for a lock. */
-  async function waits(count: number) {
-    const until = Date.now() + 10_000;
-    for (;;) {
-      const { rows } = await p.h.pool.query(
-        `SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-      );
-      if (rows[0].n >= count) return;
-      assert.ok(Date.now() < until, `${count} never waited`);
-      await new Promise((done) => setTimeout(done, 5));
-    }
-  }
 });
 
 describe("what a person can't open (#1726)", () => {

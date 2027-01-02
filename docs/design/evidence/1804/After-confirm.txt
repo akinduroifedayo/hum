@@ -1,0 +1,177 @@
+- navigation "Modules":
+  - img "Hum"
+  - button "Toggle sidebar"
+  - button "Site D02, Dallas Plant 02": D02
+  - list:
+    - listitem:
+      - button "Home"
+    - listitem:
+      - button "Work orders"
+    - listitem:
+      - button "PMs"
+    - listitem:
+      - button "Assets"
+    - listitem:
+      - button "Parts"
+    - listitem:
+      - button "Reports"
+  - button "Notifications"
+  - button "Conflict Inbox"
+  - button "Manage"
+  - button "Your account, PN Priya Nair Planner"
+- complementary "Work orders at Dallas Plant 02":
+  - heading "Work orders" [level=2]
+  - radiogroup "Work order views":
+    - radio "Open 6" [checked]: Open6
+    - radio "Not ready 0": Not ready
+    - radio "In progress 0": In progress
+    - radio "History 0": History
+  - button "Filters"
+  - button "New work order"
+  - status: 6 open
+  - list "Work orders at Dallas Plant 02":
+    - listitem:
+      - heading "Next week 6 work orders" [level=3]:
+        - button "Next week 6 work orders" [expanded]
+      - list:
+        - listitem:
+          - button "Replace bearing on M-304 Fri 8 WO-0001 AST-0001 Priority 3"
+        - listitem:
+          - button "Check cooling fan F-304 vibration Fri 8 WO-0002 AST-0001 Priority 3"
+        - listitem:
+          - button "Inspect palletizer PZ-1 guards Fri 8 WO-0003 AST-0003 Priority 3"
+        - listitem:
+          - button "Secure fan guard on F-304 Fri 8 WO-0004 AST-0002 Priority 3"
+        - listitem:
+          - button "Inspect drive guard 1804 Fri 8 WO-0005 AST-0001 Priority 3"
+        - listitem:
+          - button "Inspect drive guard 1804 Fri 8 WO-0006 AST-0001 Priority 3"
+- main:
+  - heading "Inspect drive guard 1804" [level=1]
+  - paragraph: WO-0006 To plan Priority 3 Finish by Fri 8 Jan, 22:27
+  - button "Jump to"
+  - button "Previous work order"
+  - button "Next work order" [disabled]
+  - button "Edit"
+  - button "Change status"
+  - button "More actions"
+  - article:
+    - region "Built Preview Planning Assistant":
+      - text: Agent Built Preview Planning Assistant proposed 22:29, acting as Planner at D02 Field Now Proposed Status Now To plan Proposed Planned
+      - paragraph:
+        - strong: "Why:"
+        - text: Guard inspection is ready for planning
+      - paragraph: No sources given
+      - paragraph: No support given. Check the change yourself before you confirm.
+      - status: Priya Nair confirmed this at 22:29.
+    - region "Readiness":
+      - heading "Readiness" [level=2]
+      - button "Choose checks…"
+      - paragraph: None yet
+    - region "Machine":
+      - heading "Machine" [level=2]
+      - button "Open Drive Motor M-304": Drive Motor M-304
+      - paragraph: AST-0001, Line 3
+    - region "Similar past fixes":
+      - heading "Similar past fixes" [level=2]
+      - paragraph: No earlier fixes to show
+      - paragraph: No earlier finished work with a known date here.
+    - region "Checklist":
+      - heading "Checklist" [level=2]
+      - button "Add step"
+      - paragraph: No steps yet. Add the first step, or start from a template.
+    - region "Parts":
+      - heading "Parts" [level=2]
+      - button "Reserve part"
+      - paragraph: None yet
+    - region "Plan":
+      - heading "Plan" [level=2]
+      - button "Assign and schedule…"
+      - term: Day and shift
+      - definition: Not scheduled
+      - term: Estimated duration
+      - definition: 2 h
+      - term: Estimated cost
+      - definition: None
+      - term: Planned crew size
+      - definition: Not set
+      - term: Labour hours
+      - definition: Needs a crew size
+      - term: Lead
+      - definition: No lead yet
+      - term: With
+      - definition:
+        - text: Nobody else yet Each person logs their own time
+        - button "Crews and shifts"
+      - term: Follow-up work orders
+      - definition: None yet
+      - term: Asset
+      - definition:
+        - button "AST-0001, Drive Motor M-304"
+    - region "Time worked":
+      - heading "Time worked" [level=2]
+      - text: 0 min
+      - button "Start timer"
+      - button "Add time"
+      - paragraph: No time logged yet
+    - heading "Catalogue parts used" [level=3]
+    - paragraph:
+      - text: Catalogue parts cost, including follow-ups
+      - strong: $0.00
+    - paragraph: No catalogue issues yet
+    - region "Cost":
+      - heading "Cost" [level=2]
+      - paragraph: USD 0.00 Total excluding labour
+      - group "Filter cost lines by kind":
+        - text: Filter cost lines by kind Labour Not shown 0 min
+        - button "Parts 0.00 0 lines"
+        - button "Services 0.00 0 lines"
+        - button "Other 0.00 0 lines"
+      - heading "Cost lines" [level=3]
+      - button "Add other cost"
+      - paragraph: No cost yet
+    - region "Instructions and documents":
+      - heading "Instructions and documents" [level=2]
+      - heading "Work instructions, 0" [level=3]
+      - button "Add work instruction"
+      - paragraph: No work instructions yet
+      - heading "Technical documents 0" [level=3]
+      - paragraph: No technical documents yet
+    - region "WO-0006 details":
+      - heading "Details" [level=2]
+      - button "Edit"
+      - term: Status
+      - definition:
+        - text: To plan
+        - button "Status history"
+      - term: Planned
+      - definition: Not scheduled
+      - term: Finish by
+      - definition: Fri 8 Jan, 22:27
+      - term: Lead
+      - definition: No lead yet
+      - term: Labour hours
+      - definition: Needs a crew size
+      - term: Estimated cost
+      - definition:
+        - text: None
+        - button "Edit estimate"
+      - button "6 more"
+      - heading "Activity 2" [level=2]
+      - button "Comment"
+      - heading "Today, Fri 1 Jan" [level=3]
+      - list "Activity on WO-0006 Inspect drive guard 1804":
+        - listitem:
+          - paragraph: Agent proposal made, 1 field
+          - paragraph: Planned
+          - paragraph: Agent, Built Preview Planning Assistant, Today 22:29
+        - listitem:
+          - paragraph: Work order created
+          - paragraph: Priya Nair, Planner, Today 22:27
+      - button "All activity"
+- text: Dallas Plant 02 22:29 0 on shift Signed in as Priya Nair
+- button "Command menu Ctrl+K"
+- button "Ask Hum"
+- status:
+  - text: Confirmed 1 change to WO-0006
+  - button "Undo"

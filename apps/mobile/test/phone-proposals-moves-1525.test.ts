@@ -753,12 +753,38 @@ describe("deciding on the work order", () => {
     assert.equal(reads.count, 1);
   });
 
+  it("shows an outcome mismatch and refreshes the preview on confirm", async () => {
+    const before = start(
+      { rows: [row("status", "in_progress", "closed")] },
+      { targets: ["closed"], exact: true, expected_status: "closed" },
+    );
+    const fresh = start(
+      { rows: [row("status", "in_progress", "complete")] },
+      { targets: ["complete"], exact: true, expected_status: "complete" },
+    );
+    const message =
+      "The proposed result changed. Review it again before confirming.";
+    const shown = await settled(before, {
+      confirm: async () =>
+        refused({ error: "proposal_changed", proposal: fresh, message }),
+    });
+    assert.ok(shown.includes(message), JSON.stringify(shown));
+    assert.ok(shown.includes("Complete"));
+    assert.ok(!shown.includes("Closed"));
+  });
+
   it("waits for Hum to finish, then says once why a move came back", async () => {
     const pending = inUndo(start());
     detail = [
       pending,
       pending,
-      start({}, { returned: "It is waiting for approval." }),
+      start(
+        {},
+        {
+          returned:
+            "The proposed result changed. Review it again before confirming.",
+        },
+      ),
     ];
     onOrder(start(), { confirm: async () => ok(pending) });
     page.press("Confirm");
@@ -772,7 +798,7 @@ describe("deciding on the work order", () => {
     assert.deepEqual(
       page.told.slice(1).map((toast) => toast.text),
       [
-        "WO-1042: Hum couldn’t save Line Watch’s proposal, so it’s waiting again. It is waiting for approval.",
+        "WO-1042: Hum couldn’t save Line Watch’s proposal, so it’s waiting again. The proposed result changed. Review it again before confirming.",
       ],
     );
   });

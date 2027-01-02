@@ -268,12 +268,14 @@ export const WORK_ORDER_ENTRY_TABLES: readonly string[] = [
   "serial_spare_action",
   "serial_spare_repair_cycle",
   "meter_reading",
+  "temporary_fix_record",
 ];
 
 /**
  * `attach` writes the entry and leaves the status and any PM cycle outcome
  * as they are (WO rule 18): time and files on a Cancelled work order, or on
- * a work order whose asset is Retired.
+ * a work order whose asset is Retired, and late evidence about a temporary fix
+ * on any (#1726).
  */
 export type AcceptEffect =
   | "keep_as_note"
@@ -293,6 +295,10 @@ export function acceptEffect(
   )
     return "keep_as_note";
   if (entry.table_name === "meter_reading") return "attach";
+  // Late evidence about a temporary fix (#1726) says what an earlier finish was
+  // worth. It is saved as its author's and never reopens or moves the job, nor
+  // a Retired asset.
+  if (entry.table_name === "temporary_fix_record") return "attach";
   if (entry.table_name === "part_movement")
     return entry.late_reason === "retired" ||
       assetRetired ||
@@ -458,9 +464,21 @@ const TRIAGE_STATES = {
   reject: "rejected",
 } as const;
 
+/**
+ * For a late entry about a temporary fix, the codes of the work orders it
+ * names, each only when the reader can open that one.
+ */
+export interface TemporaryFixCodes {
+  /** The one the fix was made on. */
+  fix?: unknown;
+  /** The one an answer speaks of. */
+  answering?: unknown;
+}
+
 export function wasNowOf(
   entry: Pick<ReviewDetail, "table_name" | "op" | "fields" | "late_was"> &
     Partial<ReviewDetail>,
+  { fix: fixCode, answering }: TemporaryFixCodes = {},
 ): WasNow[] {
   const was = entry.late_was;
   if (entry.table_name === "part_bin_count") {
@@ -624,6 +642,75 @@ export function wasNowOf(
             was: null,
             now: typeof reading === "number" ? String(reading) : null,
           },
+    ];
+  }
+  // What was said about a temporary fix (#1726). The entry's work order is the
+  // one whose work it speaks of.
+  if (entry.table_name === "temporary_fix_record") {
+    const { kind, answer, reason, round, repair_round } = entry.fields;
+    const [fixJob, answeringJob] = [
+      entry.fields.work_order_id,
+      entry.fields.repair_id,
+    ].map((id) => (typeof id === "string" ? id.toLowerCase() : null));
+    return [
+      {
+        field: t("session.temporaryFix.field"),
+        was: null,
+        now:
+          kind === "mark"
+            ? t("session.temporaryFix.marked")
+            : kind === "link"
+              ? t("session.temporaryFix.linked")
+              : kind === "resolve"
+                ? t("session.temporaryFix.resolved")
+                : answer === "yes"
+                  ? t("session.temporaryFix.yes")
+                  : answer === "no"
+                    ? t("session.temporaryFix.no")
+                    : t("session.temporaryFix.unsure"),
+      },
+      {
+        field: t("session.temporaryFix.repairJob"),
+        was: null,
+        now:
+          typeof fixCode !== "string"
+            ? t("session.temporaryFix.madeOnHidden")
+            : typeof round === "number" && round > 0
+              ? t("session.temporaryFix.madeOnReopened", {
+                  code: fixCode,
+                  count: round,
+                })
+              : fixCode,
+      },
+      ...(typeof repair_round === "number" && repair_round > 0
+        ? [
+            {
+              field: t("session.temporaryFix.timesReopened"),
+              was: null,
+              // Another job's count says whose it is, also when that job's
+              // code isn't known: bare, it would read as the repair job's.
+              now:
+                answeringJob && answeringJob === fixJob
+                  ? String(repair_round)
+                  : t("session.temporaryFix.timesReopenedOn", {
+                      code:
+                        typeof answering === "string" && answering
+                          ? answering
+                          : t("session.temporaryFix.madeOnHidden"),
+                      count: repair_round,
+                    }),
+            },
+          ]
+        : []),
+      ...(typeof reason === "string"
+        ? [
+            {
+              field: t("session.audit.display.temporaryFixReason"),
+              was: null,
+              now: reason,
+            },
+          ]
+        : []),
     ];
   }
   if (entry.table_name === "checklist_signoff")

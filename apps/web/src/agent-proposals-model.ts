@@ -585,6 +585,14 @@ export function confirmBody(
   if (view.move)
     return {
       seen: view.seen,
+      ...(view.move.exact
+        ? {
+            expected_status:
+              pick.drafts && isWorkOrderStatus(pick.drafts.status)
+                ? pick.drafts.status
+                : view.move.expected_status,
+          }
+        : {}),
       ...(pick.drafts ? { edits: moveEdits(view, pick.drafts) } : {}),
     };
   const edits = pick.drafts ? editsOf(view, pick.drafts) : {};
@@ -664,7 +672,14 @@ export function lateLine(
 ): string {
   const refusal = refusalOf(failure);
   if (refusal.kind === "barred") return refusal.text;
-  if ("toast" in refusal && refusal.toast) return refusal.toast;
+  if ("toast" in refusal && refusal.toast) {
+    if (
+      failure.error === "work_order_closeout_unconfirmed" ||
+      failure.error === "proposal_changed"
+    )
+      return `${copy.lateNotSaved(recordName(view), view.agent.name)} ${refusal.toast}`;
+    return refusal.toast;
+  }
   // Hum may have saved it: only its answer is known to be lost.
   const say =
     failure.error === "no_connection"
@@ -794,6 +809,13 @@ export function refusalOf(
         kind: "reload",
         toast: t("web.workOrderApproval.refusedRejected"),
       };
+    case "work_order_closeout_unconfirmed":
+      return {
+        kind: "reload",
+        toast: t(
+          "web.close-out-copy.closeOutCopy.refused.work_order_closeout_unconfirmed",
+        ),
+      };
     case "proposal_changed":
       return {
         kind: "replace",
@@ -805,7 +827,7 @@ export function refusalOf(
                 recordName(failure.proposal),
                 failure.proposal.agent.name,
               )
-            : null,
+            : (failure.message ?? null),
       };
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };

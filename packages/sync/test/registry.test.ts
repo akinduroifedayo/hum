@@ -34,6 +34,10 @@ describe("sync registry", () => {
         "checklist_finding_recheck",
         ["startAndCompleteWork", "closeWorkOrders"],
       ],
+      [
+        "temporary_fix_record",
+        ["startAndCompleteWork", "planWorkOrders", "closeWorkOrders"],
+      ],
       ["work_order_other_cost", "addOtherCost"],
       ["comment", "commentOnRecords"],
       ["comment_version", "commentOnRecords"],
@@ -315,14 +319,12 @@ describe("sync registry", () => {
     assert.deepEqual(events?.ops, []);
   });
 
-  it("what people said about temporary fixes only pulls: no phone sends it yet (#1726)", () => {
+  it("what people said about temporary fixes is only ever added, and never says who said it (#1726)", () => {
     const entry = SYNC_REGISTRY.find((t) => t.table === "temporary_fix_record");
-    assert.deepEqual(entry, {
-      table: "temporary_fix_record",
-      scope: "site_id",
-      ops: [],
-      writable: [],
-      addOnly: true,
-    });
+    assert.ok(entry && "needs" in entry);
+    assert.deepEqual(entry.ops, ["create"]);
+    assert.equal(entry.addOnly, true);
+    for (const owned of ["created_by", "decided_by_name", "site_id"])
+      assert.ok(!entry.writable.some((f) => f === owned), owned);
   });
 });

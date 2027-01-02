@@ -596,6 +596,13 @@ export async function buildReference({
           )
             continue;
           if (proposal?.move && !moveCanRefuse(proposal.move, code)) continue;
+          if (
+            code === "proposal_client_required" &&
+            !["create", "change", "priority", "status_move"].includes(
+              proposal?.kind,
+            )
+          )
+            continue;
           const fields = refusals
             .filter((t) => analyzer.errorsIn(t).codes.includes(code))
             .flatMap((t) =>
@@ -830,7 +837,7 @@ export async function buildReference({
             : move === "hold"
               ? ["from", "reason_key", "note"]
               : ["from"];
-        const names = [...fields, "reason", "sources"];
+        const names = [...fields, "reason", "sources", "accept_proposal"];
         return {
           required: true,
           fields,
@@ -840,12 +847,14 @@ export async function buildReference({
             properties: Object.fromEntries(
               names.map((n) => [n, properties[n]]),
             ),
-            required: names.filter((n) => n !== "sources" && n !== "note"),
+            required: names.filter(
+              (n) => !["sources", "note", "accept_proposal"].includes(n),
+            ),
           },
         };
       }
       const fields = tool.body.filter(
-        (name) => !["reason", "sources"].includes(name),
+        (name) => !["reason", "sources", "accept_proposal"].includes(name),
       );
       const schema = {
         type: "object",

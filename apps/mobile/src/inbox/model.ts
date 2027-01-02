@@ -25,6 +25,8 @@ import {
   type ReviewRow,
   type Role,
   recheckReview,
+  type TemporaryFixCodes,
+  temporaryFixShownOn,
   UNDO_MS,
   type WasNow,
   WORK_ORDER_ENTRY_TABLES,
@@ -131,6 +133,8 @@ export interface LateItem {
   entry: ReviewDetail;
   /** The record as this phone holds it; null for a new record not in Hum. */
   record: RecordRef | null;
+  /** The codes of the jobs an entry about a temporary fix names, when this phone may open them. */
+  fixCodes?: TemporaryFixCodes;
   /** The record's state and version now, as this phone last pulled it. */
   now: {
     state: string | null;
@@ -358,6 +362,8 @@ function entryOrderId(
 ): string | null {
   if (table === "work_order" || table === "work_order_closeout") return id;
   if (table === "media" && fields?.comment_id) return null;
+  if (table === "temporary_fix_record")
+    return fields ? temporaryFixShownOn(fields) : null;
   return (WORK_ORDER_ENTRY_TABLES.includes(table) ||
     table === "checklist_finding_response" ||
     table === "checklist_finding_recheck" ||
@@ -366,6 +372,28 @@ function entryOrderId(
     ? fields.work_order_id
     : null;
 }
+
+/** A work order this phone holds that wasn't removed since, by its id as sent. */
+function openJob(store: Pick<InboxStore, "record">, id: unknown) {
+  const job =
+    typeof id === "string"
+      ? store.record("work_order", id.toLowerCase())
+      : null;
+  return job && !job.data.deleted_at ? job : undefined;
+}
+
+const fixCodesOf = (
+  store: Pick<InboxStore, "record">,
+  { table_name, fields }: ReviewDetail,
+): Pick<LateItem, "fixCodes"> =>
+  table_name === "temporary_fix_record"
+    ? {
+        fixCodes: {
+          fix: openJob(store, fields.work_order_id)?.data.code,
+          answering: openJob(store, temporaryFixShownOn(fields))?.data.code,
+        },
+      }
+    : {};
 
 /** Entries belonging to a work order link back to that work order. */
 function entryRecord(
@@ -393,6 +421,13 @@ function entryRecord(
     const asset =
       fields.asset_id ?? store.record("asset_downtime", id)?.data.asset_id;
     return typeof asset === "string" ? recordRef(store, "asset", asset) : null;
+  }
+  // A statement about a temporary fix is on a job, or on nothing to open.
+  if (table === "temporary_fix_record") {
+    const job = temporaryFixShownOn(fields);
+    return job && openJob(store, job)
+      ? recordRef(store, "work_order", job)
+      : null;
   }
   const orderId = entryOrderId(table, id, fields);
   if (
@@ -621,7 +656,11 @@ function lateItems(
     const part =
       typeof partId === "string" ? store.record("part", partId) : undefined;
     const orderId = entryOrderId(entry.table_name, entry.record_id, fields);
-    const order = orderId ? store.record("work_order", orderId) : undefined;
+    const order = !orderId
+      ? undefined
+      : entry.table_name === "temporary_fix_record"
+        ? openJob(store, orderId)
+        : store.record("work_order", orderId);
     const assetId =
       entry.table_name === "part_movement"
         ? (target?.data.asset_id ?? order?.data.asset_id)
@@ -638,6 +677,7 @@ function lateItems(
       id: entry.id,
       entry,
       record: entryRecord(store, entry.table_name, entry.record_id, fields),
+      ...fixCodesOf(store, entry),
       now: {
         state:
           typeof order?.data.status === "string"
@@ -670,6 +710,14 @@ function lateItems(
   const oldest = (a: LateItem, b: LateItem) =>
     a.entry.client_received_at.localeCompare(b.entry.client_received_at);
   return { review: review.sort(oldest), sent: sent.sort(oldest) };
+}
+
+/** What a late entry changed, as its row, its sheet and its record show it. */
+export function comparisonOf({
+  entry,
+  fixCodes,
+}: Pick<LateItem, "entry" | "fixCodes">): WasNow[] {
+  return wasNowOf(entry, fixCodes);
 }
 
 export function acceptEffectOf(item: LateItem): AcceptEffect {
@@ -754,7 +802,8 @@ function lateCardRows(
   store: Pick<InboxStore, "record">,
   entry: ReviewDetail,
 ): WasNow[] {
-  if (entry.table_name !== "part_movement") return wasNowOf(entry);
+  if (entry.table_name !== "part_movement")
+    return comparisonOf({ entry, ...fixCodesOf(store, entry) });
   const movement = pendingStockReview({
     ...entry.fields,
     ...store.record("part_movement", entry.record_id)?.data,

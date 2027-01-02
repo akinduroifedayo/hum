@@ -60,6 +60,9 @@ const FILE = {
  * @property {object} [example] A synthetic 200 response.
  */
 
+const reviewedWorkOrder =
+  "At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.";
+
 const sizes = may(
   { type: "integer", enum: [...pictureEdges] },
   "The edge of a square copy, in pixels. Leave it out for the picture as it was added.",
@@ -373,46 +376,47 @@ export const AREAS = {
     },
     "POST /api/sites/:siteId/work-orders": {
       is: "Propose a new work order.",
-      more: "Always waits for a person, who picks its urgency, whatever the agent's grants.",
+      more: `Always waits for a person, who picks its urgency, whatever the agent's grants. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/plan": {
       is: "Plan a work order from `to_plan`.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/schedule": {
       is: "Schedule a planned work order. Set the day and shift first.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/start": {
       is: "Start scheduled work. A person must meet any permit or lockout check first, even for emergency work.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/complete": {
       is: "Complete work in progress. Fill in the required close-out fields first. Only a person can sign the checklist.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/close": {
       is: "Close completed work after the required close-out and checklist sign-off.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/back": {
       is: "Move one step back. The reason goes in the work order history.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/cancel": {
       is: "Cancel before completion. The reason goes in the work order history.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/reopen": {
       is: "Reopen closed work to In progress. The reason goes in the work order history.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/hold": {
       is: "Put work on hold. Send a current reason_key from list_hold_reasons and an optional note. Running timers stop.",
-      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+      more: `Send the current status in \`from\`. Use \`to_plan\` for To plan. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/resume": {
       is: "Resume the open hold. Send hold_id from get_work_order instead of from. Timers stay stopped.",
+      more: reviewedWorkOrder,
     },
     "GET /api/work-orders/:id": { is: "One work order in full." },
     "GET /api/work-orders/:id/similar-fixes": {
@@ -431,10 +435,11 @@ export const AREAS = {
     },
     "PATCH /api/work-orders/:id": {
       is: "Change a work order's details or its plan.",
-      more: "Send only the fields that change. A new title or description always waits for a person.",
+      more: `Send only the fields that change. A new title or description always waits for a person. ${reviewedWorkOrder}`,
     },
     "POST /api/work-orders/:id/priority": {
       is: "Override a work order's priority.",
+      more: reviewedWorkOrder,
     },
     "GET /api/work-orders/:id/checklist": {
       is: "A work order's checklist and what was recorded on it.",

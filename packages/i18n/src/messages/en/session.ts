@@ -2064,6 +2064,21 @@ export const session = {
   "session.review.wasNowOf.now.photo": "Photo attached",
   "session.review.wasNowOf.now.recording": "Recording attached",
   "session.review.wasNowOf.field.checkpoint": "Checkpoint",
+  "session.temporaryFix.field": "Temporary fix",
+  "session.temporaryFix.marked": "This fix was temporary",
+  "session.temporaryFix.linked": "Linked to work that will fix it for good",
+  "session.temporaryFix.yes": "This work resolved it",
+  "session.temporaryFix.no": "This work didn’t resolve it",
+  "session.temporaryFix.unsure": "Not sure this work resolved it",
+  "session.temporaryFix.resolved": "Resolved elsewhere",
+  "session.temporaryFix.repairJob": "Repair job",
+  "session.temporaryFix.madeOnHidden": "A work order that isn’t available here",
+  "session.temporaryFix.madeOnReopened": {
+    one: "{code}, after it was reopened",
+    other: "{code}, after it was reopened {count} times",
+  },
+  "session.temporaryFix.timesReopened": "Times reopened",
+  "session.temporaryFix.timesReopenedOn": "{code} · {count}",
   "session.review.wasNowOf.now.checkpointDone": "Done",
   "session.review.wasNowOf.now.checkpointSkipped": "Skipped: {reason}",
   "session.routes.reviewName": "Checkpoint {number} · {name} {code}",
@@ -2910,6 +2925,7 @@ export const session = {
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":
     "Your report file couldn't be made",
+  "session.agentProposals.completeAndClose": "Complete and close",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",
@@ -3089,6 +3105,8 @@ export const session = {
     "Priority changed from {from} to {to}. Confirm saves Priority {to}.",
   "session.agentProposals.refused.roleRefused":
     "This agent’s role can’t make this change at this site.",
+  "session.agentProposals.refused.proposalClientRequired":
+    "This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
   "session.agentProposals.refused.reasonRequired":
     "Every proposal must say why. Send a reason.",
   "session.agentProposals.refused.overrideNotAllowed":

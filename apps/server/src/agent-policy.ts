@@ -109,6 +109,8 @@ export type GrantCheck = keyof typeof GRANT_CHECKS;
  */
 export const REVIEWED_CHECKS: ReadonlySet<GrantCheck> = new Set<GrantCheck>([
   "work_order_comment",
+  "work_order_fields",
+  "work_order_status",
   "new_asset_or_location",
   "asset_or_location_fields",
   "meter_reading",
