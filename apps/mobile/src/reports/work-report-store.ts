@@ -484,7 +484,7 @@ export function workReportStore({
     changed();
   };
 
-  const load = async (again = false): Promise<void> => {
+  const load = async (recut = false): Promise<void> => {
     if (closed || !on) return;
     stop();
     const mine = new AbortController();
@@ -506,9 +506,10 @@ export function workReportStore({
       // A list goes with its row.
       if (opened?.row && !(report && chosenRow(report, opened.row))) shut();
       // Hum's day can cut the dates up another way than this phone's clock.
-      if (!again && workReportQuery(chosen, today()) !== query)
+      if (!recut && workReportQuery(chosen, today()) !== query)
         return load(true);
       void loadJobs();
+      if (!listing) again = false;
     } else if (read === "gone" || errorOf(result) === "access_ended") {
       drop();
       cache.forget();
@@ -565,14 +566,16 @@ export function workReportStore({
       if (on) void load();
       else {
         stop();
+        again = false;
         changed();
       }
     },
     reload: () => {
       const failed = status === "failed";
-      if (failed && notice === "failed") again = true;
+      again = failed && notice === "failed";
       void load();
       retrying = failed && asking !== null;
+      if (!asking) again = false;
       changed();
     },
     row: () => row,
@@ -634,9 +637,11 @@ export function workReportStore({
     },
     retryJobs: () => {
       again = notice === "failed";
-      if (!settled()) return void load();
-      if (list && list.key === asked()?.key) void moreJobs();
+      // What failed is read again: the figures, the next page or the list.
+      if (status === "failed" || !settled()) void load();
+      else if (foundByMore && list?.key === asked()?.key) void moreJobs();
       else void loadJobs();
+      if (!asking && !listing) again = false;
     },
     refreshJobs: () => {
       notice = null;
