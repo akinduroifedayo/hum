@@ -15,6 +15,7 @@ import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { createAiService, loadAiConfig } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
+import { keyError } from "../src/key-errors.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
   callHeaders,
@@ -434,6 +435,150 @@ describe("assets, locations and readings on the reviewed path (#1805)", () => {
     await add("Report Bot", ["Viewer"], [north], []);
   });
   after(() => h?.close());
+
+  const atSite = (w: Write, site: string): Write => ({
+    ...w,
+    path: w.path.replace(north, site),
+    ids: { site_id: site },
+  });
+  const twoSites = { who: "Two Site Bot" };
+
+  function conflict(via: Via, res: Awaited<ReturnType<typeof send>>) {
+    assert.equal(res.body.error, "id_taken", JSON.stringify(res.body));
+    assert.equal(res.isError, true);
+    if (via === "API") assert.equal(res.status, 409);
+    assert.deepEqual(res.body, keyError("id_taken"));
+  }
+
+  for (const via of ["API", "MCP"] as const)
+    for (const kind of ["asset", "location"] as const)
+      for (const review of [false, true])
+        for (const state of ["waiting", "confirmed", "granted"] as const)
+          it(`${via} ${kind}: ${state} create stays at its site with review ${review ? "on" : "off"}`, async () => {
+            const w = await write(kind);
+            const id = randomUUID();
+            // Assets require a location. The replay lookup precedes placement
+            // validation, so keep the same location in both requests.
+            w.body =
+              kind === "asset"
+                ? { name: w.body.name, id, location_id: bay }
+                : { name: w.body.name, id };
+            const options = { ...twoSites, app: review ? reviewed : today };
+            if (state === "granted") {
+              const direct = { ...twoSites, app: today };
+              const first = await send(via, w, direct);
+              assert.ok(first.body.written, JSON.stringify(first.body));
+              assert.deepEqual((await send(via, w, direct)).body, first.body);
+            } else {
+              assert.equal(await waits(via, w, twoSites), id);
+              if (state === "confirmed") await confirmed(id);
+              const retry = await send(via, w, options);
+              assert.equal(retry.body.proposal.id, id);
+              const other = await send(via, w, {
+                ...options,
+                more: { name: "Different fixture" },
+              });
+              conflict(via, other);
+            }
+            const snapshot = async () => ({
+              proposals: (
+                await h.pool.query(
+                  "SELECT * FROM agent_proposal WHERE id = $1",
+                  [id],
+                )
+              ).rows,
+              records: (
+                await h.pool.query(`SELECT * FROM ${kind} WHERE id = $1`, [id])
+              ).rows,
+              southProposals: await count(
+                "SELECT 1 FROM agent_proposal WHERE site_id = $1",
+                [south],
+              ),
+              southRecords: await count(
+                `SELECT 1 FROM ${kind} WHERE site_id = $1`,
+                [south],
+              ),
+            });
+            const before = await snapshot();
+            assert.deepEqual(
+              before.proposals.map((row) => row.site_id),
+              state === "granted" ? [] : [north],
+            );
+            assert.deepEqual(
+              before.records.map((row) => row.site_id),
+              state === "waiting" ? [] : [north],
+            );
+            conflict(via, await send(via, atSite(w, south), options));
+            assert.deepEqual(await snapshot(), before);
+          });
+
+  it("refuses a work-order create replay at a different site", async () => {
+    const id = randomUUID();
+    const w: Write = {
+      method: "POST",
+      path: `/api/sites/${north}/work-orders`,
+      tool: "propose_work_order",
+      ids: { site_id: north },
+      body: {
+        id,
+        title: "Inspect guard",
+        urgency: "normal",
+        work_type: "corrective",
+        location_id: bay,
+      },
+      saved: () => count("SELECT 1 FROM work_order WHERE id = $1", [id]),
+    };
+    assert.equal(await waits("API", w, twoSites), id);
+    const stored = async () =>
+      (await h.pool.query("SELECT * FROM agent_proposal WHERE id = $1", [id]))
+        .rows;
+    const before = await stored();
+    const total = await kept();
+    conflict("API", await send("API", atSite(w, south), twoSites));
+    assert.deepEqual(await stored(), before);
+    assert.equal(await kept(), total);
+    assert.equal(await w.saved(), 0);
+  });
+
+  for (const sameSite of [true, false])
+    it(`checks the site after a ${sameSite ? "same-site" : "cross-site"} proposal insert race`, async (t) => {
+      const w = await write("location");
+      const id = randomUUID();
+      w.body = { id, name: w.body.name };
+      const total = await kept();
+      const query = h.appPool.query.bind(h.appPool) as (
+        ...args: unknown[]
+      ) => Promise<unknown>;
+      let raced = false;
+      t.mock.method(h.appPool, "query", async (...args: unknown[]) => {
+        const result = await query(...args);
+        const [sql, values] = args;
+        if (
+          !raced &&
+          String(sql).includes("WHERE p.id = $1") &&
+          Array.isArray(values) &&
+          values[0] === id
+        ) {
+          raced = true;
+          // The outer lookup saw no row. Commit a competing proposal before
+          // it can insert, so it must recover from the primary-key conflict.
+          assert.equal(await waits("API", w, twoSites), id);
+        }
+        return result;
+      });
+      const res = await send(
+        "API",
+        atSite(w, sameSite ? north : south),
+        twoSites,
+      );
+      assert.equal(raced, true);
+      if (sameSite) {
+        assert.equal(res.isError, false, JSON.stringify(res.body));
+        assert.equal(res.body.proposal.id, id);
+      } else conflict("API", res);
+      assert.equal(await kept(), total + 1);
+      assert.equal(await w.saved(), 0);
+    });
 
   for (const via of ["API", "MCP"] as const)
     for (const kind of KINDS) {
