@@ -12,6 +12,8 @@ export const costLabourOf = ({ current }: CostPageAnswer): CostLabour =>
       ? "missing_rates"
       : "cost";
 
+const rank = (labour: CostLabour) => VIEWS.indexOf(labour);
+
 /**
  * The labour each reader was last known to see at each site. Every change
  * starts a new round, and figures belong to the round they were read in, so
@@ -23,25 +25,28 @@ export function costLabourSeen() {
     { labour: CostLabour; since: number; round: number }
   >();
   return {
-    now: (reader: string) => seen.get(reader)?.labour ?? null,
+    /** Whether figures with this much labour are no more than the reader may see. */
+    allows: (reader: string, labour: CostLabour) =>
+      rank(labour) <= rank(seen.get(reader)?.labour ?? "none"),
     round: (reader: string) => seen.get(reader)?.round ?? 0,
-    /** Takes what Hum said to a question asked at `asked`. True on a change. */
+    /**
+     * Takes what Hum said to a question asked at `asked`. True on a change.
+     *
+     * Less labour, or the same, is always taken. More is taken only from a
+     * question asked after the last answer arrived: of two on their way at
+     * once, nothing says which Hum answered last.
+     */
     hear(reader: string, labour: CostLabour, asked: number): boolean {
       const was = seen.get(reader);
-      if (was?.labour === labour) return false;
-      // Hum may have answered this before it gave the answer that took labour away.
-      if (
-        was &&
-        asked < was.since &&
-        VIEWS.indexOf(labour) > VIEWS.indexOf(was.labour)
-      )
+      if (was && asked < was.since && rank(labour) > rank(was.labour))
         return false;
+      const changed = was !== undefined && was.labour !== labour;
       seen.set(reader, {
         labour,
         since: labourTick(),
-        round: was ? was.round + 1 : 0,
+        round: (was?.round ?? 0) + (changed ? 1 : 0),
       });
-      return was !== undefined;
+      return changed;
     },
   };
 }

@@ -101,6 +101,21 @@ function opened(over: Record<string, unknown> = {}) {
     },
   };
 }
+/** Home's read of the site's own setting; its answer is `asked`'s latest. */
+const setting = (labour_cost_open: boolean) => ({
+  labour_cost_open,
+  version: 2,
+  categories: [
+    {
+      key: "normal",
+      name: "Normal",
+      multiplier: "1",
+      retired_at: null,
+      retired_by: null,
+    },
+  ],
+  name_keys: {},
+});
 /** What someone who sees labour, but not which hours have no rate, is given. */
 const open = () =>
   JSON.parse(
@@ -109,8 +124,28 @@ const open = () =>
     ),
   ) as CostPageAnswer;
 const closed = () => withoutLabour();
+/** What an Admin is given: labour, and which hours have no rate. */
+const all = () => JSON.parse(JSON.stringify(answerOf())) as CostPageAnswer;
 const hasLabour = ({ shown }: CostReportRead) =>
   shown !== null && JSON.stringify(shown.value).includes("Dana Reyes");
+
+const press = (report: CostReportRead, onExport: (file: unknown) => void) => {
+  const drawn = mount(CostReport as never, {
+    report,
+    siteName: "Example Plant",
+    timeZone: "America/Chicago",
+    views: null,
+    onExport,
+  });
+  const button = elements(drawn.tree()).find(
+    ({ type, props }) =>
+      type === "button" && /hum-btn--secondary/.test(props.className),
+  );
+  assert.ok(button);
+  return button.props;
+};
+const textOf = async (files: unknown[]) =>
+  (files as { blob: Blob }[])[0]?.blob.text() ?? "";
 
 describe("Cost on web once an Admin closes labour cost", () => {
   it("drops every figure, charge and filter, and keeps none for other dates", async () => {
@@ -195,20 +230,6 @@ describe("Cost on web once an Admin closes labour cost", () => {
   });
 
   it("knows from Home's read of the site's own setting", async () => {
-    const setting = (labour_cost_open: boolean) => ({
-      labour_cost_open,
-      version: 2,
-      categories: [
-        {
-          key: "normal",
-          name: "Normal",
-          multiplier: "1",
-          retired_at: null,
-          retired_by: null,
-        },
-      ],
-      name_keys: {},
-    });
     const tab = opened();
     await tab.answers(0, open());
     tab.set({ active: false });
@@ -235,24 +256,6 @@ describe("Cost on web once an Admin closes labour cost", () => {
 });
 
 describe("Cost's file on web", () => {
-  const press = (report: CostReportRead, onExport: (file: unknown) => void) => {
-    const drawn = mount(CostReport as never, {
-      report,
-      siteName: "Example Plant",
-      timeZone: "America/Chicago",
-      views: null,
-      onExport,
-    });
-    const button = elements(drawn.tree()).find(
-      ({ type, props }) =>
-        type === "button" && /hum-btn--secondary/.test(props.className),
-    );
-    assert.ok(button);
-    return button.props;
-  };
-  const textOf = async (files: unknown[]) =>
-    (files as { blob: Blob }[])[0]?.blob.text() ?? "";
-
   it("is made from what Hum answers as it is saved, never from what was on screen", async () => {
     const tab = opened();
     await tab.answers(0, open());
@@ -306,5 +309,212 @@ describe("Cost's file on web", () => {
     const offline = tab.set({ online: false });
     assert.ok(offline.shown);
     assert.equal(press(offline, () => {}).disabled, true);
+  });
+});
+
+describe("an old answer that arrives last", () => {
+  type Tab = ReturnType<typeof opened>;
+  /** Ways a tab is told again what it knows. Each says where its question is in `asked`. */
+  const AGAIN: Record<string, (tab: Tab) => number> = {
+    "Home's read of the setting": () => {
+      void createWorkOrdersApi().timeCategories(SITE);
+      return asked.length - 1;
+    },
+    "a Cost read": (tab) => {
+      tab.now().choose({ compare: !tab.now().place.compare });
+      tab.now();
+      return asked.length - 1;
+    },
+  };
+  const closedBy = (way: string) =>
+    /Home/.test(way) ? setting(false) : closed();
+  /** Cost with labour closed, as this tab knows, and its figures on screen. */
+  async function knownClosed() {
+    const tab = opened();
+    await tab.answers(0, closed());
+    return tab;
+  }
+
+  for (const [way, again] of Object.entries(AGAIN))
+    for (const times of [1, 3]) {
+      it(`gives the file no labour after ${way} said closed ${times}x`, async () => {
+        const tab = await knownClosed();
+        const files: unknown[] = [];
+        press(tab.now(), (file) => files.push(file)).onClick();
+        const old = asked.length - 1;
+        // Opened while Hum answers that, then closed again.
+        for (let n = 0; n < times; n++)
+          await tab.answers(again(tab), closedBy(way));
+        const before = asked.length;
+        await tab.answers(old, open());
+        assert.deepEqual(files, [], "not from the old answer");
+        assert.equal(asked.length, before + 1, "it asks once more");
+        assert.ok(tab.now().shown, "the page keeps its figures");
+        await tab.answers(before, closed());
+        assert.equal(files.length, 1);
+        assert.match(await textOf(files), /Excluding labour/);
+        assert.doesNotMatch(await textOf(files), /Dana Reyes|5,400/);
+        assert.equal(hasLabour(tab.now()), false);
+      });
+
+      it(`gives the page no labour after ${way} said closed ${times}x`, async () => {
+        const tab = await knownClosed();
+        tab.now().retry();
+        tab.now();
+        const old = asked.length - 1;
+        for (let n = 0; n < times; n++) {
+          // A Cost read for the page would replace the old one, so an export reads.
+          if (/Home/.test(way)) await tab.answers(again(tab), setting(false));
+          else {
+            press(tab.now(), () => {}).onClick();
+            await tab.answers(asked.length - 1, closed());
+          }
+        }
+        const before = asked.length;
+        const told = await tab.answers(old, open());
+        assert.equal(hasLabour(told), false);
+        assert.ok(told.shown, "the figures it may see stay");
+        assert.equal(asked.length, before + 1, "it asks once more");
+        const then = await tab.answers(before, closed());
+        assert.equal(then.shown?.value.withheld, "labour");
+        assert.equal(then.failed, null);
+        assert.equal(asked.length, before + 1, "and then it is done");
+      });
+    }
+
+  it("never follows a newer answer after a role is taken down", async () => {
+    for (const [was, now, seen] of [
+      [all, open, /states_missing_rates|worked_ms/],
+      [open, closed, /Dana Reyes/],
+    ] as const) {
+      unmountAll();
+      asked = [];
+      const tab = opened({ accessKey: "admin", seesLabour: true });
+      await tab.answers(0, was());
+      press(tab.now(), () => {}).onClick();
+      await tab.answers(1, now());
+      await tab.answers(2, now());
+      // Given back while Hum answers these two, and taken away again.
+      const files: unknown[] = [];
+      press(tab.now(), (file) => files.push(file)).onClick();
+      tab.now().retry();
+      tab.now();
+      press(tab.now(), () => {}).onClick();
+      await tab.answers(5, now());
+      assert.equal(asked.length, 6);
+      const told = await tab.answers(4, was());
+      assert.ok(told.shown);
+      assert.doesNotMatch(JSON.stringify(told.shown.value), seen);
+      await tab.answers(3, was());
+      assert.deepEqual(files, []);
+      await tab.answers(6, now());
+      const then = await tab.answers(7, now());
+      assert.equal(files.length, 1);
+      assert.doesNotMatch(JSON.stringify(then.shown?.value), seen);
+    }
+  });
+
+  it("takes labour back at once from an answer asked for after the last closed one", async () => {
+    const tab = await knownClosed();
+    await tab.answers(
+      AGAIN["Home's read of the setting"]?.(tab) ?? 0,
+      setting(false),
+    );
+    tab.now().retry();
+    tab.now();
+    await tab.answers(asked.length - 1, open());
+    assert.ok(hasLabour(await tab.answers(asked.length - 1, open())));
+    // An old closed answer takes it away, which is safe, and the read it starts
+    // gives it back.
+    const files: unknown[] = [];
+    press(tab.now(), (file) => files.push(file)).onClick();
+    const told = await tab.answers(asked.length - 1, closed());
+    assert.equal(told.shown, null);
+    await tab.answers(asked.length - 1, open());
+    assert.ok(hasLabour(await tab.answers(asked.length - 1, open())));
+  });
+
+  it("is no reason to refuse a slow read or file while access stays as it was", async () => {
+    for (const [is, answer] of [
+      [true, open],
+      [false, closed],
+    ] as const) {
+      unmountAll();
+      asked = [];
+      const tab = opened();
+      await tab.answers(0, answer());
+      const files: unknown[] = [];
+      press(tab.now(), (file) => files.push(file)).onClick();
+      tab.now().choose({ compare: false });
+      tab.now();
+      for (let n = 3; n < 9; n++) {
+        void createWorkOrdersApi().timeCategories(SITE);
+        const same = tab.now();
+        await tab.answers(n, setting(is));
+        assert.equal(tab.now().shown, same.shown, "nothing is redrawn");
+      }
+      await tab.answers(1, answer());
+      const then = await tab.answers(2, answer());
+      assert.equal(files.length, 1);
+      assert.equal(then.waiting, false);
+      assert.equal(hasLabour(then), is);
+      assert.equal(asked.length, 9, "nothing was read twice");
+    }
+  });
+
+  it("is asked for again only so often", async () => {
+    const tab = await knownClosed();
+    const files: unknown[] = [];
+    press(tab.now(), (file) => files.push(file)).onClick();
+    let asks = 0;
+    for (let n = asked.length - 1; asks < 20; asks++) {
+      void createWorkOrdersApi().timeCategories(SITE);
+      await tab.answers(asked.length - 1, setting(false));
+      const before = asked.length;
+      await tab.answers(n, open());
+      if (asked.length === before) break;
+      n = asked.length - 1;
+      if (!asked[n]?.url.includes("cost-report")) break;
+      // The last is the page's own read, as after any export that failed.
+      if (asks === 2) break;
+    }
+    assert.equal(asks, 2, "three tries");
+    await tab.answers(asked.length - 1, closed());
+    assert.deepEqual(files, []);
+    assert.equal(tab.now().shown?.value.withheld, "labour");
+    assert.equal(asked.length, 1 + 3 + 3 + 1);
+  });
+
+  it("says the page didn't load when every try came from before", async () => {
+    const tab = await knownClosed();
+    tab.now().choose({ compare: false });
+    tab.now();
+    for (let n = 0; n < 3; n++) {
+      const old = asked.length - 1;
+      void createWorkOrdersApi().timeCategories(SITE);
+      await tab.answers(old + 1, setting(false));
+      await tab.answers(old, open());
+    }
+    const end = tab.now();
+    assert.equal(asked.length, 1 + 3 + 3);
+    assert.ok(end.failed);
+    assert.equal(hasLabour(end), false);
+  });
+
+  it("touches nothing for another site or reader opened in between", async () => {
+    for (const over of [{ siteId: OTHER }, { accessKey: "technician" }]) {
+      unmountAll();
+      asked = [];
+      const tab = await knownClosed();
+      const files: unknown[] = [];
+      press(tab.now(), (file) => files.push(file)).onClick();
+      tab.set(over);
+      const there = await tab.answers(2, open());
+      assert.ok(hasLabour(there));
+      await tab.answers(1, closed());
+      assert.deepEqual(files, []);
+      assert.ok(hasLabour(tab.now()));
+      assert.equal(asked.length, 3);
+    }
   });
 });

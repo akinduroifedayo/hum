@@ -75,6 +75,9 @@ const rowAt = (
   }));
 
 const REFUSED = ["role_refused", "not_found"];
+/** How often one read or file asks again after an answer from before a change. */
+const TRIES = 3;
+const OUTDATED = { ok: false, error: { error: "labour_changed" } } as const;
 /** One return to the tab can be told twice. */
 const RETURN_MS = 1000;
 
@@ -130,12 +133,27 @@ export function useCostReport({
     },
     [labour, siteId],
   );
-  const load = useCallback(async () => {
-    const at = labourTick();
-    const answer = await api.read(siteId, asked);
-    if (answer.ok) hear(reader, costLabourOf(answer.value), at);
-    return answer;
-  }, [siteId, asked, reader, hear]);
+  /** Asks until an answer shows no more labour than the reader may see, a few times at most. */
+  const ask = useCallback(
+    async (wanted: () => boolean) => {
+      for (let tries = 1; ; tries += 1) {
+        const at = labourTick();
+        const answer = await api.read(siteId, asked);
+        if (!answer.ok) return answer;
+        const given = costLabourOf(answer.value);
+        hear(reader, given, at);
+        if (labour.allows(reader, given)) return answer;
+        // Labour closed while Hum was answering: this one came from before.
+        if (tries === TRIES || !wanted()) return OUTDATED;
+      }
+    },
+    [siteId, asked, reader, labour, hear],
+  );
+  const load = useCallback(() => {
+    // A change starts a read of its own.
+    const round = labour.round(reader);
+    return ask(() => labour.round(reader) === round);
+  }, [ask, labour, reader]);
   useEffect(
     () =>
       onLabourHeard((heard) => {
@@ -179,18 +197,12 @@ export function useCostReport({
    * site or reader has opened since.
    */
   const settle = useCallback(async () => {
-    for (;;) {
-      const answer = await load();
-      if (here.current !== reader) return null;
-      if (!answer.ok) {
-        reload();
-        return null;
-      }
-      // Labour closed while Hum was answering: this one came from before.
-      if (labour.now(reader) === costLabourOf(answer.value))
-        return answer.value;
-    }
-  }, [load, labour, reader, reload]);
+    const answer = await ask(() => here.current === reader);
+    if (here.current !== reader) return null;
+    if (answer.ok) return answer.value;
+    reload();
+    return null;
+  }, [ask, reader, reload]);
   const last = useRef<CostShown | null>(null);
   const shown = may
     ? costShown(read.saved, last.current, { scope, asked }, read.failed)
