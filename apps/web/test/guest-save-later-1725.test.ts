@@ -8497,7 +8497,7 @@ describe("guest recovery across visits", () => {
             return at.scroll;
           }
           set scrollTop(to: number) {
-            const end = Math.max(0, this.scrollHeight - VIEW.height);
+            const end = Math.max(0, this.scrollHeight - this.clientHeight);
             at.scroll = Math.max(0, Math.min(to, end));
           }
           getBoundingClientRect = () => ({ top: VIEW.top });
@@ -8829,6 +8829,25 @@ describe("guest recovery across visits", () => {
             );
             assert.ok(at() + height <= view.top + view.height || height > 400);
           }
+      });
+
+      it("holds the visible actions when the reconnect row gives its space back at the page end", () => {
+        const p = page({
+          check: 1690,
+          action: 1800,
+          scroll: 1300,
+          length: 1900,
+        });
+        p.pane.clientHeight = 600;
+        p.step(() => {}, { shown: true, holding: false });
+        const before = p.action();
+        p.step(() => {
+          p.pane.clientHeight = VIEW.height;
+          // The browser clamps the scroll when the viewport grows.
+          p.scrollTo(p.at.scroll);
+        });
+        assert.equal(p.action(), before);
+        assert.equal(p.row.style.paddingBottom, "100px");
       });
 
       it("retires the reconnect notice as soon as the actions scroll back", () => {

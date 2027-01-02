@@ -494,44 +494,42 @@ export function GuestShell({
         }}
       />
       <div className={recovery ? "guest-page has-recovery" : "guest-page"}>
-        <div className="guest-window">
-          <main className="shell-sheet is-washed guest-sheet">
-            <div className="guest-main">
-              {page === "account" ? (
-                <Account session={session} onSignOut={onSignOut} />
-              ) : requestLink ? (
-                <RequestRefused
-                  onBack={() => setRequestLink(false)}
-                  onOpenMySite={() => setRequestLink(false)}
-                />
-              ) : open ? (
-                <Fragment key={`${site.id}:${personId}`}>
-                  <Work
-                    key={open}
-                    id={open}
-                    photos={unsent.filter((photo) => photo.job === open)}
-                    session={session}
-                    personId={personId}
-                    guests={guests}
-                    works={works}
-                    online={online}
-                    reader={reader}
-                    now={tick}
-                    {...given}
-                  />
-                </Fragment>
-              ) : (
-                <Today
+        <main className="shell-sheet is-washed guest-sheet">
+          <div className="guest-main">
+            {page === "account" ? (
+              <Account session={session} onSignOut={onSignOut} />
+            ) : requestLink ? (
+              <RequestRefused
+                onBack={() => setRequestLink(false)}
+                onOpenMySite={() => setRequestLink(false)}
+              />
+            ) : open ? (
+              <Fragment key={`${site.id}:${personId}`}>
+                <Work
+                  key={open}
+                  id={open}
+                  photos={unsent.filter((photo) => photo.job === open)}
                   session={session}
+                  personId={personId}
                   guests={guests}
+                  works={works}
                   online={online}
-                  notices={notices}
-                  onOpen={setOpen}
+                  reader={reader}
+                  now={tick}
+                  {...given}
                 />
-              )}
-            </div>
-          </main>
-        </div>
+              </Fragment>
+            ) : (
+              <Today
+                session={session}
+                guests={guests}
+                online={online}
+                notices={notices}
+                onOpen={setOpen}
+              />
+            )}
+          </div>
+        </main>
         <ToastRegion inFlow={recovery} />
       </div>
       {nav === "bar" ? null : statusBar}
