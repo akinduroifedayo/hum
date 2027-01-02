@@ -132,6 +132,7 @@ const placement = (start_time: string | null) => ({
     totals: [],
   },
   left: [],
+  rejected: { total: 0, rows: [] },
   held: [],
   flags: {},
   edited: false,

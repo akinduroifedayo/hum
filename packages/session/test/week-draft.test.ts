@@ -2,14 +2,20 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type DraftPlacement,
+  draftPlacementOf,
   draftPmPlacements,
   editDraftPlacement,
+  MAX_REJECTED_ROWS,
+  NONE_REJECTED,
   type Proposal,
   proposeWeekDraft,
+  readWeekDraft,
+  rejectedLeftReason,
+  rejectedPlacementsOf,
+  rejectedRowsView,
   type SiteCrew,
   type SiteShift,
   type WorkOrder,
-  weekDraftOf,
   weekDraftPayload,
   weekPms,
 } from "../src/index.ts";
@@ -217,57 +223,225 @@ describe("week draft payload (#175)", () => {
 });
 
 describe("reading the provider's draft (#175)", () => {
-  it("drops malformed rows and refuses anything not shaped as placements", () => {
-    assert.equal(weekDraftOf(null), null);
-    assert.equal(weekDraftOf("place everything Monday"), null);
-    assert.equal(weekDraftOf({ placements: "all" }), null);
-    assert.equal(weekDraftOf([{ work_order_id: "wo-belt" }]), null);
+  const read = (placements: unknown, orders: WorkOrder[] = [BELT, PUMP, FAN]) =>
+    readWeekDraft({ ...ctx(orders), body: { placements }, pms: [] });
+
+  it("reads one placement, trimming its reason", () => {
+    const row = at(BELT, "2026-12-09");
     assert.deepEqual(
-      weekDraftOf({
-        placements: [
-          {
-            work_order_id: "wo-belt",
-            day: "2026-12-09",
-            shift_id: "s-day",
-            crew_id: "c-a",
-            reason: "  Crew A has room on Wednesday. ",
-          },
-          { work_order_id: "wo-pump", day: "2026-12-09", shift_id: "s-day" },
-          { work_order_id: "wo-fan", day: "Wednesday", shift_id: "s-day" },
-          { work_order_id: "", day: "2026-12-09", shift_id: "s-day" },
-          { work_order_id: "wo-x", day: "2026-12-09", shift_id: 4 },
-          {
-            work_order_id: "wo-y",
-            day: "2026-12-09",
-            shift_id: "s-day",
-            crew_id: 7,
-          },
-          {
-            work_order_id: "wo-z",
-            day: "2026-12-09",
-            shift_id: "s-day",
-            reason: { why: "x" },
-          },
-          "wo-belt on Wednesday",
-        ],
-      }),
+      draftPlacementOf({ ...row, reason: "  Crew A has room. " }),
+      { ...row, reason: "Crew A has room." },
+    );
+    const { crew_id: _, reason: __, ...bare } = row;
+    assert.deepEqual(draftPlacementOf(bare), { ...row, crew_id: null });
+  });
+
+  it("refuses anything not shaped as placements", () => {
+    for (const body of [
+      null,
+      "place everything Monday",
+      { placements: "all" },
+      [{ work_order_id: "wo-belt" }],
+    ])
+      assert.equal(readWeekDraft({ ...ctx([BELT]), body, pms: [] }), null);
+  });
+
+  it("tells an empty answer from one with no usable row (#1799)", () => {
+    assert.deepEqual(read([]), { placements: [], rejected: NONE_REJECTED });
+    assert.deepEqual(read([{ bad: true }]), {
+      placements: [],
+      rejected: {
+        total: 1,
+        rows: [{ row: 1, work_order_id: null, reason: "unreadable" }],
+      },
+    });
+  });
+
+  it("reports each malformed row, naming the work order only on an exact ID (#1799)", () => {
+    const good = at(BELT, "2026-12-09");
+    const result = read([
+      null,
+      [good],
+      "wo-belt on Wednesday",
+      { ...good, day: "Wednesday" },
+      { ...good, work_order_id: "" },
+      { ...good, shift_id: 4 },
+      { ...good, work_order_id: "wo-pump", crew_id: 7 },
+      { ...good, work_order_id: { id: "wo-pump" } },
+      { ...good, work_order_id: "wo-fan", reason: { why: "x" } },
+      good,
+    ]);
+    assert.deepEqual(result?.placements, [good]);
+    assert.deepEqual(
+      result?.rejected.rows.map((r) => [r.row, r.work_order_id, r.reason]),
       [
-        {
-          work_order_id: "wo-belt",
-          day: "2026-12-09",
-          shift_id: "s-day",
-          crew_id: "c-a",
-          reason: "Crew A has room on Wednesday.",
-        },
-        {
-          work_order_id: "wo-pump",
-          day: "2026-12-09",
-          shift_id: "s-day",
-          crew_id: null,
-          reason: null,
-        },
+        [1, null, "unreadable"],
+        [2, null, "unreadable"],
+        [3, null, "unreadable"],
+        [4, "wo-belt", "unreadable"],
+        [5, null, "unreadable"],
+        [6, "wo-belt", "unreadable"],
+        [7, "wo-pump", "unreadable"],
+        [8, null, "unreadable"],
+        [9, "wo-fan", "unreadable"],
       ],
     );
+  });
+
+  it("rejects well-formed rows it can't place, and never guesses at an ID (#1799)", () => {
+    const done = order({ id: "wo-done", status: "complete" });
+    const result = read(
+      [
+        { ...at(BELT, "2026-12-09"), work_order_id: "WO-1001" },
+        { ...at(BELT, "2026-12-09"), work_order_id: " wo-belt" },
+        at(done, "2026-12-09"),
+        at(BELT, "2026-12-15"),
+        at(PUMP, "2026-12-09", null, "s-other-site"),
+        { ...at(FAN, "2026-12-09"), crew_id: "c-other-site" },
+      ],
+      [BELT, PUMP, FAN, done],
+    );
+    assert.deepEqual(result?.placements, []);
+    assert.deepEqual(
+      result?.rejected.rows.map((r) => [r.work_order_id, r.reason]),
+      [
+        [null, "unknown_work"],
+        [null, "unknown_work"],
+        ["wo-done", "not_waiting"],
+        ["wo-belt", "outside_week"],
+        ["wo-pump", "unknown_shift"],
+        ["wo-fan", "unknown_shift"],
+      ],
+    );
+  });
+
+  it("keeps a row at this site that can't be scheduled as it stands, with its reason, for the Planner to edit (#1799)", () => {
+    const approved = order({ id: "wo-new", status: "approved" });
+    const retired = { archived_at: "2026-12-01T00:00:00Z" };
+    const site = {
+      ...ctx([BELT, PUMP, FAN, approved]),
+      shifts: [...SHIFTS, shift({ id: "s-old", name: "Old", ...retired })],
+      crews: [
+        ...CREWS,
+        {
+          ...(CREWS[0] as SiteCrew),
+          id: "c-old",
+          name: "Old crew",
+          ...retired,
+        },
+      ],
+    };
+    for (const [row, why] of [
+      // Friday is off for the Day shift.
+      [at(BELT, "2026-12-11"), /^Day is off on Fri 11 Dec\./],
+      [at(PUMP, "2026-12-09", "c-b", "s-day"), /^Crew B isn’t on /],
+      [
+        at(BELT, "2026-12-09", null, "s-old"),
+        /^Pick a shift that works on this day\.$/,
+      ],
+      [
+        { ...at(FAN, "2026-12-09"), crew_id: "c-old" },
+        /^Pick a crew on this shift$/,
+      ],
+      [at(approved, "2026-12-09"), /^Plan it first$/],
+    ] as const) {
+      const result = readWeekDraft({
+        ...site,
+        body: { placements: [row] },
+        pms: [],
+      });
+      assert.deepEqual(result?.placements, [row]);
+      assert.deepEqual(result?.rejected, NONE_REJECTED);
+      const [kept] = proposeWeekDraft({
+        ...site,
+        placements: result?.placements ?? [],
+      }).rows;
+      assert.equal(kept?.valid, false);
+      assert.match(kept?.invalidReason ?? "", why);
+    }
+  });
+
+  it("keeps the good row of a repeat, whichever comes first (#1799)", () => {
+    const good = at(BELT, "2026-12-09");
+    // Friday is off for the Day shift.
+    const off = at(BELT, "2026-12-11");
+    for (const [rows, bad] of [
+      [[good, off], 2],
+      [[off, good], 1],
+      [[at(BELT, "2026-12-15"), good], 1],
+      [[{ ...good, day: 9 }, good], 1],
+    ] as const) {
+      const result = read(rows);
+      assert.deepEqual(result?.placements, [good]);
+      assert.deepEqual(
+        result?.rejected.rows.map((r) => r.row),
+        [bad],
+      );
+    }
+    assert.deepEqual(read([good, at(BELT, "2026-12-08")])?.placements, [good]);
+  });
+
+  it("bounds what a very long answer returns and shows, and still explains the backlog (#1799)", () => {
+    const junk = Array.from({ length: 50_000 }, () => "x".repeat(50));
+    const long = { ...at(PUMP, "2026-12-09"), day: "9".repeat(1_000_000) };
+    const result = read([...junk, long, long, at(BELT, "2026-12-09")]);
+    assert.ok(result);
+    const { rejected } = result;
+    assert.equal(rejected.total, 50_002);
+    assert.equal(rejected.rows.length, MAX_REJECTED_ROWS + 1);
+    assert.ok(JSON.stringify(rejected).length < 2_000);
+    assert.equal(
+      rejectedLeftReason(rejected, PUMP.id),
+      "Placement not used · Missing or unreadable details",
+    );
+    const view = rejectedRowsView(rejected, [BELT, PUMP]);
+    assert.equal(view?.title, "Placements not used · 50002");
+    assert.equal(view?.rows.length, MAX_REJECTED_ROWS);
+    assert.equal(view?.more, "49992 more couldn’t be used.");
+  });
+
+  it("lists rejected rows by work order where the reader has it, else by position (#1799)", () => {
+    const rejected = {
+      total: 2,
+      rows: [
+        { row: 2, work_order_id: PUMP.id, reason: "outside_week" as const },
+        { row: 3, work_order_id: "wo-gone", reason: "repeated" as const },
+      ],
+    };
+    assert.deepEqual(rejectedRowsView(rejected, [BELT, PUMP]), {
+      title: "Placements not used · 2",
+      rows: [
+        {
+          row: 2,
+          order: PUMP,
+          title: "Rebuild pump seal",
+          reason: "Day outside this week",
+        },
+        {
+          row: 3,
+          order: null,
+          title: "Row 3 of Hum’s draft",
+          reason: "Repeats another placement",
+        },
+      ],
+      more: null,
+    });
+    assert.equal(rejectedRowsView(NONE_REJECTED, [BELT]), null);
+    assert.equal(rejectedLeftReason(rejected, BELT.id), null);
+  });
+
+  it("reads the rejected rows back, and none from an older server (#1799)", () => {
+    const sent = read([{ bad: true }])?.rejected;
+    assert.deepEqual(rejectedPlacementsOf(structuredClone(sent)), sent);
+    assert.deepEqual(rejectedPlacementsOf(undefined), NONE_REJECTED);
+    for (const bad of [
+      null,
+      [],
+      { total: 1 },
+      { total: "1", rows: [] },
+      { total: 1, rows: [{ row: 1, work_order_id: null, reason: "<b>" }] },
+    ])
+      assert.equal(rejectedPlacementsOf(bad), null);
   });
 });
 
@@ -578,6 +752,32 @@ describe("a draft keeps each PM inside its window (#533; AI rule 1)", () => {
     assert.deepEqual(result.held, [
       { work_order_id: "wo-late", reason: { kind: "outside_window" } },
       { work_order_id: "wo-early", reason: { kind: "outside_window" } },
+    ]);
+  });
+
+  it("keeps a PM's on-time row over an early repeat, and leaves a day outside the week to the PM's own reason (#1799)", () => {
+    const orders = [BELT, ONTIME, EARLY];
+    const read = (placements: DraftPlacement[]) =>
+      readWeekDraft({
+        ...ctx(orders),
+        body: { placements },
+        pms: pmsOf(orders),
+      });
+    const good = at(ONTIME, "2026-12-10");
+    const result = read([
+      at(ONTIME, "2026-12-07"),
+      good,
+      at(EARLY, "2026-12-16"),
+      at(BELT, "2026-12-16"),
+    ]);
+    assert.deepEqual(result?.rejected.rows, [
+      { row: 1, work_order_id: ONTIME.id, reason: "repeated" },
+      { row: 4, work_order_id: BELT.id, reason: "outside_week" },
+    ]);
+    const drafted = draft(orders, result?.placements ?? []);
+    assert.deepEqual(drafted.placements, [good]);
+    assert.deepEqual(drafted.held, [
+      { work_order_id: EARLY.id, reason: { kind: "outside_window" } },
     ]);
   });
 

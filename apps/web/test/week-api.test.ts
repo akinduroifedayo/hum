@@ -193,6 +193,8 @@ describe("week API client", () => {
             reason: { kind: "no_forecast", reason: "few_readings" },
           },
         ],
+        // An older server sends no rejected rows (#1799).
+        rejected: { total: 0, rows: [] },
       },
     });
     assert.deepEqual(sent, [
@@ -262,6 +264,40 @@ describe("week API client", () => {
         WEEK,
       ),
       { ok: true, value: { placements: null, reason: "unavailable" } },
+    );
+  });
+
+  it("reads the rows Hum couldn't use, in a mixed answer and when none could be (#1799)", async () => {
+    const rejected = {
+      total: 1,
+      rows: [{ row: 2, work_order_id: uuid(101), reason: "outside_week" }],
+    };
+    const mixed = {
+      proposal: { rows: [], leftInBacklog: [], totals: [] },
+      held_pms: [],
+      rejected_placements: rejected,
+    };
+    assert.deepEqual(await server(200, mixed).api.draft(SITE, WEEK), {
+      ok: true,
+      value: { placements: [], held_pms: [], rejected },
+    });
+    assert.deepEqual(
+      await server(200, {
+        proposal: null,
+        reason: "all_rejected",
+        rejected_placements: rejected,
+      }).api.draft(SITE, WEEK),
+      {
+        ok: true,
+        value: { placements: null, reason: "all_rejected", rejected },
+      },
+    );
+    assert.deepEqual(
+      await server(200, { ...mixed, rejected_placements: "two" }).api.draft(
+        SITE,
+        WEEK,
+      ),
+      { ok: false, error: { error: "server_error", status: 200 } },
     );
   });
 
