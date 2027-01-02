@@ -1336,6 +1336,10 @@ export function confirmBody(
   // Hum reads an edited move whole, and takes no field's choice for one.
   if (view.move) {
     if (Object.keys(pick.edits).length > 0) body.edits = pick.edits;
+    if (view.move.exact)
+      body.expected_status = isWorkOrderStatus(pick.edits.status)
+        ? pick.edits.status
+        : view.move.expected_status;
     return body;
   }
   const edits = changedEdits(view, pick.edits);
@@ -1546,7 +1550,7 @@ export type DecisionOutcome =
       closed_as?: AgentProposalClosedAs;
     }
   /** The record or the table moved: show the view Hum sent, for the person to choose again. */
-  | { kind: "changed"; view: AgentProposalView }
+  | { kind: "changed"; view: AgentProposalView; line?: string }
   /** The work order is Closed or Cancelled, the asset Retired, or the request decided: the line, and the proposal closes. */
   | { kind: "closed"; view: AgentProposalView; line: string }
   /** The work order's own rules refused the values: why, beside the buttons. `reload` when the record moved too. */
@@ -1577,6 +1581,11 @@ export function decisionOutcome(
         ...(error.closed_as ? { closed_as: error.closed_as } : {}),
       };
     case "proposal_changed":
+      return {
+        kind: "changed",
+        view: error.proposal,
+        ...(error.message ? { line: error.message } : {}),
+      };
     case "priority_changed":
       return { kind: "changed", view: error.proposal };
     case "work_order_locked":
@@ -1674,6 +1683,10 @@ export function lateLine(
   if (answer.kind === "unreachable") return decisionCopy.lateUnsure(...named);
   const { error } = answer;
   switch (error.error) {
+    case "proposal_changed":
+      if (!unsettled && error.message)
+        return `${decisionCopy.lateNotSaved(...named)} ${error.message}`;
+      break;
     case "role_refused":
       if (unsettled) break;
       return decisionCopy.roleRefused;

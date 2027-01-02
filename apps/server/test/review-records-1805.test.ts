@@ -523,6 +523,7 @@ describe("assets, locations and readings on the reviewed path (#1805)", () => {
         id,
         title: "Inspect guard",
         urgency: "normal",
+        accept_proposal: true,
         work_type: "corrective",
         location_id: bay,
       },

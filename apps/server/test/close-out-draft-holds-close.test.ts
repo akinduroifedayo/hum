@@ -11,6 +11,7 @@ import {
   parseAgentProposalAnswer,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
+  parseAgentProposalError,
   parseAgentWithKey,
 } from "@hum/session";
 import { type Change, mediaDigest, sha256 } from "@hum/sync";
@@ -45,9 +46,13 @@ const EMPTY: CloseOutValues = {
 describe("an open AI draft holds Close (#165)", () => {
   let f: DraftFixture;
   let clock = Date.now();
+  let review = false;
 
   before(async () => {
-    f = await setUpDrafts({ now: () => clock });
+    f = await setUpDrafts({
+      now: () => clock,
+      reviewOutsideWrites: () => review,
+    });
     await withActor(f.h.pool, "system:migration", (tx) =>
       createRecord(tx, "site_closeout_setting", {
         site_id: f.site.id,
@@ -149,16 +154,11 @@ describe("an open AI draft holds Close (#165)", () => {
     assert.equal(closed.body.work_order?.status, "closed");
   });
 
-  async function closeProposal() {
-    await f.feature(true);
-    const wo = await f.inProgress();
-    await f.record(wo);
-    assert.equal((await f.draftOf(wo))?.state, "ready");
-    assert.equal(
-      (await move("Dana", wo, "complete", "in_progress")).status,
-      200,
-    );
-
+  async function proposeMove(
+    wo: string,
+    command: "close" | "complete" | "hold",
+    body: object,
+  ) {
     const admin = await f.h.signIn(f.h.admin);
     const added = await f.call(
       "Supervisor",
@@ -176,12 +176,11 @@ describe("an open AI draft holds Close (#165)", () => {
     assert.equal(added.status, 201);
     const { key } = parseAgentWithKey(added.body);
 
-    await f.feature(false);
     const offered = await f.call(
       "Supervisor",
       "POST",
-      `/api/work-orders/${wo}/close`,
-      { from: "complete", reason: "Gripper seal replaced" },
+      `/api/work-orders/${wo}/${command}`,
+      { reason: "Gripper seal replaced", accept_proposal: true, ...body },
       { authorization: `Bearer ${key.key}`, "x-hum-request-id": randomUUID() },
     );
     assert.equal(offered.status, 202, JSON.stringify(offered.body));
@@ -193,12 +192,12 @@ describe("an open AI draft holds Close (#165)", () => {
       assert.equal(res.status, 200, JSON.stringify(res.body));
       return parseAgentProposalDetail(res.body).proposal;
     };
-    const confirm = async () =>
+    const confirm = async (body: object = {}) =>
       f.call(
         "Supervisor",
         "POST",
         `${path}/confirm`,
-        { seen: (await view()).seen },
+        { seen: (await view()).seen, ...body },
         reads,
       );
     const undo = () => f.call("Supervisor", "POST", `${path}/undo`, {}, reads);
@@ -215,6 +214,119 @@ describe("an open AI draft holds Close (#165)", () => {
       ).rows[0];
     return { wo, view, confirm, undo, saved };
   }
+
+  async function closeProposal() {
+    await f.feature(true);
+    const wo = await f.inProgress();
+    await f.record(wo);
+    assert.equal((await f.draftOf(wo))?.state, "ready");
+    assert.equal(
+      (await move("Dana", wo, "complete", "in_progress")).status,
+      200,
+    );
+    await f.feature(false);
+    return proposeMove(wo, "close", { from: "complete" });
+  }
+
+  it("previews and applies the exact reviewed outcome with a ready close-out draft", async (t) => {
+    review = true;
+    await f.feature(true);
+    t.after(async () => {
+      review = false;
+      await f.feature(true);
+    });
+    const finalize = async () => {
+      clock += REVIEW_UNDO_GRACE_MS + 1;
+      assert.equal(await f.h.agentProposals.finalizeDue(), 1);
+    };
+    const readyOrder = async () => {
+      const wo = await f.inProgress("corrective");
+      await f.record(wo);
+      assert.equal((await f.draftOf(wo))?.state, "ready");
+      return wo;
+    };
+
+    const wo = await readyOrder();
+    const completion = await proposeMove(wo, "complete", {
+      from: "in_progress",
+    });
+    const shown = await completion.view();
+    assert.equal(shown.move?.expected_status, "complete");
+    assert.equal(
+      shown.rows.find((r) => r.field === "status")?.proposed.value,
+      "complete",
+    );
+    assert.equal(
+      (await completion.confirm({ expected_status: "complete" })).status,
+      200,
+    );
+    await finalize();
+    assert.equal(await status(wo), "complete");
+    assert.equal((await f.draftOf(wo))?.state, "ready");
+
+    const another = await readyOrder();
+    await f.feature(false);
+    const revision = await proposeMove(another, "complete", {
+      from: "in_progress",
+    });
+    assert.equal((await revision.view()).move?.expected_status, "closed");
+    await f.feature(true);
+    const initial = await revision.saved();
+    const edit = { edits: { status: "closed" }, expected_status: "closed" };
+    const enabled = (await revision.view()).move?.targets;
+    assert.equal(enabled?.includes("complete"), true);
+    assert.equal(enabled?.includes("closed"), false);
+    const refused = await revision.confirm(edit);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error, "proposal_changed");
+    assert.deepEqual(await revision.saved(), initial);
+
+    await f.feature(false);
+    const disabled = (await revision.view()).move?.targets;
+    assert.equal(disabled?.includes("closed"), true);
+    assert.equal(disabled?.includes("complete"), false);
+    assert.equal((await revision.confirm(edit)).status, 200);
+    assert.deepEqual(await revision.saved(), {
+      ...initial,
+      pending: "confirm",
+    });
+    await f.feature(true);
+    await finalize();
+    const changed =
+      "The proposed result changed. Review it again before confirming.";
+    const returned = await revision.view();
+    assert.equal(returned.move?.returned, changed);
+    assert.equal(returned.state, "waiting");
+    assert.equal(returned.decided, null);
+    assert.equal(returned.move?.expected_status, "complete");
+    assert.equal(
+      returned.rows.find((r) => r.field === "status")?.proposed.value,
+      "complete",
+    );
+    assert.equal(returned.record?.status, "in_progress");
+    assert.deepEqual(await revision.saved(), {
+      ...initial,
+      returned_as: "move_outcome_changed",
+    });
+
+    const refusal = parseAgentProposalError(refused.body);
+    assert.equal(refusal?.error, "proposal_changed");
+    assert.equal(refusal.message, changed);
+    assert.equal(refusal.proposal.state, "waiting");
+    assert.equal(refusal.proposal.move?.expected_status, "complete");
+    assert.equal(refusal.proposal.move?.returned, null);
+
+    await f.feature(false);
+    assert.equal((await revision.confirm(edit)).status, 200);
+    await finalize();
+    assert.equal(await status(another), "closed");
+    const saved = await revision.view();
+    assert.equal(saved.final, true);
+    assert.equal(
+      saved.rows.find((r) => r.field === "status")?.saved?.value,
+      "closed",
+    );
+  });
 
   it("refuses authenticated proposal Confirm like human Close when drafting is enabled", async (t) => {
     const proposal = await closeProposal();

@@ -2846,6 +2846,7 @@ export const session = {
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":
     "Your report file couldn't be made",
+  "session.agentProposals.completeAndClose": "Complete and close",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",
@@ -3025,6 +3026,8 @@ export const session = {
     "Priority changed from {from} to {to}. Confirm saves Priority {to}.",
   "session.agentProposals.refused.roleRefused":
     "This agent’s role can’t make this change at this site.",
+  "session.agentProposals.refused.proposalClientRequired":
+    "This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
   "session.agentProposals.refused.reasonRequired":
     "Every proposal must say why. Send a reason.",
   "session.agentProposals.refused.overrideNotAllowed":

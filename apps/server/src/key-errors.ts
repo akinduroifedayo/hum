@@ -87,6 +87,8 @@ const MESSAGES = {
   agent_read_only: () => agentCallReason("agent_read_only"),
   role_refused: () => agentProposeReason("role_refused"),
   reason_required: () => agentProposeReason("reason_required"),
+  proposal_client_required: () =>
+    agentProposeReason("proposal_client_required"),
   override_not_allowed: () => agentProposeReason("override_not_allowed"),
   source_refused: () => agentProposeReason("source_refused"),
   bad_request: () => t("server.key-errors.badRequest"),

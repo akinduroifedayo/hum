@@ -1554,7 +1554,7 @@
      "Work orders"
     ],
     "summary": "Propose a new work order.",
-    "description": "Always waits for a person, who picks its urgency, whatever the agent's grants.",
+    "description": "Always waits for a person, who picks its urgency, whatever the agent's grants. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "siteId",
@@ -1669,6 +1669,10 @@
            "low"
           ],
           "description": "Your suggestion; a person picks the urgency."
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          },
          "reason": {
           "type": "string",
@@ -1879,6 +1883,29 @@
        }
       ]
      },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
+       }
+      ]
+     },
      "409": {
       "description": "`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`id_taken`: That id already belongs to another record.\n\n`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
@@ -2012,7 +2039,7 @@
      "Work orders"
     ],
     "summary": "Plan a work order from `to_plan`.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -2092,6 +2119,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -2266,6 +2297,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -2350,7 +2404,7 @@
      "Work orders"
     ],
     "summary": "Schedule a planned work order. Set the day and shift first.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -2430,6 +2484,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -2604,6 +2662,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -2691,7 +2772,7 @@
      "Work orders"
     ],
     "summary": "Start scheduled work. A person must meet any permit or lockout check first, even for emergency work.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -2771,6 +2852,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -2945,6 +3030,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -3044,7 +3152,7 @@
      "Work orders"
     ],
     "summary": "Complete work in progress. Fill in the required close-out fields first. Only a person can sign the checklist.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -3124,6 +3232,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -3298,6 +3410,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -3409,7 +3544,7 @@
      "Work orders"
     ],
     "summary": "Close completed work after the required close-out and checklist sign-off.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -3489,6 +3624,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -3666,6 +3805,29 @@
        }
       ]
      },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
+       }
+      ]
+     },
      "409": {
       "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`checklist_not_signed`: The checklist isn’t signed off yet.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
@@ -3764,7 +3926,7 @@
      "Work orders"
     ],
     "summary": "Move one step back. The reason goes in the work order history.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -3844,6 +4006,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -4026,6 +4192,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -4117,7 +4306,7 @@
      "Work orders"
     ],
     "summary": "Cancel before completion. The reason goes in the work order history.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -4197,6 +4386,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -4379,6 +4572,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -4467,7 +4683,7 @@
      "Work orders"
     ],
     "summary": "Reopen closed work to In progress. The reason goes in the work order history.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -4547,6 +4763,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -4729,6 +4949,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -4818,7 +5061,7 @@
      "Work orders"
     ],
     "summary": "Put work on hold. Send a current reason_key from list_hold_reasons and an optional note. Running timers stop.",
-    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -4904,6 +5147,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -5090,6 +5337,29 @@
        }
       ]
      },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
+       }
+      ]
+     },
      "409": {
       "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
@@ -5181,6 +5451,7 @@
      "Work orders"
     ],
     "summary": "Resume the open hold. Send hold_id from get_work_order instead of from. Timers stay stopped.",
+    "description": "At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -5250,6 +5521,10 @@
            ],
            "additionalProperties": false
           }
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          }
         },
         "required": [
@@ -5424,6 +5699,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -5674,7 +5972,7 @@
      "Work orders"
     ],
     "summary": "Change a work order's details or its plan.",
-    "description": "Send only the fields that change. A new title or description always waits for a person.",
+    "description": "Send only the fields that change. A new title or description always waits for a person. At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -5817,6 +6115,10 @@
             "type": "null"
            }
           ]
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          },
          "reason": {
           "type": "string",
@@ -6033,6 +6335,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -6607,6 +6932,7 @@
      "Work orders"
     ],
     "summary": "Override a work order's priority.",
+    "description": "At a site that reviews outside work-order writes, send `accept_proposal: true` to receive a waiting proposal (HTTP 202). A client that leaves it out or sends false receives `proposal_client_required` (HTTP 406) and no change is made.",
     "parameters": [
      {
       "name": "id",
@@ -6655,6 +6981,10 @@
            3,
            4
           ]
+         },
+         "accept_proposal": {
+          "type": "boolean",
+          "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
          },
          "reason": {
           "type": "string",
@@ -6873,6 +7203,29 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "406": {
+      "description": "`proposal_client_required`: This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "proposal_client_required",
+        "fields": [
+         "reason"
+        ]
        }
       ]
      },
@@ -48363,6 +48716,7 @@
        "agent_read_only",
        "role_refused",
        "reason_required",
+       "proposal_client_required",
        "override_not_allowed",
        "source_refused",
        "bad_request",
@@ -50075,6 +50429,23 @@
        },
        "blocked_code": {
         "type": "string"
+       },
+       "exact": {
+        "type": "boolean"
+       },
+       "expected_status": {
+        "type": "string",
+        "enum": [
+         "cancelled",
+         "closed",
+         "complete",
+         "in_progress",
+         "on_hold",
+         "planned",
+         "requested",
+         "scheduled",
+         "to_plan"
+        ]
        },
        "returned": {
         "type": [
@@ -79985,6 +80356,10 @@
    "message": "Every proposal must say why. Send a reason."
   },
   {
+   "code": "proposal_client_required",
+   "message": "This site reviews outside work-order changes. Send accept_proposal: true if your client can handle a pending proposal."
+  },
+  {
    "code": "override_not_allowed",
    "message": "A new work order can’t carry a priority override. Propose the override on the work order once it exists."
   },
@@ -85223,6 +85598,10 @@
       ],
       "description": "Your suggestion; a person picks the urgency."
      },
+     "accept_proposal": {
+      "type": "boolean",
+      "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
+     },
      "reason": {
       "type": "string",
       "minLength": 1,
@@ -85402,6 +85781,10 @@
        }
       ]
      },
+     "accept_proposal": {
+      "type": "boolean",
+      "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
+     },
      "reason": {
       "type": "string",
       "minLength": 1,
@@ -85483,6 +85866,10 @@
        3,
        4
       ]
+     },
+     "accept_proposal": {
+      "type": "boolean",
+      "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
      },
      "reason": {
       "type": "string",
@@ -86167,6 +86554,10 @@
      "hold_id": {
       "type": "string",
       "format": "uuid"
+     },
+     "accept_proposal": {
+      "type": "boolean",
+      "description": "Set true if your client handles a pending proposal. Required for work-order writes at sites that review outside changes."
      },
      "reason": {
       "type": "string",

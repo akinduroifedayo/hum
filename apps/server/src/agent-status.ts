@@ -67,6 +67,7 @@ export function parseStatusMove(
 export function moveValues(
   move: StatusMove,
   result: WorkOrderStatus,
+  exact = false,
 ): StoredValues & { action: Action } {
   // Complete can also trigger an automatic close. Only Complete is being requested.
   const to =
@@ -83,7 +84,8 @@ export function moveValues(
   if (!action) throw new Error("missing move rule");
   return {
     from,
-    status: to,
+    status: exact ? result : to,
+    ...(exact ? { exact_move: result } : {}),
     action,
     move: move.kind,
     ...("reason" in move ? { move_reason: move.reason } : {}),
@@ -162,6 +164,7 @@ export async function editedMove(
   held: HeldRoles,
   program: string,
   edits: Record<string, ProposalFieldValue>,
+  exact = false,
 ): Promise<StatusMove | null> {
   const { targets, moves, from, open } = await moveOptions(
     db,
@@ -170,7 +173,10 @@ export async function editedMove(
     held,
     program,
   );
-  const to = edits.status;
+  const to =
+    exact && from === "in_progress" && edits.status === "closed"
+      ? "complete"
+      : edits.status;
   if (!isWorkOrderStatus(to) || !targets.includes(to)) return null;
   const only = (...keys: string[]) =>
     Object.keys(edits).every((k) => k === "status" || keys.includes(k));

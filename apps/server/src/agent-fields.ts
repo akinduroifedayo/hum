@@ -33,6 +33,7 @@ type Db = Pick<Pool | PoolClient, "query">;
 export type StoredValues = {
   [key in AgentProposalField | "asset_id" | "urgency"]?: ProposalFieldValue;
 } & {
+  exact_move?: WorkOrderStatus;
   mentions?: CommentMention[];
   action?: Action;
   move?: StatusMove["kind"];

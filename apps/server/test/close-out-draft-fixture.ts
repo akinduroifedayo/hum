@@ -61,7 +61,11 @@ export type Answer = Partial<WorkOrderDetail> & {
 const PART = 64 * 1024;
 
 export async function setUpDrafts(
-  options: { ai?: boolean; now?: () => number } = {},
+  options: {
+    ai?: boolean;
+    now?: () => number;
+    reviewOutsideWrites?: (siteId: string) => boolean;
+  } = {},
 ) {
   const reply: { next: Reply } = { next: { status: 200, body: GOOD_ANSWER } };
   const sent: Array<{ feature: string; data: Record<string, unknown> }> = [];
@@ -82,6 +86,7 @@ export async function setUpDrafts(
   };
   const h = await startSyncHarness({
     now: options.now,
+    reviewOutsideWrites: options.reviewOutsideWrites,
     ...(options.ai === false
       ? {}
       : { ai: { config: MANAGED, fetch: fakeFetch } }),

@@ -1,0 +1,13 @@
+{
+  "operation": "OP-040",
+  "visible_choice": "Complete and close",
+  "status_during_undo": "in_progress",
+  "work_order": "b9ff48f2-4f0a-4322-be68-878595fe728e",
+  "code": "WO-0007",
+  "final_status": "closed",
+  "proposal": "26fbb972-d498-4a1e-9366-dec198cc7c30",
+  "decision_state": "confirmed",
+  "confirmed_outcome": "closed",
+  "scratch_revision": "ddc47a323cf50b5ca00cd88215bb4e91a6572db0",
+  "scratch_diff_sha256": "576828a34c1664ebeba8369c6c526d7b79fc8dded2361c3a30008a9d64950d8b"
+}

@@ -1,0 +1,13 @@
+{
+  "mode": "base",
+  "site": "022c2499-f4a0-40e8-a10c-a20a80019463",
+  "workOrder": "942bbc4f-2f90-41b4-92f4-30408470a502",
+  "operation": "OP-460",
+  "aiMode": "off",
+  "humanRole": "Planner",
+  "outsideRole": "Planner",
+  "createStatus": 201,
+  "legacyResponse": 200,
+  "path": "/?work-order=942bbc4f-2f90-41b4-92f4-30408470a502&site=022c2499-f4a0-40e8-a10c-a20a80019463",
+  "status": "planned"
+}

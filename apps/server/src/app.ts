@@ -750,6 +750,7 @@ const AGENT_PROPOSAL_STATUS = {
 >;
 
 const AGENT_PROPOSE_STATUS = {
+  proposal_client_required: 406,
   reason_required: 400,
   override_not_allowed: 400,
   source_refused: 400,
@@ -2266,6 +2267,7 @@ export function createApp({
       rest: Record<string, unknown>,
       why: Pick<ProposeCall, "reason" | "sources">,
     ) => ProposeCall | ProposeRefusal,
+    workOrder = false,
   ) => {
     if (!agentProposals)
       return proposeError(c, {
@@ -2274,12 +2276,22 @@ export function createApp({
       });
     const split = parseAgentProposalBody(await readBody(c));
     if ("error" in split) return proposeError(c, split);
-    const call = read(split.rest, {
+    const rest = split.rest;
+    const acceptsProposal = workOrder && rest.accept_proposal === true;
+    if (workOrder && "accept_proposal" in rest) {
+      if (typeof rest.accept_proposal !== "boolean")
+        return proposeError(c, { error: "bad_request" });
+      delete rest.accept_proposal;
+    }
+    const call = read(rest, {
       reason: split.reason,
       sources: split.sources,
     });
     if ("error" in call) return proposeError(c, call);
-    const result = await agentProposals.propose(caller, call);
+    const result = await agentProposals.propose(caller, {
+      ...call,
+      acceptsProposal,
+    });
     if ("error" in result) return proposeError(c, result);
     if ("written" in result) return c.json({ written: result.written }, 200);
     return c.json({ proposal: result.proposal }, result.created ? 202 : 200);
@@ -3158,25 +3170,30 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const caller = agentCallers.get(c.req.raw);
       if (caller)
-        return propose(c, caller, (rest, why) => {
-          const input = readNewWorkOrder(rest);
-          if ("error" in input) return input;
-          // The urgency is only a suggestion; a person picks it and the priority follows (WO rule 6).
-          if (input.override)
-            return {
-              error: "override_not_allowed",
-              reason: agentProposeReason("override_not_allowed"),
-            };
-          if (
-            input.follow_up_of ||
-            labourPlanFields.some((field) => field in input)
-          )
-            return {
-              error: "not_yet_for_agents",
-              reason: agentProposeReason("not_yet_for_agents"),
-            };
-          return { kind: "create", siteId: req.id, input, ...why };
-        });
+        return propose(
+          c,
+          caller,
+          (rest, why) => {
+            const input = readNewWorkOrder(rest);
+            if ("error" in input) return input;
+            // The urgency is only a suggestion; a person picks it and the priority follows (WO rule 6).
+            if (input.override)
+              return {
+                error: "override_not_allowed",
+                reason: agentProposeReason("override_not_allowed"),
+              };
+            if (
+              input.follow_up_of ||
+              labourPlanFields.some((field) => field in input)
+            )
+              return {
+                error: "not_yet_for_agents",
+                reason: agentProposeReason("not_yet_for_agents"),
+              };
+            return { kind: "create", siteId: req.id, input, ...why };
+          },
+          true,
+        );
       const input = readNewWorkOrder(await readBody(c));
       if ("error" in input) return workOrderError(c, input);
       const result = await workOrders.create(req.personId, req.id, input);
@@ -3287,20 +3304,25 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const caller = agentCallers.get(c.req.raw);
       if (caller)
-        return propose(c, caller, (rest, why) => {
-          const changes = readWorkOrderChanges(rest);
-          if ("error" in changes) return changes;
-          if (changes.reason !== undefined) return { error: "bad_request" };
-          if (
-            "estimated_cost" in changes ||
-            labourPlanFields.some((field) => field in changes)
-          )
-            return {
-              error: "not_yet_for_agents",
-              reason: agentProposeReason("not_yet_for_agents"),
-            };
-          return { kind: "change", workOrderId: req.id, changes, ...why };
-        });
+        return propose(
+          c,
+          caller,
+          (rest, why) => {
+            const changes = readWorkOrderChanges(rest);
+            if ("error" in changes) return changes;
+            if (changes.reason !== undefined) return { error: "bad_request" };
+            if (
+              "estimated_cost" in changes ||
+              labourPlanFields.some((field) => field in changes)
+            )
+              return {
+                error: "not_yet_for_agents",
+                reason: agentProposeReason("not_yet_for_agents"),
+              };
+            return { kind: "change", workOrderId: req.id, changes, ...why };
+          },
+          true,
+        );
       const changes = readWorkOrderChanges(await readBody(c));
       if ("error" in changes) return workOrderError(c, changes);
       const result = await workOrders.update(req.personId, req.id, changes);
@@ -3313,12 +3335,17 @@ export function createApp({
       workOrderId: string,
       kind: string,
     ) =>
-      propose(c, caller, (rest, why) => {
-        const move = parseStatusMove(kind, rest, why.reason);
-        return move
-          ? { kind: "status_move", workOrderId, move, ...why }
-          : { error: "bad_request" };
-      });
+      propose(
+        c,
+        caller,
+        (rest, why) => {
+          const move = parseStatusMove(kind, rest, why.reason);
+          return move
+            ? { kind: "status_move", workOrderId, move, ...why }
+            : { error: "bad_request" };
+        },
+        true,
+      );
     for (const kind of workOrderMoveKinds)
       app.post(`/api/work-orders/:id/${kind}`, async (c) => {
         const req = await workOrderRequest(c, "id");
@@ -3341,15 +3368,20 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const caller = agentCallers.get(c.req.raw);
       if (caller)
-        return propose(c, caller, (rest, why) => {
-          const change = parsePriorityChange({
-            ...rest,
-            reason: why.reason,
-            kind: "priority",
-          });
-          if (!change) return { error: "bad_request" };
-          return { kind: "priority", workOrderId: req.id, change, ...why };
-        });
+        return propose(
+          c,
+          caller,
+          (rest, why) => {
+            const change = parsePriorityChange({
+              ...rest,
+              reason: why.reason,
+              kind: "priority",
+            });
+            if (!change) return { error: "bad_request" };
+            return { kind: "priority", workOrderId: req.id, change, ...why };
+          },
+          true,
+        );
       const body = await readBody(c);
       const change = parsePriorityChange(
         isObject(body) ? { ...body, kind: "priority" } : null,
