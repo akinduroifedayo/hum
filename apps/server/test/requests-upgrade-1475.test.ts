@@ -387,6 +387,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0263_machine_feed_gaps.sql");
   include("0265_temporary_fixes.sql");
   include("0267_work_under_way_lock.sql");
+  include("0268_hidden_draft_lets_go.sql");
   include("0269_fixed_reading_approval.sql");
   include("0270_machine_heartbeat_memory.sql");
   had.forEach(include);
@@ -420,11 +421,15 @@ async function upgrades(t: TestContext, had: string[]) {
     assert.deepEqual(await migrate(pool, dir), [file]);
   }
   assert.deepEqual(await migrate(pool, dir), []);
+  const now = await schemaOf(pool);
+  assert.deepEqual(await migrate(pool), [
+    "0274_review_outside_comment_withdrawals.sql",
+    "0275_withdrawal_confirmation_clock.sql",
+  ]);
   assert.deepEqual(await migrate(pool), [], "nothing else is due");
   assert.deepEqual(await rowsOf(pool), before);
   if (comments) assert.deepEqual(await commentColumns(pool), comments);
-  const now = await schemaOf(pool);
-  assert.deepEqual(now, await schemaOf(fresh.pool));
+  assert.deepEqual(await schemaOf(pool), await schemaOf(fresh.pool));
   assert.deepEqual(
     Object.entries(now).filter(
       ([name, def]) => name.startsWith("constraint ") && def.endsWith(" f"),

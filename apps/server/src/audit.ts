@@ -443,7 +443,7 @@ const ACTIVITY_SQL = `CASE
        OR e.table_name = 'automation_rule_run' AND e.after_value ->> 'event' = 'meter_reading_confirmed' THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version')
-       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit', 'comment_withdraw') THEN 'Comments'
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'stop_observation', 'pm_coverage_exception', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'temporary_fix_record',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
@@ -749,14 +749,18 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
       ) AS changed
     FROM audit_entry e
     LEFT JOIN LATERAL (
-      SELECT coalesce(c.repair_work_order_id::text, ch.payload -> 'fields' ->> 'work_order_id') AS order_id
+      -- One about a temporary fix is on the work order whose work it speaks of.
+      -- A phone may send an id in any case; a stored one is lower.
+      SELECT lower(coalesce(c.repair_work_order_id::text,
+        CASE WHEN ch.table_name = 'temporary_fix_record' THEN ch.payload -> 'fields' ->> 'repair_id' END,
+        ch.payload -> 'fields' ->> 'work_order_id')) AS order_id
       FROM sync_change ch
       LEFT JOIN serial_spare_repair_cycle c ON ch.table_name = 'serial_spare_action'
         AND c.id::text = lower(ch.payload -> 'fields' ->> 'cycle_id') AND c.site_id = ch.site_id
       WHERE e.table_name = 'sync_conflict'
         AND e.after_value ->> 'route' = 'review_queue'
         AND e.after_value ->> 'table_name' IN (
-          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'serial_spare_action')
+          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'checklist_finding_response', 'temporary_fix_record', 'serial_spare_action')
         AND ch.change_id = e.after_value ->> 'change_id'
         AND ch.site_id = e.site_id
       UNION ALL
@@ -844,7 +848,7 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                      OR (e.after_value ->> 'kind' = 'request_create' AND ${sendsRequests}::boolean)
                      OR (e.after_value ->> 'kind' IN ('asset_create', 'location_create') AND ${editsRecords}::boolean))
                 -- A comment's words: whoever its own entries are for (issue 1473).
-                AND (e.after_value ->> 'kind' NOT IN ('comment', 'comment_edit') OR ${comments}::boolean))
+                AND (e.after_value ->> 'kind' NOT IN ('comment', 'comment_edit', 'comment_withdraw') OR ${comments}::boolean))
             -- An AI draft shows only when a person dismisses it (issue 165): its
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
@@ -1830,7 +1834,10 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
         fields.map((field) => ({
           name: proposalFieldLabel(field, kind),
           before: value(field, base),
-          after: value(field, proposed),
+          after:
+            kind === "comment_withdraw" && field === "comment"
+              ? whatChanges(fields, kind)
+              : value(field, proposed),
         })),
       ),
       own("reason"),
@@ -1861,7 +1868,10 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
           (outcomes[field] ?? "unchanged") === "unchanged"
             ? null
             : value(field, proposed),
-        after: value(field, saved),
+        after:
+          kind === "comment_withdraw" && field === "comment"
+            ? t("server.audit.comments.withdrawn")
+            : value(field, saved),
       })),
     ),
   ];

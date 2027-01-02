@@ -691,7 +691,7 @@ export const AREAS = {
     },
     "POST /api/work-orders/:id/comments/:commentId/withdraw": {
       is: "Withdraw this agent's own comment.",
-      more: "It is done at once, at any time, and can't be undone. Send `{}` as the body. Any edit of the comment that still waits for a person closes.",
+      more: "Send `{}` as the body. Under V1 the withdrawal happens at once, at any time. The server's dormant review path returns a `comment_withdraw` proposal within the 15-minute window. The original stays visible through review and Undo. Once a withdrawal is saved, waiting edits close.",
     },
   },
   "PMs and routes": {

@@ -105,9 +105,10 @@ export type GrantCheck = keyof typeof GRANT_CHECKS;
 /**
  * The checks where a grant stops counting once an install reviews outside
  * writes (#1792), so the write waits for a person. Off on every install until
- * #1807. Each review ticket adds its own: #1805 added these.
+ * #1807.
  */
 export const REVIEWED_CHECKS: ReadonlySet<GrantCheck> = new Set<GrantCheck>([
+  "work_order_comment",
   "new_asset_or_location",
   "asset_or_location_fields",
   "meter_reading",

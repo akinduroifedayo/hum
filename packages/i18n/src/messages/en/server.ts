@@ -1941,6 +1941,8 @@ export const server = {
     "Only its author can edit or withdraw a comment.",
   "server.key-errors.commentEditWindow":
     "A comment can be edited for 15 minutes after it was posted. You can still withdraw it.",
+  "server.key-errors.commentWithdrawalWindow":
+    "The 15-minute window to propose a withdrawal has closed.",
   "server.key-errors.commentWithdrawn":
     "This comment was withdrawn, so it can’t change.",
   "server.key-errors.requestPaused":

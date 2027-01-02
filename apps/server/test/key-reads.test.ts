@@ -397,7 +397,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
         }),
         pmDrafts: createPmDraftsService({
           pool,
-          gateway,
+          // A draft is read only where AI is on.
+          gateway: { ready: async () => true, send: gateway.send },
           pms: svc.pms,
           pagesOf: async () => {
             throw new Error("no documents to read here");

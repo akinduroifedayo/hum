@@ -21,6 +21,9 @@ import {
 // statements are add-only records. Whether a fix is outstanding is worked out
 // from them and the work orders' own events, and never stored, so reopening a
 // repair needs no write here. The web, the phone and the server read it alike.
+// What reaches Hum too late waits in the review queue and is no record until a
+// supervisor accepts it, which never reopens the work order. While it waits it
+// resolves nothing, and can only put a resolution in doubt (`saidAgainst`).
 // An inspection's recheck (`findings.ts`) is another question: neither one
 // reads or answers the other.
 
@@ -109,10 +112,51 @@ export function temporaryFixEventOf(row: unknown): TemporaryFixEvent | null {
   };
 }
 
+/** A statement that reached Hum too late and waits for a supervisor. */
+export interface WaitingTemporaryFix {
+  /** Its entry in the review queue, which has its own rules on who reads it. */
+  review_id: string;
+  command: TemporaryFixCommand;
+  /** Who said it, where that is known. Not everyone who reads the fix may be told. */
+  said_by?: { id: string; name: string };
+}
+
 export interface TemporaryFixEvidence {
   records: readonly TemporaryFixRecord[];
   /** The events of every work order the records name. */
   events: readonly TemporaryFixEvent[];
+  /** Until its decision is final. Without them nothing is known to wait. */
+  waiting?: readonly WaitingTemporaryFix[];
+}
+
+/** Something waiting for review that takes away what a repair would resolve. */
+export interface TemporaryFixDoubt {
+  review_id: string;
+  repair_id: string;
+}
+
+/** A report that speaks against a repair's Yes: recorded, or waiting for review. */
+export interface TemporaryFixReport {
+  /** The statement's own id, which stays the same once it is accepted. */
+  id: string;
+  /** "mark": the repair was itself temporary. Otherwise it didn't resolve this fix. */
+  said: "mark" | "no" | "unsure";
+  at: string;
+  /** Null when the reader may not be told who. */
+  by: string | null;
+  by_name: string | null;
+  awaiting_review: boolean;
+  /** Its entry, while it waits. */
+  review_id: string | null;
+}
+
+/** One answer ever recorded about a fix, whatever became of it. */
+export interface TemporaryFixHistory {
+  answer: RecordOf<"answer">;
+  /** Whether it is part of what resolves the fix now. */
+  counts: boolean;
+  /** What speaks against a Yes, in the repair's round it was said of. */
+  against: TemporaryFixReport[];
 }
 
 export interface TemporaryFix {
@@ -126,6 +170,16 @@ export interface TemporaryFix {
   repair_ids: string[];
   /** Every piece of evidence that resolves it now. */
   support: (RecordOf<"answer"> | RecordOf<"resolve">)[];
+  /**
+   * Why a repair that would resolve it doesn't now. Other evidence can still
+   * resolve the fix.
+   */
+  doubts: TemporaryFixDoubt[];
+  /**
+   * Every answer given, as it was said, oldest first. An earlier Yes stays
+   * here when a report, a later answer or a reopening stops it counting.
+   */
+  history: TemporaryFixHistory[];
   /** True while nothing resolves it. */
   outstanding: boolean;
 }
@@ -226,10 +280,84 @@ function answersOn(
   return given.filter((r) => !replaced.has(r.id)).sort(byId);
 }
 
+/**
+ * What a statement says against a repair's Yes for a fix, or null when it says
+ * nothing: the repair was itself temporary in that round, it didn't resolve
+ * this fix, or nobody is sure it did. While any of these waits, the Yes
+ * resolves nothing.
+ */
+function saidAgainst(
+  said: TemporaryFixCommand,
+  fix: FixRef,
+  repair: FixRef,
+): TemporaryFixReport["said"] | null {
+  if (said.kind === "mark") return sameFix(said.fix, repair) ? "mark" : null;
+  return said.kind === "answer" &&
+    said.answer !== "yes" &&
+    sameFix(said.fix, fix) &&
+    said.repair_id === repair.work_order_id &&
+    said.repair_round === repair.round
+    ? said.answer
+    : null;
+}
+
+/** A fix's answers as they were said, each Yes with what speaks against it. */
+function historyOf(
+  fix: FixRef,
+  support: TemporaryFix["support"],
+  records: readonly TemporaryFixRecord[],
+  waiting: readonly WaitingTemporaryFix[],
+): TemporaryFixHistory[] {
+  const given = records
+    .filter(ofKind("answer"))
+    .filter((r) => sameFix(r.fix, fix))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || byId(a, b));
+  const replaced = new Set(given.flatMap((r) => r.replaces));
+  const reports = [
+    ...records
+      .filter((r) => !replaced.has(r.id))
+      .sort(byId)
+      .map((r) => ({
+        command: r as TemporaryFixCommand,
+        said_by: { id: r.by, name: r.by_name },
+        review_id: null,
+      })),
+    ...waiting,
+  ];
+  return given.map((answer) => {
+    const { repair_id, repair_round } = answer;
+    const repair = { work_order_id: repair_id, round: repair_round };
+    return {
+      answer,
+      counts: support.includes(answer),
+      against:
+        answer.answer !== "yes"
+          ? []
+          : reports.flatMap(({ command, said_by, review_id }) => {
+              const said = saidAgainst(command, fix, repair);
+              return said === null
+                ? []
+                : [
+                    {
+                      id: command.id,
+                      said,
+                      at: command.at,
+                      by: said_by?.id ?? null,
+                      by_name: said_by?.name ?? null,
+                      awaiting_review: review_id !== null,
+                      review_id,
+                    },
+                  ];
+            }),
+    };
+  });
+}
+
 /** Every fix marked, resolved or not, in the order of its work order and round. */
 export function temporaryFixes({
   records,
   events,
+  waiting = [],
 }: TemporaryFixEvidence): TemporaryFix[] {
   return firstOf(records.filter(ofKind("mark")), (a, b) =>
     sameFix(a.fix, b.fix),
@@ -244,6 +372,7 @@ export function temporaryFixes({
             .map((r) => r.repair_id),
         ),
       ].sort();
+      const doubts: TemporaryFixDoubt[] = [];
       const support = [
         ...repairIds.flatMap((repair) => {
           const { round, finished } = roundOf(repair, events);
@@ -253,7 +382,19 @@ export function temporaryFixes({
             remedyOutcome({ work_order_id: repair, round }, records) !==
               "temporary" &&
             answers.every((r) => r.answer === "yes");
-          return resolves ? answers : [];
+          if (!resolves || answers.length === 0) return [];
+          const against = waiting.filter(
+            ({ command }) =>
+              saidAgainst(command, fix, { work_order_id: repair, round }) !==
+              null,
+          );
+          doubts.push(
+            ...against.map(({ review_id }) => ({
+              review_id,
+              repair_id: repair,
+            })),
+          );
+          return against.length === 0 ? answers : [];
         }),
         ...records
           .filter(ofKind("resolve"))
@@ -268,6 +409,8 @@ export function temporaryFixes({
         finished_at: finished[fix.round] ?? null,
         repair_ids: repairIds,
         support,
+        doubts,
+        history: historyOf(fix, support, records, waiting),
         outstanding: support.length === 0,
       };
     })
@@ -352,7 +495,19 @@ export interface TemporaryFixContext extends TemporaryFixEvidence {
   orders: readonly TemporaryFixOrder[];
   /** The receipt kept for this command's id, or null the first time. */
   receipt: TemporaryFixReceipt | null;
+  /**
+   * It came too late, so a supervisor decides or has decided. The work orders
+   * may have been finished, closed or reopened since: the statement is kept
+   * for the round it names and changes neither. Everything else is asked.
+   */
+  late?: boolean;
 }
+
+/** Whether two commands say the very same thing. */
+export const sameTemporaryFixCommand = (
+  a: TemporaryFixCommand,
+  b: TemporaryFixCommand,
+): boolean => contentOf(a) === contentOf(b);
 
 /** A command as text, whatever order its keys came back from storage in. */
 const contentOf = (command: TemporaryFixCommand) =>
@@ -376,7 +531,7 @@ export function decideTemporaryFix(
   if (receipt) {
     if (
       receipt.person_id !== person.id ||
-      contentOf(receipt.command) !== contentOf(command)
+      !sameTemporaryFixCommand(receipt.command, command)
     )
       return { error: "id_taken" };
     const { decision } = receipt;
@@ -453,13 +608,13 @@ function refusalOf(
   context: TemporaryFixContext,
 ): TemporaryFixRefusal | null {
   const { fix } = command;
-  const { records, events } = context;
+  const { records, late = false } = context;
   const source = openOrder(fix.work_order_id, context);
   if (!source) return { error: "not_found" };
   if (command.kind === "mark")
     // The work types that ask which component failed are the ones that ask this.
     return componentOffered(source.work_type)
-      ? roundRefusal(source, fix.round, events)
+      ? roundRefusal(source, fix.round, context)
       : { error: "work_order_closeout_entry_invalid" };
 
   const problem =
@@ -471,7 +626,7 @@ function refusalOf(
   const repair = openOrder(command.repair_id, context);
   if (!repair) return { error: "not_found" };
   if (command.kind === "link")
-    return repair.id === source.id || !mayLinkTo(repair.status)
+    return repair.id === source.id || (!late && !mayLinkTo(repair.status))
       ? { error: "temporary_fix_repair_unlinkable" }
       : null;
   const linked = records.some(
@@ -479,7 +634,7 @@ function refusalOf(
       r.kind === "link" && sameFix(r.fix, fix) && r.repair_id === repair.id,
   );
   return linked
-    ? roundRefusal(repair, command.repair_round, events)
+    ? roundRefusal(repair, command.repair_round, context)
     : { error: "temporary_fix_not_linked" };
 }
 
@@ -491,15 +646,146 @@ const workRefusal = (order: TemporaryFixOrder): TemporaryFixRefusal | null =>
       ? null
       : { error: "work_order_not_assigned" };
 
-/** Said with the close-out: under way or Complete, and in the round it names. */
+/**
+ * Said with the close-out: under way or Complete, and in the round it names.
+ * Late, also once locked, or about a round that ended since.
+ */
 function roundRefusal(
   order: TemporaryFixOrder,
   round: number,
-  events: readonly TemporaryFixEvent[],
+  { events, late = false }: Pick<TemporaryFixContext, "events" | "late">,
 ): TemporaryFixRefusal | null {
-  if (isLocked(order.status)) return { error: "work_order_locked" };
+  const now = roundOf(order.id, events).round;
+  const locked = isLocked(order.status);
+  if (late && (round < now || (locked && round === now))) return null;
+  if (locked && !late) return { error: "work_order_locked" };
   return (order.status === "in_progress" || order.status === "complete") &&
-    roundOf(order.id, events).round === round
+    now === round
     ? null
     : { error: "work_order_status_changed" };
+}
+
+/** A link and an answer speak of the repair, the others of the fix's own work order. */
+const isOfRepair = (kind: unknown) => kind === "link" || kind === "answer";
+
+/** The work order a statement is late by: where the work it speaks of was done. */
+export function temporaryFixJudgedBy(
+  command: TemporaryFixCommand,
+): string | null {
+  // A resolution is said at any time, whatever became of its work order.
+  return command.kind === "resolve"
+    ? null
+    : temporaryFixShownOn({ ...command, ...command.fix });
+}
+
+/**
+ * The work order a late entry shows on, from the fields that were sent: the
+ * one it was judged by, or for a resolution the one its fix was made on.
+ */
+export function temporaryFixShownOn(
+  fields: Record<string, unknown>,
+): string | null {
+  const id = isOfRepair(fields.kind) ? fields.repair_id : fields.work_order_id;
+  return typeof id === "string" ? id.toLowerCase() : null;
+}
+
+/**
+ * The waiting mark and link this statement rests on, when Hum has no record of
+ * them, in the order they must be accepted. Until then there is nothing to add
+ * this one to.
+ */
+export function temporaryFixWaitsOn(
+  command: TemporaryFixCommand,
+  { records, waiting = [] }: Omit<TemporaryFixEvidence, "events">,
+): WaitingTemporaryFix[] {
+  if (command.kind === "mark") return [];
+  const isMark = (c: TemporaryFixCommand) =>
+    c.kind === "mark" && sameFix(c.fix, command.fix);
+  const isLink = (c: TemporaryFixCommand) =>
+    command.kind === "answer" &&
+    c.kind === "link" &&
+    sameFix(c.fix, command.fix) &&
+    c.repair_id === command.repair_id;
+  return [isMark, isLink].flatMap((needed) =>
+    records.some(needed) ? [] : (waiting.find((w) => needed(w.command)) ?? []),
+  );
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const isRound = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) >= 0 && Number(value) < 2 ** 31;
+
+/**
+ * A command from the fields a phone sends, or null when they aren't one. The
+ * record's id is the command's. A field of another kind is refused, so nothing
+ * a person said is dropped unseen.
+ */
+export function parseTemporaryFixFields(
+  id: string,
+  fields: Record<string, unknown>,
+  madeAt: string,
+): TemporaryFixCommand | null {
+  const {
+    work_order_id,
+    round,
+    kind,
+    repair_id,
+    repair_round,
+    answer,
+    replaces,
+    reason,
+    decided_at = madeAt,
+    ...unknown
+  } = fields;
+  const at = typeof decided_at === "string" ? new Date(decided_at) : null;
+  const year = at?.getUTCFullYear() ?? Number.NaN;
+  if (
+    Object.keys(unknown).length > 0 ||
+    typeof work_order_id !== "string" ||
+    !UUID.test(work_order_id) ||
+    !isRound(round) ||
+    !at ||
+    !(year >= 2000 && year <= 9999)
+  )
+    return null;
+  const said = {
+    id: id.toLowerCase(),
+    at: at.toISOString(),
+    fix: { work_order_id: work_order_id.toLowerCase(), round },
+  };
+  const given = [
+    ...(repair_id == null ? [] : ["repair_id"]),
+    ...(repair_round == null ? [] : ["repair_round"]),
+    ...(answer == null ? [] : ["answer"]),
+    ...(replaces == null ? [] : ["replaces"]),
+    ...(reason == null ? [] : ["reason"]),
+  ].join();
+  const repair =
+    typeof repair_id === "string" && UUID.test(repair_id)
+      ? repair_id.toLowerCase()
+      : null;
+  if (kind === "mark" && given === "") return { ...said, kind };
+  if (kind === "link" && repair && given === "repair_id")
+    return { ...said, kind, repair_id: repair };
+  if (kind === "resolve" && typeof reason === "string" && given === "reason")
+    return { ...said, kind, reason };
+  if (
+    kind === "answer" &&
+    repair &&
+    isRound(repair_round) &&
+    (answer === "yes" || answer === "no" || answer === "unsure") &&
+    (replaces == null ||
+      (Array.isArray(replaces) &&
+        replaces.every((r) => typeof r === "string" && UUID.test(r)))) &&
+    reason == null
+  )
+    return {
+      ...said,
+      kind,
+      repair_id: repair,
+      repair_round,
+      answer,
+      replaces: (replaces ?? []).map((r: string) => r.toLowerCase()),
+    };
+  return null;
 }

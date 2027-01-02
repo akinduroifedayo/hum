@@ -134,6 +134,22 @@ export async function readCommentNow(
   };
 }
 
+export async function readCommentVersionWords(
+  db: Db,
+  id: string,
+  version: number,
+): Promise<ProgramWords | null> {
+  const { rows } = await db.query<{ body: string | null; mentions: unknown }>(
+    `SELECT body, mentions FROM comment_version
+     WHERE comment_id = $1 AND number = $2 AND kind <> 'withdraw'`,
+    [id, version],
+  );
+  const row = rows[0];
+  return row
+    ? { body: row.body ?? "", mentions: commentMentionsOf(row.mentions) ?? [] }
+    : null;
+}
+
 const mentionKey = (m: CommentMention) => `${m.kind}:${m.id}`;
 
 /** Who a proposal's words tell once confirmed: those `before` didn't name, each once. */

@@ -431,13 +431,26 @@ const REGISTRY = [
     needs: ["startAndCompleteWork", "planWorkOrders"],
     addOnly: true,
   },
-  // What people said about temporary fixes (#1726): only ever added. Pulled
-  // alone: no phone writes one yet.
+  // What people said about temporary fixes (#1726): only ever added, judged by
+  // `applyTemporaryFix`, which asks for each kind's own row. `seen_status` is
+  // of the work order the statement is judged by: the repair, for a link or an
+  // answer. Queue a mark or an answer before the Complete it belongs with.
   {
     table: "temporary_fix_record",
     scope: "site_id",
-    ops: [],
-    writable: [],
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "round",
+      "kind",
+      "repair_id",
+      "repair_round",
+      "answer",
+      "replaces",
+      "reason",
+      "decided_at",
+    ],
+    needs: ["startAndCompleteWork", "planWorkOrders", "closeWorkOrders"],
     addOnly: true,
   },
   // An other cost on a work order (#416, rule 5): only ever added, from a

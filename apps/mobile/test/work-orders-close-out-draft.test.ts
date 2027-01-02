@@ -12,6 +12,7 @@ import {
   closeOutShown,
   closeOutStateOf,
   completeWithCloseOut,
+  confirmCloseOut,
   confirmCloseOutDraft,
   dismissCloseOutDraft,
   logTime,
@@ -444,6 +445,161 @@ describe("close-out from a note on the phone (#165)", () => {
       assert.equal(s.draftOpen, false, settled);
       assert.equal(s.ready, true, settled);
     }
+  });
+
+  /** The pages of a download started again, each in its own pull. */
+  const page = (
+    store: DeviceStore,
+    drafting: string[],
+    cursor: string,
+    more: boolean,
+    rows: SyncedRow[] = [],
+  ) =>
+    store.applyPull({
+      sites: [SITE],
+      pages: [{ site_id: SITE, cursor, more, rows }],
+      close_out_drafting: drafting,
+    });
+  /** The same phone, closed and opened again. */
+  const reopened = (store: DeviceStore) => {
+    store.close();
+    return DeviceStore.open(
+      nodeSqliteDriver(path.join(dirs.at(-1) as string, "p.sqlite")),
+    );
+  };
+  const offersNothing = (store: DeviceStore, when: string) => {
+    assert.equal(closeOutDraftShown(store, ORDER), null, when);
+    const sent = store.outbox().length;
+    assert.equal(confirmCloseOutDraft(store, WO, {}).ok, false, when);
+    assert.equal(dismissCloseOutDraft(store, ORDER).ok, false, when);
+    assert.equal(store.outbox().length, sent, when);
+  };
+
+  it("never offers an old draft while the site downloads again, through an interruption and a restart", () => {
+    let store = phone([SITE], [timeOnly, draft("ready")]);
+    assert.equal(closeOutDraftShown(store, ORDER)?.state, "ready");
+    // AI goes off, and the download that drops the draft stops after a page.
+    store.startRedownload(SITE);
+    offersNothing(store, "before its first page");
+    page(store, [], "d1", true, [timeOnly]);
+    offersNothing(store, "off, first page");
+    // Meanwhile the work is closed by hand and AI comes back on.
+    store.startRedownload(SITE);
+    offersNothing(store, "on again, before its first page");
+    page(store, [SITE], "e1", true, [timeOnly]);
+    offersNothing(store, "on again, first page");
+    store = reopened(store);
+    offersNothing(store, "after a restart between pages");
+    page(store, [SITE], "e2", true);
+    offersNothing(store, "resumed");
+    page(store, [SITE], "e3", false, [order]);
+    offersNothing(store, "the whole copy is in, without it");
+    store.close();
+  });
+
+  it("offers a draft that is still waiting again once the whole copy is in", () => {
+    const store = phone([SITE], [timeOnly, draft("ready")]);
+    store.startRedownload(SITE);
+    page(store, [SITE], "d1", true, [order, draft("ready")]);
+    offersNothing(store, "its row has come, but not the whole copy");
+    page(store, [SITE], "d2", false, [timeOnly]);
+    assert.equal(closeOutDraftShown(store, ORDER)?.state, "ready");
+    assert.equal(confirmCloseOutDraft(store, WO, {}).ok, true);
+  });
+
+  it("keeps what was queued, in order, and what was decided, while the site downloads again", () => {
+    const queue = (store: DeviceStore) =>
+      store.outbox().map(({ change }) => change);
+    const byHand = phone([], [timeOnly, draft("ready")]);
+    const cause = { key: "other", text: "Perished seal" };
+    assert.equal(saveCloseOut(byHand, WO, { cause }).ok, true);
+    assert.equal(
+      confirmCloseOut(byHand, ORDER, closeOutShown(byHand, ORDER)).ok,
+      true,
+    );
+    for (const move of [complete, close])
+      assert.equal(
+        moveWithCloseOut(byHand, WO, move, holds(byHand), now()).ok,
+        true,
+      );
+    const queued = queue(byHand);
+    const typed = closeOutShown(byHand, ORDER);
+    assert.deepEqual(typed?.cause, cause);
+    byHand.startRedownload(SITE);
+    page(byHand, [SITE], "d1", true, [timeOnly]);
+    assert.deepEqual(queue(byHand), queued);
+    assert.deepEqual(closeOutShown(byHand, ORDER), typed);
+    page(byHand, [SITE], "d2", false, [order]);
+    assert.deepEqual(queue(byHand), queued);
+    assert.deepEqual(closeOutShown(byHand, ORDER)?.cause, cause);
+
+    // A confirm already queued is the person's, and Hum's to judge.
+    const confirmed = phone([SITE], [timeOnly, draft("ready")]);
+    assert.equal(confirmCloseOutDraft(confirmed, WO, {}).ok, true);
+    const sent = queue(confirmed);
+    confirmed.startRedownload(SITE);
+    page(confirmed, [SITE], "d1", true);
+    assert.deepEqual(queue(confirmed), sent);
+    assert.equal(closeOutDraftShown(confirmed, ORDER)?.state, "confirmed");
+    assert.deepEqual(closeOutShown(confirmed, ORDER)?.cause, PROPOSAL.cause);
+
+    for (const decided of ["confirmed", "dismissed", "failed"]) {
+      const store = phone([SITE], [draft(decided)]);
+      store.startRedownload(SITE);
+      assert.equal(closeOutDraftShown(store, ORDER)?.state, decided);
+    }
+  });
+
+  it("hides an open draft once a pull says AI is off, closes by hand offline, and offers it again after", () => {
+    for (const open of ["drafting", "ready"]) {
+      const store = phone([], [timeOnly, draft(open)]);
+      recordNote(store);
+      assert.equal(closeOutDraftShown(store, ORDER), null, open);
+      assert.deepEqual(
+        [
+          confirmCloseOutDraft(store, WO, {}),
+          dismissCloseOutDraft(store, ORDER),
+        ],
+        [
+          { ok: false, problem: "no_draft" },
+          { ok: false, problem: "no_draft" },
+        ],
+      );
+      const s = state(store);
+      assert.deepEqual(
+        [s.draftOpen, s.draftPending, s.ready],
+        [false, false, true],
+        open,
+      );
+      const byHand = { key: "other", text: "Perished seal" };
+      assert.equal(saveCloseOut(store, WO, { cause: byHand }).ok, true);
+      assert.equal(
+        confirmCloseOut(store, ORDER, closeOutShown(store, ORDER)).ok,
+        true,
+      );
+      assert.deepEqual(closeOutShown(store, ORDER)?.cause, byHand);
+      assert.equal(closeOutShown(store, ORDER)?.problem, null);
+      const closing = moveWithCloseOut(store, WO, close, holds(store), now());
+      assert.equal(closing.ok, true, JSON.stringify(closing));
+
+      store.applyPull({
+        sites: [SITE],
+        pages: [{ site_id: SITE, cursor: "c2", more: false, rows: [] }],
+        close_out_drafting: [SITE],
+      });
+      assert.equal(closeOutDraftShown(store, ORDER)?.state, open);
+    }
+    for (const decided of ["confirmed", "dismissed"])
+      assert.equal(
+        closeOutDraftShown(phone([], [draft(decided)]), ORDER)?.state,
+        decided,
+        "what was decided stays readable",
+      );
+    // An older Hum says nothing of AI: the draft holds Close as before.
+    assert.equal(
+      state(phone(undefined, [timeOnly, draft("ready")])).draftOpen,
+      true,
+    );
   });
 });
 

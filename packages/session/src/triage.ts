@@ -54,8 +54,16 @@ type TriageChoice =
   | { kind: "merge"; work_order_id: string; related_request_id?: string }
   | { kind: "reject"; reason: string };
 
-/** The exact displayed proposal, when there was one. The human choice is still required. */
-export type TriageDecision = TriageChoice & { suggestion_id?: string };
+/**
+ * The exact displayed proposal, when there was one. The human choice is still
+ * required. `own_choice` says the person picked the urgency or the work order
+ * themselves, though it is the one Hum suggested. Sent only then: an older Hum
+ * refuses a field it doesn't know, and a value that differs says so itself.
+ */
+export type TriageDecision = TriageChoice & {
+  suggestion_id?: string;
+  own_choice?: true;
+};
 
 export type TriageKind = TriageDecision["kind"];
 
@@ -99,6 +107,12 @@ export type TriageError =
   /** The approve's work order id is another record's. */
   | { error: "id_taken" }
   | { error: "invalid"; field: TriageField; problem: WorkOrderProblem }
+  /** Only Hum's suggestion filled it in, and an Admin has withdrawn that. */
+  | {
+      error: "invalid";
+      field: "urgency" | "work_order_id";
+      problem: "required";
+    }
   | { error: TriageRefusal }
   /** The new work order's own rules, such as a Retired asset. */
   | { error: WorkOrderRefusal };
@@ -123,15 +137,23 @@ export function parseTriageDecision(value: unknown): TriageDecision | null {
   if (!isObject(value)) return null;
   const kind = value.kind;
   if (kind !== "approve" && kind !== "merge" && kind !== "reject") return null;
-  const { suggestion_id, related_request_id, ...fields } = value;
+  const { suggestion_id, own_choice, related_request_id, ...fields } = value;
   if (suggestion_id !== undefined && !isId(suggestion_id)) return null;
   if (
     related_request_id !== undefined &&
     (kind !== "merge" || !suggestion_id || !isId(related_request_id))
   )
     return null;
+  if (
+    own_choice !== undefined &&
+    (own_choice !== true || kind === "reject" || !suggestion_id)
+  )
+    return null;
   const suggestion = suggestion_id
-    ? { suggestion_id: suggestion_id.toLowerCase() }
+    ? {
+        suggestion_id: suggestion_id.toLowerCase(),
+        ...(own_choice ? { own_choice } : {}),
+      }
     : {};
   const keys = Object.keys(fields);
   if (
@@ -195,7 +217,9 @@ export function triageProblem(
 }
 
 /** A decision as it is sent: text trimmed. */
-export function triageFields(decision: TriageDecision): Record<string, string> {
+export function triageFields(
+  decision: TriageDecision,
+): Record<string, string | true> {
   switch (decision.kind) {
     case "approve":
       return { ...decision, title: decision.title.trim() };

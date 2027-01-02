@@ -419,6 +419,7 @@ export async function startSyncHarness(
     migrationDirectory?: string;
     /** The server's clock, for the Undo time. */
     now?: () => number;
+    reviewOutsideWrites?: (siteId: string) => boolean;
     /** Close-out drafts go to this destination (#165); without it no site drafts. */
     ai?: HarnessAi;
     purchasing?: Omit<Parameters<typeof createPurchasingService>[0], "pool">;
@@ -440,12 +441,20 @@ export async function startSyncHarness(
     options.ai,
     purchasing,
   );
+  const agentProposals = options.reviewOutsideWrites
+    ? createAgentProposalsService({
+        pool: db.appPool,
+        now: options.now,
+        reviewOutsideWrites: options.reviewOutsideWrites,
+      })
+    : rest.agentProposals;
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
     services: {
       auth,
       sync,
       ...rest,
+      agentProposals,
       ...(purchasing && {
         purchasing,
         comments: createCommentsService(db.appPool, {
@@ -499,7 +508,7 @@ export async function startSyncHarness(
     purchasing,
     closeOutDrafts: rest.closeOutDrafts,
     fullExports: rest.fullExports,
-    agentProposals: rest.agentProposals,
+    agentProposals,
     push: rest.push,
     /** What the self-hosted push handed the relay (#414). */
     relay,

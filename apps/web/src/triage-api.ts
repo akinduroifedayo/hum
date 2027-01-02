@@ -103,8 +103,8 @@ const SIMPLE = new Set([
   "bad_request",
   "id_taken",
 ]);
-const FIELDS = new Set(["title", "reason"]);
-const PROBLEMS = new Set(["blank", "too_long"]);
+const FIELDS = new Set(["title", "reason", "urgency", "work_order_id"]);
+const PROBLEMS = new Set(["blank", "too_long", "required"]);
 
 export function parseTriageError(body: unknown): TriageRefused | null {
   if (!isObject(body) || typeof body.error !== "string") return null;

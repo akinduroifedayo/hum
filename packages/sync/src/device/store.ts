@@ -3291,6 +3291,17 @@ export class DeviceStore {
   }
 
   /**
+   * Whether the site is being downloaded again and its whole new copy isn't
+   * in yet: what shows is still the old copy, which Hum may have changed or
+   * taken away since.
+   */
+  redownloading(siteId: string): boolean {
+    return !!this.db.get("SELECT 1 FROM sync_redownload WHERE site_id = ?", [
+      siteId,
+    ]);
+  }
+
+  /**
    * Whether the site drafted close-outs at the last pull (#165), or null
    * before a pull from a Hum that says so: the phone can't tell, so Hum
    * decides.
