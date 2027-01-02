@@ -136,6 +136,7 @@ import { copyText } from "../people/CopyLink.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { provenancePoints } from "../pm-meter-copy.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
+import { useProposalEdits } from "../proposal-edits.ts";
 import { readinessCopy } from "../readiness-copy.ts";
 import { startPrompt } from "../readiness-model.ts";
 import {
@@ -808,6 +809,12 @@ export function WorkOrdersPage({
   const state = selected === null ? undefined : details[selected];
   const detail = shownDetail(state, row);
   const order = detail?.work_order ?? null;
+  const proposalEdits = useProposalEdits(
+    personId,
+    site.id,
+    selected,
+    detail?.closeout_draft,
+  );
   // While Hum drafts the close-out (#165), read the work order again until
   // the draft is ready or failed.
   const drafting = detail?.closeout_draft?.state === "drafting";
@@ -1188,6 +1195,7 @@ export function WorkOrdersPage({
     // whoever may type it; Complete there confirms and moves.
     if (option.kind === "complete" && closeRole === "edit") {
       setPopover(false);
+      if (proposalEdits.openRow.current?.() === false) return;
       setMoveProblem(null);
       setClosingOut(order.id);
       void loadCloseOutSetting();
@@ -1923,6 +1931,7 @@ export function WorkOrdersPage({
       ? {
           detail,
           setting: closeOutSetting,
+          proposalEdits,
           assets,
           siteName: site.name,
           siteCode: site.code,
@@ -2006,7 +2015,10 @@ export function WorkOrdersPage({
               )
             : null
         }
-        onCancel={() => setClosingOut(null)}
+        onCancel={() => {
+          proposalEdits.setEdits({});
+          setClosingOut(null);
+        }}
         onCompleted={() => {
           setClosingOut(null);
           setMissingChecklistFor(null);

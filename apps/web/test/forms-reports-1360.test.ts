@@ -959,6 +959,12 @@ describe("a close-out Hum didn't save", () => {
     let answered: (result: unknown) => void = noop;
     const work = order({ status: "in_progress" });
     const page = form(CloseOutEditor, {
+      proposalEdits: {
+        key: "",
+        edits: {},
+        setEdits: () => {},
+        openRow: { current: null },
+      },
       detail: shownDetail(undefined, work),
       setting: { kind: "loaded", setting: defaultCloseOutSetting },
       siteName: "North works",

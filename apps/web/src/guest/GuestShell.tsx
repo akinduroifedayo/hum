@@ -44,6 +44,7 @@ import { BinCountDialog } from "../parts/BinCountDialog.tsx";
 import { partsCopy } from "../parts-copy.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
+import { useProposalEdits } from "../proposal-edits.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { RequestRefused } from "../requests/RequestViewPage.tsx";
 import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
@@ -1023,6 +1024,12 @@ function Work({
       <Retry offline={!online} onRetry={() => void load()} />
     ) : null;
   const value = page.value;
+  const proposalEdits = useProposalEdits(
+    personId,
+    site.id,
+    id,
+    value?.closeout_draft,
+  );
   if (!page.held || !value)
     return (
       <>
@@ -1164,6 +1171,7 @@ function Work({
 
   const shared = {
     detail: value,
+    proposalEdits,
     setting,
     siteName: site.name,
     siteCode: site.code,
@@ -1229,6 +1237,7 @@ function Work({
       checklistReady
       onCancel={() => {
         setTyping(false);
+        proposalEdits.setEdits({});
         setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}

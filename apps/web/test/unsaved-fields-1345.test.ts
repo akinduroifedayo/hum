@@ -224,6 +224,12 @@ describe("confirming a close-out", () => {
   const summary = (role: "edit" | "confirm_for", uses: Use[]) =>
     drawHeld(
       createElement(CloseOutSummary, {
+        proposalEdits: {
+          key: "",
+          edits: {},
+          setEdits: () => {},
+          openRow: { current: null },
+        },
         detail: {
           ...shownDetail(undefined, order),
           closeout_draft: draft,

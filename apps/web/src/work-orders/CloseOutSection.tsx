@@ -13,7 +13,6 @@ import {
   componentId,
   confirmReasonLabels,
   confirmReasons,
-  type DraftEdits,
   defaultCloseOutSetting,
   draftHoldsClose,
   failedComponentLabel,
@@ -81,6 +80,7 @@ import {
   withSaved,
   workedMsOf,
 } from "../close-out-model.ts";
+import type { ProposalEdits } from "../proposal-edits.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { OfflineNote, TryAgain } from "../shell/States.tsx";
@@ -97,6 +97,7 @@ export type CloseOutSettingState =
   | { kind: "failed" };
 
 interface Shared {
+  proposalEdits: ProposalEdits;
   detail: WorkOrderDetail;
   setting: CloseOutSettingState;
   siteName: string;
@@ -236,7 +237,7 @@ export function CloseOutEditor({
   const [problem, setProblem] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [typing, setTyping] = useState("");
-  const [edits, setEdits] = useState<DraftEdits>({});
+  const { edits, setEdits, openRow, key } = shared.proposalEdits;
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   useUnsavedDraft(
     "close-out",
@@ -286,7 +287,7 @@ export function CloseOutEditor({
   const proposal = proposalView({
     draft: detail.closeout_draft ?? null,
     values,
-    edits,
+    edits: mayDecideDraft ? edits : {},
     media: detail.media,
     viewerId: viewer.id,
   });
@@ -361,6 +362,7 @@ export function CloseOutEditor({
 
   const complete = async () => {
     if (!online || busy || !lists || !check || !checklistReady) return;
+    if (openRow.current?.() === false) return;
     setShowErrors(true);
     if (check.checklist?.gap === "blank_required") onChecklistBlocked();
     if (check.summary || check.checklist) {
@@ -585,6 +587,8 @@ export function CloseOutEditor({
 
       {proposal ? (
         <CloseOutProposal
+          key={key}
+          openRow={openRow}
           view={proposal}
           decide={mayDecideDraft}
           lists={lists}
@@ -994,7 +998,7 @@ export function CloseOutSummary({
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [edits, setEdits] = useState<DraftEdits>({});
+  const { edits, setEdits, openRow, key } = shared.proposalEdits;
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   const [omittedFollowUp, setOmittedFollowUp] = useState<string | null>(null);
   useUnsavedDraft(
@@ -1014,7 +1018,7 @@ export function CloseOutSummary({
     : proposalView({
         draft: detail.closeout_draft ?? null,
         values: closeOut,
-        edits,
+        edits: technician ? edits : {},
         media: detail.media,
         viewerId: viewer.id,
       });
@@ -1158,6 +1162,8 @@ export function CloseOutSummary({
       </div>
       {proposal ? (
         <CloseOutProposal
+          key={key}
+          openRow={openRow}
           view={proposal}
           decide={technician}
           lists={lists}

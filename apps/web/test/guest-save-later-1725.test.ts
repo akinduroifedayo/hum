@@ -9,6 +9,7 @@ import {
   nameOf,
   one,
   type Props,
+  button as rowButton,
   unmountAll,
 } from "./drive-component.ts";
 import { fakeTab } from "./fake-tab.ts";
@@ -75,6 +76,7 @@ function hum() {
     /** Runs while a PATCH is on its way. */
     during: null as null | (() => void),
     patches: [] as Props[],
+    decisions: [] as Props[],
     get stored() {
       return closeout;
     },
@@ -187,7 +189,8 @@ function hum() {
       at.during?.();
       return answer;
     },
-    async confirmCloseOut() {
+    async confirmCloseOut(_: string, command: Props) {
+      at.decisions.push(command);
       const no = failed("confirm");
       if (no) return no;
       at.write({ confirmed_at: "2026-12-30T09:05:00.000Z" });
@@ -4929,5 +4932,140 @@ describe("two notices at once", () => {
     assert.equal(guest.notice, null);
     await late();
     assert.equal(guest.notice, null);
+  });
+});
+
+describe("a guest completes with a proposed part", () => {
+  const parts = (quantity: number) => [{ name: "Seal", quantity }];
+  async function edit(quantity: string, completed = false) {
+    const server = hum();
+    if (completed) server.become("complete");
+    server.extra = {
+      media: [
+        {
+          id: "rec",
+          deleted_at: null,
+          kind: "recording",
+          created_by: "g1",
+          verified_at: "x",
+        },
+      ],
+      closeout_draft: {
+        id: WO,
+        state: "ready",
+        source_media_id: "rec",
+        transcript: "Two seals",
+        proposal: {
+          problem: leaking,
+          cause: wear,
+          remedy: replaced,
+          parts_used: parts(2),
+          follow_up: null,
+        },
+      },
+    };
+    const guest = await open(server);
+    let summary: Mounted | undefined;
+    const component = async () => {
+      if (server.status !== "complete")
+        return one(await guest.settled(), "CloseOutProposal");
+      const next = one(guest.work(), "CloseOutSummary");
+      summary ??= mount(next.type, next.props);
+      summary.update(next.props);
+      return one(summary.tree(), "CloseOutProposal");
+    };
+    const proposal = async () => (await component()).props;
+    const first = await component();
+    const list = mount(first.type, first.props);
+    const line = elements(list.tree()).find(
+      (e) => nameOf(e) === "RowLine" && e.props.row.field === "parts_used",
+    );
+    assert.ok(line?.props.editable);
+    line.props.onEdit();
+    const editor = one(list.tree(), "RowEditor");
+    const row = mount(editor.type, editor.props);
+    const input = () =>
+      elements(row.tree()).find(
+        (e) => e.props["aria-label"] === words.quantityLabel(1),
+      )?.props;
+    input()?.onChange({ target: { value: quantity } });
+    row.tree();
+    const finish = (text: string) => {
+      rowButton(row.tree(), text).props.onClick();
+      row.unmount();
+    };
+    return { server, guest, proposal, row, input, finish };
+  }
+
+  for (const done of [true, false]) {
+    it(`keeps a quantity through Complete ${done ? "after Done" : "with its row open"} until one Confirm all`, async () => {
+      const { server, guest, proposal, finish } = await edit("5");
+      if (done) finish(words.draft.done);
+      await guest.press(words.complete);
+      assert.equal(server.status, "complete");
+      assert.equal(server.decisions.length, 0);
+      assert.deepEqual(server.patches, []);
+      const summary = await proposal();
+      assert.deepEqual(summary.edits, { parts_used: parts(5) });
+      summary.onConfirmAll();
+      await guest.settled();
+      assert.deepEqual(
+        server.decisions.map((c) => c.edits),
+        [{ parts_used: parts(5) }],
+      );
+      assert.deepEqual((await proposal()).edits, {});
+    });
+  }
+
+  it("keeps the invalid row and its error instead of completing", async () => {
+    const { server, guest, input, row } = await edit("0");
+    await guest.press(words.complete);
+    assert.equal(server.status, "in_progress");
+    assert.equal(input()?.value, "0");
+    assert.ok(
+      elements(row.tree()).some((e) => e.props.children === words.quantity),
+    );
+  });
+
+  for (const completed of [false, true]) {
+    it(`keeps edits on failed Confirm all in the ${completed ? "summary" : "editor"}`, async () => {
+      const { server, guest, proposal, finish } = await edit("5", completed);
+      finish(words.draft.done);
+      server.fail.confirm = DOWN;
+      (await proposal()).onConfirmAll();
+      await guest.settled();
+      assert.deepEqual((await proposal()).edits, { parts_used: parts(5) });
+      (await proposal()).onConfirmAll();
+      await guest.settled();
+      assert.deepEqual(
+        server.decisions.map((c) => c.edits),
+        Array(2).fill({ parts_used: parts(5) }),
+      );
+      assert.deepEqual((await proposal()).edits, {});
+    });
+  }
+  for (const choice of ["cancel", "leaveOut"] as const) {
+    it(`respects ${choice} through Complete`, async () => {
+      const { guest, proposal, finish } = await edit("5");
+      finish(words.draft[choice]);
+      await guest.press(words.complete);
+      assert.deepEqual(
+        (await proposal()).edits,
+        choice === "cancel" ? {} : { parts_used: null },
+      );
+    });
+  }
+  it("keeps the open edit on failed Complete and clears it on Dismiss", async () => {
+    const { server, guest, proposal } = await edit("5");
+    server.fail.move = DOWN;
+    await guest.press(words.complete);
+    assert.deepEqual((await proposal()).edits, { parts_used: parts(5) });
+    server.fail.confirm = DOWN;
+    (await proposal()).onDismiss();
+    await guest.settled();
+    assert.deepEqual((await proposal()).edits, { parts_used: parts(5) });
+    (await proposal()).onDismiss();
+    await guest.settled();
+    assert.deepEqual((await proposal()).edits, {});
   });
 });

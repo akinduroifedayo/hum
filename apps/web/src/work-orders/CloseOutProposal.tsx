@@ -7,7 +7,7 @@ import {
   type ProposalField,
   pickLists,
 } from "@hum/session";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Select } from "@/select.tsx";
 import { closeOutCopy } from "../close-out-copy.ts";
 import {
@@ -30,6 +30,7 @@ import {
   typeOther,
   valuesOfDraft,
 } from "../close-out-model.ts";
+import type { ProposalEdits } from "../proposal-edits.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useUnsavedDraft } from "../unsaved-draft.ts";
 
@@ -47,6 +48,7 @@ const WAVE = [6, 12, 9, 16, 11, 7, 14, 10, 5, 12, 8, 15, 9, 6];
  */
 export function CloseOutProposal({
   view,
+  openRow,
   decide,
   lists,
   edits,
@@ -58,6 +60,7 @@ export function CloseOutProposal({
   onRetry,
 }: {
   view: ProposalView;
+  openRow: ProposalEdits["openRow"];
   decide: boolean;
   /** The site's lists for the work type; null while they load. */
   lists: PickLists | null;
@@ -158,6 +161,7 @@ export function CloseOutProposal({
           editing === row.field && decide ? (
             <li key={row.field} className="co-proposal-row is-editing">
               <RowEditor
+                openRow={openRow}
                 row={row}
                 current={
                   row.field in edits ? edits[row.field] : view.offer[row.field]
@@ -266,6 +270,7 @@ function RowLine({
 }
 
 function RowEditor({
+  openRow,
   row,
   current,
   lists,
@@ -274,6 +279,7 @@ function RowEditor({
   onCancel,
 }: {
   row: ProposalRow;
+  openRow: ProposalEdits["openRow"];
   current: DraftProposal[ProposalField] | undefined;
   lists: PickLists | null;
   onDone: (value: DraftProposal[ProposalField]) => void;
@@ -317,10 +323,19 @@ function RowEditor({
     const wrong = rowEditProblem(field, v, lists);
     if (wrong) {
       setProblem(wrong);
-      return;
+      return false;
     }
     onDone(v);
+    return true;
   };
+
+  // Complete uses this render's Done, including its validation and error.
+  useLayoutEffect(() => {
+    openRow.current = done;
+    return () => {
+      openRow.current = null;
+    };
+  });
 
   const isPick = (pickLists as readonly string[]).includes(field);
   const which = field as PickList;

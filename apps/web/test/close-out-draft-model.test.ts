@@ -36,7 +36,9 @@ import {
   closeOutSummary,
   draftOfCloseOut,
 } from "../src/close-out-model.ts";
+import { useProposalEdits } from "../src/proposal-edits.ts";
 import { refusalText } from "../src/work-orders-model.ts";
+import { mount } from "./drive-component.ts";
 
 const ORDER = "11111111-1111-4111-8111-111111111111";
 const SITE = "22222222-2222-4222-8222-222222222222";
@@ -602,4 +604,55 @@ describe("draft refusals and words", () => {
         refusalText({ error: "nope" } as never, "WO-0001", null),
       );
   });
+});
+
+describe("proposal edits belong to one visit", () => {
+  const original = { viewer: DANA, site: SITE, order: ORDER, draft: draft() };
+  for (const [change, next] of Object.entries({
+    viewer: { viewer: SAM },
+    site: { site: "another site" },
+    order: { order: "another order" },
+    draft: { draft: draft({ id: "another draft" }) },
+    recording: { draft: draft({ source_media_id: "another recording" }) },
+    digest: { draft: draft({ source_digest: "def" }) },
+    retry: { draft: draft({ attempts: 2 }) },
+    version: { draft: draft({ version: 3 }) },
+    contents: {
+      draft: draft({
+        proposal: {
+          ...proposal,
+          parts_used: [{ name: "Another seal", quantity: 2 }],
+        },
+      }),
+    },
+    drafting: { draft: draft({ state: "drafting", proposal: null }) },
+    missing: { draft: null },
+  })) {
+    it(`forgets both committed and open edits across a change of ${change} and back`, () => {
+      const page = mount(
+        ({ viewer, site, order, draft }) =>
+          useProposalEdits(viewer, site, order, draft),
+        original,
+      );
+      const read = () => page.tree() as ReturnType<typeof useProposalEdits>;
+      const first = read();
+      const edits = { parts_used: [{ name: "Seal kit", quantity: 5 }] };
+      first.setEdits(edits);
+      first.openRow.current = () => false;
+      page.update(structuredClone(original));
+      assert.deepEqual(read().edits, edits);
+      assert.equal(read().openRow, first.openRow);
+      page.update({ ...original, ...next });
+      assert.deepEqual(read().edits, {});
+      assert.notEqual(read().key, first.key);
+      assert.equal(read().openRow.current, null);
+      page.update(original);
+      assert.deepEqual(read().edits, {});
+      assert.equal(read().openRow.current, null);
+      read().setEdits(edits);
+      first.setEdits({});
+      assert.deepEqual(read().edits, edits);
+      page.unmount();
+    });
+  }
 });
