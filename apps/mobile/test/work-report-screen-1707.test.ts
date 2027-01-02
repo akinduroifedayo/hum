@@ -998,7 +998,7 @@ describe("what the device review found", () => {
   const styleOf = (style: unknown): Record<string, unknown> =>
     Object.assign({}, ...[style].flat(9).filter(Boolean));
 
-  for (const fontScale of [1.5, 2])
+  for (const fontScale of [1.5, 2, 3.1])
     it(`gives From and To the sheet’s whole width, ×${fontScale}`, async () => {
       const { drawn } = await page(phoneWork(), [DATES], {}, { fontScale });
       for (const end of ["From", "To"]) {
@@ -1101,15 +1101,29 @@ describe("what the device review found", () => {
     assert.deepEqual(focused, []);
   });
 
+  it("caps the calendar’s month as its days are, so no word breaks", async () => {
+    const { drawn } = await page(phoneWork(), [DATES], {}, { fontScale: 3.1 });
+    const words = (text: string) =>
+      drawn.parts.find(
+        ({ type, props }) => type === "HumText" && props.children === text,
+      );
+    assert.equal(words("November 2026")?.props.maxScale, 2);
+    assert.equal(words("Mo")?.props.maxScale, 2);
+    assert.equal(words("November 2026")?.props.lines, undefined, "it may wrap");
+  });
+
   // Android runs a scroll before it has drawn the rows the scroll is for, so
   // the list stops at its old end.
-  for (const [how, last, scrollsUp] of [
-    ["once the list has grown", "grown", false],
-    ["when the stop itself is told last", "stop", false],
-    ["unless the person scrolls", "grown", true],
+  // The device's own: 127 jobs, 3 more while away, rows of 72dp at 2.625.
+  for (const [how, last, scrollsUp, above, low] of [
+    ["by 438 px, once the list has grown", "grown", false, 129, 438],
+    ["by 128 px, once the list has grown", "grown", false, 439, 128],
+    ["by 438 px, when the stop itself is told last", "stop", false, 129, 438],
+    ["unless the person scrolls", "grown", true, 129, 438],
   ] as const)
-    it(`puts back a row near the end, stopped short, ${how}`, async () => {
-      const [HIGH, HEAD, SCREEN] = [90, 104, 600];
+    it(`puts back a row near the end, stopped short ${how}`, async () => {
+      const [HIGH, HEAD, SCREEN] = [189, 290, 1600];
+      const [WAS, NOW] = [127, 130];
       const held = later<void>();
       let away = false;
       const phone = phoneWork({
@@ -1123,17 +1137,15 @@ describe("what the device review found", () => {
             ),
           ),
         moves: async (query) => {
-          if (!away) return ok(movesOf(query, 150));
+          if (!away) return ok(movesOf(query, WAS));
           await held.answer;
-          const read = movesOf(query, 156, 6);
-          const moves = read.moves.filter(({ id }) => id !== jobId(145));
-          return ok({ ...read, moves });
+          return ok(movesOf(query, NOW, NOW - WAS));
         },
       });
       const lists: Record<string, unknown>[] = [];
       const heightOf = (rows: number) => HEAD + rows * HIGH;
       /** The phone's own list: how long it is drawn, and where it stands. */
-      const native = { height: heightOf(150), y: 0 };
+      const native = { height: heightOf(WAS), y: 0 };
       const events: ReturnType<typeof scrollEvent>[] = [];
       const go = (to: number) => {
         const y = Math.max(0, Math.min(to, native.height - SCREEN));
@@ -1149,8 +1161,8 @@ describe("what the device review found", () => {
       };
       const { props, show } = await page(
         phone,
-        ["21 to 27 Dec", "Show 50 more"],
-        { openable: new Set([jobId(145)]) },
+        ["21 to 27 Dec", "Show 27 more"],
+        { openable: new Set([jobId(120)]) },
         {},
         {
           SheetScrollView: ({
@@ -1186,12 +1198,13 @@ describe("what the device review found", () => {
           lists.at(-1)?.onContentSizeChange as
             | ((width: number, height: number) => void)
             | undefined
-        )?.(400, heightOf(155));
+        )?.(400, heightOf(NOW));
       const open = await layOut();
-      go(heightOf(145) - 400);
+      const from = heightOf(WAS) - SCREEN - above;
+      go(from);
       tell();
       const part = open.parts.find(
-        ({ props }) => props.key === `${jobId(145)}:0`,
+        ({ props }) => props.key === `${jobId(120)}:0`,
       );
       const [job] = [part?.props.children].flat() as {
         props: { onPress: () => void };
@@ -1207,10 +1220,11 @@ describe("what the device review found", () => {
       focused.length = 0;
       held.come();
       await layOut();
-      assert.equal(native.y, heightOf(150) - SCREEN, "stopped at the old end");
+      const wanted = from + (NOW - WAS) * HIGH;
+      assert.equal(wanted - native.y, low, "stopped at the old end");
       if (last === "stop") grown();
       else tell();
-      native.height = heightOf(155);
+      native.height = heightOf(NOW);
       if (scrollsUp) {
         go(native.y - 500);
         tell();
@@ -1219,9 +1233,8 @@ describe("what the device review found", () => {
       else grown();
       tell();
       await show();
-      const wanted = heightOf(151) - 400;
-      assert.equal(native.y, scrollsUp ? heightOf(150) - SCREEN - 500 : wanted);
-      assert.equal(phone.store.jobs()?.back, `${jobId(146)}:0`);
-      assert.equal(focused.length, 1, "focus went with the row");
+      assert.equal(native.y, scrollsUp ? wanted - low - 500 : wanted);
+      assert.equal(phone.store.jobs()?.back, `${jobId(120)}:0`);
+      assert.deepEqual(focused, [], "focus is on it already");
     });
 });

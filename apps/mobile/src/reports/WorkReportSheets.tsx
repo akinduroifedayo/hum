@@ -956,6 +956,8 @@ function Calendar({
       <View style={styles.month}>
         {step("previous")}
         <HumText
+          // Two arrows share its line: past this a long month's word would break.
+          maxScale={DAY_WORDS}
           type="body-large"
           text={type.rowTitle}
           color={colors.textPrimary}
