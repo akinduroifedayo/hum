@@ -1207,14 +1207,14 @@ describe("requests from a key (#1475)", () => {
     };
     const legacyPath = `/api/requests/${legacyRequest}/decision`;
     const agentPath = `/api/agents/${programs.get("Intake Robot")}`;
-    const readGrant = async (headers = NEW_CLIENT) => {
+    const readGrant = async (headers: Record<string, string> = NEW_CLIENT) => {
       const result = await call({ ...ada, ...headers }, "GET", agentPath);
       assert.equal(result.status, 200);
       return listAt(result.body, "grants").find(
         (site) => at(site, "site_id") === north,
       );
     };
-    const readCount = async (headers = NEW_CLIENT) => {
+    const readCount = async (headers: Record<string, string> = NEW_CLIENT) => {
       const result = await call(
         { ...ada, ...headers },
         "GET",
