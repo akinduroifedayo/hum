@@ -777,7 +777,8 @@ describe("a press on figures that are no longer the chosen dates’", () => {
             return ok(sent(reportOf(asked(query))));
           },
         });
-        const { drawn, show } = await page(phone);
+        const heading = { current: { heading: true } };
+        const { drawn, show } = await page(phone, [], { heading });
         press(drawn, "Earlier");
         const old = await show();
         if (when === "have come") {
@@ -787,9 +788,12 @@ describe("a press on figures that are no longer the chosen dates’", () => {
         press(old, pressed);
         await show();
         closed(phone);
+        focused.length = 0;
         held.come();
         await show();
         closed(phone);
+        await after(150);
+        assert.deepEqual(focused, [], "nor does focus move");
       });
 
   /** The report as the site's day moves on: one choice, other dates. */

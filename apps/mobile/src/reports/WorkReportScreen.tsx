@@ -195,8 +195,9 @@ export function WorkReportBody({
       kind: WorkMovementKind | null,
       node: HostInstance | null,
     ) => {
-      opener.current = node;
       store.openJobs({ row: days, kind }, shown);
+      // A press on figures that have gone opens nothing to come back from.
+      if (store.jobs()) opener.current = node;
     };
     return (
       <>
