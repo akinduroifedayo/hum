@@ -472,12 +472,15 @@ permissions.ts line at 2d8ee72bb,method,registered path,permission rule expressi
 976,DELETE,/api/sites/:siteId/machine-feeds/:id/signals/:signalId,machineFeeds,OP-545,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 977,POST,/api/sites/:siteId/machine-feeds/:id/turn-on,machineFeeds,OP-181,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 978,POST,/api/sites/:siteId/machine-feeds/:id/turn-off,machineFeeds,OP-546,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+,PUT,/api/sites/:siteId/machine-feeds/:id/heartbeat,machineFeeds,OP-179,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
+,GET,/api/sites/:siteId/machine-feeds/:id/coverage,machineFeeds,OP-178,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 979,GET,/api/sites/:siteId/machine-feeds/:id/events,machineFeeds,OP-547,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 980,GET,/api/sites/:siteId/machine-feeds/:id/events/:eventId,machineFeeds,OP-547,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 981,GET,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-548,,person_only,,Read,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 982,POST,/api/sites/:siteId/machine-feeds/:id/tests,machineFeeds,OP-180,,person_only,,Guide,untested,,,setUpMachineFeeds,web unknown | ios unknown | android unknown
 984,POST,/api/sites/:siteId/machine-events/:feedId,read,,machine ingestion,write_allowed,,,internal,,,readSiteRecords,
 985,POST,/api/sites/:siteId/machine-events/:feedId/test,read,,machine test transport,write_allowed,,,internal,,,readSiteRecords,
+,POST,/api/sites/:siteId/machine-events/:feedId/heartbeat,read,,machine heartbeat transport,write_allowed,,,internal,,,readSiteRecords,
 986,GET,/api/sites/:siteId/assets/:id/machine-signals,read,OP-178,,person_only,,Read,untested,machine-feeds-api.ts:362,,readSiteRecords,web unverified | ios unknown | android unknown
 987,GET,/api/notifications,ownInbox,OP-549,,person_only,,Read,untested,notifications-api.ts:101,inbox/notifications-api.ts:45,any signed-in person,web unverified | ios unverified | android unverified
 988,GET,/api/notifications/waiting,ownWaiting,OP-550,,person_only,,Read,untested,notifications-api.ts:105,inbox/notifications-api.ts:48,any signed-in person,web unverified | ios unverified | android unverified

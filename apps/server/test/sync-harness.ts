@@ -280,8 +280,14 @@ export function services(
     agents: createAgentsService({ pool }),
     agentProposals: createAgentProposalsService({ pool, now }),
     outsideWritePreview: createOutsideWritePreview({ pool, now }),
-    machineFeeds: createMachineFeeds({ pool }),
-    machineIngest: createMachineIngest({ pool }),
+    machineFeeds: createMachineFeeds({
+      pool,
+      ...(now && { now: () => new Date(now()) }),
+    }),
+    machineIngest: createMachineIngest({
+      pool,
+      ...(now && { now: () => new Date(now()) }),
+    }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
     workOrders: createWorkOrdersService({

@@ -24,13 +24,15 @@ import { freshDatabase } from "../src/testing.ts";
 
 const FINDINGS = "0257_checklist_findings.sql";
 const FIRST_ANSWER = "0260_checklist_first_answer.sql";
-/** Come after both (#1709, #1726, #1705, #1800), and change nothing of theirs. */
+/** Migrations after both findings files. */
 const LATER = [
   "0261_pm_coverage_exceptions.sql",
+  "0263_machine_feed_gaps.sql",
   "0265_temporary_fixes.sql",
   "0267_work_under_way_lock.sql",
   "0268_hidden_draft_lets_go.sql",
   "0269_fixed_reading_approval.sql",
+  "0270_machine_heartbeat_memory.sql",
 ];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),

@@ -984,6 +984,8 @@ export const ROUTE_RULES = {
   "DELETE /api/sites/:siteId/machine-feeds/:id/signals/:signalId": machineFeeds,
   "POST /api/sites/:siteId/machine-feeds/:id/turn-on": machineFeeds,
   "POST /api/sites/:siteId/machine-feeds/:id/turn-off": machineFeeds,
+  "PUT /api/sites/:siteId/machine-feeds/:id/heartbeat": machineFeeds,
+  "GET /api/sites/:siteId/machine-feeds/:id/coverage": machineFeeds,
   "GET /api/sites/:siteId/machine-feeds/:id/events": machineFeeds,
   "GET /api/sites/:siteId/machine-feeds/:id/events/:eventId": machineFeeds,
   "GET /api/sites/:siteId/machine-feeds/:id/tests": machineFeeds,
@@ -991,6 +993,7 @@ export const ROUTE_RULES = {
   // A gateway's key alone sends here, and only to its own feed (`machine-ingest.ts`).
   "POST /api/sites/:siteId/machine-events/:feedId": read,
   "POST /api/sites/:siteId/machine-events/:feedId/test": read,
+  "POST /api/sites/:siteId/machine-events/:feedId/heartbeat": read,
   "GET /api/sites/:siteId/assets/:id/machine-signals": read,
   "GET /api/notifications": ownInbox,
   "GET /api/notifications/waiting": ownWaiting,
