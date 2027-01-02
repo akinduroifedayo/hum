@@ -260,6 +260,7 @@ async function difficult(name: string) {
     filters,
     matching: [everyWay, crewOnly, leadOnly].sort(),
     everyWay,
+    leadOnly,
     crewOnly,
     otherPriority,
     nobody,
@@ -500,4 +501,34 @@ it("ends with access lost between inspecting and clearing", async () => {
   });
   await setRole("Viewer");
   assert.deepEqual(await reply("Viewer", site, again), { state: "changed" });
+});
+
+it("answers from the actual Backlog drilldown and keeps it across turns", async () => {
+  const { site, otherPriority, everyWay, leadOnly } = await difficult(
+    "Example Drilldown",
+  );
+  const { all } = await manual("Viewer", site, {});
+  for (const [listed, expected] of [
+    [1, [otherPriority]],
+    ["missing", [everyWay, leadOnly]],
+  ] as const) {
+    const view = { ...openingBacklogView, presentation: "bars" as const, listed };
+    const scope = { ...scopeOf(), listed };
+    const first = await ask("Viewer", site, scope, inspect);
+    const shown = backlogReport(all, view).evidence.orders;
+    assert.deepEqual(ids(shown), [...expected].sort());
+    assert.deepEqual(ids(first.jobs.orders), ids(shown));
+    assert.equal(first.jobs.selection?.total, 6);
+
+    const followup = await reply("Viewer", site, {
+      scope,
+      access: first.ready.access,
+      questions: [inspect, "Which jobs are in backlog?"],
+    });
+    assert.equal(followup.state, "ready");
+    for (const answer of followup.answers) {
+      assert.equal(answer.kind, "jobs");
+      assert.deepEqual(ids(answer.orders), ids(shown));
+    }
+  }
 });
