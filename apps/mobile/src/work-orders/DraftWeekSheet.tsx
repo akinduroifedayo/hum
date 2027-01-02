@@ -4,12 +4,14 @@ import {
   draftImpact,
   isClock,
   liveShifts,
+  rejectedRowsView,
   type SiteCrew,
   type SitePerson,
   siteWorkers,
   spokenText,
   type WeekDraftContext,
   type WeekPm,
+  type WorkOrder,
 } from "@hum/session";
 import { phoneSizes, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
@@ -39,6 +41,7 @@ import {
   draftCopy,
   draftViewOf,
   editPreviewOf,
+  type LeftRowView,
   overloadsOf,
 } from "./draft-week.ts";
 import { unbroken } from "./model.ts";
@@ -89,6 +92,7 @@ export function DraftWeekSheet({
     draftPms,
   );
   const impact = draftImpact(state.proposal, ctx, state.flags);
+  const rejected = rejectedRowsView(state.rejected, ctx.orders);
   const flaggedRef = useRef<ViewInstance>(null);
   const scroller = useRef<ScrollViewInstance>(null);
   const reviewed = useRef(state.proposal);
@@ -285,6 +289,24 @@ export function DraftWeekSheet({
                     </View>
                   ))}
 
+                  {rejected ? (
+                    <>
+                      <SectionTitle title={rejected.title} />
+                      <Panel>
+                        {rejected.rows.map((r) => (
+                          <UnplacedRow
+                            key={r.row}
+                            order={r.order}
+                            title={r.title}
+                            icon="warning"
+                            reason={r.reason}
+                          />
+                        ))}
+                      </Panel>
+                      {rejected.more ? <Tag label={rejected.more} /> : null}
+                    </>
+                  ) : null}
+
                   <SectionTitle
                     title={t(
                       "mobile.work-orders.DraftWeekSheet.DraftWeekSheet",
@@ -323,40 +345,13 @@ export function DraftWeekSheet({
                       />
                       <Panel>
                         {view.left.map((l) => (
-                          <View
+                          <UnplacedRow
                             key={l.order.id}
-                            accessible
-                            accessibilityLabel={spokenText(
-                              [
-                                l.order.code,
-                                creditedWords(l.order.title, l.order.title_by),
-                                l.reason,
-                              ]
-                                .filter(Boolean)
-                                .join(", "),
-                            )}
-                            style={styles.row}
-                          >
-                            {l.order.code ? <Code code={l.order.code} /> : null}
-                            <HumText
-                              type="body"
-                              text={type.rowTitle}
-                              color={colors.textPrimary}
-                            >
-                              {l.order.title}
-                            </HumText>
-                            <WordsBy by={l.order.title_by} />
-                            {l.icon === "warning" ? (
-                              <StatusLine
-                                icon={l.icon}
-                                label={l.reason}
-                                color={colors.amberText}
-                                size="row"
-                              />
-                            ) : (
-                              <Tag icon={l.icon} label={l.reason} />
-                            )}
-                          </View>
+                            order={l.order}
+                            title={l.order.title}
+                            icon={l.icon}
+                            reason={l.reason}
+                          />
                         ))}
                       </Panel>
                     </>
@@ -386,6 +381,48 @@ function Code({ code }: { code: string }) {
     <HumText type="meta" text={type.rowMeta} mono color={colors.textSecondary}>
       {unbroken(code)}
     </HumText>
+  );
+}
+
+/** Work the draft doesn't place, or a row Hum couldn't use, with why. */
+function UnplacedRow({
+  order,
+  title,
+  icon,
+  reason,
+}: {
+  order: WorkOrder | null;
+  title: string;
+  icon: LeftRowView["icon"];
+  reason: string;
+}) {
+  const { colors, type } = useShell();
+  return (
+    <View
+      accessible
+      accessibilityLabel={spokenText(
+        [order?.code, creditedWords(title, order?.title_by), reason]
+          .filter(Boolean)
+          .join(", "),
+      )}
+      style={styles.row}
+    >
+      {order?.code ? <Code code={order.code} /> : null}
+      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+        {title}
+      </HumText>
+      <WordsBy by={order?.title_by} />
+      {icon === "warning" ? (
+        <StatusLine
+          icon={icon}
+          label={reason}
+          color={colors.amberText}
+          size="row"
+        />
+      ) : (
+        <Tag icon={icon} label={reason} />
+      )}
+    </View>
   );
 }
 

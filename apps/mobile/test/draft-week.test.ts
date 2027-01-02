@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   proposeWeekDraft,
+  type RejectedPlacements,
   type SiteCrew,
   type SiteShift,
   type WeekPm,
@@ -18,6 +19,7 @@ import {
   idleDraft,
   preparingLine,
 } from "../src/work-orders/draft-week.ts";
+import { parseDraft } from "../src/work-orders/week-api.ts";
 
 // Draft week on the phone (#175). Sample: Dallas Plant 02, week 50;
 // planner Priya Nair, lead Dana Reyes.
@@ -192,6 +194,97 @@ describe("asking Hum for a Draft week", () => {
     assert.deepEqual(draftReducer(failed, { type: "dismiss" }), idleDraft);
     assert.equal(hasDraftableWork([order({ status: "scheduled" })]), false);
     assert.equal(hasDraftableWork([FAN]), true);
+  });
+});
+
+describe("a draft with rows Hum couldn't use (#1799)", () => {
+  const rejected: RejectedPlacements = {
+    total: 2,
+    rows: [
+      { row: 1, work_order_id: FAN.id, reason: "outside_week" },
+      { row: 3, work_order_id: VALVE.id, reason: "unreadable" },
+    ],
+  };
+  const answered = {
+    proposal: { rows: proposal.rows, leftInBacklog: [], totals: [] },
+    held_pms: [],
+  };
+
+  it("reads the rejected rows, and an older server's answer without them", () => {
+    const placements = proposal.rows.map((r) => ({
+      work_order_id: r.order.id,
+      day: r.day,
+      shift_id: r.shift_id,
+      crew_id: r.crew_id,
+      reason: null,
+    }));
+    assert.deepEqual(
+      parseDraft({ ...answered, rejected_placements: rejected }),
+      { kind: "placements", placements, held: [], rejected },
+    );
+    assert.deepEqual(parseDraft(answered), {
+      kind: "placements",
+      placements,
+      held: [],
+      rejected: { total: 0, rows: [] },
+    });
+    assert.deepEqual(
+      parseDraft({
+        proposal: null,
+        reason: "all_rejected",
+        rejected_placements: rejected,
+      }),
+      { kind: "all_rejected", rejected },
+    );
+    assert.deepEqual(parseDraft({ proposal: null, reason: "unavailable" }), {
+      kind: "unavailable",
+    });
+  });
+
+  it("refuses an answer with a broken row instead of dropping the row", () => {
+    const rows = [...proposal.rows, { order: BELT, day: "Monday" }];
+    assert.throws(() => parseDraft({ ...answered, proposal: { rows } }));
+    assert.throws(() =>
+      parseDraft({ ...answered, rejected_placements: { total: 1 } }),
+    );
+  });
+
+  it("says the draft couldn't be used, never that there is nothing to draft", () => {
+    const refused = { type: "allRejected", rejected } as const;
+    const start = draftReducer(idleDraft, { type: "start" });
+    const state = draftReducer(start, refused);
+    assert.deepEqual(state, { kind: "rejected", rejected });
+    assert.deepEqual(draftReducer(idleDraft, refused), idleDraft);
+    assert.deepEqual(draftReducer(state, { type: "dismiss" }), idleDraft);
+  });
+
+  it("says why rejected work is still in the backlog, and confirms only the valid rows", () => {
+    const state = draftReducer(
+      { kind: "preparing" },
+      { type: "received", proposal, rejected },
+    );
+    assert.equal(state.kind, "open");
+    if (state.kind !== "open") return;
+    assert.deepEqual(
+      draftViewOf(state, { shifts: [day], crews, people }).left.map((l) => [
+        l.order.code,
+        l.icon,
+        l.reason,
+      ]),
+      [
+        ["WO-1003", "warning", "Placement not used · Day outside this week"],
+        [
+          "WO-1004",
+          "warning",
+          "Placement not used · Missing or unreadable details",
+        ],
+      ],
+    );
+    const plan = confirmPlanOf(state.proposal);
+    assert.deepEqual(
+      plan.kind === "send" && plan.placements.map((p) => p.work_order_id),
+      [BELT.id, PUMP.id],
+    );
   });
 });
 

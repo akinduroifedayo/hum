@@ -1,14 +1,17 @@
 import {
+  allRejectedText,
   creditedWords,
   draftImpact,
   isoWeekNumber,
   recoveryDraftContext,
   recoveryDraftOf,
   recoveryNeedsReason,
+  rejectedRowsView,
   type SiteCrew,
   type SiteShift,
   type WeekDraftContext,
   type WeekPm,
+  type WorkOrder,
   weekDaysOf,
 } from "@hum/session";
 import { Fragment, useEffect, useReducer, useRef, useState } from "react";
@@ -31,6 +34,7 @@ import {
   draftSheetOf,
   editorPreview,
   idleDraft,
+  type LeftView,
   shiftCrewChoices,
 } from "../week-draft-model.ts";
 import { shortDay } from "../week-model.ts";
@@ -98,7 +102,9 @@ export function useDraftWeek({
       if (res.value.reason === "ai_off") {
         onUnavailable();
         dispatch({ type: "close" });
-      } else dispatch({ type: "failed" });
+      } else if (res.value.reason === "all_rejected")
+        dispatch({ type: "allRejected", rejected: res.value.rejected });
+      else dispatch({ type: "failed" });
       return;
     }
     setRecovery(null);
@@ -106,6 +112,7 @@ export function useDraftWeek({
       type: "drafted",
       placements: res.value.placements,
       held: res.value.held_pms,
+      rejected: res.value.rejected,
       ctx: latest.current,
     });
   };
@@ -201,7 +208,7 @@ export function useDraftWeek({
   };
 }
 
-/** D1, nothing to draft and D5: the hairline Proposal row under the header. */
+/** D1, nothing to draft, D5 and a draft that couldn't be used: the hairline Proposal row under the header. */
 export function DraftWeekRow({
   state,
   weekStart,
@@ -243,11 +250,17 @@ export function DraftWeekRow({
         </button>
       </div>
     );
-  if (state.kind === "failed")
+  if (state.kind === "failed" || state.kind === "rejected")
     return (
       <div className="wk-proposal-row" role="alert">
-        <Badge color="redline">{words.draftFailed}</Badge>
-        <span className="wk-meta">{words.draftFailedBody}</span>
+        <Badge color="redline">
+          {state.kind === "failed" ? words.draftFailed : words.draftRejected}
+        </Badge>
+        <span className="wk-meta">
+          {state.kind === "failed"
+            ? words.draftFailedBody
+            : allRejectedText(state.rejected)}
+        </span>
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -540,6 +553,35 @@ function PlacementRow({
   );
 }
 
+/** Work the draft doesn't place, or a row Hum couldn't use, with why. */
+function UnplacedRow({
+  order,
+  title,
+  icon,
+  reason,
+}: {
+  order: WorkOrder | null;
+  title: string;
+  icon: LeftView["icon"];
+  reason: string;
+}) {
+  return (
+    <li className="wk-draft-row">
+      <div className="wk-change-title">
+        {order?.code ? <span className="hum-tag-id">{order.code}</span> : null}
+        <span className="wk-clamp-2" title={title}>
+          {title}
+        </span>
+      </div>
+      <WordsBy by={order?.title_by} />
+      <span className="wk-meta wk-left-reason">
+        <Icon id={icon} size={16} />
+        {reason}
+      </span>
+    </li>
+  );
+}
+
 /** D2–D3 and invalid rows: Hum's Proposal, edited in place, confirmed as a whole. */
 export function DraftWeekSheet({
   state,
@@ -567,6 +609,7 @@ export function DraftWeekSheet({
 }) {
   const sheet = draftSheetOf(state, ctx, people, pms);
   const impact = draftImpact(state.proposal, ctx, state.flags);
+  const rejected = rejectedRowsView(state.rejected, ctx.orders);
   const firstIssue = sheet.rows.find((v) => v.flag || v.invalid);
   const pmOf = (id: string) =>
     pms?.pms?.find((pm) => pm.work_order_id === id) ?? null;
@@ -613,7 +656,8 @@ export function DraftWeekSheet({
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
-        dispatch({ type: "keepEditing" });
+        // A held key is still one step.
+        if (!e.repeat) dispatch({ type: "keepEditing" });
       }}
     >
       <p
@@ -683,6 +727,7 @@ export function DraftWeekSheet({
         </>
       }
       onClose={askToClose}
+      holdOpen
       footer={footer}
     >
       {sheet.flagged > 0 ? (
@@ -765,6 +810,23 @@ export function DraftWeekSheet({
           </span>
         </label>
       ) : null}
+      {rejected ? (
+        <section className="wk-section">
+          <h3 className="wk-section-title">{rejected.title}</h3>
+          <ul className="wk-list">
+            {rejected.rows.map((r) => (
+              <UnplacedRow
+                key={r.row}
+                order={r.order}
+                title={r.title}
+                icon="warning"
+                reason={r.reason}
+              />
+            ))}
+          </ul>
+          {rejected.more ? <p className="wk-meta">{rejected.more}</p> : null}
+        </section>
+      ) : null}
       <section className="wk-section">
         <h3 className="wk-section-title">
           {words.placements(sheet.rows.length)}
@@ -798,21 +860,13 @@ export function DraftWeekSheet({
           </h3>
           <ul className="wk-list">
             {sheet.left.map((left) => (
-              <li key={left.order.id} className="wk-draft-row">
-                <div className="wk-change-title">
-                  {left.order.code ? (
-                    <span className="hum-tag-id">{left.order.code}</span>
-                  ) : null}
-                  <span className="wk-clamp-2" title={left.order.title}>
-                    {left.order.title}
-                  </span>
-                </div>
-                <WordsBy by={left.order.title_by} />
-                <span className="wk-meta wk-left-reason">
-                  <Icon id={left.icon} size={16} />
-                  {left.reason}
-                </span>
-              </li>
+              <UnplacedRow
+                key={left.order.id}
+                order={left.order}
+                title={left.order.title}
+                icon={left.icon}
+                reason={left.reason}
+              />
             ))}
           </ul>
         </section>
