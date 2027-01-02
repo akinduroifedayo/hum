@@ -2079,7 +2079,7 @@ it("starts Cost afresh at each site, with none of the last one's choices", async
         costReportApi: (_server: string, _token: string, site: string) => ({
           read: async (dates: string) => {
             asked.push(`${site}?${dates}`);
-            return { kind: "failed" };
+            return { kind: "unreachable" };
           },
         }),
         costStore,
