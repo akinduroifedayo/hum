@@ -14,6 +14,12 @@ import { freshDatabase } from "../src/testing.ts";
 
 const FIXES = "0265_temporary_fixes.sql";
 const WORK_TIME = "0267_work_under_way_lock.sql";
+// The rechecks of a finding (#1703) reached main after both.
+const RECHECKS = [
+  "0264_checklist_recheck.sql",
+  "0266_checklist_recheck_chronology.sql",
+  "0270_checklist_recheck_later_repair.sql",
+];
 const SETUP = "system:test-setup";
 
 async function plant(pool: pg.Pool) {
@@ -240,7 +246,10 @@ for (const [name, had] of [
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-fixes-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const file of fs.readdirSync(migrationsDir))
-      if (file < FIXES || (had as readonly string[]).includes(file))
+      if (
+        !RECHECKS.includes(file) &&
+        (file < FIXES || (had as readonly string[]).includes(file))
+      )
         fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
     const { pool, close } = await freshDatabase(dir);
     t.after(close);
@@ -269,7 +278,7 @@ for (const [name, had] of [
 
     assert.deepEqual(
       await migrate(pool),
-      had.length ? [FIXES] : [FIXES, WORK_TIME],
+      [...RECHECKS, FIXES, ...(had.length ? [] : [WORK_TIME])].sort(),
     );
     assert.deepEqual(await migrate(pool), []);
     assert.deepEqual(await held(), before);
