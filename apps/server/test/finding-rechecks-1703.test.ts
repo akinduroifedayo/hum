@@ -20,6 +20,7 @@ import {
   callHeaders,
   closeOutRuleAt,
   noCloseOutRequired,
+  noonZone,
   readyToSchedule,
   type SyncHarness,
   startSyncHarness,
@@ -35,6 +36,8 @@ let site: string;
 let otherSite: string;
 let skew = 0;
 let lines = 0;
+// A PM schedules by its site's own day, so the site keeps one day for the whole run.
+const ZONE = noonZone();
 const people = new Map<string, { id: string; token: string }>();
 
 // biome-ignore lint/suspicious/noExplicitAny: the helper exercises several HTTP response shapes
@@ -220,7 +223,7 @@ async function walked(high: { made_at?: string; recorded_at?: string } = {}) {
       location_id: line,
       title: `${name} weekly round`,
       interval_days: 7,
-      start_on: dayIn("UTC", new Date(Date.now() - 7 * 86_400_000)),
+      start_on: dayIn(ZONE, new Date(Date.now() - 7 * 86_400_000)),
       lead_days: 4,
       checkpoints: [
         {
@@ -357,7 +360,7 @@ const refusedAs = (res: { status: number; body: Answer }) => [
 
 before(async () => {
   h = await startSyncHarness({ now: () => Date.now() + skew });
-  site = (await h.createSite("Sample Works", [])).id;
+  site = (await h.createSite("Sample Works", [], [], ZONE)).id;
   otherSite = (await h.createSite("Sample Mill", [])).id;
   await noCloseOutRequired(h.appPool, site);
   for (const role of [
