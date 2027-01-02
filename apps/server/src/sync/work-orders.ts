@@ -280,7 +280,18 @@ export const WORK_ORDER_ADAPTERS = {
       },
     },
     inbox: {
-      recordSql: entryWorkOrderSql("repair_id", "work_order_id"),
+      // With the code of the job the fix was made on. Removed work is none
+      // anyone can open, as in `temporary-fixes.ts`.
+      recordSql: `(
+    SELECT shown.record || jsonb_build_object('temporary_fix_code', (
+      SELECT f.code FROM sync_change said
+      JOIN work_order f ON f.id::text = lower(said.payload -> 'fields' ->> 'work_order_id')
+      WHERE said.change_id = c.change_id AND f.site_id = c.site_id
+        AND f.undone_at IS NULL AND f.deleted_at IS NULL))
+    FROM (SELECT ${entryWorkOrderSql("repair_id", "work_order_id")} AS record) shown
+    JOIN work_order own ON own.id::text = shown.record ->> 'id'
+      AND own.undone_at IS NULL AND own.deleted_at IS NULL)`,
+      detailFields: ["temporary_fix_code"],
       workOrderOf: recordWorkOrder,
     },
   }),

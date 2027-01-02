@@ -673,20 +673,28 @@ function roundRefusal(
     : { error: "work_order_status_changed" };
 }
 
+/** A link and an answer speak of the repair, the others of the fix's own work order. */
+const isOfRepair = (kind: unknown) => kind === "link" || kind === "answer";
+
 /** The work order a statement is late by: where the work it speaks of was done. */
 export function temporaryFixJudgedBy(
   command: TemporaryFixCommand,
 ): string | null {
-  switch (command.kind) {
-    case "mark":
-      return command.fix.work_order_id;
-    case "link":
-    case "answer":
-      return command.repair_id;
-    // Said about a fix at any time, whatever became of its work order.
-    case "resolve":
-      return null;
-  }
+  // A resolution is said at any time, whatever became of its work order.
+  return command.kind === "resolve"
+    ? null
+    : temporaryFixShownOn({ ...command, ...command.fix });
+}
+
+/**
+ * The work order a late entry shows on, from the fields that were sent: the
+ * one it was judged by, or for a resolution the one its fix was made on.
+ */
+export function temporaryFixShownOn(
+  fields: Record<string, unknown>,
+): string | null {
+  const id = isOfRepair(fields.kind) ? fields.repair_id : fields.work_order_id;
+  return typeof id === "string" ? id.toLowerCase() : null;
 }
 
 /**

@@ -1428,6 +1428,50 @@ describe("late evidence on work a person can't open (#1726)", () => {
     assert.equal(shown.record.work_order_id, repaired.work_order_id);
     assert.equal(shown.record.state, "closed");
   });
+
+  it("gives a reviewer the code of the job the fix was made on, while it can be opened", async () => {
+    const { fix, repair } = await unanswered();
+    const review = late(await phone("Luis", answer(fix, repair)));
+    const shown = async () =>
+      (
+        await p.api("Priya", "GET", `/api/sites/${p.site}/conflicts`)
+      ).review.find((r: { row: { id: string } }) => r.row.id === review);
+    const { code } = (
+      await p.h.pool.query("SELECT code FROM work_order WHERE id = $1", [
+        fix.work_order_id,
+      ])
+    ).rows[0];
+    const open = await shown();
+    assert.equal(open.record.work_order_id, repair);
+    assert.equal(open.record.current_fields.temporary_fix_code, code);
+    const removed = (order: string, at: string) =>
+      p.directly(
+        "work_order",
+        `UPDATE work_order SET deleted_at = ${at} WHERE id = $1`,
+        [order],
+      );
+    for (const [away, back] of [
+      [() => hide(fix.work_order_id), () => hide(fix.work_order_id, p.site)],
+      [
+        () => removed(fix.work_order_id, "now()"),
+        () => removed(fix.work_order_id, "NULL"),
+      ],
+    ] as const) {
+      await away();
+      const gone = await shown();
+      assert.equal(gone.record.current_fields.temporary_fix_code, null);
+      assert.ok(!JSON.stringify(gone.record).includes(code));
+      await back();
+    }
+    for (const [away, back] of [
+      [() => hide(repair), () => hide(repair, p.site)],
+      [() => removed(repair, "now()"), () => removed(repair, "NULL")],
+    ] as const) {
+      await away();
+      assert.equal((await shown()).record, null);
+      await back();
+    }
+  });
 });
 
 it("a member of both sites can't report across them (#1726)", async () => {

@@ -10,6 +10,7 @@ import {
   type TemporaryFixRecord,
   temporaryFixes,
   temporaryFixJudgedBy,
+  temporaryFixShownOn,
   temporaryFixWaitsOn,
   type WorkOrderStatus,
   wasNowOf,
@@ -337,17 +338,82 @@ describe("what a phone sends (#1726)", () => {
 
   it("reads to its reviewer as what was said", () => {
     const shown = (fields: Record<string, string>) =>
-      wasNowOf({
-        table_name: "temporary_fix_record",
-        fields,
-      } as unknown as Parameters<typeof wasNowOf>[0]).map((r) => r.now);
-    assert.deepEqual(shown({ kind: "mark" }), ["This fix was temporary"]);
+      wasNowOf(
+        {
+          table_name: "temporary_fix_record",
+          fields,
+        } as unknown as Parameters<typeof wasNowOf>[0],
+        "WO-101",
+      ).map((r) => r.now);
+    assert.deepEqual(shown({ kind: "mark" }), [
+      "This fix was temporary",
+      "WO-101",
+    ]);
     assert.deepEqual(shown({ kind: "answer", answer: "no" }), [
       "This work didn’t resolve it",
+      "WO-101",
     ]);
     assert.deepEqual(shown({ kind: "resolve", reason: "New pipe" }), [
       "Resolved elsewhere",
+      "WO-101",
       "New pipe",
     ]);
+  });
+});
+
+describe("a late entry about a temporary fix, in the review queue (#1726)", () => {
+  const fields = (over: object = {}) => ({
+    work_order_id: PIPE,
+    round: 0,
+    kind: "answer",
+    repair_id: REPAIR,
+    repair_round: 0,
+    answer: "yes",
+    replaces: [],
+    ...over,
+  });
+  const rows = (over: object, code?: string | null) =>
+    wasNowOf(
+      {
+        table_name: "temporary_fix_record",
+        op: "create",
+        fields: fields(over),
+        late_was: null,
+      },
+      code,
+    ).map(({ field, now }) => [field, now]);
+
+  it("names the job the fix was made on, and the round once it was reopened", () => {
+    const yes = ["Temporary fix", "This work resolved it"];
+    assert.deepEqual(rows({}, "WO-101"), [yes, ["Fix made on", "WO-101"]]);
+    assert.deepEqual(rows({}, "WO-102"), [yes, ["Fix made on", "WO-102"]]);
+    assert.deepEqual(rows({ round: 1 }, "WO-101"), [
+      yes,
+      ["Fix made on", "WO-101, after it was reopened"],
+    ]);
+    assert.deepEqual(rows({ round: 2, repair_round: 1 }, "WO-101"), [
+      yes,
+      ["Fix made on", "WO-101, after it was reopened 2 times"],
+      ["This work", "After it was reopened"],
+    ]);
+  });
+
+  it("says a job the reader can't open isn't available, without its id", () => {
+    for (const code of [null, undefined])
+      assert.deepEqual(rows({ round: 1 }, code)[1], [
+        "Fix made on",
+        "A work order that isn’t available here",
+      ]);
+  });
+
+  it("belongs to the job Hum judged it by, and a resolution to the fix's own", () => {
+    for (const [kind, id] of [
+      ["mark", PIPE],
+      ["link", REPAIR],
+      ["answer", REPAIR],
+      ["resolve", PIPE],
+    ] as const)
+      assert.equal(temporaryFixShownOn(fields({ kind })), id);
+    assert.equal(temporaryFixShownOn({ kind: "answer" }), null);
   });
 });

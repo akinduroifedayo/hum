@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { describe, it } from "node:test";
 import { type ReviewRow, wasNowOf } from "@hum/session";
 import type { ConflictsView } from "../src/conflicts-api.ts";
 import {
   acceptLabel,
+  comparisonOf,
   decisionChange,
   decisionRefusalText,
   isLateCheckpoint,
@@ -522,5 +524,117 @@ describe("a route's late checkpoint in the review queue (#522)", () => {
       table: "work_order",
       id: ORDER,
     });
+  });
+});
+
+describe("late evidence about a temporary fix in the review queue (#1726)", () => {
+  const FIX = "3d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+  const REPAIR = "4d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+  const late = (
+    kind: "mark" | "link" | "answer" | "resolve",
+    {
+      held = true,
+      code = "WO-101",
+      round = 0,
+    }: { held?: boolean; code?: string | null; round?: number } = {},
+  ) => {
+    const onRepair = kind === "link" || kind === "answer";
+    const [item] = reviewQueueOf(
+      view(
+        [
+          {
+            entry: detail(`t-${kind}`, {
+              table_name: "temporary_fix_record",
+              record_id: "5d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+              op: "create",
+              late_reason: "closed",
+              late_was: null,
+              fields: {
+                kind,
+                work_order_id: FIX,
+                round,
+                ...(onRepair && { repair_id: REPAIR }),
+                ...(kind === "answer" && { repair_round: 0, answer: "yes" }),
+                ...(kind === "resolve" && { reason: "Line replaced" }),
+              },
+            }),
+            record: held
+              ? {
+                  code: onRepair ? "WO-202" : "WO-101",
+                  name: onRepair ? "Replace pipe" : "Clamp pipe",
+                  state: "closed",
+                  version: 0,
+                  work_order_id: onRepair ? REPAIR : FIX,
+                  current_fields: { temporary_fix_code: code },
+                }
+              : null,
+          },
+        ],
+        true,
+      ),
+      "any",
+      "any",
+    ).items;
+    assert.ok(item);
+    return item;
+  };
+  const rows = (item: ReturnType<typeof late>) =>
+    comparisonOf(item).map(({ field, now }) => `${field}: ${now}`);
+
+  it("opens the work order Hum judged it by, never the statement", () => {
+    for (const [kind, id] of [
+      ["mark", FIX],
+      ["link", REPAIR],
+      ["answer", REPAIR],
+      ["resolve", FIX],
+    ] as const) {
+      assert.deepEqual(openTarget(late(kind)), { table: "work_order", id });
+      assert.equal(openTarget(late(kind, { held: false })), null, kind);
+      assert.equal(
+        acceptLabel(late(kind)),
+        "Accept & attach (status unchanged)",
+      );
+    }
+    // The shell opens that as a work order, and not on the Assets page.
+    const shell = fs.readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      shell,
+      /openConflictRecord = [^{]*\{\s+if \(table === "work_order" [^{]*\{\s+openTarget\(\{ kind: table, id \}\);\s+return;/,
+    );
+  });
+
+  it("tells two fixes on one repair, and two rounds of one fix, apart", () => {
+    const yes = "Temporary fix: This work resolved it";
+    assert.deepEqual(rows(late("answer")), [yes, "Fix made on: WO-101"]);
+    assert.deepEqual(rows(late("answer", { code: "WO-102" })), [
+      yes,
+      "Fix made on: WO-102",
+    ]);
+    assert.deepEqual(rows(late("answer", { round: 1 })), [
+      yes,
+      "Fix made on: WO-101, after it was reopened",
+    ]);
+    for (const hidden of [
+      late("answer", { code: null }),
+      late("answer", { held: false }),
+    ])
+      assert.deepEqual(rows(hidden), [
+        yes,
+        "Fix made on: A work order that isn’t available here",
+      ]);
+  });
+
+  it("shows on its work order's page in the same words", () => {
+    const { entry, record } = late("answer", { code: "WO-102" });
+    const item = { entry: { detail: true as const, ...entry }, record };
+    const shown = (id: string) =>
+      lateOf(view([item], true), PIA, "work_order", id)?.cards[0]?.rows.map(
+        ({ now }) => now,
+      );
+    assert.deepEqual(shown(REPAIR), ["This work resolved it", "WO-102"]);
+    assert.equal(shown(FIX), undefined);
   });
 });
