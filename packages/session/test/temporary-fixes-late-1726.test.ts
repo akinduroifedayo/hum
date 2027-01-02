@@ -135,13 +135,16 @@ describe("what a waiting statement does (#1726)", () => {
       temporaryFixWaitsOn(command, {
         records: kept.map(keep),
         waiting: waits(...waiting),
-      })?.command.kind;
-    assert.equal(on(link, [], [mark(pipe)]), "mark");
-    assert.equal(on(link, [mark(pipe)], [mark(pipe)]), undefined);
-    assert.equal(on(answer("yes"), [mark(pipe)], [link]), "link");
-    assert.equal(on(answer("yes"), [], [mark(pipe), link]), "mark");
-    assert.equal(on(answer("yes"), [mark(pipe)], []), undefined);
-    assert.equal(on(mark(pipe), [], [mark(pipe)]), undefined);
+      }).map((w) => w.command.kind);
+    assert.deepEqual(on(link, [], [mark(pipe)]), ["mark"]);
+    assert.deepEqual(on(link, [mark(pipe)], [mark(pipe)]), []);
+    assert.deepEqual(on(answer("yes"), [mark(pipe)], [link]), ["link"]);
+    assert.deepEqual(on(answer("yes"), [], [link, mark(pipe)]), [
+      "mark",
+      "link",
+    ]);
+    assert.deepEqual(on(answer("yes"), [mark(pipe)], []), []);
+    assert.deepEqual(on(mark(pipe), [], [mark(pipe)]), []);
   });
 });
 

@@ -124,13 +124,15 @@ const WAITING = `sync_conflict c JOIN sync_change ch ON ch.change_id = c.change_
  * The records and events behind the fixes made on or linked to one work order,
  * or every fix at the site, read in one statement so they fit together. `open`
  * names the work orders among them that this person can open now, and `here`
- * those of them at this site: a record can name a repair that isn't.
+ * those of them at this site: a record can name a repair that isn't. `naming`
+ * are work orders whose events to read too, when no record links them yet.
  */
 async function evidenceOf(
   db: Db,
   personId: string,
   siteId: string,
   workOrderId: string | null,
+  naming: readonly string[] = [],
 ): Promise<
   TemporaryFixEvidence & {
     waiting: readonly WaitingTemporaryFix[];
@@ -138,6 +140,7 @@ async function evidenceOf(
     here: ReadonlySet<string>;
   }
 > {
+  const params = [personId, siteId, ...(workOrderId ? [workOrderId] : [])];
   // i18n-ignore: SQL
   const jobs = workOrderId
     ? `SELECT $3::uuid AS id UNION
@@ -158,6 +161,7 @@ async function evidenceOf(
     `WITH job AS (${jobs}),
      named AS (
        SELECT id FROM job UNION
+       SELECT unnest($${params.length + 1}::uuid[]) UNION
        SELECT repair_id FROM ${TABLE}
        WHERE work_order_id IN (SELECT id FROM job) AND repair_id IS NOT NULL),
      live AS (
@@ -178,7 +182,7 @@ async function evidenceOf(
           AND lower(ch.payload -> 'fields' ->> 'work_order_id') IN (SELECT id::text FROM live)) AS waiting,
        ARRAY(SELECT id::text FROM live WHERE open) AS open,
        ARRAY(SELECT id::text FROM live WHERE open AND site_id = $2) AS here`,
-    [personId, siteId, ...(workOrderId ? [workOrderId] : [])],
+    [...params, naming],
   );
   const found = rows[0];
   if (!found) throw new Error("temporary fix evidence did not read");
@@ -359,7 +363,8 @@ export type TemporaryFixArrival =
  *
  * - it speaks of a round that ended and was followed by another: the work
  *   order is open again, and its finish then is no longer being written;
- * - it rests on a mark or a link that itself waits for review.
+ * - it rests on a mark or a link that itself waits for review, and nothing
+ *   else is wrong with it: it is judged as if those were accepted.
  *
  * One nobody could ever accept is refused here, so it isn't left to wait.
  */
@@ -385,9 +390,20 @@ export async function arrivalOf(
     tx.actor,
     siteId,
     command.fix.work_order_id,
+    ordersIn(command),
   );
+  const waits = temporaryFixWaitsOn(command, evidence);
   const decision = decideTemporaryFix(command, {
     ...evidence,
+    records: [
+      ...evidence.records,
+      ...waits.map(({ command: said, said_by }) => ({
+        ...said,
+        site_id: siteId,
+        by: said_by?.id ?? "",
+        by_name: said_by?.name ?? "",
+      })),
+    ],
     person: { id: tx.actor, name: "" },
     site_id: siteId,
     now: new Date(now()).toISOString(),
@@ -395,10 +411,9 @@ export async function arrivalOf(
     receipt: null,
     late: true,
   });
-  if ("error" in decision) {
-    const waits = temporaryFixWaitsOn(command, evidence);
-    if (!waits) return decision;
-    const rests = await entryOf(tx.client, siteId, waits.command.id);
+  if ("error" in decision) return decision;
+  if (waits[0]) {
+    const rests = await entryOf(tx.client, siteId, waits[0].command.id);
     if (!rests) throw new Error("waiting temporary fix has no entry");
     return { arrived: "late", reason: rests.late_reason, at: rests.late_at };
   }
@@ -411,7 +426,6 @@ export async function arrivalOf(
         ? command.repair_round
         : null;
   if (judged === null || round === null) return { arrived: "new" };
-  // A link still to be made isn't in the evidence, but then it has no round.
   const { round: current, finished } = roundOf(judged, evidence.events);
   return round < current
     ? {

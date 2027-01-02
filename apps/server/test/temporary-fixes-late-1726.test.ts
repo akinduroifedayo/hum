@@ -31,6 +31,17 @@ before(async () => {
 });
 after(() => p?.h.close());
 
+/** A job as its form sends it, approved and not started. */
+const NEW_JOB = {
+  asset_id: null,
+  title: "Replace pipe later",
+  work_type: "corrective",
+  sub_type_id: null,
+  description: null,
+  estimated_hours: null,
+  urgency: "normal",
+};
+
 const devices = new Map<string, string>();
 const deviceOf = (who: string) => {
   const id = devices.get(who) ?? randomUUID();
@@ -434,6 +445,130 @@ describe("what is late (#1726)", () => {
     for (const review of waiting.slice(1)) await accepted(review);
     assert.equal((await p.stored(order)).records.length, 4);
     assert.deepEqual(await stateOf(fix), [false, []]);
+  });
+
+  it("only for the mark or link still missing: anything else wrong is refused at once, as it is once they are kept", async () => {
+    const repair = await p.job("Luis", "Replace pipe");
+    // A job no one has started, and one whose second round is under way.
+    const planned = (
+      await p.api("Paul", "POST", `/api/sites/${p.site}/work-orders`, {
+        ...NEW_JOB,
+        location_id: (
+          await p.api("Paul", "GET", `/api/work-orders/${repair}`)
+        ).work_order.location_id,
+      })
+    ).work_order.id as string;
+    const again = await p.job("Luis", "Replace pipe twice");
+    await p.complete(again, "Luis");
+    await p.back(again);
+    const repairs = [repair, planned, again];
+    const fixWith = async (send: (c: TemporaryFixCommand) => unknown) => {
+      const order = await p.job();
+      const fix = { work_order_id: order, round: 0 };
+      if (send === waits) {
+        await p.complete(order, "Dana");
+        await p.close(order);
+      }
+      await send(mark(fix));
+      for (const id of repairs) await send(link(fix, id));
+      return fix;
+    };
+    const keeps = async (c: TemporaryFixCommand) =>
+      kept(await p.send(c.kind === "mark" ? "Dana" : "Paul", c));
+    const waits = async (c: TemporaryFixCommand) =>
+      late(await phone(c.kind === "mark" ? "Dana" : "Paul", c));
+    const fixes = [await fixWith(keeps), await fixWith(waits)];
+    const unlinked = await p.job("Luis", "Replace valve");
+
+    for (const [what, who, say, reason, detail] of [
+      [
+        "a blank reason",
+        "Priya",
+        (f) => resolve(f, { reason: "  " }),
+        "invalid",
+        "reason_invalid",
+      ],
+      [
+        "a long reason",
+        "Priya",
+        (f) => resolve(f, { reason: "x".repeat(5000) }),
+        "invalid",
+        "reason_invalid",
+      ],
+      ["a resolution by role", "Dana", (f) => resolve(f), "not_allowed"],
+      [
+        "a link to itself",
+        "Paul",
+        (f) => link(f, f.work_order_id),
+        "invalid",
+        "temporary_fix_repair_unlinkable",
+      ],
+      [
+        "a repair that isn't there",
+        "Paul",
+        (f) => link(f, randomUUID()),
+        "unknown_record",
+      ],
+      ["a link by role", "Vera", (f) => link(f, unlinked), "not_allowed"],
+      [
+        "a repair not linked",
+        "Luis",
+        (f) => answer(f, unlinked),
+        "invalid",
+        "temporary_fix_not_linked",
+      ],
+      [
+        "a round to come",
+        "Luis",
+        (f) => answer(f, repair, { repair_round: 1 }),
+        "invalid",
+        "work_order_status_changed",
+      ],
+      [
+        "a repair not started",
+        "Priya",
+        (f) => answer(f, planned),
+        "invalid",
+        "work_order_status_changed",
+      ],
+      [
+        "someone else's repair",
+        "Dana",
+        (f) => answer(f, repair),
+        "invalid",
+        "work_order_not_assigned",
+      ],
+      [
+        "a mark for a round to come",
+        "Dana",
+        (f) => mark({ ...f, round: 1 }),
+        "invalid",
+        "work_order_status_changed",
+      ],
+    ] as [
+      string,
+      string,
+      (fix: FixRef) => TemporaryFixCommand,
+      string,
+      string?,
+    ][])
+      for (const [n, fix] of fixes.entries()) {
+        const said = say(fix);
+        const receipt = await phone(who, said);
+        const why = `${what}, ${n ? "waiting" : "kept"}: ${JSON.stringify(receipt)}`;
+        assert.equal(receipt.outcome, "refused", why);
+        if (receipt.outcome !== "refused") continue;
+        assert.equal(receipt.reason, reason, why);
+        if (detail) assert.equal(receipt.detail, detail, why);
+        assert.equal(await entriesFor(said.id), 0, why);
+      }
+
+    // What only the waiting mark and link hold back does wait, in its round.
+    const [, waiting] = fixes as [FixRef, FixRef];
+    late(await phone("Luis", answer(waiting, repair)));
+    late(await phone("Luis", answer(waiting, again, { repair_round: 1 })));
+    late(await phone("Luis", answer(waiting, again)));
+    late(await phone("Priya", resolve(waiting)));
   });
 
   it("a link to a repair Closed meanwhile, which counts once accepted", async () => {

@@ -690,14 +690,15 @@ export function temporaryFixJudgedBy(
 }
 
 /**
- * The waiting mark or link this statement rests on, when Hum has no record of
- * it: until that one is accepted there is nothing to add this one to.
+ * The waiting mark and link this statement rests on, when Hum has no record of
+ * them, in the order they must be accepted. Until then there is nothing to add
+ * this one to.
  */
 export function temporaryFixWaitsOn(
   command: TemporaryFixCommand,
   { records, waiting = [] }: Omit<TemporaryFixEvidence, "events">,
-): WaitingTemporaryFix | null {
-  if (command.kind === "mark") return null;
+): WaitingTemporaryFix[] {
+  if (command.kind === "mark") return [];
   const isMark = (c: TemporaryFixCommand) =>
     c.kind === "mark" && sameFix(c.fix, command.fix);
   const isLink = (c: TemporaryFixCommand) =>
@@ -705,12 +706,9 @@ export function temporaryFixWaitsOn(
     c.kind === "link" &&
     sameFix(c.fix, command.fix) &&
     c.repair_id === command.repair_id;
-  for (const needed of command.kind === "answer" ? [isMark, isLink] : [isMark])
-    if (!records.some(needed)) {
-      const waits = waiting.find((w) => needed(w.command));
-      if (waits) return waits;
-    }
-  return null;
+  return [isMark, isLink].flatMap((needed) =>
+    records.some(needed) ? [] : (waiting.find((w) => needed(w.command)) ?? []),
+  );
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
