@@ -74,7 +74,7 @@ export class HoldPlace extends Component<Props> {
       if (document.activeElement !== result) return stop();
       const action = this.props.action.current;
       if (action && inView(action, pane)) return;
-      const top = pane === document.scrollingElement ? 0 : topOf(pane);
+      const top = viewTop(pane);
       const box = result.getBoundingClientRect();
       if (box.top < top + 4 || box.bottom > top + pane.clientHeight - 4)
         result.scrollIntoView({ block: "nearest" });
@@ -131,10 +131,22 @@ export class HoldPlace extends Component<Props> {
       if (now) pane.scrollTop += topOf(now) - was.check;
       // The result shows in the update after the one that closes the proposal.
       else this.owed = { ...was, scroll: pane.scrollTop };
-    }
-    // Nobody can press an action that was off screen and still is.
-    else if (was.actionSeen || was.check !== undefined || inView(button, pane))
+    } else if (was.actionSeen || was.check !== undefined) {
       this.hold(button, was);
+    } else if (inView(button, pane)) {
+      // The comparison closed below the guest's reading position. Leave
+      // enough room to keep Save out of a second tap, without scrolling
+      // back to put it at its old offscreen position. The shorter page
+      // may already have clamped the scroll at its new end.
+      const region = this.props.region.current;
+      const bottom = viewTop(pane) + pane.clientHeight;
+      if (region && was.action >= bottom) {
+        const at = topOf(button) + pane.scrollTop - was.scroll;
+        if (at < bottom)
+          reserve(region, region.offsetHeight + Math.ceil(bottom - at));
+        if (pane.scrollTop !== was.scroll) pane.scrollTop = was.scroll;
+      }
+    }
     giveBack(button.parentElement, was);
   }
 
@@ -212,9 +224,12 @@ const spot = ({ check, result, shown }: Props) =>
   document.getElementById?.(check) ??
   (shown ? document.getElementById?.(result) : null);
 
+function viewTop(pane: Element): number {
+  return pane === document.scrollingElement ? 0 : topOf(pane);
+}
+
 function inView(element: Element, pane: Element): boolean {
-  const top =
-    pane === document.scrollingElement ? 0 : pane.getBoundingClientRect().top;
+  const top = viewTop(pane);
   const box = element.getBoundingClientRect();
   return box.bottom > top && box.top < top + pane.clientHeight;
 }

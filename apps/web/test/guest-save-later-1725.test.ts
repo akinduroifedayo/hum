@@ -8398,8 +8398,11 @@ describe("guest recovery across visits", () => {
               result?.props["data-near"],
               before < view ? true : undefined,
             );
-            if (!reconnect || before < view) assert.equal(actions(), before);
-            else assert.equal(pane.scrollTop, scrollBefore);
+            if (before < view) assert.equal(actions(), before);
+            else {
+              assert.equal(pane.scrollTop, scrollBefore);
+              assert.ok(actions() >= view, "no action under a second tap");
+            }
             assert.equal(supplied.length, sent);
             // A later press on Complete still works at once.
             assert.equal(guest.control(words.complete).disabled, false);
@@ -8686,6 +8689,41 @@ describe("guest recovery across visits", () => {
         assert.equal(p.row.style.paddingBottom, "");
         assert.equal(p.reserved(), 0);
       });
+
+      for (const reached of [true, false])
+        it(`keeps the reading position and Save for later out of a second tap on reconnect, reached=${reached}`, () => {
+          const p = page({
+            check: 2127,
+            action: 2200,
+            scroll: 1280,
+            length: 2357,
+          });
+          const bottom = VIEW.top + VIEW.height;
+          assert.equal(p.action(), bottom + 220);
+          assert.ok(p.check() > bottom);
+          const reading = p.at.scroll;
+          p.step(() => {
+            // A committed save closes the comparison before its result mounts.
+            if (reached) {
+              grow(p, -489)();
+              p.at.length -= 52;
+              p.scrollTo(reading); // The browser clamps at the new end.
+            }
+            p.at.check = null;
+          });
+          assert.equal(p.at.scroll, reading);
+          assert.ok(p.action() >= bottom);
+          p.step(() => {}, { shown: true });
+          assert.equal(p.at.scroll, reading);
+          assert.ok(p.action() >= bottom);
+          if (!reached) assert.equal(p.reserved(), 0);
+          // Scrolling down deliberately still brings Save into reach.
+          p.scrollTo(p.pane.scrollHeight);
+          const afterScroll = p.action();
+          assert.ok(afterScroll < bottom);
+          p.step(() => {}, { holding: false });
+          assert.equal(p.action(), afterScroll);
+        });
 
       it("adds to the space it already made at the page's end", () => {
         const p = page({
