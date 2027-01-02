@@ -55,6 +55,9 @@ function has(text, ...parts) {
     assert.ok(text.includes(part), `"${part}" is missing from:\n${text}`);
 }
 
+const EXPECTED_OPERATIONS = 677;
+const NEXT_OPERATION = `OP-${EXPECTED_OPERATIONS + 1}`;
+
 const STATUS = "propose_work_order_status";
 const ORDER = "/api/work-orders/:id";
 const PMS = "/api/sites/:siteId/pms";
@@ -70,7 +73,7 @@ const newRouteRow = {
   method: "POST",
   "registered path": newRoute.path,
   "permission rule expression": newRoute.code,
-  "operation IDs": "OP-675",
+  "operation IDs": NEXT_OPERATION,
   "agent policy": "not_yet",
   "target paths in ID order": "Propose",
   behavior: "untested",
@@ -79,7 +82,7 @@ const newRouteRow = {
     "web unverified | ios excluded: pumps are set up on the web | android excluded: pumps are set up on the web",
 };
 const newOperation = {
-  operation: "OP-675",
+  operation: NEXT_OPERATION,
   "target path": "Propose",
   task: "add pump",
   basis: "route",
@@ -94,22 +97,22 @@ test("the inventory matches the code, entry for entry", () => {
   assert.deepEqual(
     { ...counts, controls: undefined, unknown: undefined },
     {
-      operations: 674,
+      operations: EXPECTED_OPERATIONS,
       baseline: 670,
       basis: {
-        route: 575,
+        route: 578,
         "client or sync": 28,
         "derived or manual": 31,
         "target only": 40,
       },
-      behavior: { untested: 674 },
-      routes: 636,
+      behavior: { untested: EXPECTED_OPERATIONS },
+      routes: 638,
       routesExcluded: 23,
-      agents: { read: 167, person_only: 239, not_yet: 201, write_allowed: 29 },
+      agents: { read: 167, person_only: 241, not_yet: 201, write_allowed: 29 },
       sync: 76,
       syncTables: 27,
       clientRows: 85,
-      tools: 164,
+      tools: 165,
       moves: 10,
       unreconciled: { web: 865, mobile: 617 },
       controls: undefined,
@@ -127,7 +130,7 @@ test("the command passes with no AI key, database or network setting", () => {
   assert.equal(run.status, 0, run.stderr);
   has(
     run.stdout,
-    "674 operations (670 baseline)",
+    `${EXPECTED_OPERATIONS} operations (670 baseline)`,
     "No behavior is checked here",
   );
 });
@@ -543,11 +546,15 @@ test("every baseline ID stays, exactly once", () => {
 
   const moved = said(
     edit("register", (rows) => {
-      rows[at(rows, "OP-300")].operation = "OP-675";
+      rows[at(rows, "OP-300")].operation = NEXT_OPERATION;
     }),
     sources,
   ).join("\n");
-  has(moved, "operation OP-300 is gone or was renumbered", "OP-675 is new");
+  has(
+    moved,
+    "operation OP-300 is gone or was renumbered",
+    `${NEXT_OPERATION} is new`,
+  );
 });
 
 test("a baseline operation keeps its meaning", () => {
@@ -586,7 +593,7 @@ test("an operation can't be marked as passed", () => {
     sources,
   );
   assert.deepEqual(pending.problems, []);
-  assert.equal(pending.counts.operations, 674);
+  assert.equal(pending.counts.operations, EXPECTED_OPERATIONS);
 });
 
 test("a new operation with a complete mapping passes and keeps the baseline", () => {
@@ -596,7 +603,7 @@ test("a new operation with a complete mapping passes and keeps the baseline", ()
   };
   const { problems, counts } = checkCoverage(both, withRoute);
   assert.deepEqual(problems.map(say), []);
-  assert.equal(counts.operations, 675);
+  assert.equal(counts.operations, EXPECTED_OPERATIONS + 1);
   assert.equal(counts.baseline, 670);
 });
 
@@ -610,7 +617,7 @@ test("a new operation can't leave a platform unknown", () => {
   };
   has(
     only(both, withRoute),
-    "operation OP-675 is new and its mapping isn't settled",
+    `operation ${NEXT_OPERATION} is new and its mapping isn't settled`,
     "platform: ios is unknown",
     "platform: android is unknown",
   );
@@ -632,7 +639,7 @@ test("a new operation nobody has built a screen for stays pending, not excluded"
     assert.equal(counts.unknown[platform], before[platform] + 1);
 
   const unsettled = [
-    "operation OP-675 is new and its mapping isn't settled",
+    `operation ${NEXT_OPERATION} is new and its mapping isn't settled`,
     "platform: web is unknown",
   ];
   has(
@@ -646,7 +653,7 @@ test("a new operation nobody has built a screen for stays pending, not excluded"
     surface: "web",
     "source or table": "pumps/Pump.tsx",
     action: "add pump",
-    "operation IDs": "OP-675",
+    "operation IDs": NEXT_OPERATION,
     controls: "Pump",
     gestures: "Pump:onClick",
     roles: "buildPms",

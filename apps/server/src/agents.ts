@@ -85,6 +85,7 @@ import { settleOff } from "./restore-off.ts";
 export interface AgentCaller {
   agentId: string;
   keyId: string;
+  fixedReadingOnly?: boolean;
   /**
    * Read-only when the call came in (#573), for the key check's answer to a
    * write outside the first set. A first-set write reads it again under lock.
@@ -451,10 +452,11 @@ async function switchReadOnly(
   });
 }
 
-async function createKey(
+export async function createKey(
   tx: ActorTx,
   organisationId: string,
   agentId: string,
+  fixedReadingOnly = false,
 ): Promise<IssuedAgentKey> {
   const { key, hash, lastFour } = newKey();
   const row = await createRecord<RecordFields>(tx, "agent_key", {
@@ -462,6 +464,7 @@ async function createKey(
     agent_id: agentId,
     key_hash: hash,
     last_four: lastFour,
+    fixed_reading_only: fixedReadingOnly,
   });
   await emitEvent(tx, {
     kind: "agent_key_issued",
@@ -521,6 +524,7 @@ export function createAgentsService({
           retry_after: number;
           read_only: boolean;
           person_ended: boolean;
+          fixed_reading_only: boolean;
         }>(
           `WITH now AS (SELECT clock_timestamp() AS at)
            UPDATE agent_key k SET
@@ -536,7 +540,7 @@ export function createAgentsService({
            WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND k.deleted_at IS NULL
              AND p.id = k.agent_id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
              AND ag.id = k.agent_id
-           RETURNING k.id, k.agent_id, k.window_calls AS calls,
+           RETURNING k.id, k.agent_id, k.fixed_reading_only, k.window_calls AS calls,
              ag.read_only_at IS NOT NULL AS read_only,
              f.access_ended_at IS NOT NULL AS person_ended,
              greatest(1, ceil(extract(epoch FROM
@@ -553,6 +557,7 @@ export function createAgentsService({
               agentId: used.agent_id,
               keyId: used.id,
               readOnly: used.read_only,
+              ...(used.fixed_reading_only && { fixedReadingOnly: true }),
             };
       });
     },
