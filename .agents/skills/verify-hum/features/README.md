@@ -28,6 +28,7 @@ Start the launcher with `HUM_FIXTURE` set to add records to the full fixture. On
 | `automation` | Automation rules in every state, the work they planned and raised, and their notices. See [Automation rules](automation-rules.md#every-state-ready-to-look-at). |
 | `batch`, `empty-audit` | [Batch seeds](batch-seeds.md) |
 | `demo` | The [Milestone 2 journey](m2-journey.md) company |
+| `late-fixes` | Nine late entries about temporary fixes in the review queue. See [Review queue](review-queue.md#late-evidence-about-a-temporary-fix-1726). |
 
 On web, wait for a page's own controls before acting: an asset has loaded when `Edit` shows, and the Audit trail when its rows do. Once a second site exists, people with access to both land on `Choose a site` after signing in.
 

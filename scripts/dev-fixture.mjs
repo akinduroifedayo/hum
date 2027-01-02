@@ -471,7 +471,9 @@ try {
 // demo (scripts/dev-fixture-demo.mjs); HUM_FIXTURE=pms: the #518 PMs
 // (scripts/dev-fixture-pms.mjs); HUM_FIXTURE=meter-pms: the #519 meter PMs
 // (scripts/dev-fixture-meter-pms.mjs); HUM_FIXTURE=automation: automation rules
-// (scripts/dev-fixture-automation.mjs). Each runs after the base fixture.
+// (scripts/dev-fixture-automation.mjs); HUM_FIXTURE=late-fixes: late evidence
+// about temporary fixes (scripts/dev-fixture-late-fixes.mjs). Each runs after
+// the base fixture.
 const extra = process.env.HUM_FIXTURE;
 if (extra === "demo") {
   const { runDemo } = await import("./dev-fixture-demo.mjs");
@@ -485,11 +487,14 @@ if (extra === "demo") {
 } else if (extra === "automation") {
   const { runAutomation } = await import("./dev-fixture-automation.mjs");
   await runAutomation();
+} else if (extra === "late-fixes") {
+  const { runLateFixes } = await import("./dev-fixture-late-fixes.mjs");
+  await runLateFixes();
 } else if (extra !== undefined) {
   const step = { batch: "seed", "empty-audit": "empty-audit" }[extra];
   if (!step)
     throw new Error(
-      `HUM_FIXTURE=${extra}: use batch, empty-audit, demo, pms, meter-pms or automation`,
+      `HUM_FIXTURE=${extra}: use batch, empty-audit, demo, pms, meter-pms, automation or late-fixes`,
     );
   const { runStep } = await import("./dev-fixture-batch.mjs");
   await runStep(step);
