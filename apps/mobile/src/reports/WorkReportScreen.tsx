@@ -28,6 +28,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -150,13 +151,17 @@ export function WorkReportBody({
   useComplianceStore(store);
   const pad = usePad();
   const [dating, setDating] = useState(false);
-  const [filtering, setFiltering] = useState(false);
+  /** The filter sheet that is up, each opening its own. */
+  const [filtering, setFiltering] = useState<object | null>(null);
   const filterButton = useRef<HostInstance>(null);
   const datesButton = useRef<HostInstance>(null);
   /** What opened the list, to go back to as it closes. */
   const opener = useRef<HostInstance | null>(null);
   /** Where the list was left for a job, to go back to. */
   const left = useRef<JobsPlace | null>(null);
+  /** That sheet and the connection as they are now, for a press held from before. */
+  const filterSheet = useRef<object | null>(null);
+  const connected = useRef(online);
   const reading = online && !covered;
   useEffect(() => store.follow(reading), [store, reading]);
   useEffect(() => () => store.leave(), [store]);
@@ -203,12 +208,27 @@ export function WorkReportBody({
     // Said once for each choice, whatever else is drawn again.
   }, [chosen, waiting]);
 
-  const focus = (node: HostInstance | null) => {
+  const focus = (to: HostInstance | null | (() => HostInstance | null)) => {
     // The sheet's window goes first, or its going would take the focus.
     setTimeout(() => {
+      const node = typeof to === "function" ? to() : to;
       if (node) AccessibilityInfo.sendAccessibilityEvent(node, "focus");
     }, 100);
   };
+  /** `Filter`, or the dates where the connection has gone and it with it. */
+  const focusFilter = () =>
+    focus(() => filterButton.current ?? datesButton.current);
+  const showFilters = (next: object | null) => {
+    filterSheet.current = next;
+    setFiltering(next);
+  };
+  // Filters need a connection, so an open sheet closes with it.
+  useLayoutEffect(() => {
+    connected.current = online;
+    if (online || !filterSheet.current) return;
+    showFilters(null);
+    focusFilter();
+  }, [online]);
   // The shell draws again far more often than these figures change, and a
   // slow phone would lose a press while it drew them all.
   /** Where the page was as `Try again` was pressed. */
@@ -218,7 +238,7 @@ export function WorkReportBody({
     sessionText("session.work-report.failed"),
     online && (status === "failed" || trying) ? failures : 0,
   );
-  const elsewhere = dating || filtering || jobs !== null || covered;
+  const elsewhere = dating || filtering !== null || jobs !== null || covered;
   useEffect(() => {
     if (tried.current === null || trying) return;
     const at = tried.current;
@@ -320,15 +340,18 @@ export function WorkReportBody({
                 ? t("mobile.workReport.filterOnSpoken", { count: on.length })
                 : t("mobile.workReport.filter")
             }
-            onPress={() => setFiltering(true)}
+            onPress={() => {
+              if (connected.current) showFilters({});
+            }}
           />
           {on.map(({ field, text }) => (
             <RemoveChip
               key={field}
               name={text}
               onRemove={() => {
-                filterBy({ ...chosen.filters, [field]: null });
-                focus(filterButton.current);
+                if (!connected.current) return;
+                filterBy({ ...store.choice().filters, [field]: null });
+                focusFilter();
               }}
             />
           ))}
@@ -402,15 +425,19 @@ export function WorkReportBody({
           filters={chosen.filters}
           choices={choices}
           nameOf={nameOf}
-          onFilters={filterBy}
+          onFilters={(filters) => {
+            if (filterSheet.current === filtering) filterBy(filters);
+          }}
           onClear={() => {
-            setFiltering(false);
+            if (filterSheet.current !== filtering) return;
+            showFilters(null);
             filterBy(NO_WORK_FILTERS);
-            focus(filterButton.current);
+            focusFilter();
           }}
           onClose={() => {
-            setFiltering(false);
-            focus(filterButton.current);
+            if (filterSheet.current !== filtering) return;
+            showFilters(null);
+            focusFilter();
           }}
         />
       ) : null}

@@ -1583,3 +1583,170 @@ describe("Filter on the Work report", () => {
       assert.equal(words.props.maxScale, undefined);
     });
 });
+
+describe("the Work report’s sheets as the connection goes", () => {
+  type Drawn = Parameters<typeof heard>[0];
+  const has = (drawn: Drawn, name: RegExp) =>
+    drawn.parts.some(({ props }) => name.test(String(props.label ?? "")));
+  const act = (drawn: Drawn, name: string) => {
+    const part = drawn.parts.findLast(
+      ({ props }) => props.label === name && props.onPress,
+    );
+    assert.ok(part, name);
+    return part.props.onPress as () => void;
+  };
+  const pathOf = (drawn: Drawn, name: RegExp) =>
+    drawn.parts.find(({ props }) => name.test(String(props.label ?? "")))?.path;
+  const landed = () =>
+    focused.map((node) => (node as { host?: string } | null)?.host);
+  const filtered = () => {
+    const phone = phoneWork();
+    phone.store.choose({ filters: ASSET });
+    return phone;
+  };
+  const SHEET = /^(Close|Clear filters|Location, |Priority 1$)/;
+
+  it("closes the filters and the list over them, and keeps both as they were", async () => {
+    const phone = filtered();
+    const { drawn, props, show } = await page(phone, [
+      "Filter, 1 on",
+      "Priority, All priorities",
+    ]);
+    const pick = act(drawn, "Priority 2");
+    await after(450);
+    focused.length = 0;
+    props.online = false;
+    let now = await show();
+    assert.ok(!has(now, SHEET), "the sheets have closed");
+    pick();
+    now = await show();
+    assert.deepEqual(phone.store.choice().filters, ASSET);
+    assert.match(heard(now).join("\n"), /28 unfinished, up 10/);
+    await after(150);
+    assert.deepEqual(landed(), [pathOf(now, /^Dates, /)]);
+
+    props.online = true;
+    now = await show();
+    assert.ok(!has(now, SHEET), "none opens by itself");
+    pick();
+    now = await show();
+    assert.deepEqual(phone.store.choice().filters, ASSET);
+    press(now, "Filter, 1 on");
+    press(await show(), "Priority, All priorities");
+    press(await show(), "Priority 2");
+    await show();
+    assert.deepEqual(phone.store.choice().filters, {
+      ...ASSET,
+      priority: "2",
+    });
+  });
+
+  it("does nothing for a press the phone held from before", async () => {
+    const phone = filtered();
+    const { drawn, props, show } = await page(phone, ["Filter, 1 on"]);
+    const clear = act(drawn, "Clear filters");
+    const close = act(drawn, "Close");
+    const chip = act(drawn, "Remove filter, Asset: Filler 2");
+    const open = act(drawn, "Filter, 1 on");
+    await after(450);
+    props.online = false;
+    await show();
+    await after(150);
+    focused.length = 0;
+    for (const held of [clear, chip, open, close]) {
+      held();
+      await show();
+      assert.deepEqual(phone.store.choice().filters, ASSET);
+    }
+    props.online = true;
+    assert.ok(!has(await show(), SHEET), "none opens by itself");
+    clear();
+    close();
+    const now = await show();
+    assert.deepEqual(phone.store.choice().filters, ASSET);
+    await after(150);
+    assert.deepEqual(landed(), [], "focus stays where it is");
+    press(now, "Filter, 1 on");
+    await show();
+    clear();
+    close();
+    assert.ok(has(await show(), SHEET), "the new sheet isn’t theirs");
+    assert.deepEqual(phone.store.choice().filters, ASSET);
+  });
+
+  it("moves no focus to what has gone", async () => {
+    const phone = phoneWork();
+    const { drawn, props, show } = await page(phone, [
+      "Filter",
+      "Asset, All assets",
+    ]);
+    await after(450);
+    focused.length = 0;
+    act(drawn, "F-02 · Filler 2")();
+    await after(150);
+    let now = await show();
+    assert.deepEqual(landed(), [pathOf(now, /^Asset, /)], "back to its field");
+    press(now, "Asset, Filler 2");
+    now = await show();
+    await after(450);
+    focused.length = 0;
+    act(now, "All assets")();
+    props.online = false;
+    now = await show();
+    await after(150);
+    assert.deepEqual(landed(), [pathOf(now, /^Dates, /)]);
+    props.online = true;
+    press(await show(), "Filter");
+    now = await show();
+    await after(450);
+    focused.length = 0;
+    press(now, "Close");
+    props.online = false;
+    now = await show();
+    await after(150);
+    assert.deepEqual(landed(), [pathOf(now, /^Dates, /)]);
+  });
+
+  it("leaves focus alone with no sheet up", async () => {
+    const { props, show } = await page(filtered());
+    await after(450);
+    focused.length = 0;
+    props.online = false;
+    await show();
+    await after(150);
+    assert.deepEqual(landed(), []);
+  });
+
+  it("keeps the dates sheet, and the saved report comes back with its dates", async () => {
+    const phone = filtered();
+    const { props, show } = await page(phone, ["Dates, "]);
+    props.online = false;
+    let now = await show();
+    assert.ok(has(now, /^Show 30 days/), "dates can still be chosen");
+    press(now, "This month");
+    press(await show(), "Show ");
+    now = await show();
+    assert.equal(phone.store.choice().dates, "month");
+    assert.match(heard(now).join("\n"), /Connect to see this report/);
+    assert.doesNotMatch(heard(now).join("\n"), /28 unfinished/);
+    press(now, "Dates, ");
+    press(await show(), "Last 30 days");
+    press(await show(), "Show 30 days");
+    now = await show();
+    assert.match(heard(now).join("\n"), /28 unfinished, up 10/);
+    assert.ok(heard(now).includes("Asset: Filler 2"));
+    assert.ok(has(now, /^Dates, 30 Nov to 29 Dec/));
+    press(now, "Dates, ");
+    press(await show(), "This month");
+    press(await show(), "Show ");
+    await show();
+    const asked = phone.reports.length;
+    props.online = true;
+    await show();
+    assert.equal(phone.reports.length, asked + 1);
+    const query = new URLSearchParams(phone.reports.at(-1)?.query);
+    assert.equal(query.get("days"), null);
+    assert.equal(query.get("unit"), "month");
+    assert.equal(query.get("asset"), jobId(1));
+  });
+});

@@ -708,7 +708,13 @@ export function WorkFiltersSheet({
   onClose: () => void;
 }) {
   const title = useRef<HostInstance>(null);
-  const fields = useRef(new Map<BacklogFilterField, HostInstance>());
+  // Each empties as its field goes, so a late focus finds nothing.
+  const [fields] = useState(
+    () =>
+      Object.fromEntries(
+        backlogFilterFields.map((each) => [each, { current: null }]),
+      ) as Record<BacklogFilterField, RefObject<HostInstance | null>>,
+  );
   const [field, setField] = useState<BacklogFilterField | null>(null);
   useEffect(() => {
     const up = setTimeout(() => moveFocus(title.current), 400);
@@ -731,10 +737,11 @@ export function WorkFiltersSheet({
     ];
   };
   const back = () => {
-    const from = field && fields.current.get(field);
     setField(null);
     // The list's window goes first, or its going would take the focus.
-    setTimeout(() => moveFocus(from ?? null), 100);
+    setTimeout(() => {
+      if (field) moveFocus(fields[field].current);
+    }, 100);
   };
   return (
     <FormSheet
@@ -749,10 +756,7 @@ export function WorkFiltersSheet({
           return (
             <ChoiceField
               key={each}
-              ref={(node: HostInstance | null) => {
-                if (node) fields.current.set(each, node);
-                else fields.current.delete(each);
-              }}
+              ref={fields[each]}
               label={backlogReportCopy.fields[each]}
               value={
                 id === null ? backlogReportCopy.all[each] : named(each, id)
