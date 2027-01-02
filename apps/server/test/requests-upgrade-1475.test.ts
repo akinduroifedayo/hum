@@ -419,7 +419,7 @@ async function upgrades(t: TestContext, had: string[]) {
   assert.deepEqual(await migrate(pool, dir), []);
   const now = await schemaOf(pool);
   assert.deepEqual(await migrate(pool), [
-    "0269_review_outside_comment_withdrawals.sql",
+    "0274_review_outside_comment_withdrawals.sql",
   ]);
   assert.deepEqual(await migrate(pool), [], "nothing else is due");
   assert.deepEqual(await rowsOf(pool), before);

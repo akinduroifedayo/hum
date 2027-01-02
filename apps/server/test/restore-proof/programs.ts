@@ -199,7 +199,7 @@ export async function seedPrograms(
   const reviewWithdrawals = createAgentProposalsService({
     pool: h.appPool,
     now: () => clock,
-    reviewOutsideComments: (siteId) => siteId === site,
+    reviewOutsideWrites: (siteId) => siteId === site,
   });
   const obsolete = await post("PG Duplicate guard note");
   const withdrawal = done(

@@ -149,7 +149,7 @@ const PEOPLE = "0182_import_person.sql";
 const DECISIONS = "0186_work_order_approval_decisions.sql";
 const ANSWERS = "0197_work_order_approval_answers.sql";
 const REQUESTS = "0210_requests_from_keys.sql";
-const COMMENT_WITHDRAWALS = "0269_review_outside_comment_withdrawals.sql";
+const COMMENT_WITHDRAWALS = "0274_review_outside_comment_withdrawals.sql";
 const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";

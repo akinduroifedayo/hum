@@ -144,7 +144,7 @@ async function runReport(token: string) {
 before(async () => {
   h = await startSyncHarness({
     purchasing: { policy: signedInPurchasing },
-    reviewOutsideComments: (siteId) => siteId === site,
+    reviewOutsideWrites: (siteId) => siteId === site,
   });
   const plant = await h.createSite("Example Plant 21", [h.admin]);
   site = plant.id;

@@ -29,7 +29,7 @@ const LATER = [
   "0261_pm_coverage_exceptions.sql",
   "0265_temporary_fixes.sql",
   "0267_work_under_way_lock.sql",
-  "0269_review_outside_comment_withdrawals.sql",
+  "0274_review_outside_comment_withdrawals.sql",
 ];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),

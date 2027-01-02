@@ -340,7 +340,7 @@ const move = (order: string, kind: string, from: string, role: Role) =>
 before(async () => {
   h = await startSyncHarness({
     purchasing: { policy: signedInPurchasing },
-    reviewOutsideComments: (siteId) => reviewComments && siteId === site,
+    reviewOutsideWrites: (siteId) => reviewComments && siteId === site,
   });
   const plant = await h.createSite("Example Plant 12", []);
   site = plant.id;
