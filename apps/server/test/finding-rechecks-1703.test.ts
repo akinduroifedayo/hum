@@ -8,6 +8,8 @@ import {
   type ChecklistFinding,
   dayIn,
   microseconds,
+  recheckReview,
+  recheckWords,
 } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import {
@@ -15,6 +17,8 @@ import {
   stepAnswers,
 } from "../../mobile/src/work-orders/checklist.ts";
 import { workOrdersOf } from "../../mobile/src/work-orders/store.ts";
+import { parseConflictsView } from "../../web/src/conflicts-view.ts";
+import { comparisonOf, reviewQueueOf } from "../../web/src/review-model.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
 import {
@@ -2141,6 +2145,119 @@ describe("a repair Hum hasn't taken (#1703)", () => {
       await h.sync.finalizeDue();
     };
   }
+
+  async function heldReview(w: Walk) {
+    const path = `/api/sites/${site}/conflicts`;
+    const queue = reviewQueueOf(
+      parseConflictsView(await api("Supervisor", "GET", path)),
+    );
+    const item = queue.items.find((i) => i.entry.fields.result_id === w.high);
+    assert.ok(item);
+    const context = item.record?.current_fields?.inspection;
+    const view = recheckReview(item.entry.fields, context);
+    assert.ok(view);
+    const limited = await api("Viewer", "GET", path);
+    const marker = limited.review.find(
+      (i: Answer) => i.row.id === item.entry.id,
+    );
+    assert.equal(marker?.record?.current_fields?.inspection, undefined);
+    return { item, view };
+  }
+
+  it("Review retains the governing waiver after a later offline normal reading before completion", async () => {
+    const w = await walked();
+    const repair = await repairing(w);
+    const reason = "Instrument replaced at shutdown";
+    await recorded("Supervisor", w, waiver(reason));
+    const [read, chosen] = await stamps(2);
+    took(
+      await pushRecheck("Technician", w, reading(4, read), { made_at: read }),
+    );
+    await move("Repair tech", repair, "complete", "in_progress");
+    const truth = await high(w);
+    assert.equal(truth.status, "waived");
+    assert.equal(truth.rechecks.at(-1)?.reading, 4);
+    const waiverRow = truth.rechecks.find((r) => r.id === truth.settled_by);
+    assert.ok(waiverRow);
+    await hold(w, "link", await repairing(w, {}, false), chosen);
+    const { view } = await heldReview(w);
+    const now = view.lines.find((line) => line.startsWith(recheckWords.now));
+    assert.ok(now?.includes(recheckWords.waived), now);
+    assert.ok(view.current.includes(reason));
+    assert.ok(view.current.includes(waiverRow.recorded_by_name));
+    assert.equal(
+      Date.parse(view.current.split(" · ").at(-1) ?? ""),
+      Date.parse(waiverRow.recorded_at),
+    );
+  });
+
+  it("Review distinguishes the submitted link from the standing repair", async () => {
+    const w = await walked();
+    const current = await repairing(w);
+    const proposed = await repairing(w, {}, false);
+    const code = async (id: string) =>
+      (
+        await h.pool.query<{ code: string }>(
+          "SELECT code FROM work_order WHERE id=$1",
+          [id],
+        )
+      ).rows[0]?.code;
+    const standing = await code(current);
+    const sent = await code(proposed);
+    assert.ok(standing && sent && standing !== sent);
+    await hold(w, "link", proposed, await stamp());
+    const { item, view } = await heldReview(w);
+    assert.ok(
+      view.lines.some(
+        (line) =>
+          line.startsWith(recheckWords.repair) && line.includes(standing),
+      ),
+    );
+    assert.ok(view.submitted.includes(sent), JSON.stringify(view));
+    assert.ok(
+      view.lines.some(
+        (line) => line.includes(sent) && !line.includes(standing),
+      ),
+    );
+    assert.ok(comparisonOf(item).some((row) => String(row.now).includes(sent)));
+    assert.equal((await high(w)).work_order_id, current);
+  });
+
+  it("Review withholds the proposed job code when it belongs to another site", async () => {
+    const w = await walked();
+    const foreign = await withActor(h.appPool, h.admin, async (tx) => {
+      const location = await createRecord(tx, "location", {
+        site_id: otherSite,
+        name: "Other line",
+      });
+      return createRecord(tx, "work_order", {
+        site_id: otherSite,
+        location_id: location.id,
+        title: "Inspect cooling loop",
+        work_type: "inspection",
+        status: "approved",
+        urgency: "normal",
+        priority: 3,
+        target_from: new Date(),
+        finish_by: new Date(),
+      });
+    });
+    assert.ok("code" in foreign && typeof foreign.code === "string");
+    const foreignCode = foreign.code;
+    assert.ok(foreignCode);
+    await hold(w, "link", String(foreign.id), await stamp());
+    const { item, view } = await heldReview(w);
+    assert.equal(item.entry.fields.linked_work_order_id, foreign.id);
+    assert.equal(view.submitted, "");
+    assert.ok(
+      !JSON.stringify(item.record?.current_fields?.inspection).includes(
+        foreignCode,
+      ),
+    );
+    assert.ok(
+      !comparisonOf(item).some((row) => String(row.now).includes(foreignCode)),
+    );
+  });
 
   it("changes nothing while held for review, and opens the finding once accepted", async () => {
     for (const kind of ["link", "follow-up"] as const)

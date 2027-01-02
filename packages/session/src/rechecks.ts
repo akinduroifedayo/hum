@@ -51,6 +51,7 @@ export const recheckWords = perLanguage(() => ({
   inbox: t("session.rechecks.inbox"),
   first: t("session.rechecks.first"),
   repair: t("session.rechecks.repair"),
+  proposed: t("session.rechecks.proposed"),
   sent: t("session.rechecks.sent"),
   now: t("session.rechecks.now"),
   decision: t("session.rechecks.decision"),
@@ -218,6 +219,13 @@ export function recheckReview(
   const w = recheckWords;
   const measure = (value: unknown) =>
     [value, c.unit].filter((x) => x != null).join(" ");
+  const submitted =
+    fields.kind === "link"
+      ? typeof c.proposed === "string"
+        ? c.proposed
+        : null
+      : (fields.reason ??
+        (typeof fields.reading === "number" ? measure(fields.reading) : null));
   const repairState = isWorkOrderStatus(c.status)
     ? workOrderStatusLabels[c.status]
     : null;
@@ -242,13 +250,7 @@ export function recheckReview(
     current:
       current ||
       [measure(c.first), c.firstBy, c.firstAt].filter(Boolean).join(" · "),
-    submitted: [
-      fields.reason ??
-        (typeof fields.reading === "number" ? measure(fields.reading) : null),
-      fields.recorded_at,
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    submitted: [submitted, fields.recorded_at].filter(Boolean).join(" · "),
     accept:
       fields.kind === "link"
         ? w.acceptLink
@@ -267,23 +269,19 @@ export function recheckReview(
       [w.title(c.number), c.title],
       [w.first, c.first == null ? null : measure(c.first)],
       [w.repair, [c.repair, repairState].filter(Boolean).join(" ")],
-      [
-        w.sent,
-        fields.reason ??
-          (typeof fields.reading === "number" ? measure(fields.reading) : null),
-      ],
+      [fields.kind === "link" ? w.proposed : w.sent, submitted],
       [
         w.now,
         [
-          c.settled === true
-            ? typeof c.current === "number"
+          c.settled_kind === "waiver"
+            ? w.waived
+            : c.settled_kind === "reading"
               ? w.verified
-              : w.waived
-            : c.status === "complete" || c.status === "closed"
-              ? w.needed
-              : repairState
-                ? w.waiting
-                : w.action,
+              : c.status === "complete" || c.status === "closed"
+                ? w.needed
+                : repairState
+                  ? w.waiting
+                  : w.action,
           current,
         ]
           .filter(Boolean)

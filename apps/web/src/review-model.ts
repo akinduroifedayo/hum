@@ -155,7 +155,12 @@ export function comparisonOf({
   entry,
   record,
 }: Pick<ReviewItem, "entry" | "record">): WasNow[] {
+  const inspection = record?.current_fields?.inspection;
   return wasNowOf(entry, {
+    proposed:
+      inspection && typeof inspection === "object" && "proposed" in inspection
+        ? inspection.proposed
+        : undefined,
     fix: record?.current_fields?.temporary_fix_code,
     answering: record?.code,
   });

@@ -135,6 +135,7 @@ export interface LateItem {
   record: RecordRef | null;
   /** The codes of the jobs an entry about a temporary fix names, when this phone may open them. */
   fixCodes?: TemporaryFixCodes;
+  proposed?: string;
   /** The record's state and version now, as this phone last pulled it. */
   now: {
     state: string | null;
@@ -382,11 +383,20 @@ function openJob(store: Pick<InboxStore, "record">, id: unknown) {
   return job && !job.data.deleted_at ? job : undefined;
 }
 
-const fixCodesOf = (
+function reviewCodesOf(
   store: Pick<InboxStore, "record">,
-  { table_name, fields }: ReviewDetail,
-): Pick<LateItem, "fixCodes"> =>
-  table_name === "temporary_fix_record"
+  { table_name, fields, site_id }: ReviewDetail,
+): Pick<LateItem, "fixCodes" | "proposed"> {
+  if (table_name === "checklist_finding_response" && fields.kind === "link") {
+    const job = openJob(store, fields.linked_work_order_id);
+    return job &&
+      job.site_id === site_id &&
+      !job.data.undone_at &&
+      typeof job.data.code === "string"
+      ? { proposed: job.data.code }
+      : {};
+  }
+  return table_name === "temporary_fix_record"
     ? {
         fixCodes: {
           fix: openJob(store, fields.work_order_id)?.data.code,
@@ -394,6 +404,7 @@ const fixCodesOf = (
         },
       }
     : {};
+}
 
 /** Entries belonging to a work order link back to that work order. */
 function entryRecord(
@@ -401,6 +412,7 @@ function entryRecord(
   table: string,
   id: string,
   fields: Record<string, unknown>,
+  proposed?: string,
 ): RecordRef | null {
   if (
     table === "comment" ||
@@ -452,9 +464,8 @@ function entryRecord(
     const step = steps[index];
     if (!step) return record;
     const truth = confirmedReadings(store, step.site_id, step.id)[0]?.finding;
-    const current =
-      truth?.rechecks.find((r) => r.id === truth.settled_by) ??
-      truth?.rechecks.at(-1);
+    const settlement = truth?.rechecks.find((r) => r.id === truth.settled_by);
+    const current = settlement ?? truth?.rechecks.at(-1);
     const repair = truth?.work_order_id
       ? store
           .confirmedRecords("work_order")
@@ -473,7 +484,8 @@ function entryRecord(
         unit: step.data.reading_unit,
         repair: repair?.code,
         status: repair?.status,
-        settled: !!truth?.settled_by,
+        settled_kind: settlement?.kind,
+        proposed,
         current: current?.reason ?? current?.reading,
         by: current?.recorded_by_name,
         at: current?.recorded_at,
@@ -673,11 +685,18 @@ function lateItems(
       entry.status === "open"
         ? (local.pending.get(entry.id) ?? null)
         : decidedHere(entry, local, recent);
+    const codes = reviewCodesOf(store, entry);
     const item: LateItem = {
       id: entry.id,
       entry,
-      record: entryRecord(store, entry.table_name, entry.record_id, fields),
-      ...fixCodesOf(store, entry),
+      record: entryRecord(
+        store,
+        entry.table_name,
+        entry.record_id,
+        fields,
+        codes.proposed,
+      ),
+      ...codes,
       now: {
         state:
           typeof order?.data.status === "string"
@@ -716,8 +735,9 @@ function lateItems(
 export function comparisonOf({
   entry,
   fixCodes,
-}: Pick<LateItem, "entry" | "fixCodes">): WasNow[] {
-  return wasNowOf(entry, fixCodes);
+  proposed,
+}: Pick<LateItem, "entry" | "fixCodes" | "proposed">): WasNow[] {
+  return wasNowOf(entry, { ...fixCodes, proposed });
 }
 
 export function acceptEffectOf(item: LateItem): AcceptEffect {
@@ -803,7 +823,7 @@ function lateCardRows(
   entry: ReviewDetail,
 ): WasNow[] {
   if (entry.table_name !== "part_movement")
-    return comparisonOf({ entry, ...fixCodesOf(store, entry) });
+    return comparisonOf({ entry, ...reviewCodesOf(store, entry) });
   const movement = pendingStockReview({
     ...entry.fields,
     ...store.record("part_movement", entry.record_id)?.data,

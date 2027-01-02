@@ -26,7 +26,9 @@ import {
 import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
 
 const ENTRY_WORK_ORDER_SQL = entryWorkOrderSql("work_order_id");
-// Only detailed entries get the original result, never the held change as fact.
+// Only detailed entries get inspection evidence. The proposed job is separate
+// from the standing repair. A later reading may not count, so prefer the row
+// that settles the step and show the latest entry only while it remains open.
 const findingInbox = {
   workOrderOf: recordWorkOrder,
   detailFields: ["inspection"],
@@ -34,11 +36,19 @@ const findingInbox = {
  'step',s.id,'number',(SELECT count(*) FROM checklist_step x WHERE x.work_order_id=s.work_order_id AND x.deleted_at IS NULL AND (x.position,x.id)<=(s.position,s.id)),
  'title',s.title,'unit',s.reading_unit,'first',r.reading,'repair',job.code,'status',job.status,
  'current',coalesce(to_jsonb(checks.reason),to_jsonb(checks.reading)),'by',checks.recorded_by_name,'at',checks.recorded_at,
- 'settled',hum_checklist_finding_settled_by(s.id) IS NOT NULL))
+ 'settled',settlement.id IS NOT NULL,'settled_kind',CASE WHEN settlement.id IS NOT NULL THEN checks.kind END,
+ 'proposed',proposed.code))
  FROM sync_change held JOIN checklist_result r ON r.id::text=lower(held.payload->'fields'->>'result_id')
  JOIN checklist_step s ON s.id=r.step_id
  LEFT JOIN work_order job ON job.id=hum_checklist_finding_work(s.id)
- LEFT JOIN LATERAL (SELECT * FROM checklist_finding_recheck v WHERE v.step_id=s.id ORDER BY v.recorded_at DESC,v.sync_seq DESC LIMIT 1) checks ON true
+ LEFT JOIN work_order proposed ON c.table_name='checklist_finding_response'
+   AND held.payload->'fields'->>'kind'='link'
+   AND proposed.id::text=lower(held.payload->'fields'->>'linked_work_order_id')
+   AND proposed.site_id=c.site_id AND proposed.deleted_at IS NULL AND proposed.undone_at IS NULL
+ CROSS JOIN LATERAL (SELECT hum_checklist_finding_settled_by(s.id) AS id OFFSET 0) settlement
+ LEFT JOIN checklist_finding_recheck checks ON checks.step_id=s.id AND checks.id=coalesce(settlement.id,(
+   SELECT v.id FROM checklist_finding_recheck v WHERE v.step_id=s.id
+   ORDER BY v.recorded_at DESC,v.sync_seq DESC LIMIT 1))
  WHERE held.change_id=c.change_id AND r.site_id=c.site_id AND r.work_order_id::text=lower(held.payload->'fields'->>'work_order_id'))`,
 };
 

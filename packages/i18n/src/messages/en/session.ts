@@ -52,6 +52,7 @@ export const session = {
   "session.rechecks.inbox": "Open in Inbox",
   "session.rechecks.first": "First reading",
   "session.rechecks.repair": "Repair",
+  "session.rechecks.proposed": "Proposed work order",
   "session.rechecks.sent": "Recheck sent",
   "session.rechecks.now": "Step now",
   "session.rechecks.decision": "Your decision",

@@ -60,6 +60,10 @@ Measure the 500 ms bar guard from `guardPartsBars()` and record dialog removal s
 
 ## Inspection recovery (#1703)
 
+In web and phone Review, hold a late link to a second job while a repair is in progress. Check that Repair shows the standing code and the submitted evidence and comparison show the proposed code. Neither job changes before a decision. A viewer without detail access cannot read the evidence. A link referencing another site must show no proposed code even on a phone that has both sites.
+
+While the repair is active, waive the recheck as Supervisor. Sync a Technician’s offline normal reading taken after the waiver but before completion. Finish the repair and inspect a held entry for that step. Step now must still show Recheck waived with the Supervisor’s reason, name and waiver time. Check the later reading remains in history.
+
 Compare the nine approved states at 1440 by 900 and narrow web, then both native platforms with Android dark and large text. Check contrast, spoken status, keyboard traversal, modal focus and return, decimal keyboard clearance, reading unit and limits, empty input and whitespace-only reason. Confirm only Close roles see waiver and a completed checklist stays complete. Inspect cancelled-only, waiting, recheck needed, failed again, verified and waived states with earlier evidence retained.
 
 After a failed reading following repair A, race a link to B against a raised job. Exactly one stands. Replay the same id after a lost reply. Read at, before and strictly after B’s finish, including microsecond ties. Check a partial pull, the original phone and a fresh pull against Hum. Confirm offline, held, rejected and discarded entries never masquerade as verified.

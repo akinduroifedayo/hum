@@ -478,7 +478,11 @@ export interface TemporaryFixCodes {
 export function wasNowOf(
   entry: Pick<ReviewDetail, "table_name" | "op" | "fields" | "late_was"> &
     Partial<ReviewDetail>,
-  { fix: fixCode, answering }: TemporaryFixCodes = {},
+  {
+    fix: fixCode,
+    answering,
+    proposed,
+  }: TemporaryFixCodes & { proposed?: unknown } = {},
 ): WasNow[] {
   const was = entry.late_was;
   if (entry.table_name === "part_bin_count") {
@@ -621,6 +625,14 @@ export function wasNowOf(
       },
     ];
   if (entry.table_name === "checklist_finding_response") {
+    if (
+      entry.fields.kind === "link" &&
+      typeof proposed === "string" &&
+      proposed
+    )
+      return [
+        { field: t("session.rechecks.proposed"), was: null, now: proposed },
+      ];
     const { reason } = entry.fields;
     return [
       typeof reason === "string"

@@ -3,7 +3,7 @@ import { it } from "node:test";
 import type { SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { inboxOf } from "../src/inbox/model.ts";
+import { comparisonOf, inboxOf } from "../src/inbox/model.ts";
 import { rowTarget } from "../src/inbox/notifications.ts";
 import {
   answerFinding,
@@ -480,6 +480,78 @@ it("keeps a queued and then refused normal reading separate from confirmed Revie
       0,
     );
     assert.equal(unassignedReadings(store, site, orders).length, 1);
+  } finally {
+    store.close();
+  }
+});
+
+it("Review shows only a visible proposed job beside the original repair and governing waiver", () => {
+  const other = uuid(24);
+  const { store } = phone([
+    link,
+    ...moves,
+    recheck(81, 11, {
+      kind: "waiver",
+      reading: null,
+      reason: "Gauge replaced",
+    }),
+    recheck(82, 12, {}),
+    ...[spare, other].map((id, i) =>
+      row("sync_conflict", {
+        id: uuid(90 + i),
+        table_name: "checklist_finding_response",
+        record_id: uuid(94 + i),
+        route: "review_queue",
+        status: "open",
+        detail: true,
+        late_reason: "access_ended",
+        entry_op: "create",
+        entry_fields: {
+          kind: "link",
+          work_order_id: inspection,
+          result_id: high,
+          linked_work_order_id: id.toUpperCase(),
+        },
+        client_person_id: dana.id,
+      }),
+    ),
+  ]);
+  try {
+    const second = uuid(2);
+    store.applyPull({
+      sites: [site, second],
+      pages: [
+        {
+          site_id: second,
+          cursor: "other",
+          more: false,
+          rows: [
+            job(other, "approved", { site_id: second, code: "WO-SECRET" }),
+          ],
+        },
+      ],
+    });
+    assert.equal(store.record("work_order", other)?.data.code, "WO-SECRET");
+    const { review } = inboxOf(store, site, ["Supervisor"]);
+    assert.equal(review.length, 2);
+    for (const item of review) {
+      const evidence = item.record?.inspection;
+      assert.ok(evidence);
+      assert.ok(evidence.lines.some((line) => line.includes("WO-1022")));
+      assert.ok(
+        evidence.lines.some(
+          (line) =>
+            line.includes("Recheck waived") && line.includes("Gauge replaced"),
+        ),
+      );
+      const visible = item.id === uuid(90);
+      assert.equal(evidence.submitted.includes("WO-1023"), visible);
+      assert.equal(
+        comparisonOf(item).some((r) => String(r.now).includes("WO-1023")),
+        visible,
+      );
+      assert.ok(!JSON.stringify(item).includes("WO-SECRET"));
+    }
   } finally {
     store.close();
   }
