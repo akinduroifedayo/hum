@@ -66,6 +66,7 @@ export type IconId =
   | "power"
   | "pause"
   | "history"
+  | "shield-check"
   | "refresh"
   | "info"
   | "kind-text"

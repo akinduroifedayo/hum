@@ -637,6 +637,7 @@ function LateCardView({ card }: { card: LateCard }) {
 }
 
 export function CheckpointScreen({
+  initialStep,
   screen,
   checkpoint,
   covered,
@@ -655,6 +656,7 @@ export function CheckpointScreen({
   message,
 }: {
   screen: RunScreen;
+  initialStep?: string | null;
   checkpoint: RouteCheckpoint;
   /** The skip sheet is over it. */
   covered: boolean;
@@ -708,8 +710,16 @@ export function CheckpointScreen({
         true,
       )
     : null;
-  const onLayout = (id: string, y: number) => {
+  const opening = useRef(initialStep);
+  const onLayout = (id: string, y: number, focus?: () => void) => {
     stepY.current.set(id, y);
+    if (opening.current === id) {
+      opening.current = null;
+      requestAnimationFrame(() => {
+        showStep(id);
+        focus?.();
+      });
+    }
   };
   const showStep = (id: string) =>
     scroll.current?.scrollTo({

@@ -63,7 +63,13 @@ export interface ChecklistRecord {
   /** Its failed steps and out-of-range readings, and what was decided (#1701). */
   findings: ChecklistFinding[];
   /** What the person asking may do now (Hum's answer, not guessed here). */
-  may: { build: boolean; record: boolean; sign: boolean };
+  may: {
+    build: boolean;
+    record: boolean;
+    sign: boolean;
+    recheck?: boolean;
+    waive?: boolean;
+  };
 }
 
 /** Only the checkpoints issued with this order. PM versions can change mid-cycle. */
@@ -179,7 +185,13 @@ export function parseChecklistRecord(body: unknown): ChecklistRecord | null {
     checkpoints,
     checkpointResults,
     findings,
-    may: { build, record, sign },
+    may: {
+      build,
+      record,
+      sign,
+      recheck: body.may.recheck === true,
+      waive: body.may.waive === true,
+    },
   };
 }
 
@@ -567,7 +579,9 @@ export function checklistSections(
       !!finding?.work_order_id &&
       !linked.some((w) => w.id === finding.work_order_id);
     const answered = !!live || elsewhere;
-    const unanswered = !answered && !finding?.decision;
+    const unanswered =
+      finding?.another_repair === true ||
+      (!answered && !finding?.decision && !finding?.settled_by);
     return {
       linked,
       unanswered,
@@ -758,4 +772,17 @@ export function refusalRereads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_locked" ||
     failure.error in findingWords.refused
   );
+}
+
+let wanted: { id: string; step: string } | null = null;
+export function focusInspectionStep(id: string, step: string) {
+  wanted = { id, step };
+}
+export function landInspection(id: string) {
+  if (wanted?.id !== id) return;
+  const row = document.getElementById(stepAnchor(wanted.step));
+  if (!row) return;
+  wanted = null;
+  row.scrollIntoView({ block: "center" });
+  row.focus({ preventScroll: true });
 }

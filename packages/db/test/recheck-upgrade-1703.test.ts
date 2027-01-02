@@ -19,6 +19,7 @@ const RECHECKS = [
   "0264_checklist_recheck.sql",
   "0266_checklist_recheck_chronology.sql",
   "0276_checklist_recheck_later_repair.sql",
+  "0280_checklist_repeat_repair.sql",
 ];
 const TEMPORARY_FIXES = "0265_temporary_fixes.sql";
 
@@ -420,7 +421,10 @@ for (const [from, before] of [
       today
         ? [TEMPORARY_FIXES]
         : chronology
-          ? ["0276_checklist_recheck_later_repair.sql"]
+          ? [
+              "0276_checklist_recheck_later_repair.sql",
+              "0280_checklist_repeat_repair.sql",
+            ]
           : [
               "0266_checklist_recheck_chronology.sql",
               "0267_work_under_way_lock.sql",
@@ -430,6 +434,7 @@ for (const [from, before] of [
               "0274_review_outside_comment_withdrawals.sql",
               "0275_withdrawal_confirmation_clock.sql",
               "0276_checklist_recheck_later_repair.sql",
+              "0280_checklist_repeat_repair.sql",
             ],
     );
     assert.deepEqual(await migrate(pool), []);

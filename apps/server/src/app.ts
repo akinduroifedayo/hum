@@ -3621,6 +3621,7 @@ export function createApp({
           c,
           await workOrders.checklists.recheckFinding(req.personId, req.id, {
             ...input,
+            ...(c.req.query("ifOpen") === "1" ? { ifOpen: true } : {}),
             id: id.toLowerCase(),
             result_id: resultId.toLowerCase(),
           }),

@@ -13,6 +13,7 @@ import {
   type CloseOutSettingError,
   type CloseOutSettingInput,
   type EstimatedCostSuggestion,
+  type FindingRecheckInput,
   type FindingResponseInput,
   type HoldableStatus,
   type HoldReasonInput,
@@ -280,6 +281,11 @@ export interface WorkOrdersApi {
     input: ChecklistResultInput & { id: string },
   ): Promise<WorkOrdersResult<ChecklistRecord>>;
   /** #1701: links work to a finding, or says why a failed step needs none. */
+  recheckFinding(
+    id: string,
+    resultId: string,
+    input: FindingRecheckInput & { id: string },
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
   answerChecklistFinding(
     id: string,
     resultId: string,
@@ -819,6 +825,12 @@ export function createWorkOrdersApi(
       ),
     recordChecklistResult: (id, body) =>
       call(`${checklistPath(id)}/results`, { method: "POST", body }, checklist),
+    recheckFinding: (id, resultId, body) =>
+      call(
+        `${checklistPath(id)}/findings/${encodeURIComponent(resultId)}/rechecks?ifOpen=1`,
+        { method: "POST", body },
+        checklist,
+      ),
     answerChecklistFinding: (id, resultId, body) =>
       call(
         `${checklistPath(id)}/findings/${encodeURIComponent(resultId)}/responses`,

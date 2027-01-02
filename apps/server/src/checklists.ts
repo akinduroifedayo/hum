@@ -947,7 +947,11 @@ export interface ChecklistsService {
   recheckFinding(
     personId: string,
     id: string,
-    input: FindingRecheckInput & { id: string; result_id: string },
+    input: FindingRecheckInput & {
+      ifOpen?: boolean;
+      id: string;
+      result_id: string;
+    },
   ): Promise<ChecklistView | ChecklistError>;
   /** A route stop done or skipped with a reason (#522). */
   recordCheckpoint(

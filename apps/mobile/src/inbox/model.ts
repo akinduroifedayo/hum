@@ -24,6 +24,7 @@ import {
   type ReviewMarker,
   type ReviewRow,
   type Role,
+  recheckReview,
   UNDO_MS,
   type WasNow,
   WORK_ORDER_ENTRY_TABLES,
@@ -42,7 +43,7 @@ import {
   movementBalanceReview,
 } from "../parts/part-issue-review.ts";
 import { decidedFirst, quotedTitle, raisedOrders } from "../requests/model.ts";
-import { readingInputOf } from "../work-orders/checklist.ts";
+import { confirmedReadings, readingInputOf } from "../work-orders/checklist.ts";
 import { enteredLines } from "./entered.ts";
 
 /** What the Inbox needs of the phone's sync store. */
@@ -58,6 +59,8 @@ export type InboxStore = Pick<
 >;
 
 export interface RecordRef {
+  step?: string;
+  inspection?: ReturnType<typeof recheckReview>;
   commentId?: string;
   table: string;
   id: string;
@@ -139,6 +142,7 @@ export interface LateItem {
 }
 
 export interface Inbox {
+  unassigned?: RecordRef[];
   documentNotes?: readonly {
     noteId: string;
     note: string;
@@ -356,6 +360,7 @@ function entryOrderId(
   if (table === "media" && fields?.comment_id) return null;
   return (WORK_ORDER_ENTRY_TABLES.includes(table) ||
     table === "checklist_finding_response" ||
+    table === "checklist_finding_recheck" ||
     table === "part_movement") &&
     typeof fields?.work_order_id === "string"
     ? fields.work_order_id
@@ -390,6 +395,56 @@ function entryRecord(
     return typeof asset === "string" ? recordRef(store, "asset", asset) : null;
   }
   const orderId = entryOrderId(table, id, fields);
+  if (
+    orderId &&
+    (table === "checklist_finding_recheck" ||
+      table === "checklist_finding_response") &&
+    typeof fields.result_id === "string"
+  ) {
+    const record = recordRef(store, "work_order", orderId);
+    const result = store.record("checklist_result", fields.result_id);
+    if (!record || !result || result.data.work_order_id !== orderId)
+      return record;
+    const steps = store
+      .records("checklist_step")
+      .filter((s) => s.data.work_order_id === orderId && !s.data.deleted_at)
+      .sort(
+        (a, b) =>
+          Number(a.data.position) - Number(b.data.position) ||
+          a.id.localeCompare(b.id),
+      );
+    const index = steps.findIndex((s) => s.id === result.data.step_id);
+    const step = steps[index];
+    if (!step) return record;
+    const truth = confirmedReadings(store, step.site_id, step.id)[0]?.finding;
+    const current =
+      truth?.rechecks.find((r) => r.id === truth.settled_by) ??
+      truth?.rechecks.at(-1);
+    const repair = truth?.work_order_id
+      ? store
+          .confirmedRecords("work_order")
+          .find((r) => r.id === truth.work_order_id)?.data
+      : undefined;
+    return {
+      ...record,
+      step: step.id,
+      inspection: recheckReview(fields, {
+        step: step.id,
+        number: index + 1,
+        title: step.data.title,
+        first: result.data.reading,
+        firstAt: result.data.recorded_at,
+        firstBy: result.data.recorded_by_name,
+        unit: step.data.reading_unit,
+        repair: repair?.code,
+        status: repair?.status,
+        settled: !!truth?.settled_by,
+        current: current?.reason ?? current?.reading,
+        by: current?.recorded_by_name,
+        at: current?.recorded_at,
+      }),
+    };
+  }
   return orderId
     ? recordRef(store, "work_order", orderId)
     : recordRef(store, table, id);
@@ -988,7 +1043,11 @@ export function notAppliedChoices(
       ? { correct: true, fields: ["component"] }
       : { correct: false };
   // A checkpoint is done or skipped again on its work order (#522).
-  if (change.table === "checkpoint_result") return { correct: false };
+  if (
+    change.table === "checkpoint_result" ||
+    change.table === "checklist_finding_recheck"
+  )
+    return { correct: false };
   // A step has its job already, or its finding its answer (#1701).
   if (
     change.table === "checklist_finding_response" ||

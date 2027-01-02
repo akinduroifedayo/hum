@@ -22,6 +22,8 @@ import {
   labelRecordsUnder,
   labelToken,
   mayHere,
+  mayRecheckFinding,
+  mayWaiveRecheck,
   notificationSettingsCopy,
   pickableAssetTypes,
   pmCapabilities,
@@ -305,6 +307,7 @@ import {
   checklistOf,
   recordResult,
   signOffChecklist,
+  unassignedReadings,
 } from "./work-orders/checklist.ts";
 import { componentCorrectionOf } from "./work-orders/close-out-correction.ts";
 import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
@@ -1264,6 +1267,14 @@ export function SignedIn({
     assetNodes,
     approvals,
   ]);
+  const unassigned = useMemo(() => {
+    const device = store.current;
+    if (!device || !session || !mayHere(session, "settleAnyConflict"))
+      return [];
+    return siteId
+      ? unassignedReadings(device, siteId, workOrderData.orders)
+      : [];
+  }, [session, workOrderData, siteId]);
   const reportPhotos = useMemo(() => {
     void revision;
     const device = store.current;
@@ -2688,6 +2699,26 @@ export function SignedIn({
                   name: session.person.name,
                 }),
               ),
+            canReadAgain: (order) =>
+              mayRecheckFinding(order, personId, schedule.crews, workRoles),
+            canWaive: mayWaiveRecheck(workRoles),
+            heldRecheck: (resultId) =>
+              inbox.sent.findLast(
+                (i) =>
+                  (i.entry.status === "open" ||
+                    i.entry.resolution === "rejected") &&
+                  i.entry.table_name === "checklist_finding_recheck" &&
+                  i.entry.fields.result_id === resultId,
+              ),
+            recheck: (order, resultId, input) => {
+              opened.create("checklist_finding_recheck", order.site_id, {
+                ...input,
+                work_order_id: order.id,
+                result_id: resultId,
+                recorded_at: new Date().toISOString(),
+              });
+              written({ ok: true });
+            },
             answer: (order, resultId, answer) =>
               written(
                 answerFinding(
@@ -3271,7 +3302,7 @@ export function SignedIn({
             }
             onAssetsVisible={setAssetsVisible}
             inbox={{
-              data: inbox,
+              data: { ...inbox, unassigned },
               approvals: workApprovals,
               requests,
               // A reader who can confirm none still sees the blocks on records (#575).

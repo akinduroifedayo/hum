@@ -1236,6 +1236,14 @@ function WorkOrderPage({
   }));
   const checklist = data.checklist?.read(order);
   const run = checklist ? (data.route?.read(order, checklist) ?? null) : null;
+  const openingCheckpoint =
+    run && checklist?.steps.find((s) => s.id === initialStep)?.checkpoint_id;
+  useEffect(() => {
+    if (openingStep.current && openingCheckpoint) {
+      openingStep.current = null;
+      setStep({ kind: "checkpoint", id: openingCheckpoint });
+    }
+  }, [openingCheckpoint]);
   const access = data.partIssueAccess;
   const [cataloguePresence, setCataloguePresence] = useState(false);
   const partMovements =
@@ -2392,11 +2400,12 @@ function WorkOrderPage({
           timeZone={data.timeZone}
           personName={data.personName}
           target={stops.checklist}
-          onStepLayout={(id, y) => {
+          onStepLayout={(id, y, focus) => {
             stepY.current.set(id, y);
             if (openingStep.current === id) {
               openingStep.current = null;
               goToChecklist(id);
+              focus();
             }
           }}
           onGroupLayout={(name, y) => {
@@ -3129,6 +3138,9 @@ function WorkOrderPage({
         <CheckpointScreen
           key={openCheckpoint.id}
           screen={routeScreen}
+          initialStep={
+            openingCheckpoint === openCheckpoint.id ? initialStep : null
+          }
           checkpoint={openCheckpoint}
           covered={step.kind === "skipCheckpoint"}
           orders={data.orders}

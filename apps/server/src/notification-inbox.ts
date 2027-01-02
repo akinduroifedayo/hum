@@ -264,7 +264,9 @@ async function whatOf(
     typeof p.rule_name === "string"
       ? p.rule_name
       : (names.rules.get(String(id)) ?? null);
-  if (kind === "work_assigned") {
+  if (kind === "recheck_reopened" && typeof p.step_id === "string")
+    params.step_id = p.step_id;
+  else if (kind === "work_assigned") {
     const named = textList(p.person_ids).includes(personId);
     if (!named && typeof p.crew_id === "string")
       params.crew = names.crews.get(p.crew_id) ?? null;

@@ -24,6 +24,21 @@ import {
 import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
 
 const ENTRY_WORK_ORDER_SQL = entryWorkOrderSql("work_order_id");
+// Only detailed entries get the original result, never the held change as fact.
+const findingInbox = {
+  workOrderOf: recordWorkOrder,
+  detailFields: ["inspection"],
+  recordSql: `(SELECT ${ENTRY_WORK_ORDER_SQL} || jsonb_build_object('inspection',jsonb_build_object(
+ 'step',s.id,'number',(SELECT count(*) FROM checklist_step x WHERE x.work_order_id=s.work_order_id AND x.deleted_at IS NULL AND (x.position,x.id)<=(s.position,s.id)),
+ 'title',s.title,'unit',s.reading_unit,'first',r.reading,'repair',job.code,'status',job.status,
+ 'current',coalesce(to_jsonb(checks.reason),to_jsonb(checks.reading)),'by',checks.recorded_by_name,'at',checks.recorded_at,
+ 'settled',hum_checklist_finding_settled_by(s.id) IS NOT NULL))
+ FROM sync_change held JOIN checklist_result r ON r.id::text=lower(held.payload->'fields'->>'result_id')
+ JOIN checklist_step s ON s.id=r.step_id
+ LEFT JOIN work_order job ON job.id=hum_checklist_finding_work(s.id)
+ LEFT JOIN LATERAL (SELECT * FROM checklist_finding_recheck v WHERE v.step_id=s.id ORDER BY v.recorded_at DESC,v.sync_seq DESC LIMIT 1) checks ON true
+ WHERE held.change_id=c.change_id AND r.site_id=c.site_id AND r.work_order_id::text=lower(held.payload->'fields'->>'work_order_id'))`,
+};
 
 /**
  * A route's checkpoint result or step (#522): its work order, named by the
@@ -264,8 +279,12 @@ export const WORK_ORDER_ADAPTERS = {
   // An answer to a finding (#1701) is late only when its author's access
   // ended: it is decided after the inspection is finished, and never reopens it.
   checklist_finding_response: defineTableAdapter("checklist_finding_response", {
+    pull: {
+      more: () => ` || jsonb_build_object('accepted_at',(SELECT sc.resolved_at FROM sync_conflict sc
+       WHERE sc.table_name='checklist_finding_response' AND sc.record_id=x.id AND sc.resolution='accepted' AND sc.undo_until IS NULL LIMIT 1))`,
+    },
     review: { late: true },
-    inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
+    inbox: findingInbox,
   }),
   // A recheck of an abnormal reading (#1703), late only for the same reason.
   // A phone may not hold a follow-up raised from the step, so each reading says
@@ -278,7 +297,7 @@ export const WORK_ORDER_ADAPTERS = {
     },
     push: { exactReplay: () => true },
     review: { late: true },
-    inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
+    inbox: findingInbox,
   }),
   temporary_fix_record: defineTableAdapter("temporary_fix_record"),
   work_order_other_cost: defineTableAdapter("work_order_other_cost", {

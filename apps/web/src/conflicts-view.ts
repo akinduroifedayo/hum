@@ -83,6 +83,12 @@ export interface ConflictsView {
   refused: InboxRefusal[];
   settled_first: SettledFirst[];
   may_settle_own: boolean;
+  unassigned_rechecks?: {
+    id: string;
+    step: string;
+    code: string;
+    title: string;
+  }[];
   sees_all: boolean;
 }
 
@@ -262,6 +268,19 @@ export function parseConflictsView(body: unknown): ConflictsView {
           .filter((s): s is SettledFirst => s !== null)
       : [],
     may_settle_own: body.may_settle_own === true,
+    ...(body.sees_all === true && Array.isArray(body.unassigned_rechecks)
+      ? {
+          unassigned_rechecks: body.unassigned_rechecks.flatMap((r) =>
+            isObject(r) &&
+            typeof r.id === "string" &&
+            typeof r.step === "string" &&
+            typeof r.title === "string" &&
+            typeof r.code === "string"
+              ? [{ id: r.id, step: r.step, code: r.code, title: r.title }]
+              : [],
+          ),
+        }
+      : {}),
     sees_all: body.sees_all === true,
   };
 }

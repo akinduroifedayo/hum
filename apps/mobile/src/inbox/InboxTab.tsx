@@ -22,6 +22,7 @@ import {
   pendingStockReview,
   type Role,
   rejectReasonProblem,
+  recheckWords as rw,
   spokenText,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
@@ -56,6 +57,7 @@ import {
   FieldGroup,
   Note,
   PlainField,
+  PrimaryButton,
   SearchField,
   SegmentedField,
   TextButton,
@@ -76,9 +78,11 @@ import {
   requestItemId,
 } from "../requests/RequestsSection";
 import { afterKeyboard } from "../shell/after-keyboard.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
@@ -415,7 +419,7 @@ export function InboxTab({
 
   if (late)
     return (
-      <View style={styles.page}>
+      <View style={[styles.page, late.record?.inspection && styles.inspection]}>
         <LateSheet
           item={late}
           now={now}
@@ -432,7 +436,14 @@ export function InboxTab({
 
   if (item)
     return (
-      <View style={styles.page}>
+      <View
+        style={[
+          styles.page,
+          item.kind === "not_applied" &&
+            item.record?.inspection &&
+            styles.inspection,
+        ]}
+      >
         {item.kind === "clash" ? (
           <ClashSheet
             item={item}
@@ -475,6 +486,69 @@ export function InboxTab({
       <>
         {notice}
         <InboxHome
+          sections={
+            <>
+              {items.length ? (
+                <Section flush title={copy.needsReview} count={items.length}>
+                  {items.map((i) => (
+                    <InboxRow
+                      key={i.id}
+                      item={i}
+                      now={now}
+                      timeZone={timeZone}
+                      onOpen={() => onOpen(i.id)}
+                    />
+                  ))}
+                </Section>
+              ) : null}
+              {inbox.sent.length ? (
+                <Section
+                  flush
+                  title={copy.sentForReview}
+                  count={inbox.sent.length}
+                >
+                  {inbox.sent.map((i) => (
+                    <LateRow
+                      key={i.id}
+                      item={i}
+                      reviewer={false}
+                      timeZone={timeZone}
+                      onOpen={() => onOpen(i.id)}
+                    />
+                  ))}
+                </Section>
+              ) : null}
+              {review.length || inbox.unassigned?.length ? (
+                <Section
+                  flush
+                  title={copy.reviewQueue}
+                  count={
+                    review.filter((i) => !i.decision).length +
+                    (inbox.unassigned?.length ?? 0)
+                  }
+                >
+                  {inbox.unassigned?.map((r) => (
+                    <TextButton
+                      key={r.step}
+                      label={[r.code, r.name, rw.unassigned].join(" · ")}
+                      onPress={() => actions.openRecord(r)}
+                    />
+                  ))}
+                  {review
+                    .filter((i) => !i.decision)
+                    .map((i) => (
+                      <LateRow
+                        key={i.id}
+                        item={i}
+                        reviewer
+                        timeZone={timeZone}
+                        onOpen={() => onOpen(i.id)}
+                      />
+                    ))}
+                </Section>
+              ) : null}
+            </>
+          }
           held={held}
           inbox={inbox}
           requests={requests?.data}
@@ -547,6 +621,7 @@ export function InboxTab({
   if (
     notes.length === 0 &&
     items.length === 0 &&
+    !inbox.unassigned?.length &&
     review.length === 0 &&
     inbox.sent.length === 0
   )
@@ -591,12 +666,22 @@ export function InboxTab({
             ))}
           </Section>
         ) : null}
-        {review.length > 0 ? (
+        {review.length > 0 || inbox.unassigned?.length ? (
           <Section
             flush
             title={copy.reviewQueue}
-            count={review.filter((i) => !i.decision).length}
+            count={
+              review.filter((i) => !i.decision).length +
+              (inbox.unassigned?.length ?? 0)
+            }
           >
+            {inbox.unassigned?.map((r) => (
+              <TextButton
+                key={r.step}
+                label={[r.code, r.name, rw.unassigned].join(" · ")}
+                onPress={() => actions.openRecord(r)}
+              />
+            ))}
             {review.map((i) =>
               i.decision ? (
                 <DecidedRow
@@ -700,7 +785,7 @@ function LateRow({
   return (
     <ListRow
       leading={<KindIcon table={entry.table_name} />}
-      title={lateName(item)}
+      title={item.record?.inspection?.title ?? lateName(item)}
       by={item.record?.by}
       titleLines={2}
       under={
@@ -897,6 +982,30 @@ function Aligned({
   );
 }
 
+function InspectionFrame({
+  children,
+  bar,
+}: {
+  children: ReactNode;
+  bar: ReactNode;
+}) {
+  return (
+    <PinnedBarScope bar={bar ? <PinnedActionBar>{bar}</PinnedActionBar> : null}>
+      {(clearance) => (
+        <SheetScrollView
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={{
+            padding: spacing.lg,
+            paddingBottom: (clearance ?? 0) + spacing.lg,
+          }}
+        >
+          {children}
+        </SheetScrollView>
+      )}
+    </PinnedBarScope>
+  );
+}
 function LateSheet({
   item,
   now,
@@ -993,7 +1102,9 @@ function LateSheet({
   const waiting = outcome === null && !decision;
   const rejectHelp = stock
     ? partText("session.part-issue.stockSettlementHelp")
-    : copy.rejectHelp(name, noun(entry.table_name));
+    : item.record?.inspection
+      ? rw.rejectEffect
+      : copy.rejectHelp(name, noun(entry.table_name));
   const title =
     entry.late_reason === "retired"
       ? isMovement || WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
@@ -1022,7 +1133,7 @@ function LateSheet({
         asset.id === selectedAsset?.id ||
         asset.name.toLowerCase().includes(search),
     ) ?? [];
-  return (
+  const body = (
     <View style={styles.sheet}>
       {!reviewer && outcome ? (
         <Panel kind="lead" style={styles.outcome}>
@@ -1044,6 +1155,27 @@ function LateSheet({
         </Panel>
       ) : null}
       <RecordLine record={item.record} actions={actions} />
+      {item.record?.inspection ? (
+        <View>
+          <HumText type="body" color={colors.textPrimary}>
+            {item.record.inspection.title}
+          </HumText>
+          {waiting ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {rw.heldText}
+            </HumText>
+          ) : null}
+          {item.record.inspection.lines.map((line) => (
+            <HumText key={line} type="body" color={colors.textPrimary}>
+              {line}
+            </HumText>
+          ))}
+          <TextButton
+            label={rw.step(item.record.inspection.number)}
+            onPress={() => item.record && actions.openRecord(item.record)}
+          />
+        </View>
+      ) : null}
       <View style={styles.heading}>
         <RowPill
           pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
@@ -1304,6 +1436,15 @@ function LateSheet({
             }
           />
         </View>
+      ) : item.record?.inspection ? (
+        <Section flush title={rw.decision}>
+          <HumText type="body" color={colors.textPrimary}>
+            {item.record.inspection.accept}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {rw.rejectEffect}
+          </HumText>
+        </Section>
       ) : (
         <>
           <Choose
@@ -1324,7 +1465,7 @@ function LateSheet({
                   ? copy.acceptChoiceHelp(name, picked.field, show(picked.now))
                   : isMovement
                     ? partText("session.part-issue.acceptStockHelp")
-                    : copy.acceptHelp(name)
+                    : (item.record?.inspection?.accept ?? copy.acceptHelp(name))
             }
           >
             <ItemButton
@@ -1370,6 +1511,36 @@ function LateSheet({
         }
       />
     </View>
+  );
+  return item.record?.inspection ? (
+    <InspectionFrame
+      bar={
+        reviewer && entry.status === "open" && !decision && !rejecting ? (
+          <>
+            <ItemButton
+              label={copy.rejectWithReason}
+              tone="danger"
+              onPress={() => {
+                setTried(false);
+                setRejecting(true);
+              }}
+            />
+            <ItemButton
+              label={copy.accept}
+              tone="primary"
+              onPress={() => {
+                actions.decide(item, { kind: "accept" });
+                onDone();
+              }}
+            />
+          </>
+        ) : null
+      }
+    >
+      {body}
+    </InspectionFrame>
+  ) : (
+    body
   );
 }
 
@@ -2052,6 +2223,7 @@ function NotAppliedSheet({
     : null;
   const worded = enteredRows(refusal);
   const entered =
+    item.record?.inspection ||
     worded !== null ||
     item.lines ||
     change.table === "sync_conflict" ||
@@ -2097,11 +2269,13 @@ function NotAppliedSheet({
     onDone();
   };
 
-  return (
+  const body = (
     <View style={styles.sheet}>
-      <RecordLine record={item.record} actions={actions} />
+      {item.record?.inspection ? null : (
+        <RecordLine record={item.record} actions={actions} />
+      )}
       <Heading
-        pill={copy.needsReview}
+        pill={item.record?.inspection ? rw.notApplied : copy.needsReview}
         title={notAppliedTitle(refusal)}
         body={
           readingUnavailable
@@ -2109,6 +2283,20 @@ function NotAppliedSheet({
             : notAppliedReason(refusal, item.decided)
         }
       />
+      {item.record?.inspection ? (
+        <View>
+          <RecordLine record={item.record} actions={actions} />
+          <HumText type="body" color={colors.textPrimary}>
+            {rw.entered} · {item.record.inspection.submitted}
+          </HumText>
+          <HumText type="body" color={colors.textPrimary}>
+            {rw.current} · {item.record.inspection.current}
+          </HumText>
+          <HumText type="meta" color={colors.textSecondary}>
+            {rw.privateEntry}
+          </HumText>
+        </View>
+      ) : null}
       {change.table === "request" ? (
         <Section flush title={copy.whatYouEntered}>
           <PanelRow>
@@ -2155,7 +2343,7 @@ function NotAppliedSheet({
           ))}
         </Section>
       ) : null}
-      {item.lines && item.lines.length > 0 ? (
+      {!item.record?.inspection && item.lines && item.lines.length > 0 ? (
         <Section flush title={copy.whatYouEntered}>
           {item.lines.map((line) => (
             <PanelRow key={line.field}>
@@ -2405,25 +2593,27 @@ function NotAppliedSheet({
           {move && !move.choose && move.destinations.length === 0 ? (
             <Notice color={colors.textPrimary} title={copy.noMove} />
           ) : null}
-          <Choose
-            help={
-              move
-                ? followUp
-                  ? copy.discardFollowUpHelp
-                  : copy.discardRecordedHelp
-                : copy.discardHelp
-            }
-          >
-            <ItemButton
-              label={copy.discard}
-              tone="danger"
-              onPress={() => {
-                for (const id of discardedWith(item)) actions.discard(id);
-                onDiscarded?.();
-                onDone();
-              }}
-            />
-          </Choose>
+          {item.record?.inspection ? null : (
+            <Choose
+              help={
+                move
+                  ? followUp
+                    ? copy.discardFollowUpHelp
+                    : copy.discardRecordedHelp
+                  : copy.discardHelp
+              }
+            >
+              <ItemButton
+                label={copy.discard}
+                tone="danger"
+                onPress={() => {
+                  for (const id of discardedWith(item)) actions.discard(id);
+                  onDiscarded?.();
+                  onDone();
+                }}
+              />
+            </Choose>
+          )}
         </>
       )}
       <Footer text={copy.notAppliedFooter} />
@@ -2455,6 +2645,32 @@ function NotAppliedSheet({
         />
       ) : null}
     </View>
+  );
+  const inspection = item.record?.inspection;
+  return inspection ? (
+    <InspectionFrame
+      bar={
+        <>
+          <ItemButton
+            label={copy.discard}
+            tone="danger"
+            onPress={() => {
+              for (const id of discardedWith(item)) actions.discard(id);
+              onDiscarded?.();
+              onDone();
+            }}
+          />{" "}
+          <PrimaryButton
+            label={rw.step(inspection.number)}
+            onPress={() => item.record && actions.openRecord(item.record)}
+          />
+        </>
+      }
+    >
+      {body}
+    </InspectionFrame>
+  ) : (
+    body
   );
 }
 
@@ -2646,6 +2862,7 @@ function SettledFirstSheet({
 }
 
 const styles = StyleSheet.create({
+  inspection: { flex: 1 },
   page: { gap: spacing.md },
   told: { marginBottom: spacing.sm },
   lists: { gap: spacing.lg },

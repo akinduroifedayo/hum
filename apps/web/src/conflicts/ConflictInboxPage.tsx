@@ -12,6 +12,7 @@ import {
   type Keep,
   type LocationTree,
   type MovementReviewDecision,
+  recheckWords,
   siteToday,
   UNDO_HOLD_MS,
 } from "@hum/session";
@@ -172,7 +173,7 @@ export function ConflictInboxPage({
   onOpened: () => void;
   nameOf: (id: string) => string | undefined;
   notify: (message: string, done?: boolean, action?: ToastAction) => void;
-  onOpenRecord: (table: string, id: string) => void;
+  onOpenRecord: (table: string, id: string, step?: string) => void;
   /** Work orders waiting for approval (#1488), absent for who can't be asked. */
   approvals?: {
     api: ApprovalsApi;
@@ -675,7 +676,7 @@ export function ConflictInboxPage({
             m === "needs_review"
               ? (queue?.needsReview ?? 0)
               : m === "review_queue"
-                ? review.total
+                ? review.total + (view?.unassigned_rechecks?.length ?? 0)
                 : m === "approvals"
                   ? approvalCount
                   : (proposalCount ?? 0);
@@ -778,6 +779,21 @@ export function ConflictInboxPage({
               </button>
             </div>
           ) : null}
+          {why === "any" &&
+          (recordFilter === "any" || recordFilter === "work_order")
+            ? view?.unassigned_rechecks?.map((r) => (
+                <button
+                  type="button"
+                  key={r.step}
+                  className="inbox-row"
+                  onClick={() => onOpenRecord("work_order", r.id, r.step)}
+                >
+                  <span className="hum-tag-id">{r.code}</span>
+                  <span className="inbox-name">{r.title}</span>
+                  <span className="inbox-meta">{recheckWords.unassigned}</span>
+                </button>
+              ))
+            : null}
           <ReviewRows
             items={review.items}
             selected={compact ? null : (reviewItem?.entry.id ?? null)}

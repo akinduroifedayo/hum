@@ -54,7 +54,8 @@ async function responsesOf(
   workOrderId: string,
 ): Promise<FindingResponse[]> {
   const { rows } = await db.query(
-    `SELECT ${RESPONSE} FROM checklist_finding_response r
+    `SELECT ${RESPONSE},(SELECT ${wholeTime("sc.resolved_at")} FROM sync_conflict sc
+       WHERE sc.table_name='checklist_finding_response' AND sc.record_id=r.id AND sc.resolution='accepted' AND sc.undo_until IS NULL LIMIT 1) AS accepted_at FROM checklist_finding_response r
      WHERE r.work_order_id = $1 ORDER BY r.sync_seq`,
     [workOrderId],
   );
@@ -276,6 +277,22 @@ export async function applyFindingResponse(
     return { error: "checklist_finding_invalid" };
   const decidedAt = input.decided_at && wholeTimeIn(input.decided_at);
   const { work, refusal } = await answerNow(tx, step.id, options, decidedAt);
+  // A failed reading permits a different job. Picking one already on
+  // this step must not move its link time or consume that opportunity.
+  if (work && linked && !refusal) {
+    const prior = await tx.client.query(
+      "SELECT 1 FROM hum_checklist_finding_links($1) WHERE id = $2",
+      [step.id, linked],
+    );
+    if (prior.rows.length) {
+      const same =
+        options.reuse &&
+        (await responsesOf(tx.client, input.work_order_id)).findLast(
+          (r) => r.result_id === result.id && r.linked_work_order_id === linked,
+        );
+      return same ? { response: same } : { error: "checklist_finding_linked" };
+    }
+  }
   if (refusal === "checklist_finding_linked") {
     if (options.reuse && work === linked) {
       const same = (await responsesOf(tx.client, input.work_order_id)).findLast(
@@ -325,6 +342,7 @@ export async function applyFindingRecheck(
   tx: ActorTx,
   personId: string,
   input: FindingRecheckInput & {
+    ifOpen?: boolean;
     id: string;
     work_order_id: string;
     result_id: string;
@@ -385,6 +403,19 @@ export async function applyFindingRecheck(
   const results = await resultsOf(tx.client, input.work_order_id);
   const result = results.find((r) => r.id === input.result_id);
   const step = steps.find((s) => s.id === result?.step_id);
+  // Browser precondition under the same inspection lock, after idempotent replay.
+  if (input.ifOpen) {
+    const current = (
+      await findingsOf(tx.client, input.work_order_id, { steps, results })
+    ).find((f) => f.id === input.result_id);
+    if (
+      !current?.open ||
+      (input.kind === "reading" &&
+        (current.status === "linked" ||
+          (!current.work_order_id && current.repairs?.length)))
+    )
+      return { error: "checklist_finding_decided" };
+  }
   if (!result || !step || findingIn(step, result)?.kind !== "reading")
     return { error: "checklist_finding_invalid" };
   await actAs(tx, held, needs, {

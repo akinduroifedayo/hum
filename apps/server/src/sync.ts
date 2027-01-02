@@ -2980,6 +2980,36 @@ export function createSyncService({
         state,
         assetRetired,
       );
+      // The Undo window has elapsed. Serialize the comparison with every
+      // answer on this inspection, including an offline link accepted later.
+      const inspection =
+        conflict.table_name === "checklist_finding_response" &&
+        sent.fields.kind === "link"
+          ? sent.fields.work_order_id
+          : conflict.table_name === "work_order" &&
+              sent.fields.follow_up_step_id
+            ? sent.fields.follow_up_of
+            : null;
+      let verified: string | undefined;
+      if (typeof inspection === "string" && UUID_TEXT.test(inspection)) {
+        await tx.client.query(
+          "SELECT id FROM work_order WHERE id=$1 AND site_id=$2 FOR UPDATE",
+          [inspection, conflict.site_id],
+        );
+        const before = await tx.client.query<{ id: string }>(
+          `SELECT s.id FROM checklist_step s
+          JOIN checklist_finding_recheck r ON r.id=hum_checklist_finding_settled_by(s.id)
+          WHERE s.work_order_id=$1 AND s.site_id=$2 AND r.kind='reading'
+            AND (s.id::text=$3 OR s.id=(SELECT step_id FROM checklist_result WHERE id::text=$4))`,
+          [
+            inspection,
+            conflict.site_id,
+            sent.fields.follow_up_step_id ?? null,
+            sent.fields.result_id ?? null,
+          ],
+        );
+        verified = before.rows[0]?.id;
+      }
       const applies =
         (record?.version ?? 0) === command.seen &&
         !isNoteEffect(effect) &&
@@ -2991,6 +3021,21 @@ export function createSyncService({
       if (!applies) {
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
         return false;
+      }
+      if (verified && typeof inspection === "string") {
+        const after = await tx.client.query<{ lead_id: string }>(
+          `SELECT lead_id FROM work_order
+            WHERE id=hum_checklist_finding_work($1) AND hum_checklist_finding_settled_by($1) IS NULL
+              AND site_id=$2 AND lead_id IS NOT NULL`,
+          [verified, conflict.site_id],
+        );
+        if (after.rows[0])
+          await emitEvent(tx, {
+            kind: "recheck_reopened",
+            siteId: conflict.site_id,
+            recordId: inspection,
+            payload: { person_ids: [after.rows[0].lead_id], step_id: verified },
+          });
       }
       await tx.client.query("RELEASE SAVEPOINT apply_decision");
       return true;

@@ -121,6 +121,7 @@ export interface OnTheSpotWork {
 }
 
 export interface WorkOrder extends WorkOrderPlan, SaysApproval, TitleBy {
+  recheck_needed?: boolean;
   purchase_services_booked?: boolean;
   /** True only when the technician created and started the work in one move. */
   unplanned?: boolean;
@@ -776,6 +777,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     ...(imported && { imported }),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
+    ...(row.recheck_needed === true ? { recheck_needed: true } : {}),
     follow_up_step_id: id(row.follow_up_step_id),
     ...workOrderPlanOf(row),
     created_by: createdBy,

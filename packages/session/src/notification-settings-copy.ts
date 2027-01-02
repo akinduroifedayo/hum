@@ -70,6 +70,7 @@ const eventLabels: Record<NotificationKind, string> = {
   work_on_hold: t("session.notificationSettings.events.onHold"),
   work_moved_back: t("session.notificationSettings.events.movedBack"),
   work_cancelled: t("session.notificationSettings.events.cancelled"),
+  recheck_reopened: t("session.notifications.what.recheckReopened"),
   work_reopened: t("session.notificationSettings.events.reopened"),
   work_rescheduled: t("session.notificationSettings.events.rescheduled"),
   breakdown_on_the_spot: t("session.notificationSettings.events.breakdown"),

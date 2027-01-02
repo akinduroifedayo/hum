@@ -102,6 +102,7 @@ export const WEBHOOK_EVENTS = {
   work_on_hold: "record",
   work_moved_back: "record",
   work_cancelled: "record",
+  recheck_reopened: "record",
   work_reopened: "record",
   work_rescheduled: "record",
   breakdown_on_the_spot: "record",

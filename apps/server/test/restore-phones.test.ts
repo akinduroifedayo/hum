@@ -111,6 +111,7 @@ const LATER_IMPORTS = [
   "0264_checklist_recheck.sql",
   "0266_checklist_recheck_chronology.sql",
   "0276_checklist_recheck_later_repair.sql",
+  "0280_checklist_repeat_repair.sql",
 ];
 /** It guards a link with a function 0169 makes, and landed after every import. */
 const FAILED_COMPONENT = "0245_failed_component.sql";

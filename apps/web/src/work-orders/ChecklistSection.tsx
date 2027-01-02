@@ -16,6 +16,7 @@ import {
   linkableWork,
   orderedSteps,
   outsideLimitsLine,
+  recheckWords,
   templateNameProblem,
   type WorkOrder,
 } from "@hum/session";
@@ -41,6 +42,7 @@ import {
   checkStepDraft,
   draftOfStep,
   kindIcons,
+  landInspection,
   type OrderWalk,
   offeredTemplates,
   orderAfterAdd,
@@ -71,6 +73,7 @@ import { codeOf, refusalText } from "../work-orders-model.ts";
 import { type AnswerProblem, FindingDialog } from "./FindingDialog.tsx";
 import { useFocusBack } from "./finding-answer.ts";
 import { OrderStatePill } from "./OrderApproval.tsx";
+import { Recheck } from "./Recheck.tsx";
 import type { ChecklistHandle } from "./useChecklist.ts";
 
 type Editing = { kind: "step"; id: string } | { kind: "new" } | null;
@@ -144,6 +147,12 @@ export function ChecklistSection({
       : load.kind === "failed"
         ? load.record
         : null;
+  useEffect(() => {
+    if (record) {
+      const frame = requestAnimationFrame(() => landInspection(order.id));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [order.id, record]);
   const [editing, setEditing] = useState<Editing>(null);
   const [openPanel, setPanel] = useState<TemplatePanel>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -312,6 +321,10 @@ export function ChecklistSection({
       ? walk?.get(step.checkpoint_id)
       : undefined;
     const stepState = stepStates.get(row.id);
+    const abnormal = record.findings.find(
+      (f) => f.step_id === row.id && f.kind === "reading",
+    );
+    const original = record.results.find((r) => r.id === abnormal?.id);
     const toAnswer = mayRaise ? row.answers : null;
     const followUp =
       stepState && row.unanswered && mayRaise
@@ -357,7 +370,7 @@ export function ChecklistSection({
     ) : (
       <StepRowView
         key={row.id}
-        row={row}
+        row={abnormal ? { ...row, finding: [], followUps: [] } : row}
         checkpoint={
           stop
             ? [
@@ -409,6 +422,40 @@ export function ChecklistSection({
                 type(step, "");
                 focusRow(row.id);
               }
+            }}
+          />
+        ) : null}
+        {abnormal && step && original?.value.kind === "reading" ? (
+          <Recheck
+            finding={abnormal}
+            step={step}
+            number={row.number}
+            value={original.value.reading}
+            nameOf={nameOf}
+            orders={siteOrders}
+            zone={timeZone}
+            open={onOpenOrder}
+            may={record.may}
+            online={canWrite && !pending && !readOnly}
+            send={async (input) => {
+              const result = await api.recheckFinding(
+                order.id,
+                abnormal.id,
+                input,
+              );
+              if (result.ok) {
+                checklist.settle(result);
+                return null;
+              }
+              const error = result.error.error;
+              if (error === "no_connection" || error === "server_error")
+                return "lost";
+              checklist.reload();
+              if (error === "checklist_finding_decided") {
+                notify(recheckWords.race);
+                return recheckWords.race;
+              }
+              return failureText(result.error, order);
             }}
           />
         ) : null}
@@ -579,6 +626,11 @@ export function ChecklistSection({
                 (c) => c.id === stepById.get(finding.stepId)?.checkpoint_id,
               )?.asset_id ??
               null,
+          ).filter(
+            (o) =>
+              !record.findings
+                .find((f) => f.step_id === finding.stepId)
+                ?.repairs?.some((r) => r.id === o.id),
           )}
           online={online}
           mayAnswer={mayRaise}

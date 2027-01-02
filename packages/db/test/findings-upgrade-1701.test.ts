@@ -38,6 +38,7 @@ const LATER = [
   "0274_review_outside_comment_withdrawals.sql",
   "0275_withdrawal_confirmation_clock.sql",
   "0276_checklist_recheck_later_repair.sql",
+  "0280_checklist_repeat_repair.sql",
 ];
 const EDITED = fileURLToPath(
   new URL("./fixtures/0257_checklist_findings.edited.sql", import.meta.url),

@@ -1,10 +1,12 @@
 import {
+  type ChecklistFinding,
   type ChecklistFollowUp,
   type ChecklistResultInput,
   type ChecklistStep,
   type ChecklistValue,
   checklistCountLine,
   checklistProgress,
+  type FindingRecheckInput,
   type FindingResponseInput,
   findingAnswers,
   findingLines,
@@ -15,8 +17,13 @@ import {
   linkableWork,
   MAX_CHECKLIST_NOTE,
   outsideLimitsLine,
+  type ReviewDetail,
   readingLine,
+  recheckDraft,
+  recheckView,
+  recheckWords as rw,
   type StepState,
+  siteDayTime,
   spokenParts,
   workOrderStatusLabels,
 } from "@hum/session";
@@ -30,7 +37,8 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { TextButton } from "../auth/ui";
+import { FormSheet } from "../asset-types/ui";
+import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { rowPill } from "../locations/copy.ts";
 import { afterKeyboard } from "../shell/after-keyboard.ts";
 import { Icon, type IconName } from "../shell/icons";
@@ -79,6 +87,14 @@ import type { WorkOrderNode } from "./store.ts";
 import type { WorkTarget } from "./WorkIndex";
 
 export interface PhoneChecklist {
+  canReadAgain: (order: WorkOrderNode) => boolean;
+  canWaive: boolean;
+  heldRecheck: (id: string) => { id: string; entry: ReviewDetail } | undefined;
+  recheck: (
+    order: WorkOrderNode,
+    id: string,
+    input: FindingRecheckInput,
+  ) => void;
   read: (order: ChecklistOrder) => ChecklistOnPhone;
   record: (
     order: ChecklistOrder,
@@ -137,7 +153,7 @@ export function ChecklistSection({
   timeZone: string;
   personName: string;
   target: WorkTarget;
-  onStepLayout: (id: string, y: number) => void;
+  onStepLayout: (id: string, y: number, focus: () => void) => void;
   onReturnTo: (id: string) => void;
   onGroupLayout: (name: string, y: number) => void;
   onGoToStep: (id: string, number: number, remaining: number) => void;
@@ -419,6 +435,7 @@ export function ChecklistStepList({
     | "noRepair"
     | "removed"
     | "rechecks"
+    | "refusedRechecks"
     | "moves"
     | "refusedAnswers"
   >;
@@ -436,7 +453,7 @@ export function ChecklistStepList({
   /** The one step in use, and how a person moves it. */
   active?: string | null;
   onPick?: (picked: PickedStep) => void;
-  onStepLayout: (id: string, y: number) => void;
+  onStepLayout: (id: string, y: number, focus: () => void) => void;
   /** Brings an answered step back into view. */
   onReturnTo: (id: string) => void;
   onFollowUp: (followUp: ChecklistFollowUp) => void;
@@ -444,11 +461,27 @@ export function ChecklistStepList({
   onOpenInbox: (id: string) => void;
   timeZone: string;
   nameOf: (personId: string) => string | null;
-  data: Pick<PhoneChecklist, "record" | "answer" | "hasInboxItem">;
+  data: Pick<
+    PhoneChecklist,
+    | "canReadAgain"
+    | "canWaive"
+    | "heldRecheck"
+    | "recheck"
+    | "record"
+    | "answer"
+    | "hasInboxItem"
+  >;
 }) {
   const { colors, platform } = useShell();
   const { state, pending, refused, editableResults } = checklist;
-  const { findings, work } = stepAnswers(checklist, orders, order.id);
+  const { findings, work } = stepAnswers(
+    {
+      ...checklist,
+      rechecks: checklist.rechecks.filter((r) => !pending.has(r.id)),
+    },
+    orders,
+    order.id,
+  );
   const { signoff } = state;
   const finished = order.status === "complete" || order.status === "closed";
   const [asking, setAsking] = useState<{
@@ -500,16 +533,29 @@ export function ChecklistStepList({
         // A follow-up Hum refused shows here and answers nothing.
         const accepted = linked.filter((other) => !other.refused_create);
         const finding = findings.get(row.step.id);
-        const lines = finding
-          ? findingLines(finding, { finished, timeZone, nameOf })
-          : [];
+        const lines =
+          finding && finding.kind !== "reading"
+            ? findingLines(finding, { finished, timeZone, nameOf })
+            : [];
         // One job answers a step (#1701); a cancelled one answers nothing.
+        const submitting =
+          finding?.kind === "reading" &&
+          (checklist.rechecks.some(
+            (r) => r.result_id === finding.id && pending.has(r.id),
+          ) ||
+            data.heldRecheck(finding.id)?.entry.status === "open");
         const unanswered =
-          !finding?.work_order_id &&
-          !finding?.decision &&
-          accepted.every((other) => other.status === "cancelled");
+          !submitting &&
+          (finding?.another_repair ||
+            (!finding?.work_order_id &&
+              !finding?.decision &&
+              !finding?.settled_by &&
+              accepted.every((other) => other.status === "cancelled")));
         const offer =
-          canFollowUp && unanswered ? followUpFor(order, assetCode, row) : null;
+          (canFollowUp || (canAnswer && finding?.kind === "reading")) &&
+          unanswered
+            ? followUpFor(order, assetCode, row)
+            : null;
         const answers =
           canAnswer && unanswered && finding
             ? findingAnswers(finding.kind)
@@ -520,6 +566,148 @@ export function ChecklistStepList({
         const waiting = finding?.decision
           ? pending.get(finding.decision.id)
           : undefined;
+        const jobs = (
+          <>
+            {" "}
+            {lost.map((refusal) => (
+              <RefusedFeedback
+                key={refusal.change_id}
+                refusal={refusal}
+                what={refusal.kind}
+                onOpen={onOpenInbox}
+                hasInboxItem={data.hasInboxItem}
+              />
+            ))}
+            {linked.map((other) => (
+              <View key={other.id}>
+                <Press
+                  ref={
+                    other.status === "cancelled" || other.refused_create
+                      ? undefined
+                      : landed
+                  }
+                  label={spokenParts([
+                    other.code ?? workOrderCopy.codeOnUpload,
+                    ...(other.refusal
+                      ? []
+                      : [workOrderStatusLabels[other.status]]),
+                  ])}
+                  onPress={() => onOpenOrder(other.id)}
+                  style={styles.linked}
+                >
+                  <Icon
+                    name="work-order"
+                    size={20}
+                    color={colors.textSecondary}
+                  />
+                  <HumText
+                    type="body"
+                    color={
+                      finding?.kind === "reading"
+                        ? colors.link
+                        : colors.textPrimary
+                    }
+                    style={styles.fill}
+                  >
+                    {finding?.kind === "reading"
+                      ? [
+                          other.title,
+                          other.code ?? workOrderCopy.codeOnUpload,
+                        ].join("\n")
+                      : (other.code ?? workOrderCopy.codeOnUpload)}
+                  </HumText>
+                  {finding?.kind === "reading" ? (
+                    <Icon
+                      name="chevron-right"
+                      color={colors.textSecondary}
+                      size={18}
+                    />
+                  ) : null}
+                  {/* A job Hum refused has no status there. */}
+                  {other.refusal ? null : <StatusChip status={other.status} />}
+                </Press>
+                {other.refusal ? (
+                  <RefusedFeedback
+                    what="work"
+                    refusal={other.refusal}
+                    onOpen={onOpenInbox}
+                    hasInboxItem={data.hasInboxItem}
+                  />
+                ) : (
+                  <Pending state={linkPending(other.id) ?? other.sync} />
+                )}
+              </View>
+            ))}
+          </>
+        );
+        const actions = (
+          <>
+            {" "}
+            {offer ? (
+              <>
+                {checkpoint || finding?.kind === "reading" ? (
+                  <>
+                    {row.status === "fail" ? (
+                      <HumText type="body" color={colors.textPrimary}>
+                        {routeRunCopy.stepFailed(answers.length > 0)}
+                      </HumText>
+                    ) : null}
+                    <StepButton
+                      label={
+                        checkpoint ? routeRunCopy.followUp : words.raiseFollowUp
+                      }
+                      onPress={() => onFollowUp(offer)}
+                    />
+                  </>
+                ) : (
+                  <TextButton
+                    label={words.raiseFollowUp}
+                    align="start"
+                    onPress={() => onFollowUp(offer)}
+                  />
+                )}
+                <HumText type="meta" color={colors.textSecondary}>
+                  {offer.line}
+                </HumText>
+              </>
+            ) : null}
+            {finding
+              ? answers.map((kind) => {
+                  const label =
+                    kind === "link" ? findingWords.link : findingWords.noAction;
+                  const props = {
+                    label,
+                    spoken: spokenParts([label, row.step.title]),
+                    ref: (node: HostInstance | null) => {
+                      const key = `${finding.id} ${kind}`;
+                      if (node) openers.current.set(key, node);
+                      else openers.current.delete(key);
+                    },
+                    onPress: () => {
+                      setAsking({
+                        kind,
+                        resultId: finding.id,
+                        stepId: row.step.id,
+                        number: row.number,
+                      });
+                    },
+                  };
+                  return checkpoint || finding.kind === "reading" ? (
+                    <StepButton key={kind} {...props} />
+                  ) : (
+                    <TextButton
+                      key={kind}
+                      ref={props.ref}
+                      label={label}
+                      accessibilityLabel={spokenParts([label, row.step.title])}
+                      align="start"
+                      onPress={props.onPress}
+                    />
+                  );
+                })
+              : null}
+          </>
+        );
         return (
           <ChecklistRow
             key={row.step.id}
@@ -534,7 +722,7 @@ export function ChecklistStepList({
             sectionName={sectionName}
             onStepLayout={
               !checkpoint && row === rows[0]
-                ? (id) => onStepLayout(id, 0)
+                ? (id, _y, focus) => onStepLayout(id, 0, focus)
                 : onStepLayout
             }
             save={
@@ -550,58 +738,28 @@ export function ChecklistStepList({
             onOpenInbox={onOpenInbox}
             hasInboxItem={data.hasInboxItem}
           >
-            {linked.length > 0 ||
-            lines.length > 0 ||
-            offer ||
-            lost.length > 0 ||
-            answers.length > 0 ? (
+            {finding?.kind === "reading" ? (
+              <PhoneRecheck
+                f={finding}
+                jobs={jobs}
+                actions={actions}
+                row={row}
+                data={data}
+                order={order}
+                nameOf={nameOf}
+                zone={timeZone}
+                orders={orders}
+                checklist={checklist}
+                onOpen={onOpenInbox}
+                back={() => onReturnTo(row.step.id)}
+              />
+            ) : linked.length > 0 ||
+              lines.length > 0 ||
+              offer ||
+              lost.length > 0 ||
+              answers.length > 0 ? (
               <View style={styles.followUp}>
-                {linked.map((other) => (
-                  <View key={other.id}>
-                    <Press
-                      ref={
-                        other.status === "cancelled" || other.refused_create
-                          ? undefined
-                          : landed
-                      }
-                      label={spokenParts([
-                        other.code ?? workOrderCopy.codeOnUpload,
-                        ...(other.refusal
-                          ? []
-                          : [workOrderStatusLabels[other.status]]),
-                      ])}
-                      onPress={() => onOpenOrder(other.id)}
-                      style={styles.linked}
-                    >
-                      <Icon
-                        name="work-order"
-                        size={20}
-                        color={colors.textSecondary}
-                      />
-                      <HumText
-                        type="body"
-                        color={colors.textPrimary}
-                        style={styles.fill}
-                      >
-                        {other.code ?? workOrderCopy.codeOnUpload}
-                      </HumText>
-                      {/* A job Hum refused has no status there. */}
-                      {other.refusal ? null : (
-                        <StatusChip status={other.status} />
-                      )}
-                    </Press>
-                    {other.refusal ? (
-                      <RefusedFeedback
-                        what="work"
-                        refusal={other.refusal}
-                        onOpen={onOpenInbox}
-                        hasInboxItem={data.hasInboxItem}
-                      />
-                    ) : (
-                      <Pending state={linkPending(other.id) ?? other.sync} />
-                    )}
-                  </View>
-                ))}
+                {jobs}{" "}
                 {lines.length > 0 ? (
                   <View ref={finding?.decision ? landed : undefined} accessible>
                     {lines.map((text) => (
@@ -616,81 +774,7 @@ export function ChecklistStepList({
                   </View>
                 ) : null}
                 <Pending state={waiting} />
-                {lost.map((refusal) => (
-                  <RefusedFeedback
-                    key={refusal.change_id}
-                    refusal={refusal}
-                    what={refusal.kind}
-                    onOpen={onOpenInbox}
-                    hasInboxItem={data.hasInboxItem}
-                  />
-                ))}
-                {offer ? (
-                  <>
-                    {checkpoint ? (
-                      <>
-                        {row.status === "fail" ? (
-                          <HumText type="body" color={colors.textPrimary}>
-                            {routeRunCopy.stepFailed(answers.length > 0)}
-                          </HumText>
-                        ) : null}
-                        <StepButton
-                          label={routeRunCopy.followUp}
-                          onPress={() => onFollowUp(offer)}
-                        />
-                      </>
-                    ) : (
-                      <TextButton
-                        label={words.raiseFollowUp}
-                        align="start"
-                        onPress={() => onFollowUp(offer)}
-                      />
-                    )}
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {offer.line}
-                    </HumText>
-                  </>
-                ) : null}
-                {finding
-                  ? answers.map((kind) => {
-                      const label =
-                        kind === "link"
-                          ? findingWords.link
-                          : findingWords.noAction;
-                      const props = {
-                        label,
-                        spoken: spokenParts([label, row.step.title]),
-                        ref: (node: HostInstance | null) => {
-                          const key = `${finding.id} ${kind}`;
-                          if (node) openers.current.set(key, node);
-                          else openers.current.delete(key);
-                        },
-                        onPress: () => {
-                          setAsking({
-                            kind,
-                            resultId: finding.id,
-                            stepId: row.step.id,
-                            number: row.number,
-                          });
-                        },
-                      };
-                      return checkpoint ? (
-                        <StepButton key={kind} {...props} />
-                      ) : (
-                        <TextButton
-                          key={kind}
-                          ref={props.ref}
-                          label={label}
-                          accessibilityLabel={spokenParts([
-                            label,
-                            row.step.title,
-                          ])}
-                          align="start"
-                          onPress={props.onPress}
-                        />
-                      );
-                    })
-                  : null}
+                {actions}{" "}
               </View>
             ) : null}
           </ChecklistRow>
@@ -700,7 +784,10 @@ export function ChecklistStepList({
         <FindingSheet
           kind={asking.kind}
           number={asking.number}
-          work={linkableWork(orders, order, order.asset_id)}
+          work={linkableWork(orders, order, order.asset_id).filter(
+            (o) =>
+              !findings.get(asking.stepId)?.repairs?.some((r) => r.id === o.id),
+          )}
           onSave={save}
           onClose={() => close()}
         />
@@ -741,7 +828,7 @@ function ChecklistRow({
   first: boolean;
   onPick?: (picked: PickedStep) => void;
   sectionName: string;
-  onStepLayout: (id: string, y: number) => void;
+  onStepLayout: (id: string, y: number, focus: () => void) => void;
   save?: (input: ResultInput) => RecordResult;
   onOpenInbox: (id: string) => void;
   hasInboxItem: (id: string) => boolean;
@@ -792,6 +879,7 @@ function ChecklistRow({
       else if (step.required) showError(words.noteRequired);
     }
   };
+  const heading = useRef<HostInstance | null>(null);
   const pick = () => onPick?.({ id: step.id, reopened: !!row.counted });
   const open = !!save && (active || input !== "" || !!error);
   const missing = row.missing && showMissing;
@@ -840,7 +928,18 @@ function ChecklistRow({
       open={open}
       first={first}
       onOpen={save && pick}
-      onLayout={(event) => onStepLayout(step.id, event.nativeEvent.layout.y)}
+      heading={heading}
+      onLayout={(event) =>
+        onStepLayout(step.id, event.nativeEvent.layout.y, () =>
+          requestAnimationFrame(() => {
+            if (heading.current)
+              AccessibilityInfo.sendAccessibilityEvent(
+                heading.current,
+                "focus",
+              );
+          }),
+        )
+      }
       control={
         step.kind === "pass_fail" ? (
           <AnswerPair>
@@ -1136,3 +1235,271 @@ const styles = StyleSheet.create({
   groupHead: { paddingBottom: spacing.sm },
   followUp: { gap: spacing.sm, paddingLeft: 36 },
 });
+
+function PhoneRecheck({
+  jobs,
+  actions,
+  f,
+  row,
+  data,
+  order,
+  orders,
+  nameOf,
+  zone,
+  checklist,
+  onOpen,
+  back,
+}: {
+  jobs: ReactNode;
+  actions: ReactNode;
+  f: ChecklistFinding;
+  row: StepState;
+  data: Pick<
+    PhoneChecklist,
+    "canReadAgain" | "canWaive" | "heldRecheck" | "recheck" | "hasInboxItem"
+  >;
+  order: WorkOrderNode;
+  orders: readonly WorkOrderNode[];
+  nameOf: (id: string) => string | null;
+  zone: string;
+  checklist: Pick<ChecklistOnPhone, "pending" | "rechecks" | "refusedRechecks">;
+  onOpen: (id: string) => void;
+  back: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const [waive, setWaive] = useState<boolean | null>(null);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string>();
+  const writing = useRef(false);
+  const view = recheckView(
+    f,
+    row.step,
+    zone,
+    (id) => orders.find((o) => o.id === id)?.code,
+  );
+  const local = checklist.rechecks.find(
+    (r) => r.result_id === f.id && checklist.pending.has(r.id),
+  );
+  const held = local ? undefined : data.heldRecheck(f.id);
+  const rejected = held?.entry.resolution === "rejected";
+  const WaiveButton = f.repairs?.length ? StepButton : TextButton;
+  const refused = checklist.refusedRechecks?.find(
+    (r) => r.entry.result_id === f.id,
+  );
+  const first = row.counted?.value;
+  const sent = held?.entry.fields ?? local ?? refused?.entry;
+  const close = () => {
+    setWaive(null);
+    setDraft("");
+    setError(undefined);
+    afterKeyboard(platform === "ios", back);
+  };
+  const save = () => {
+    if (waive === null || writing.current || local || held) return;
+    const input = recheckDraft(waive, draft);
+    if (typeof input === "string") {
+      setError(input);
+      return;
+    }
+    if (
+      !f.open ||
+      (waive ? !data.canWaive : !view.canRead || !data.canReadAgain(order))
+    ) {
+      setError(rw.race);
+      return;
+    }
+    writing.current = true;
+    data.recheck(order, f.id, input);
+    close();
+  };
+  return (
+    <View
+      style={[
+        styles.followUp,
+        {
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.hairline,
+          paddingTop: spacing.md,
+        },
+      ]}
+    >
+      {row.counted ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {[
+            row.counted.recorded_by_name || nameOf(row.counted.recorded_by),
+            siteDayTime(row.counted.recorded_at, zone),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </HumText>
+      ) : null}
+      <View style={styles.linked}>
+        <Icon
+          name={
+            view.again
+              ? "history"
+              : view.waiting
+                ? "work-order"
+                : f.status === "waived"
+                  ? "shield-check"
+                  : f.status === "verified"
+                    ? "status-complete"
+                    : "reading"
+          }
+          color={
+            view.waiting && !view.again
+              ? colors.link
+              : f.open
+                ? colors.amberText
+                : colors.textSecondary
+          }
+          size={20}
+        />
+        <HumText
+          type="body"
+          color={
+            view.waiting && !view.again
+              ? colors.link
+              : f.status === "verified"
+                ? colors.clearText
+                : f.open
+                  ? colors.amberText
+                  : colors.textSecondary
+          }
+        >
+          {view.status}
+        </HumText>
+      </View>
+      {view.detail ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {view.detail}
+        </HumText>
+      ) : null}
+      {view.explanation ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {view.explanation}
+        </HumText>
+      ) : null}
+      <HumText type="meta" color={colors.textSecondary}>
+        {rw.responsible(
+          (f.responsible_id && nameOf(f.responsible_id)) || rw.unassigned,
+        )}
+      </HumText>
+      {jobs}
+      {sent ? (
+        <View accessibilityLiveRegion="polite">
+          <HumText
+            type="body"
+            color={
+              rejected || (refused && !held && !local)
+                ? colors.redlineText
+                : colors.textPrimary
+            }
+          >
+            {rejected
+              ? rw.refused
+              : held
+                ? rw.held
+                : local
+                  ? rw.saved
+                  : rw.refused}
+          </HumText>
+          <HumText type="meta" color={colors.textSecondary}>
+            {[
+              typeof sent.reading === "number"
+                ? view.measure(sent.reading)
+                : sent.reason,
+              typeof sent.recorded_at === "string"
+                ? siteDayTime(sent.recorded_at, zone)
+                : null,
+              rejected
+                ? held?.entry.reject_reason
+                : held
+                  ? rw.reviewer
+                  : local
+                    ? rw.pending
+                    : refused
+                      ? whyText(refusalWhy(refused, []), null)
+                      : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </HumText>
+          {held || refused ? (
+            <TextButton
+              label={rw.inbox}
+              onPress={() => onOpen(held?.id ?? refused?.change_id ?? "")}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {(!sent || rejected) && f.open ? (
+        <>
+          {view.canRead && data.canReadAgain(order) ? (
+            <PrimaryButton
+              label={rw.record}
+              onPress={() => {
+                writing.current = false;
+                setWaive(false);
+              }}
+            />
+          ) : null}
+          {actions}
+          {data.canWaive ? (
+            <WaiveButton
+              label={rw.waive}
+              onPress={() => {
+                writing.current = false;
+                setWaive(true);
+              }}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {view.history.map((e) => (
+        <HumText key={e.at + e.text} type="meta" color={colors.textSecondary}>
+          {e.time} · {e.text}
+        </HumText>
+      ))}
+      {waive !== null ? (
+        <FormSheet
+          title={waive ? rw.waiveTitle(row.number) : rw.title(row.number)}
+          wholeTitle
+          confirm={{
+            label: waive ? rw.waive : rw.save,
+            disabled: false,
+            busy: false,
+            onPress: save,
+          }}
+          onClose={close}
+        >
+          <HumText type="body" color={colors.textPrimary}>
+            {waive && first?.kind === "reading"
+              ? rw.intro(view.measure(first.reading))
+              : row.step.title}
+          </HumText>
+          <FieldGroup>
+            <Field
+              label={waive ? rw.why : rw.reading}
+              unit={waive ? undefined : (row.step.reading_unit ?? undefined)}
+              value={draft}
+              onChangeText={(v) => {
+                setDraft(v);
+                setError(undefined);
+              }}
+              multiline={waive}
+              keyboardType={waive ? "default" : "decimal-pad"}
+              autoFocus
+              error={error}
+            />
+          </FieldGroup>
+          {waive ? null : (
+            <HumText type="meta" color={colors.textSecondary}>
+              {view.bounds}
+            </HumText>
+          )}
+        </FormSheet>
+      ) : null}
+    </View>
+  );
+}

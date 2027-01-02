@@ -4,6 +4,84 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.rechecks.acceptReading":
+    "Keep the reading at the time it was taken. A normal reading verifies the step only if the repair was finished by then.",
+  "session.rechecks.acceptLink":
+    "Link the repair. A previous normal reading may no longer count.",
+  "session.rechecks.acceptWaiver":
+    "Keep the reason and waive the recheck at the recorded time.",
+  "session.rechecks.rejectEffect":
+    "Leave the inspection unchanged. The author sees your reason and the decision stays in the audit trail.",
+  "session.rechecks.private":
+    "Only you see this entry here. Discarding it leaves Hum’s audit trail intact.",
+  "session.rechecks.needed": "Recheck needed",
+  "session.rechecks.action": "Needs action",
+  "session.rechecks.waiting": "Waiting for repair",
+  "session.rechecks.again": "Open again",
+  "session.rechecks.verified": "Verified",
+  "session.rechecks.waived": "Recheck waived",
+  "session.rechecks.outside": "Still outside limits",
+  "session.rechecks.cancelled":
+    "The repair was cancelled. Raise or link replacement work, or waive the recheck.",
+  "session.rechecks.late": "Work was linked after a normal reading.",
+  "session.rechecks.reading": "Recheck reading",
+  "session.rechecks.save": "Save recheck",
+  "session.rechecks.record": "Record recheck",
+  "session.rechecks.waive": "Waive recheck",
+  "session.rechecks.why": "Why the recheck was waived",
+  "session.rechecks.cancel": "Cancel",
+  "session.rechecks.empty": "Enter a reading.",
+  "session.rechecks.blank": "Say why no recheck is needed.",
+  "session.rechecks.invalid": "Check the value and try again.",
+  "session.rechecks.offline": "No connection. Reconnect to save a recheck.",
+  "session.rechecks.lost":
+    "Hum may have saved this entry. Retry to confirm it.",
+  "session.rechecks.race":
+    "This reading no longer needs a recheck. Nothing was changed.",
+  "session.rechecks.unassigned": "Unassigned",
+  "session.rechecks.linked": "Work linked",
+  "session.rechecks.offlineLink": "Work linked offline",
+  "session.rechecks.finished": "Repair completed",
+  "session.rechecks.cancelWork": "Repair cancelled",
+  "session.rechecks.saved": "Saved on device",
+  "session.rechecks.pending": "Hum checks it when this phone syncs.",
+  "session.rechecks.held": "Sent for review",
+  "session.rechecks.reviewer":
+    "A site reviewer decides whether to accept this entry.",
+  "session.rechecks.refused": "Your recheck wasn’t applied",
+  "session.rechecks.inbox": "Open in Inbox",
+  "session.rechecks.first": "First reading",
+  "session.rechecks.repair": "Repair",
+  "session.rechecks.sent": "Recheck sent",
+  "session.rechecks.now": "Step now",
+  "session.rechecks.decision": "Your decision",
+  "session.rechecks.entered": "What you entered",
+  "session.rechecks.current": "Already in Hum",
+  "session.rechecks.heldText":
+    "This entry is held for review. It hasn’t changed the inspection.",
+  "session.rechecks.audit": "The decision and reason stay in the audit trail.",
+  "session.rechecks.reject": "Reject this recheck?",
+  "session.rechecks.rejectEntry": "Reject entry",
+  "session.rechecks.reason": "Reason",
+  "session.rechecks.accepted": "Entry accepted",
+  "session.rechecks.timeline": "Why it’s late",
+  "session.rechecks.notApplied": "Not applied",
+  "session.rechecks.responsible": "Responsible: {value}",
+  "session.rechecks.after": "Recheck after {value} is finished.",
+  "session.rechecks.max": "At most {value}",
+  "session.rechecks.min": "At least {value}",
+  "session.rechecks.over": "{value} over limit",
+  "session.rechecks.under": "{value} under limit",
+  "session.rechecks.title": "Recheck step {value}",
+  "session.rechecks.waiveTitle": "Waive recheck on step {value}",
+  "session.rechecks.intro":
+    "The {value} reading stays on the record with your reason.",
+  "session.rechecks.step": "Open step {value}",
+  "session.rechecks.review": "Recheck on step {value}",
+  "session.rechecks.linkReview": "Work linked to step {value}",
+  "session.rechecks.waiverReview": "Recheck waived on step {value}",
+  "session.rechecks.sees": "{value} sees this.",
+
   "session.statusMove.grant": "Move a work order’s status",
   "session.statusMove.promise":
     "Moves it as far as {role} may. Every check a person’s move passes still applies.",
@@ -2574,6 +2652,7 @@ export const session = {
   "session.notifications.what.movedBack": "Moved back to {status}",
   "session.notifications.what.movedBackNoStatus": "Moved back",
   "session.notifications.what.cancelled": "Cancelled",
+  "session.notifications.what.recheckReopened": "Inspection recheck open again",
   "session.notifications.what.reopened": "Reopened",
   "session.notifications.what.rescheduled": "Moved to {day}, {shift}",
   "session.notifications.what.rescheduledDay": "Moved to {day}",

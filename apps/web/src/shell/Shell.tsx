@@ -1,6 +1,7 @@
 import { t as sessionText } from "@hum/i18n/session";
 import { t } from "@hum/i18n/web";
 import { scrollParent } from "../activity-return-dom.ts";
+import { focusInspectionStep } from "../checklist-model.ts";
 import { LivePurchases } from "../LivePurchases.tsx";
 import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.tsx";
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
@@ -1941,6 +1942,7 @@ export function Shell({
   const openTarget = (target: RecordTarget) => {
     switch (target.kind) {
       case "work_order":
+        if (target.step) focusInspectionStep(target.id, target.step);
         openWorkOrder(target.id);
         return;
       case "approval":
@@ -3806,7 +3808,8 @@ export function Shell({
   const proposalsApi = mayReadProposals(session)
     ? workOrders?.proposals
     : undefined;
-  const openConflictRecord = (table: string, id: string) => {
+  const openConflictRecord = (table: string, id: string, step?: string) => {
+    if (table === "work_order" && step) focusInspectionStep(id, step);
     if (table === "work_order" || table === "request" || table === "document") {
       openTarget({ kind: table, id });
       return;

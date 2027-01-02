@@ -4,6 +4,7 @@ import {
   hoursText,
   isUrgency,
   isWorkType,
+  recheckWords,
   urgencyLabels,
   type WasNow,
   workTypeLabels,
@@ -114,6 +115,11 @@ export function enteredLines(
   store: Held,
   { table, op, fields }: RefusedChange["change"],
 ): WasNow[] | undefined {
+  if (table === "checklist_finding_recheck")
+    return [
+      ...row(recheckWords.reading, fields.reading),
+      ...row(recheckWords.why, fields.reason),
+    ];
   if (table === "checklist_finding_response") return answerLines(store, fields);
   return table === "work_order" &&
     op === "create" &&

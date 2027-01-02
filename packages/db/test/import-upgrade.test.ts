@@ -493,6 +493,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0274_review_outside_comment_withdrawals.sql",
     "0275_withdrawal_confirmation_clock.sql",
     "0276_checklist_recheck_later_repair.sql",
+    "0280_checklist_repeat_repair.sql",
   ]);
 });
 

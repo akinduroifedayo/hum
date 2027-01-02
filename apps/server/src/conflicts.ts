@@ -215,6 +215,12 @@ export interface ReviewEntry {
 }
 
 export interface ConflictsView {
+  unassigned_rechecks?: {
+    id: string;
+    step: string;
+    code: string;
+    title: string;
+  }[];
   /** Every open conflict at the site: details only where Foundation rule 14 allows. */
   open: InboxConflict[];
   /**
@@ -488,7 +494,28 @@ export function createConflictsService({
         ...review.rows,
         ...late.rows,
       ]);
+      const unassigned = seesAll
+        ? (
+            await pool.query<{
+              id: string;
+              step: string;
+              code: string;
+              title: string;
+            }>(
+              `
+        SELECT DISTINCT w.id,s.id AS step,w.code,s.title
+        FROM checklist_result r JOIN checklist_step s ON s.id=r.step_id
+        JOIN work_order w ON w.id=s.work_order_id
+        LEFT JOIN work_order job ON job.id=hum_checklist_finding_work(s.id)
+        WHERE w.site_id=$1 AND w.deleted_at IS NULL AND w.undone_at IS NULL AND s.deleted_at IS NULL
+          AND (r.reading>s.reading_max OR r.reading<s.reading_min) AND job.lead_id IS NULL
+          AND hum_checklist_finding_settled_by(s.id) IS NULL ORDER BY w.code,s.id`,
+              [siteId],
+            )
+          ).rows
+        : [];
       return {
+        ...(unassigned.length ? { unassigned_rechecks: unassigned } : {}),
         open: open.rows.map(({ row, record, field }) => ({
           row,
           record: record && {

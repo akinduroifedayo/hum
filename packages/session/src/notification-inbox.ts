@@ -188,6 +188,8 @@ function uuidOf(v: unknown): string | null {
 function params(kind: InboxKind, v: unknown): NotificationWhatParams {
   if (!isObject(v)) return {};
   const out: NotificationWhatParams = {};
+  if (kind === "recheck_reopened" && typeof v.step_id === "string")
+    out.step_id = v.step_id;
   if (typeof v.crew === "string") out.crew = v.crew;
   if (isWorkOrderStatus(v.status)) out.status = v.status;
   if (typeof v.day === "string") out.day = v.day;

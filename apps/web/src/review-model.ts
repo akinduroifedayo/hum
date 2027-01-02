@@ -152,7 +152,12 @@ export function openTarget(
   item: ReviewItem,
 ): { table: string; id: string } | null {
   if (!item.record || item.entry.table_name === "request") return null;
-  if (!isLateCheckpoint(item) && item.entry.table_name !== "part_movement")
+  if (
+    !isLateCheckpoint(item) &&
+    item.entry.table_name !== "part_movement" &&
+    item.entry.table_name !== "checklist_finding_response" &&
+    item.entry.table_name !== "checklist_finding_recheck"
+  )
     return { table: item.entry.table_name, id: item.entry.record_id };
   const id = item.record.work_order_id;
   return id ? { table: "work_order", id } : null;

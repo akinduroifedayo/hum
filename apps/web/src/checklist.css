@@ -418,3 +418,66 @@
     flex-basis: 100%;
   }
 }
+
+.cl-recheck,
+.cl-recheck-log {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--border-hairline);
+  padding: 14px 0 0;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.cl-recheck-line,
+.cl-recheck-log li,
+.cl-recheck-line strong,
+.cl-recheck-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cl-recheck-line strong {
+  color: var(--signal-amber-text);
+  margin-right: auto;
+}
+.cl-recheck-line strong.is-good {
+  color: var(--signal-clear-text);
+}
+.cl-recheck-line strong.is-muted,
+.cl-recheck-log time {
+  color: var(--text-secondary);
+}
+.cl-recheck-line strong.is-waiting {
+  color: var(--link-fg);
+}
+.cl-recheck-line .wo-link {
+  color: var(--link-fg);
+  flex: 1;
+  text-align: start;
+}
+.cl-recheck-line .hum-btn--secondary {
+  margin-inline-start: auto;
+}
+.cl-recheck-input {
+  width: 176px;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding-right: 8px;
+}
+.cl-recheck-input .hum-input {
+  min-width: 0;
+  flex: 1;
+  height: 36px;
+  border: 0;
+}
+.cl-recheck-log time {
+  min-width: 148px;
+}
+
+.cl-recheck-needed {
+  color: var(--signal-amber-text);
+  display: block;
+}

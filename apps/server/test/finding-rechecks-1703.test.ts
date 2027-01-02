@@ -379,6 +379,97 @@ before(async () => {
 after(() => h?.close());
 
 describe("an abnormal reading after its repair (#1703)", () => {
+  it("raises another follow-up only after a failed post-repair reading", async () => {
+    const w = await walked();
+    const original = await repaired(w);
+    await recorded("Technician", w, reading(20));
+    const job = await repairing(w, {
+      follow_up_of: w.order,
+      follow_up_step_id: w.pressure,
+    });
+    assert.equal((await agreed(w))[0], "linked");
+    assert.deepEqual(
+      new Set((await high(w)).repairs?.map((r) => r.id)),
+      new Set([original, job]),
+    );
+    await move("Repair tech", job, "complete", "in_progress");
+    assert.equal((await agreed(w))[0], "work_done");
+    await recorded("Technician", w, reading(5));
+    assert.equal((await agreed(w))[0], "verified");
+  });
+  it("serializes competing repeat links and replays the winner", async () => {
+    const w = await walked();
+    await repaired(w);
+    const first = await repairing(w, {}, false);
+    const second = await repairing(w, {}, false);
+    await recorded("Technician", w, reading(19));
+    const path = `/api/work-orders/${w.order}/checklist/findings/${w.high}/responses`;
+    const send = (body: Answer) => raw("Planner", "POST", path, body);
+    const requests = [first, second].map((linked_work_order_id) => ({
+      id: randomUUID(),
+      kind: "link",
+      linked_work_order_id,
+    }));
+    const replies = await Promise.all(requests.map(send));
+    assert.deepEqual(replies.map((r) => r.status).sort(), [201, 409]);
+    const winner = requests[replies.findIndex((r) => r.status === 201)];
+    assert.ok(winner);
+    assert.equal((await send(winner)).status, 201);
+    assert.equal((await high(w)).repairs?.length, 2);
+    assert.equal((await agreed(w))[0], "linked");
+  });
+  it("replays a browser waiver after lost acknowledgement and stops a stale reading", async () => {
+    const w = await walked();
+    const path = `/api/work-orders/${w.order}/checklist/findings/${w.high}/rechecks?ifOpen=1`;
+    const entry = { id: randomUUID(), ...waiver("Instrument replaced") };
+    const inReview = async () => {
+      const queue = await api(
+        "Supervisor",
+        "GET",
+        `/api/sites/${site}/conflicts`,
+      );
+      return (
+        queue.unassigned_rechecks?.some(
+          (r: Answer) => r.id === w.order && r.step === w.pressure,
+        ) ?? false
+      );
+    };
+    assert.equal(await inReview(), true);
+    for (let i = 0; i < 2; i++)
+      assert.equal((await raw("Supervisor", "POST", path, entry)).status, 201);
+    assert.deepEqual(
+      refusedAs(
+        await raw("Technician", "POST", path, {
+          id: randomUUID(),
+          ...reading(3),
+        }),
+      ),
+      [409, "checklist_finding_decided"],
+    );
+    assert.equal((await high(w)).rechecks.length, 1);
+    assert.equal(await inReview(), false);
+  });
+  it("permits one further repair only after a failed recheck, then waits for a new reading", async () => {
+    const w = await walked();
+    const original = await repaired(w);
+    await recorded("Technician", w, reading(19));
+    assert.equal((await high(w)).another_repair, true);
+    await link(w, original);
+    assert.equal((await high(w)).repairs?.length, 1);
+    const next = await repairing(w);
+    assert.equal((await agreed(w))[0], "linked");
+    await recorded("Technician", w, reading(4));
+    await move("Repair tech", next, "complete", "in_progress");
+    assert.equal((await agreed(w))[0], "work_done");
+    const found = await high(w);
+    assert.equal(!!found.another_repair, false);
+    assert.deepEqual(
+      found.repairs?.map((r) => r.id),
+      [original, next],
+    );
+    await recorded("Technician", w, reading(4));
+    assert.equal((await agreed(w))[0], "verified");
+  });
   it("stays open and waits for a recheck when the repair is Complete, then Closed", async () => {
     const w = await walked();
     const job = await repairing(w);
@@ -858,6 +949,15 @@ describe("who settles an abnormal reading (#1703)", () => {
       [id],
     );
     assert.equal(rows[0]?.late_reason, "access_ended");
+    const path = `/api/sites/${site}/conflicts`;
+    const queue = await api("Supervisor", "GET", path);
+    const shown = queue.review.find((i: Answer) => i.row.id === rows[0]?.id);
+    assert.equal(shown.record.work_order_id, w.order);
+    assert.equal(shown.record.current_fields.inspection.step, w.pressure);
+    assert.equal(shown.record.current_fields.inspection.current, null);
+    const limited = await api("Viewer", "GET", path);
+    const hidden = limited.review.find((i: Answer) => i.row.id === rows[0]?.id);
+    assert.equal(hidden?.record?.current_fields?.inspection, undefined);
     const accepted = await push(await phoneOf("Supervisor"), {
       table: "sync_conflict",
       record_id: rows[0]?.id as string,
@@ -2065,6 +2165,20 @@ describe("a repair Hum hasn't taken (#1703)", () => {
               }),
             );
           const done = order.slice(0, order.indexOf(one) + 1);
+          if (kind === "link") {
+            await h.sync.finalizeDue();
+            const alerts = await h.pool.query(
+              "SELECT payload FROM hum_event WHERE kind='recheck_reopened' AND record_id=$1",
+              [w.order],
+            );
+            assert.deepEqual(
+              alerts.rows.map((r) => r.payload),
+              done.includes("accepted") &&
+                order.indexOf("reading") < order.indexOf("accepted")
+                ? [{ person_ids: [person("Repair tech")], step_id: w.pressure }]
+                : [],
+            );
+          }
           assert.deepEqual(
             await agreed(w),
             done.includes("accepted")

@@ -173,6 +173,7 @@ export function kindIcon(
       return params.status ? workOrderStatusIcon[params.status] : "history";
     case "work_cancelled":
       return workOrderStatusIcon.cancelled;
+    case "recheck_reopened":
     case "work_reopened":
       return "refresh";
     case "work_rescheduled":
@@ -337,7 +338,7 @@ export function waitingRows(
  * inbox row and the email link both open through this one map.
  */
 export type RecordTarget =
-  | { kind: "work_order"; id: string }
+  | { kind: "work_order"; id: string; step?: string }
   /** The approval that waits; its work order for who is asked nothing here any more (#1488). */
   | { kind: "approval"; id: string; orderId: string }
   /** Everything that waits for the reader's approval: the upgrade's summary (#1481). */
@@ -391,7 +392,11 @@ const RECORD_TARGETS: {
   work_order: (row) =>
     row.kind === "approval_waiting" && row.approval_id
       ? { kind: "approval", id: row.approval_id, orderId: row.record_id }
-      : { kind: "work_order", id: row.record_id },
+      : {
+          kind: "work_order",
+          id: row.record_id,
+          ...(row.what.params.step_id ? { step: row.what.params.step_id } : {}),
+        },
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
   location: (row) => ({ kind: "location", id: row.record_id }),

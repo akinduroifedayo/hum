@@ -170,6 +170,13 @@ export const NOTIFICATION_EVENTS = {
     what: "session.notifications.what.cancelled",
   },
   /** Rule 3: work I'm on is reopened. */
+  recheck_reopened: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "assigned" },
+    what: "session.notifications.what.recheckReopened",
+  },
   work_reopened: {
     record: "work_order",
     queue: null,
@@ -860,6 +867,7 @@ export const MENTION_KINDS: readonly InboxKind[] = (
 
 /** The values the server fills in for the reader, beside the event's kind. */
 export interface NotificationWhatParams {
+  step_id?: string;
   /** work_assigned: the crew that put the reader on the work, when it wasn't by name. */
   crew?: string | null;
   /** work_moved_back: the status it went back to. */

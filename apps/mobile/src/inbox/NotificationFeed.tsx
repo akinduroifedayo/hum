@@ -120,6 +120,7 @@ export type InboxList = WaitingRowView["id"];
  * *Waiting for you* count rows, then the feed.
  */
 export function InboxHome({
+  sections,
   held,
   inbox,
   requests,
@@ -130,6 +131,7 @@ export function InboxHome({
   onList,
   onTarget,
 }: {
+  sections?: import("react").ReactNode;
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
@@ -158,6 +160,7 @@ export function InboxHome({
           ))}
         </Section>
       ) : null}
+      {sections}
       {feed ? (
         <Feed
           feed={feed}

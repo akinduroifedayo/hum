@@ -160,3 +160,6 @@ web,reports/work/WorkJobs.tsx,refresh the figures and moves,OP-258 OP-260,,WorkJ
 web,reports/work/WorkJobs.tsx,open its work order,OP-140,,WorkJobs,WorkJobs:onClick+onKeyDown+onSelectionChange,readSiteRecords,web unverified
 web,reports/work/WorkReportPage.tsx,export the figures,OP-105,,WorkReportPage,WorkReportPage:onClick,readSiteRecords,web unverified
 web,reports/work/WorkReportPage.tsx,refresh the figures and moves,OP-258 OP-260,,WorkReportPage,WorkReportPage:onClick,readSiteRecords,web unverified
+web,work-orders/Recheck.tsx,Record or waive a recheck,OP-032,,Recheck,Recheck:onChange+onClick+onSubmit,startAndCompleteWork or closeWorkOrders,web unverified
+mobile,work-orders/ChecklistSection.tsx,Record or waive a recheck,OP-032,,PhoneRecheck,PhoneRecheck:onChangeText+onPress,startAndCompleteWork or closeWorkOrders,ios unverified | android unverified
+mobile,inbox/InboxTab.tsx,Open the original inspection step from Review,OP-029,,InboxTab,InboxTab:onPress,settleAnyConflict,ios unverified | android unverified

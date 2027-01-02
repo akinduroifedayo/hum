@@ -39,6 +39,7 @@ import {
   type ReservationClient,
   type ReservationSource,
   readinessCheckLabels,
+  recheckWords,
   recordedProblem,
   reservationAccess,
   routeProgress,
@@ -3455,6 +3456,11 @@ function WorkOrderList({
                             </span>
                           ) : null}
                           {isStopped(w) ? <StoppedSignal /> : null}
+                          {w.recheck_needed ? (
+                            <span className="cl-recheck-needed">
+                              {recheckWords.needed}
+                            </span>
+                          ) : null}
                           {breakIn.has(w.id) ? (
                             <span>{t("web.orderPage.breakIn")}</span>
                           ) : null}
@@ -3539,6 +3545,11 @@ function WorkOrderList({
                             </span>
                           ) : null}
                           {isStopped(w) ? <StoppedSignal /> : null}
+                          {w.recheck_needed ? (
+                            <span className="cl-recheck-needed">
+                              {recheckWords.needed}
+                            </span>
+                          ) : null}
                           {breakIn.has(w.id) ? (
                             <span>{t("web.orderPage.breakIn")}</span>
                           ) : null}

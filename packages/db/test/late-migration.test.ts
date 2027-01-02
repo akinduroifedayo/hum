@@ -165,6 +165,7 @@ const RECHECKS = "0264_checklist_recheck.sql";
 const CHRONOLOGY = "0266_checklist_recheck_chronology.sql";
 // Replaces functions of CHRONOLOGY's and RECHECKS's.
 const LATER_REPAIR = "0276_checklist_recheck_later_repair.sql";
+const REPEAT_REPAIR = "0280_checklist_repeat_repair.sql";
 // Reads what ORDERS_UNDO adds to a work order (#1701).
 const FINDINGS = [
   "0257_checklist_findings.sql",
@@ -172,6 +173,7 @@ const FINDINGS = [
   RECHECKS,
   CHRONOLOGY,
   LATER_REPAIR,
+  REPEAT_REPAIR,
 ];
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
 // Adds to the tables MACHINE_FEEDS makes, so an install without that lacks this too (#1737).
@@ -531,15 +533,15 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       // Main had 0265 and 0267 before any of these (#1703).
       name: "main with everything but the rechecks",
-      missing: [RECHECKS, CHRONOLOGY, LATER_REPAIR],
+      missing: [RECHECKS, CHRONOLOGY, LATER_REPAIR, REPEAT_REPAIR],
     },
     {
       name: "a Hum with the rechecks as first made",
-      missing: [CHRONOLOGY, LATER_REPAIR],
+      missing: [CHRONOLOGY, LATER_REPAIR, REPEAT_REPAIR],
     },
     {
       name: "a Hum where a later repair left a finding verified",
-      missing: [LATER_REPAIR],
+      missing: [LATER_REPAIR, REPEAT_REPAIR],
     },
     {
       name: "the rechecks before the shortage fills and the coverage exceptions",
@@ -598,7 +600,13 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "main from before the rechecks and the temporary fixes",
-      missing: [RECHECKS, CHRONOLOGY, LATER_REPAIR, TEMPORARY_FIXES],
+      missing: [
+        RECHECKS,
+        CHRONOLOGY,
+        LATER_REPAIR,
+        REPEAT_REPAIR,
+        TEMPORARY_FIXES,
+      ],
     },
     {
       // Main had 0267 alone of these before 0265 and 0263 (#1737).

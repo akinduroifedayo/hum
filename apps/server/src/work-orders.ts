@@ -419,7 +419,12 @@ export function importedDays(w: string): string {
 const IMPORTED = `(SELECT jsonb_build_object('source_id', i.source_id) || ${importedDays("w")}
     FROM work_order_import i WHERE i.work_order_id = w.id) AS imported`;
 
-const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
+const COLUMNS = `EXISTS (
+  SELECT 1 FROM checklist_result r JOIN checklist_step s ON s.id=r.step_id
+  JOIN work_order job ON job.id=hum_checklist_finding_work(s.id)
+  WHERE r.work_order_id=w.id AND (r.reading>s.reading_max OR r.reading<s.reading_min)
+    AND job.status IN ('complete','closed') AND hum_checklist_finding_settled_by(s.id) IS NULL
+ ) AS recheck_needed,w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
   w.estimated_cost, w.planned_headcount, w.labour_hours_override::float8 AS labour_hours_override,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,

@@ -7,7 +7,9 @@ import {
   type PartRecharge,
   partRecharge,
   pendingStockReview,
+  recheckReview,
   rejectReasonProblem,
+  recheckWords as rw,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
   workOrderStatusLabels,
@@ -245,7 +247,11 @@ export function ReviewRows({
 const lateLabel = (entry: ReviewItem["entry"]) =>
   isApprovalHold(entry) ? copy.awaitingApproval : copy.lateEntry;
 
+const inspectionOf = (item: ReviewItem) =>
+  recheckReview(item.entry.fields, item.record?.current_fields?.inspection);
 const rowWhat = (item: ReviewItem) =>
+  inspectionOf(item)?.title ?? rowDescription(item);
+const rowDescription = (item: ReviewItem) =>
   item.entry.table_name === "part_movement" ? lockedName(item) : edited(item);
 
 const rowWho = ({ entry }: ReviewItem) =>
@@ -395,10 +401,11 @@ export function ReviewSheet({
   onMove: (step: number) => void;
   onAccept?: () => void;
   onReject?: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
-  onOpenRecord: (table: string, id: string) => void;
+  onOpenRecord: (table: string, id: string, step?: string) => void;
 }) {
   const { entry } = item;
   const [rejecting, setRejecting] = useState(false);
+  const inspection = inspectionOf(item);
   const mayReview = !!onAccept && !!onReject;
   const { sending, sends } = useSender(busy);
   const name = entry.client_name ?? copy.someone;
@@ -537,14 +544,25 @@ export function ReviewSheet({
             <button
               type="button"
               className="inbox-link"
-              onClick={() => onOpenRecord(target.table, target.id)}
+              onClick={() =>
+                onOpenRecord(target.table, target.id, inspection?.step)
+              }
             >
-              {copy.openRecord(noun)}
+              {inspection ? rw.step(inspection.number) : copy.openRecord(noun)}
             </button>
           ) : null}
         </span>
       </div>
       {stockSummary ? <p className="inbox-meta">{stockSummary}</p> : null}
+      {inspection ? (
+        <section className="inbox-card">
+          <h3>{inspection.title}</h3>
+          <p>{rw.heldText}</p>
+          {inspection.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </section>
+      ) : null}
       <LateChip label={lateLabel(entry)} />
       <SheetTitle id={`late-${entry.id}`} pushed={headless}>
         {entry.late_reason === "retired"
@@ -635,13 +653,15 @@ export function ReviewSheet({
       <SaveProblem text={rejecting ? null : problem} />
       {online && mayReview ? (
         <div className="review-decisions">
+          {inspection ? <h3>{rw.decision}</h3> : null}
           <section className="inbox-card review-decision">
             <div>
               <h3>
                 {note && !checkpointNote ? copy.keepNoteTitle : copy.accept}
               </h3>
               <p>
-                {checkpointNote ??
+                {inspection?.accept ??
+                  checkpointNote ??
                   (note
                     ? [stays, unchanged, copy.noteHelp(name)]
                         .filter(Boolean)
@@ -692,10 +712,17 @@ export function ReviewSheet({
       </p>
       {mayReview && rejecting ? (
         <RejectDialog
+          recheck={entry.table_name === "checklist_finding_recheck"}
           name={name}
           record={record}
           choice={!!picked}
-          intro={[stock && record, stockSummary, unchanged, rejectHelp]
+          intro={[
+            inspection?.title,
+            stock && record,
+            stockSummary,
+            unchanged,
+            inspection ? rw.rejectEffect : rejectHelp,
+          ]
             .filter(Boolean)
             .join(" ")}
           unsaved={problem}
@@ -712,6 +739,7 @@ export function ReviewSheet({
 }
 
 function RejectDialog({
+  recheck,
   name,
   record,
   choice,
@@ -726,6 +754,7 @@ function RejectDialog({
   record: string;
   choice: boolean;
   intro: string;
+  recheck: boolean;
   movementSite: string | undefined;
   stockTargetLabel?: string;
   unsaved: string | null | undefined;
@@ -785,15 +814,23 @@ function RejectDialog({
   return (
     <Modal
       width={480}
-      title={(choice ? copy.rejectChoiceTitle : copy.rejectTitle)(name, record)}
-      intro={intro}
+      title={
+        recheck
+          ? rw.reject
+          : (choice ? copy.rejectChoiceTitle : copy.rejectTitle)(name, record)
+      }
+      intro={recheck ? [intro, rw.audit, rw.sees(name)].join(" ") : intro}
       busy={busy}
       onClose={onClose}
       onSubmit={(e) => void onSubmit(e)}
       body={
         <>
           <Row
-            label={`${copy.rejectReason} ${copy.rejectReasonHint(name)}`}
+            label={
+              recheck
+                ? rw.reason
+                : `${copy.rejectReason} ${copy.rejectReasonHint(name)}`
+            }
             error={problems.reason}
           >
             {(control) => (

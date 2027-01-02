@@ -19,6 +19,7 @@ import {
   findingIn,
   findingRecheckOf,
   findingResponseOf,
+  isWorkOrderStatus,
   type LateChecklistResult,
   MAX_READING,
   mayLinkTo,
@@ -99,6 +100,9 @@ export interface ChecklistOnPhone {
   raisedAt: ReadonlyMap<string, string>;
   /** Later readings and waivers of its abnormal readings (#1703), but for a refused one. */
   rechecks: readonly FindingRecheck[];
+  refusedRechecks?: readonly (Omit<RefusedResult, "result"> & {
+    entry: FindingRecheck;
+  })[];
   /** Of those, the ones Hum sent while it knew of no repair: a phone can't tell alone. */
   noRepair: ReadonlySet<string>;
   /** Work raised from here or linked that was deleted or undone (#1703): no list shows it. */
@@ -233,6 +237,9 @@ export function checklistOf(
         };
   for (const [id, sync] of answers.pending) pending.set(id, sync);
   const rechecks: FindingRecheck[] = [];
+  const refusedRechecks: (Omit<RefusedResult, "result"> & {
+    entry: FindingRecheck;
+  })[] = [];
   const noRepair = new Set<string>();
   if (found)
     for (const { record, sync, refusal } of withSync(
@@ -247,7 +254,16 @@ export function checklistOf(
         id: record.id,
         site_id: record.site_id,
       });
-      if (!recheck || refusal) continue;
+      if (!recheck) continue;
+      if (refusal) {
+        refusedRechecks.push({
+          entry: recheck,
+          change_id: refusal.change.change_id,
+          reason: refusal.reason,
+          detail: refusal.detail ?? null,
+        });
+        continue;
+      }
       rechecks.push(recheck);
       if (record.data.no_repair === true) noRepair.add(recheck.id);
       if (sync !== "synced") pending.set(recheck.id, sync);
@@ -281,8 +297,7 @@ export function checklistOf(
     late,
     responses: answers.responses,
     raisedAt: new Map(
-      rechecks.length > 0 ||
-        answers.responses.some((r) => r.kind === "no_action")
+      found || answers.responses.some((r) => r.kind === "no_action")
         ? store
             .records("work_order")
             .flatMap(({ id, data }) =>
@@ -294,6 +309,7 @@ export function checklistOf(
         : [],
     ),
     rechecks,
+    refusedRechecks,
     noRepair,
     // A list skips removed work, so a job it is told of but lacks stays unknown.
     removed: [
@@ -302,9 +318,9 @@ export function checklistOf(
       ),
     ]
       .flatMap((id) => store.record("work_order", id) ?? [])
-      .concat(rechecks.length > 0 ? raisedFrom(store, order.id) : [])
+      .concat(found ? raisedFrom(store, order.id) : [])
       .flatMap((r) => removedWork(r, order.id)),
-    moves: rechecks.length > 0 ? movesOf(store) : new Map(),
+    moves: found ? movesOf(store) : new Map(),
     refusedAnswers: answers.refused,
     signoffIssue: failedSignoff
       ? {
@@ -636,7 +652,10 @@ function removedWork(
 }
 
 /** Each work order's moves (#1703), and a Complete made here that Hum hasn't answered. */
-function movesOf(store: DeviceStore): ChecklistOnPhone["moves"] {
+function movesOf(
+  store: Pick<DeviceStore, "confirmedRecords" | "records" | "outbox">,
+  confirmed = false,
+): ChecklistOnPhone["moves"] {
   const moves = new Map<string, { to: string; at: string }[]>();
   const add = (id: unknown, to: unknown, at: unknown) => {
     if (
@@ -649,9 +668,10 @@ function movesOf(store: DeviceStore): ChecklistOnPhone["moves"] {
     if (known) known.push({ to, at });
     else moves.set(id, [{ to, at }]);
   };
-  for (const { data } of store
-    .records("work_order_event")
-    .sort((a, b) => Number(a.data.sync_seq) - Number(b.data.sync_seq))) {
+  for (const { data } of (confirmed
+    ? store.confirmedRecords("work_order_event")
+    : store.records("work_order_event")
+  ).sort((a, b) => Number(a.data.sync_seq) - Number(b.data.sync_seq))) {
     // When it was made, as Hum reads it: never later than it arrived.
     const { made_at, created_at } = data;
     const sooner =
@@ -659,6 +679,7 @@ function movesOf(store: DeviceStore): ChecklistOnPhone["moves"] {
       microseconds(made_at) < microseconds(String(created_at));
     add(data.work_order_id, data.to_status, sooner ? made_at : created_at);
   }
+  if (confirmed) return moves;
   for (const { change, receipt } of store.outbox())
     if (
       change.table === "work_order" &&
@@ -760,7 +781,7 @@ export function followUpProblem<W extends StepWork>(
     orders,
     raised.follow_up_of,
   ).findings.get(raised.follow_up_step_id);
-  if (finding?.work_order_id) return "stepLinked";
+  if (finding?.work_order_id && !finding.another_repair) return "stepLinked";
   return finding?.decision || finding?.settled_by ? "stepDecided" : null;
 }
 
@@ -796,7 +817,12 @@ export function answerFinding<W extends StepWork>(
     step && stepAnswers(checklist, orders, order.id).findings.get(step);
   const input = parseFindingResponseInput(answer);
   if (!finding || !input) return { ok: false, problem: "invalid" };
-  if (finding.work_order_id !== null) {
+  if (
+    finding.work_order_id !== null &&
+    (!finding.another_repair ||
+      (input.kind === "link" &&
+        finding.repairs?.some((r) => r.id === input.linked_work_order_id)))
+  ) {
     const same =
       input.kind === "link" &&
       finding.work_order_id === input.linked_work_order_id &&
@@ -835,4 +861,95 @@ export function followUpsByStep<
     else out.set(work.follow_up_step_id, [work]);
   }
   return out;
+}
+
+/** Batch the site once. Only pulled evidence can remove a step from Review. */
+export function unassignedReadings(
+  store: DeviceStore,
+  siteId: string,
+  jobs: readonly (StepWork & { code: string | null })[],
+) {
+  const visible = new Map(jobs.map((job) => [job.id, job]));
+  return confirmedReadings(store, siteId).flatMap(({ finding: f, step }) => {
+    const order = visible.get(f.inspection_id);
+    return order &&
+      f.open &&
+      !f.responsible_id &&
+      (!f.work_order_id || visible.has(f.work_order_id))
+      ? [
+          {
+            table: "work_order",
+            id: order.id,
+            step: step.id,
+            name: step.title,
+            code: order.code,
+          },
+        ]
+      : [];
+  });
+}
+
+/** The same chronology for Inbox details and Review, excluding queued changes. */
+export function confirmedReadings(
+  store: Pick<DeviceStore, "confirmedRecords" | "records" | "outbox">,
+  siteId: string,
+  onlyStep?: string,
+) {
+  const held = (table: string) =>
+    store.confirmedRecords(table).filter((r) => r.site_id === siteId);
+  const steps = new Map(
+    held(STEP).flatMap((r) => {
+      if (onlyStep && r.id !== onlyStep) return [];
+      const step = checklistStepOf({ ...r.data, version: r.version });
+      return step?.kind === "reading" ? [[step.id, step] as const] : [];
+    }),
+  );
+  if (!steps.size) return [];
+  const results = held(RESULT).flatMap((r) => {
+    const result = checklistResultOf(r.data);
+    const step = result && steps.get(result.step_id);
+    return result && step && findingIn(step, result) ? [result] : [];
+  });
+  if (!results.length) return [];
+  const responses = held(RESPONSE).flatMap(
+    (r) => findingResponseOf(r.data) ?? [],
+  );
+  const rows = held(RECHECK);
+  const rechecks = rows.flatMap((r) => findingRecheckOf(r.data) ?? []);
+  const noRepair = new Set(
+    rows.filter((r) => r.data.no_repair === true).map((r) => r.id),
+  );
+  const moves = movesOf(store, true);
+  const orders = held("work_order").flatMap(
+    ({ id, data }): ChecklistFindingWork[] => {
+      if (!isWorkOrderStatus(data.status)) return [];
+      const removed = !!(data.deleted_at || data.undone_at);
+      return [
+        {
+          id,
+          removed,
+          status: removed ? "cancelled" : data.status,
+          lead_id: typeof data.lead_id === "string" ? data.lead_id : null,
+          follow_up_step_id:
+            typeof data.follow_up_step_id === "string"
+              ? data.follow_up_step_id
+              : null,
+          created_at:
+            typeof data.created_at === "string" ? data.created_at : null,
+          moves: moves.get(id) ?? [],
+        },
+      ];
+    },
+  );
+  return checklistFindings({
+    steps: [...steps.values()],
+    results,
+    responses,
+    rechecks,
+    noRepair,
+    orders,
+  }).flatMap((finding) => {
+    const step = steps.get(finding.step_id);
+    return step ? [{ finding, step }] : [];
+  });
 }

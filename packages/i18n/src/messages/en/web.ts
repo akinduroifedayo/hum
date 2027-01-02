@@ -13299,6 +13299,7 @@ export const web = {
   "web.webhooks.event.onHold": "Work order put on hold",
   "web.webhooks.event.movedBack": "Work order moved back",
   "web.webhooks.event.cancelled": "Work order cancelled",
+  "web.webhooks.event.recheckReopened": "Inspection recheck open again",
   "web.webhooks.event.reopened": "Work order reopened",
   "web.webhooks.event.rescheduled": "Work order moved to another day or shift",
   "web.webhooks.event.safetyProcedure": "Safety procedure waiting for approval",

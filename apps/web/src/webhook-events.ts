@@ -45,6 +45,7 @@ const ownWords: Partial<Record<NotificationKind, () => string>> = {
   work_on_hold: () => t("web.webhooks.event.onHold"),
   work_moved_back: () => t("web.webhooks.event.movedBack"),
   work_cancelled: () => t("web.webhooks.event.cancelled"),
+  recheck_reopened: () => t("web.webhooks.event.recheckReopened"),
   work_reopened: () => t("web.webhooks.event.reopened"),
   work_rescheduled: () => t("web.webhooks.event.rescheduled"),
   safety_procedure_waiting: () => t("web.webhooks.event.safetyProcedure"),

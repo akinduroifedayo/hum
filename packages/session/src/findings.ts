@@ -43,6 +43,7 @@ export interface FindingResponse {
   decided_at: string;
   decided_by: string;
   decided_by_name: string;
+  accepted_at?: string;
   made_offline: boolean;
   /** When it reached Hum; null while it is only on this phone. */
   created_at: string | null;
@@ -133,6 +134,17 @@ export interface ChecklistFinding {
   answer_id: string | null;
   /** Every recheck of a reading, by when it was made, oldest first. */
   rechecks: CheckedRecheck[];
+  /** A failed recheck after finished work allows another repair. */
+  another_repair?: boolean;
+  repairs?: {
+    id: string | null;
+    at: string | null;
+    by: string;
+    offline: boolean;
+    accepted?: string | null;
+    finished: string | null;
+    cancelled: string | null;
+  }[];
   /** The recheck that makes it `verified` or `waived`, by its id. */
   settled_by: string | null;
 }
@@ -220,6 +232,24 @@ export function checklistFindings({
           : [];
       const settled = settledBy(result, checked, answer.links, noRepair);
       const { links: _, ...shown } = answer;
+      const outside = checked.findLast((r) => r.outside);
+      // Only a fresh abnormal reading, strictly after every standing repair,
+      // earns one more link. An unknown move never authorizes another job.
+      const another =
+        outside &&
+        !settled &&
+        answer.status === "work_done" &&
+        answer.links.every((link) => {
+          if (!link.standing) return true;
+          const read = microseconds(outside.recorded_at);
+          const last = link.work?.moves?.findLast(
+            (m) => microseconds(m.at) < read,
+          );
+          return (
+            link.made < read &&
+            (last?.to === "complete" || last?.to === "closed")
+          );
+        });
       return [
         {
           id: result.id,
@@ -229,6 +259,7 @@ export function checklistFindings({
           recorded_at: result.recorded_at,
           ...found,
           ...shown,
+          ...(another ? { another_repair: true } : {}),
           ...(settled && {
             status:
               settled.kind === "waiver"
@@ -236,6 +267,26 @@ export function checklistFindings({
                 : ("verified" as const),
             open: false,
           }),
+          ...(found.kind === "reading" && answer.links.length
+            ? {
+                repairs: answer.links.map(({ id, response, work }) => {
+                  const link = responses.find((r) => r.id === response);
+                  return {
+                    id: work?.removed ? null : id,
+                    at: link?.decided_at ?? work?.created_at ?? null,
+                    by: link?.decided_by_name ?? "",
+                    offline: link?.made_offline ?? false,
+                    accepted: link?.accepted_at ?? null,
+                    finished:
+                      work?.moves?.findLast((m) => m.to === "complete")?.at ??
+                      null,
+                    cancelled:
+                      work?.moves?.findLast((m) => m.to === "cancelled")?.at ??
+                      null,
+                  };
+                }),
+              }
+            : {}),
           rechecks: checked,
           settled_by: settled?.id ?? null,
         },
@@ -469,6 +520,18 @@ export function checklistFindingOf(row: unknown): ChecklistFinding | null {
     responsible_id: text(row.responsible_id),
     decision,
     answer_id: text(row.answer_id),
+    ...(row.another_repair === true ? { another_repair: true } : {}),
+    repairs: Array.isArray(row.repairs)
+      ? row.repairs.filter(isObject).map((r) => ({
+          id: text(r.id),
+          at: text(r.at),
+          by: text(r.by) ?? "",
+          offline: r.offline === true,
+          accepted: text(r.accepted),
+          finished: text(r.finished),
+          cancelled: text(r.cancelled),
+        }))
+      : [],
     rechecks: (Array.isArray(row.rechecks) ? row.rechecks : []).flatMap((r) => {
       const recheck = findingRecheckOf(
         isObject(r) ? { ...r, created_by: r.recorded_by } : r,
@@ -554,6 +617,9 @@ export function findingResponseOf(row: unknown): FindingResponse | null {
     kind,
     linked_work_order_id: kind === "link" ? linked : null,
     reason: kind === "no_action" ? reason : null,
+    ...(typeof row.accepted_at === "string"
+      ? { accepted_at: row.accepted_at }
+      : {}),
     decided_at: decided,
     decided_by: text(row.created_by) ?? "",
     decided_by_name: text(row.decided_by_name) ?? "",

@@ -138,6 +138,7 @@ export function Indent({ children }: { children: ReactNode }) {
  * ever put away. Every other step is a plain row.
  */
 export function StepFrame({
+  heading,
   icon,
   iconColor,
   title,
@@ -159,6 +160,7 @@ export function StepFrame({
   icon: IconName;
   iconColor?: string;
   title: string;
+  heading?: Ref<HostInstance>;
   /** What a screen reader says for the step. */
   spoken: string;
   hint?: string;
@@ -248,6 +250,7 @@ export function StepFrame({
     >
       {open || !onOpen ? (
         <View
+          ref={heading}
           accessible
           accessibilityLabel={spokenText(spoken)}
           accessibilityHint={hint}

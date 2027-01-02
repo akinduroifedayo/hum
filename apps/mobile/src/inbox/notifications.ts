@@ -280,6 +280,7 @@ export function kindIcon(
       return (status && statusIcons[status]) || "history";
     case "work_cancelled":
       return "ban";
+    case "recheck_reopened":
     case "work_reopened":
       return "history";
     case "work_rescheduled":
@@ -555,6 +556,7 @@ export type RowTarget =
       code: string | null;
       name: string;
       commentId?: string;
+      step?: string;
       siteId?: string;
     }
   /** Not on this phone yet: the rule 9 fetching state. */
@@ -589,7 +591,8 @@ export function rowTarget(
     | "title_by"
     | "comment_id"
     | "allocated_order_id"
-  >,
+  > &
+    Partial<Pick<NotificationView, "what">>,
   onPhone: (table: string, id: string) => boolean,
 ): RowTarget {
   if (
@@ -615,7 +618,12 @@ export function rowTarget(
   const name =
     creditedWords(row.title ?? "", row.title_by) ||
     (copy.nouns[row.record_table] ?? "");
-  const ref = { table: row.record_table, id: row.record_id, name };
+  const ref = {
+    table: row.record_table,
+    id: row.record_id,
+    name,
+    ...(row.what?.params.step_id ? { step: row.what.params.step_id } : {}),
+  };
   return onPhone(row.record_table, row.record_id)
     ? { kind: "open", ...ref, code: row.code }
     : { kind: "fetch", ...ref, code: row.code ?? name };
@@ -638,6 +646,7 @@ export function recordTarget(
     {
       record_table: record.table,
       record_id: record.id,
+      ...(row?.what ? { what: row.what } : {}),
       title: row?.title ?? null,
       ...(row?.title_by && { title_by: row.title_by }),
       comment_id: row?.comment_id ?? null,

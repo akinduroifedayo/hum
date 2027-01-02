@@ -2121,13 +2121,19 @@ function Frame({
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
-  // A request scrolls itself, under a bar that stands in place of the tabs.
+  // Request and inspection details scroll under their own pinned actions.
+  const inspectionDetail = [
+    ...inbox.data.review,
+    ...inbox.data.sent,
+    ...inbox.data.items.filter((i) => i.kind === "not_applied"),
+  ].some((i) => i.id === inboxId && !!i.record?.inspection);
   const inboxRequest =
     inboxDetail &&
     !inboxFetching &&
-    (inbox.requests?.data.rows ?? []).some(
-      (r) => requestItemId(r.request.id) === inboxId,
-    );
+    (inspectionDetail ||
+      (inbox.requests?.data.rows ?? []).some(
+        (r) => requestItemId(r.request.id) === inboxId,
+      ));
   const [inboxChanged, setInboxChanged] = useState(false);
   const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
@@ -2177,7 +2183,12 @@ function Frame({
       return;
     }
     if (record.table === "work_order") {
-      setWorkOrderOpen({ kind: "page", id: record.id, fromInbox: true });
+      setWorkOrderOpen({
+        kind: "page",
+        id: record.id,
+        fromInbox: true,
+        ...(record.step ? { action: { checklistStep: record.step } } : {}),
+      });
       return;
     }
     if (record.table === "request") {

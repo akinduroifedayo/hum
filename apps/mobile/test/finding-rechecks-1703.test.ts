@@ -3,11 +3,14 @@ import { it } from "node:test";
 import type { SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { inboxOf } from "../src/inbox/model.ts";
+import { rowTarget } from "../src/inbox/notifications.ts";
 import {
   answerFinding,
   checklistOf,
   followUpProblem,
   stepAnswers,
+  unassignedReadings,
 } from "../src/work-orders/checklist.ts";
 import { workOrdersOf } from "../src/work-orders/store.ts";
 
@@ -367,6 +370,116 @@ it("takes no other answer while a waiver stands with no work", () => {
       }),
       "stepDecided",
     );
+  } finally {
+    store.close();
+  }
+});
+
+it("offers one more job only after the failed reading strictly follows completion", () => {
+  for (const hour of [12, 13, 14]) {
+    const { store, finding } = phone([
+      link,
+      ...moves,
+      recheck(83, hour, { reading: 8 }),
+    ]);
+    assert.equal(Boolean(finding.another_repair), hour > 13);
+    store.close();
+  }
+  const { store, finding } = phone([link, recheck(83, 14, { reading: 8 })]);
+  assert.equal(
+    Boolean(finding.another_repair),
+    false,
+    "missing completion history",
+  );
+  store.close();
+});
+
+it("Review opens the unassigned inspection step until a confirmed reading settles it", () => {
+  for (const settled of [false, true]) {
+    const { store, orders } = phone(
+      settled ? [recheck(85, 14, { no_repair: true })] : [],
+    );
+    const review = unassignedReadings(store, site, orders);
+    assert.deepEqual(
+      review.map((item) => [item.id, item.step]),
+      settled ? [] : [[inspection, pressure]],
+    );
+    store.close();
+  }
+});
+
+it("opens the original step from an alert even when the order must be fetched", () => {
+  for (const cached of [true, false]) {
+    const target = rowTarget(
+      {
+        record_table: "work_order",
+        record_id: uuid(9),
+        code: "WO-101",
+        title: "Pump",
+        comment_id: null,
+        what: {
+          kind: "recheck_reopened",
+          key: "session.notifications.what.recheckReopened",
+          params: { step_id: pressure },
+        },
+      },
+      () => cached,
+    );
+    assert.deepEqual(target, {
+      kind: cached ? "open" : "fetch",
+      table: "work_order",
+      id: uuid(9),
+      code: "WO-101",
+      name: "Pump",
+      step: pressure,
+    });
+  }
+});
+
+it("keeps a queued and then refused normal reading separate from confirmed Review through discard", () => {
+  const { store, orders } = phone([]);
+  try {
+    store.create("checklist_finding_recheck", site, {
+      work_order_id: inspection,
+      result_id: high,
+      recorded_at: clock(14),
+      kind: "reading",
+      reading: 5,
+    });
+    const pending = checklistOf(store, order, dana);
+    const local = pending.rechecks[0];
+    assert.ok(local && pending.pending.has(local.id));
+    assert.equal(unassignedReadings(store, site, orders).length, 1);
+    const sent = store.outbox().at(-1);
+    assert.ok(sent);
+    const change_id = sent.change.change_id;
+    store.applyReceipts([
+      {
+        change_id,
+        outcome: "refused",
+        reason: "invalid",
+        detail: "checklist_finding_decided",
+      },
+    ]);
+    const refused = checklistOf(store, order, dana);
+    assert.equal(refused.rechecks.length, 0);
+    assert.equal(refused.refusedRechecks?.[0]?.entry.reading, 5);
+    const item = inboxOf(
+      store,
+      site,
+      ["Technician"],
+      new Map(),
+      dana.id,
+    ).items.find((i) => i.kind === "not_applied");
+    assert.equal(item?.record?.step, pressure);
+    assert.match(item?.record?.inspection?.submitted ?? "", /5 bar/);
+    assert.match(item?.record?.inspection?.current ?? "", /7.4 bar/);
+    store.discard(change_id);
+    assert.equal(
+      checklistOf(store, order, dana).refusedRechecks?.length ?? 0,
+      0,
+    );
+    assert.equal(unassignedReadings(store, site, orders).length, 1);
   } finally {
     store.close();
   }

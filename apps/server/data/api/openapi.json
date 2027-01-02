@@ -6987,7 +6987,7 @@
      "Work orders"
     ],
     "summary": "A work order's checklist and what was recorded on it.",
-    "description": "`findings` lists its failed steps and the readings outside their limits. They stay after the work order is finished. `status` is `needs_action`, `linked` while the work that answers it is open, `work_done` once that work is finished, or `no_action` with the reason in `decision`. `open` stays true for a reading after its work is finished, until a person records a normal reading taken after the repair (`verified`; after the finding itself when no repair was ever linked, and work cancelled since was) or someone who may Close gives a reason to skip that (`waived`). `rechecks` lists each of those readings and waivers by when it was made, oldest first, with `outside` when a reading is outside the original limits, and `settled_by` is the id of the one that settles the finding. A later reading outside the limits opens it again, and so does a repair linked after a normal reading, until one taken after that repair is finished. Only a person can record or waive a recheck, never a key. `responsible_id` leads the linked work, and is null when nobody does. `answer_id` is the id of the link or reason that answers it, and is null for a follow-up raised from the step or when nothing answers it.",
+    "description": "`findings` lists its failed steps and the readings outside their limits. They stay after the work order is finished. `status` is `needs_action`, `linked` while the work that answers it is open, `work_done` once that work is finished, or `no_action` with the reason in `decision`. `open` stays true for a reading after its work is finished, until a person records a normal reading taken after the repair (`verified`; after the finding itself when no repair was ever linked, and work cancelled since was) or someone who may Close gives a reason to skip that (`waived`). `rechecks` lists each of those readings and waivers by when it was made, oldest first, with `outside` when a reading is outside the original limits, and `settled_by` is the id of the one that settles the finding. When `another_repair` is true, a reading outside the limits after finished work allows another repair. `repairs` keeps the link and completion history. A later reading outside the limits opens it again, and so does a repair linked after a normal reading, until one taken after that repair is finished. Only a person can record or waive a recheck, never a key. `responsible_id` leads the linked work, and is null when nobody does. `answer_id` is the id of the link or reason that answers it, and is null for a follow-up raised from the step or when nothing answers it.",
     "parameters": [
      {
       "name": "id",
@@ -54810,6 +54810,62 @@
        "$ref": "#/components/schemas/CheckedRecheck"
       }
      },
+     "another_repair": {
+      "description": "A failed recheck after finished work allows another repair.",
+      "type": "boolean"
+     },
+     "repairs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "at": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "by": {
+         "type": "string"
+        },
+        "offline": {
+         "type": "boolean"
+        },
+        "accepted": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "finished": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "cancelled": {
+         "type": [
+          "null",
+          "string"
+         ]
+        }
+       },
+       "required": [
+        "id",
+        "at",
+        "by",
+        "offline",
+        "finished",
+        "cancelled"
+       ]
+      }
+     },
      "settled_by": {
       "description": "The recheck that makes it `verified` or `waived`, by its id.",
       "type": [
@@ -56693,6 +56749,32 @@
    "ConflictsView": {
     "type": "object",
     "properties": {
+     "unassigned_rechecks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "step": {
+         "type": "string"
+        },
+        "code": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "step",
+        "code",
+        "title"
+       ]
+      }
+     },
      "open": {
       "type": "array",
       "items": {
@@ -57775,6 +57857,7 @@
        "purchase_request_decided",
        "purchase_request_needs_approval",
        "purchase_suggested",
+       "recheck_reopened",
        "report_export_failed",
        "report_export_ready",
        "report_failed",
@@ -58010,6 +58093,9 @@
       "type": "string"
      },
      "decided_by_name": {
+      "type": "string"
+     },
+     "accepted_at": {
       "type": "string"
      },
      "made_offline": {
@@ -67984,6 +68070,7 @@
        "purchase_request_decided",
        "purchase_request_needs_approval",
        "purchase_suggested",
+       "recheck_reopened",
        "report_export_failed",
        "report_export_ready",
        "report_failed",
@@ -74798,6 +74885,7 @@
           "purchase_request_decided",
           "purchase_request_needs_approval",
           "purchase_suggested",
+          "recheck_reopened",
           "report_export_failed",
           "report_export_ready",
           "report_failed",
@@ -78442,6 +78530,9 @@
    "WorkOrder": {
     "type": "object",
     "properties": {
+     "recheck_needed": {
+      "type": "boolean"
+     },
      "purchase_services_booked": {
       "type": "boolean"
      },
@@ -86841,6 +86932,13 @@
   {
    "name": "work_cancelled",
    "description": "A work order was cancelled.",
+   "record": [
+    "work_order"
+   ]
+  },
+  {
+   "name": "recheck_reopened",
+   "description": "A late repair reopened an inspection step after a normal reading.",
    "record": [
     "work_order"
    ]

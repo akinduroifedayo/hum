@@ -393,6 +393,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0269_fixed_reading_approval.sql");
   include("0270_machine_heartbeat_memory.sql");
   include("0276_checklist_recheck_later_repair.sql");
+  include("0280_checklist_repeat_repair.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({
