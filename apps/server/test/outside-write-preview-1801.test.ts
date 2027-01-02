@@ -44,7 +44,8 @@ const inventory = readFileSync(
   .trim()
   .split("\n");
 const cellsOf = (line: string) =>
-  [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(
+  // A route newer than the first inventory has no line number: its first cell is blank.
+  [...line.matchAll(/(?<=^|,)(?:"((?:[^"]|"")*)"|([^,]*))(?=,|$)/g)].map(
     ([, quoted, plain]) => quoted ?? plain ?? "",
   );
 const columns = cellsOf(inventory[0] as string);

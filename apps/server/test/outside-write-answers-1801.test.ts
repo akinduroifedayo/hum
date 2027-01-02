@@ -540,7 +540,13 @@ describe("today's answers in the preview are the ones Hum gives", () => {
       "POST /api/sites/:siteId/machine-events/:feedId",
       await call(as(Without), "POST", to, { events: [event] }),
     );
-    assert.equal((await unsettled())?.length, 2);
+    await check(
+      "POST /api/sites/:siteId/machine-events/:feedId/heartbeat",
+      await call(as(Without), "POST", `${to}/heartbeat`, {
+        sent_at: new Date().toISOString(),
+      }),
+    );
+    assert.equal((await unsettled())?.length, 3);
 
     const mcp = await app.request("http://hum.test/api/mcp", {
       method: "POST",

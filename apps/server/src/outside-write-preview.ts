@@ -73,6 +73,7 @@ interface RoutePlan {
     | "mcp_transport"
     | "machine_ingestion"
     | "machine_test_transport"
+    | "machine_heartbeat_transport"
     | "sync_download";
   tool?: string;
   /** The grants that let it write at once today, and where that is asked. */
@@ -233,6 +234,12 @@ export const ROUTE_PLANS: Record<AllowedWrite, RoutePlan> = {
     ...unsettled([{ when: "always", status: 200, result: "checked_only" }]),
     note: () => t("server.outsideWrites.note.machine"),
   },
+  "POST /api/sites/:siteId/machine-events/:feedId/heartbeat": {
+    operations: [],
+    infrastructure: "machine_heartbeat_transport",
+    ...unsettled([{ when: "always", status: 200, result: "recorded" }]),
+    note: () => t("server.outsideWrites.note.machine"),
+  },
   "POST /api/sync/pull": {
     operations: [],
     infrastructure: "sync_download",
@@ -254,6 +261,8 @@ const MACHINE_ROUTES: ReadonlySet<AllowedWrite> = new Set<AllowedWrite>([
   "POST /api/sites/:siteId/machine-events/:feedId",
   // i18n-ignore: a route
   "POST /api/sites/:siteId/machine-events/:feedId/test",
+  // i18n-ignore: a route
+  "POST /api/sites/:siteId/machine-events/:feedId/heartbeat",
 ]);
 
 /** Why a program can't write this way today, whatever a migration does. */
